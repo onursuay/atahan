@@ -23,10 +23,12 @@ import { MetroSystem } from './metro.js';
 import { SeaLife } from './sealife.js';
 import { BusManager } from './bus.js';
 import { StoryManager, STORY_PHASES } from './story.js';
+import { GraphicsSettings } from './settings.js';
 
 let scene, camera, renderer;
 let physicsWorld;
-let inCar = false, scopeOn = false, targetFov = 70;
+let inCar = false, scopeOn = false, baseFov = 70, targetFov = 70;
+let settingsManager = null, dragLookActive = false;
 let cars, hp = 100, lastHitT = 0, invulnUntil = 0;
 let waterMesh = null, fakeOceanMesh = null;
 let planes, bombs, npcs, handWeapons, character, weaponSystem, levelManager, particleSystem, voxelWorld;
@@ -125,39 +127,43 @@ function init() {
   // 2. Kamera: 235 m görüş mesafesi (sis sınırıyla tam senkronize, binaları silmeden GPU yükünü yarıya indirir)
   camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.35, 235);
 
-  // 3. Renderer (Performans için optimize edildi: 60 FPS akıcı voxel deneyimi)
+  // 3. Renderer (Başlangıçta klasik hafif ve akıcı görünüm — ayarlardan Ultra'ya çıkarılabilir)
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0)); // Retina ekranlarda aşırı piksel yükünü önler
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 0.9));
   renderer.autoClear = false; // silah modeli ikinci geçişte çizilir
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  // Teardown Sinematik Renk & Işık Tonlaması (ACES Filmic)
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.shadowMap.type = THREE.BasicShadowMap;
+  // Başlangıçta parlama / HDR tonlama kapalı (klasik eski görünüm)
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.toneMappingExposure = 1.0;
   canvasContainer.appendChild(renderer.domElement);
 
-  // 4. Işıklandırma ve Gerçekçi Gölgeler (Optimize Edilmiş Keskin Gölge Haritası)
-  ambientLight = new THREE.AmbientLight(0xffffff, 0.55); // Gölgelerin net ve derin görünmesi için dengeli ortam ışığı
+  // 4. Işıklandırma ve Gölgeler (Başlangıçta düşük klasik gölge; ayarlardan Ultra'ya yükseltilebilir)
+  ambientLight = new THREE.AmbientLight(0xffffff, 0.70);
   scene.add(ambientLight);
 
-  sunLight = new THREE.DirectionalLight(0xfffbe8, 1.4);
+  hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x4b5539, 0); // Klasik başlangıçta kapalı; Yüksek/Ultra'da gerçekçi yansıma ışığı verir
+  scene.add(hemiLight);
+
+  sunLight = new THREE.DirectionalLight(0xfffbe8, 1.05);
   sunLight.position.set(60, 95, 45);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.width = 1024;
-  sunLight.shadow.mapSize.height = 1024;
+  sunLight.shadow.mapSize.width = 512;
+  sunLight.shadow.mapSize.height = 512;
   sunLight.shadow.camera.near = 10;
   sunLight.shadow.camera.far = 180;
 
-  // Oyuncunun etrafındaki alanı kapsayan odaklanmış gölge alanı (daha keskin gölgeler, yüksek FPS)
-  const dx = 60;
-  const dz = 55;
+  // Oyuncunun etrafındaki alanı kapsayan gölge alanı
+  const dx = 44;
+  const dz = 44;
   sunLight.shadow.camera.left = -dx;
   sunLight.shadow.camera.right = dx;
   sunLight.shadow.camera.top = dz;
   sunLight.shadow.camera.bottom = -dz;
-  sunLight.shadow.bias = -0.0005;
-  sunLight.shadow.autoUpdate = false; // Gölgeler alternatif karelerde (30 FPS) güncellenerek GPU %50 rahatlatılır
+  sunLight.shadow.bias = -0.0014;
+  sunLight.shadow.normalBias = 0.04;
+  sunLight.shadow.autoUpdate = false;
   sunLight.shadow.needsUpdate = true;
   scene.add(sunLight);
   scene.add(sunLight.target);   // gölge alanı oyuncuyu izler (şehir büyüdü)
@@ -271,6 +277,28 @@ function init() {
     if (character && character.hammer) character.hammer.visible = false;
   } catch (e) { console.warn('storyManager başlatılamadı:', e); }
 
+  // Car Parking Tarzı Canlı Ayarlar Menüsü (Sağ en üst köşe ⚙️)
+  try {
+    settingsManager = new GraphicsSettings({
+      scene,
+      camera,
+      renderer,
+      sunLight,
+      ambientLight,
+      hemiLight,
+      voxelWorld,
+      getDayNight: () => dayNight,
+      getWaterMat: () => waterMat,
+      getSound: () => sound,
+      getFirstPerson: () => firstPerson,
+      setFirstPerson: (v) => setFirstPerson(v),
+      getMouseSens: () => mouseSens,
+      setMouseSens: (v) => { mouseSens = v; },
+      setBaseFov: (v) => { baseFov = v; if (!scopeOn) targetFov = v; }
+    });
+    window.__settings = settingsManager;
+  } catch (e) { console.warn('GraphicsSettings başlatılamadı:', e); }
+
   finishLoadingUI();
   // Garanti yükleme emniyet kilitleri (Watchdog)
   setTimeout(finishLoadingUI, 1200);
@@ -284,8 +312,9 @@ function init() {
     const dt = Math.min((now - lastTime) / 1000, 0.1);
     lastTime = now;
 
-    if (sunLight && sunLight.shadow) {
-      if ((shadowFrame++ % 2) === 0) sunLight.shadow.needsUpdate = true;
+    if (sunLight && sunLight.shadow && sunLight.castShadow) {
+      const sInt = settingsManager ? settingsManager.shadowUpdateInterval : 3;
+      if ((shadowFrame++ % sInt) === 0) sunLight.shadow.needsUpdate = true;
     }
 
     updateGame(dt);
@@ -312,9 +341,9 @@ function createWorldArena() {
   // Gerçek interaktif su (sadece görünmez duvar içi)
   waterGeo = new THREE.PlaneGeometry(waterW, waterD, 16, 16);
   waterMat = new THREE.MeshStandardMaterial({
-    color: 0x0284c7,
-    roughness: 0.12,
-    metalness: 0.35,
+    color: 0x0369a1,
+    roughness: 0.88,
+    metalness: 0.0,
     transparent: true,
     opacity: 0.85
   });
@@ -421,7 +450,7 @@ function updateWaves(dt) {
 }
 
 const doorActors = [];
-let sunLight = null, ambientLight = null, sunMesh = null, waterMat = null, dayNight = null, clockT = 0;
+let sunLight = null, ambientLight = null, hemiLight = null, sunMesh = null, waterMat = null, dayNight = null, clockT = 0;
 function updateGame(dt) {
   if (introActive && introWaiting) {
     // Menüde bekleme süresince dünya simülasyonu çalışmasın, tam başlangıç anında dondurulsun
@@ -456,6 +485,7 @@ function updateGame(dt) {
     clockT -= dt;
     if (clockT <= 0) { clockT = 1; const el = document.getElementById('daynight'); if (el) el.innerText = dayNight.label(); }
   }
+  if (settingsManager) settingsManager.update(dt, camera ? camera.position : null);
 
   // Karakter Kontrolü (W tuşu ileri vb.)
   if (inCar) {
@@ -734,6 +764,7 @@ function setFirstPerson(on) {
   cameraPitch = on ? Math.min(cameraPitch, 1.3) : Math.max(-0.2, Math.min(0.9, cameraPitch));
   const btn = document.getElementById('btn-camera');
   if (btn) btn.classList.toggle('active', on);
+  if (settingsManager && settingsManager._syncUI) settingsManager._syncUI();
 }
 
 function updateCamera(dt) {
@@ -911,12 +942,13 @@ function loadLevel(index) {
   // 8. Gökyüzü / Gündüz-Gece Döngüsü
   try {
     if (dayNight && typeof dayNight.dispose === 'function') dayNight.dispose();
-    dayNight = new DayNight({ scene, ambient: ambientLight, sun: sunLight, sunMesh, clouds, water: waterMat, vw: voxelWorld });
+    dayNight = new DayNight({ scene, ambient: ambientLight, sun: sunLight, hemi: hemiLight, sunMesh, clouds, water: waterMat, vw: voxelWorld });
     npcs.day = () => DayNight.dayAmount(dayNight.t);
     window.__gece = (sn) => dayNight.setTime(sn);
     window.loadLevel = loadLevel;
     window.loadMaintenanceMap = () => loadLevel(0);
     window.__bakim = () => loadLevel(0);
+    if (settingsManager) settingsManager.onLevelLoaded();
   } catch(e){ console.warn('DayNight warn:', e); }
 
   // 9. Görev ve Hikaye Sistemi
@@ -1103,7 +1135,7 @@ function toggleScope() {
   if (want && weaponSystem.currentWeapon !== 8) return;     // yalnız sniper elde iken
   scopeOn = want;
   handWeapons.setScoped(scopeOn);
-  targetFov = scopeOn ? 16 : 70;
+  targetFov = scopeOn ? 16 : baseFov;
   document.getElementById('scope').classList.toggle('on', scopeOn);
 }
 
@@ -1413,6 +1445,12 @@ function setupEventListeners() {
 
     if (key === 'v' || e.code === 'KeyV') setFirstPerson(!firstPerson);
 
+    // O tuşu: Car Parking tarzı canlı ayarlar menüsünü aç/kapat (oyun arkada devam eder)
+    if ((key === 'o' || e.code === 'KeyO') && !e.repeat && settingsManager) {
+      settingsManager.toggle();
+      return;
+    }
+
     // TAB: silah menüsü. İmleç serbest kalır, silah çubuğundan tıklayarak seçilir.
     // F: yerleştirilmiş uzaktan bombaları patlat (ekrandaki PATLAT butonuyla aynı)
     if (key === 'f' || e.code === 'KeyF') bombs.detonateRemote();
@@ -1451,6 +1489,7 @@ function setupEventListeners() {
   });
 
   window.addEventListener('mouseup', (e) => {
+    dragLookActive = false;
     if (e.button === 0) handWeapons.fireHeld = false;
     if (e.button === 2) {
       if (handWeapons && handWeapons.elemental) handWeapons.elemental.setDragonBreath(false);
@@ -1458,10 +1497,12 @@ function setupEventListeners() {
     }
   });
   window.addEventListener('blur', () => {
+    dragLookActive = false;
     if (handWeapons && handWeapons.elemental) handWeapons.elemental.setDragonBreath(false);
     releaseHand();
   });
   window.addEventListener('wheel', (e) => {
+    if (settingsManager && settingsManager.isOpen) return;
     if (weaponSystem && weaponSystem.currentWeapon === 20 && handWeapons && handWeapons.elemental) {
       handWeapons.elemental.cycleElement(Math.sign(e.deltaY));
       return;
@@ -1473,6 +1514,11 @@ function setupEventListeners() {
   canvasContainer.addEventListener('mousedown', (e) => {
     if (introActive) { endIntro(); return; }
     if (e.target.closest && e.target.closest('.weapon-selector')) return; // silah menüsüne tıklama ateş etmez
+    // Canlı ayarlar menüsü açıkken ateş etme — arka planda sürükleyerek kamerayı çevirip gölgeleri/havayı incele!
+    if (settingsManager && settingsManager.isOpen) {
+      if (e.button === 0 || e.button === 2) dragLookActive = true;
+      return;
+    }
     if (e.button === 0) {
       fireWeapon();
     }
@@ -1492,6 +1538,16 @@ function setupEventListeners() {
 
   window.addEventListener('mousemove', (e) => {
     if (introActive) return;   // jenerik: bakış animasyonla yönetilir, fare etkisiz
+    if (settingsManager && settingsManager.isOpen) {
+      if (!dragLookActive) return; // Ayarlar menüsünde fare gezdirirken kamera dönmesin; arka plana sürükleyince dönsün
+      const sensitivity = 0.004 * mouseSens;
+      cameraYaw -= e.movementX * sensitivity;
+      cameraPitch += e.movementY * sensitivity;
+      cameraPitch = firstPerson
+        ? Math.max(-1.3, Math.min(1.3, cameraPitch))
+        : Math.max(-0.2, Math.min(0.9, cameraPitch));
+      return;
+    }
     if (storyManager && storyManager.currentPhase === STORY_PHASES.LIMO_RIDE) {
       const sensitivity = 0.0035 * mouseSens;
       window._storyCamYaw = (window._storyCamYaw || 0) + e.movementX * sensitivity;
@@ -1518,6 +1574,7 @@ function setupEventListeners() {
   });
 
   canvasContainer.addEventListener('click', () => {
+    if (settingsManager && settingsManager.isOpen) return;
     if (document.pointerLockElement !== canvasContainer) {
       canvasContainer.requestPointerLock();
     }
@@ -1547,7 +1604,63 @@ function setupEventListeners() {
     sound.init();
     const isMuted = sound.toggleMute();
     document.getElementById('btn-sound').innerText = isMuted ? '🔇' : '🔊';
+    const mmSnd = document.getElementById('mm-sound');
+    if (mmSnd) mmSnd.innerText = isMuted ? 'SES: KAPALI' : 'SES: AÇIK';
+    if (settingsManager && settingsManager._syncUI) settingsManager._syncUI();
   });
+
+  // Ana Menü Ayarlar bağlantısı (Deney haritasında da kesin çalışır ve canlı ayarlarla senkronize olur)
+  const mmSetBtn = document.getElementById('mm-settings');
+  const mmBackBtn = document.getElementById('mm-back');
+  const mmHomeEl = document.getElementById('mm-home');
+  const mmSetEl = document.getElementById('mm-set');
+  const mmSoundBtn = document.getElementById('mm-sound');
+  const mmSensInp = document.getElementById('mm-sens');
+  if (mmSetBtn && mmHomeEl && mmSetEl) {
+    mmSetBtn.addEventListener('click', () => {
+      mmHomeEl.style.display = 'none';
+      mmSetEl.style.display = 'flex';
+    });
+  }
+  if (mmBackBtn && mmHomeEl && mmSetEl) {
+    mmBackBtn.addEventListener('click', () => {
+      mmSetEl.style.display = 'none';
+      mmHomeEl.style.display = 'flex';
+    });
+  }
+  if (mmSoundBtn) {
+    mmSoundBtn.onclick = () => {
+      sound.init();
+      const m = sound.toggleMute();
+      mmSoundBtn.innerText = m ? 'SES: KAPALI' : 'SES: AÇIK';
+      const b = document.getElementById('btn-sound');
+      if (b) b.innerText = m ? '🔇' : '🔊';
+      if (settingsManager && settingsManager._syncUI) settingsManager._syncUI();
+    };
+  }
+  if (mmSensInp) {
+    mmSensInp.oninput = (e) => {
+      mouseSens = parseFloat(e.target.value);
+      if (settingsManager && settingsManager._syncUI) settingsManager._syncUI();
+    };
+  }
+  if (typeof window.__startExperiment !== 'function') {
+    const startFromMenu = () => {
+      const mm = document.getElementById('main-menu');
+      if (mm) mm.style.display = 'none';
+      const fade = document.getElementById('intro-fade');
+      if (fade) fade.style.display = 'none';
+      document.body.classList.remove('intro');
+      introWaiting = false;
+      introActive = false;
+      seated = false;
+      eyeOffset = 1.8;
+      try { sound.init(); } catch (e) {}
+      if (settingsManager) settingsManager.onLevelLoaded();
+    };
+    window.__startExperiment = startFromMenu;
+    window.__startCity = startFromMenu;
+  }
 
   document.getElementById('btn-restart').addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1575,7 +1688,8 @@ function setupEventListeners() {
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    if (settingsManager) settingsManager.onResize();
+    else renderer.setSize(window.innerWidth, window.innerHeight);
   });
 }
 

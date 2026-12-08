@@ -39,6 +39,11 @@ export class Terrain {
     this.rampMask = null;    // hücre başına 1: rampa hücresi
     this.dirty = false;   // doku güncellenmeli
     this.painters = [];   // hücre boyayıcılar: dikdörtgenlerden sonra çalışır (kıvrımlı otoyol, kumsal gibi dikdörtgen olmayan şekiller)
+    this.season = 'summer';
+    this._cellNoise = null;
+    this._topMesh = null;
+    this._bedrockMesh = null;
+    this._sidesMesh = null;
   }
 
   // Dikdörtgen olmayan şekiller için: fn(api) build sırasında çağrılır. api.set(x, z, mat, mark?) hücreyi boyar; api.landAt(x, z), api.matAt(x, z) okur.
@@ -73,6 +78,10 @@ export class Terrain {
     this.matList = [];
     this.canvas = null;
     this.tex = null;
+    this._cellNoise = null;
+    this._topMesh = null;
+    this._bedrockMesh = null;
+    this._sidesMesh = null;
   }
 
   // ── Hücre sorguları ──
@@ -371,18 +380,9 @@ export class Terrain {
     canvas.width = W; canvas.height = H;
     const g = canvas.getContext('2d');
     this.canvas = canvas; this.g = g;
-    const img = g.createImageData ? g.createImageData(W, H) : null;
-    if (img && img.data) {
-      const d = img.data, MK = [null, [0xcb, 0xd5, 0xe1], [0xfa, 0xcc, 0x15], [0xf1, 0xf5, 0xf9]];
-      const rgb = this.matList.map(m => [(m.color >> 16) & 255, (m.color >> 8) & 255, m.color & 255]);
-      for (let i = 0; i < cols * rows; i++) {
-        if (this.land[i] !== 1) continue;
-        const o = i * 4, mk = MK[this.mark[i]];
-        if (mk) { d[o] = mk[0]; d[o + 1] = mk[1]; d[o + 2] = mk[2]; }
-        else { const f = 0.93 + Math.random() * 0.14, c = rgb[this.matIdx[i]]; d[o] = Math.min(255, c[0] * f); d[o + 1] = Math.min(255, c[1] * f); d[o + 2] = Math.min(255, c[2] * f); }
-        d[o + 3] = 255;
-      }
-      g.putImageData(img, 0, 0);
+    this._cellNoise = new Float32Array(cols * rows);
+    for (let i = 0; i < cols * rows; i++) {
+      this._cellNoise[i] = 0.93 + Math.random() * 0.14;
     }
 
     const tex = new THREE.CanvasTexture(canvas);
@@ -391,6 +391,8 @@ export class Terrain {
     tex.generateMipmaps = false;
     tex.colorSpace = THREE.SRGBColorSpace;
     this.tex = tex;
+
+    this._repaintTopTexture(this.season || 'summer');
 
     this._buildTopMesh(tex);
 
@@ -455,10 +457,104 @@ export class Terrain {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.5, roughness: 0.70, metalness: 0.08 }));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.5, roughness: 0.96, metalness: 0.0 }));
     mesh.receiveShadow = true;
+    this._topMesh = mesh;
     this.scene.add(mesh);
     this.objects.push(mesh);
+  }
+
+  _repaintTopTexture(season = 'summer') {
+    if (!this.canvas || !this.g || !this.bounds || !this.land) return;
+    const { cols, rows } = this.bounds;
+    const W = this.canvas.width, H = this.canvas.height;
+    const img = this.g.createImageData ? this.g.createImageData(W, H) : null;
+    if (!img || !img.data) return;
+
+    const d = img.data;
+    const MK = [null, [0xcb, 0xd5, 0xe1], [0xfa, 0xcc, 0x15], [0xf1, 0xf5, 0xf9]];
+    const rgb = this.matList.map(m => {
+      const r = (m.color >> 16) & 255, gr = (m.color >> 8) & 255, b = m.color & 255;
+      const isGrass = !!m.isGrass || m.id === 10;
+      const isSand = m.id === 8;
+      if (season === 'autumn') {
+        if (isGrass) return [168, 122, 46]; // sıcak sonbahar toprağı / altın sarısı çim
+        if (isSand) return [214, 178, 92];
+        return [r, gr, b];
+      }
+      if (season === 'winter') {
+        if (isGrass) return [232, 241, 250]; // karla kaplı bembeyaz zemin
+        if (isSand) return [218, 228, 238];  // donmuş karlı kumsal
+        // Taş, beton, asfalt üzerinde hafif kış kırağısı
+        return [
+          Math.round(r * 0.62 + 230 * 0.38),
+          Math.round(gr * 0.62 + 238 * 0.38),
+          Math.round(b * 0.62 + 248 * 0.38)
+        ];
+      }
+      return [r, gr, b];
+    });
+    const isGrassList = this.matList.map(m => !!m.isGrass || m.id === 10);
+
+    for (let i = 0; i < cols * rows; i++) {
+      if (this.land[i] !== 1 || (this.top && this.top[i] !== 1)) continue;
+      const o = i * 4, mk = MK[this.mark[i]];
+      if (mk) {
+        if (season === 'winter') {
+          d[o] = Math.round(mk[0] * 0.65 + 235 * 0.35);
+          d[o + 1] = Math.round(mk[1] * 0.65 + 242 * 0.35);
+          d[o + 2] = Math.round(mk[2] * 0.65 + 250 * 0.35);
+        } else {
+          d[o] = mk[0]; d[o + 1] = mk[1]; d[o + 2] = mk[2];
+        }
+      } else {
+        const f = this._cellNoise ? this._cellNoise[i] : 1;
+        const mi = this.matIdx[i];
+        const c = rgb[mi];
+        // Sonbaharda çimlerde serpiştirilmiş dökülmüş turuncu/kızıl yaprak lekeleri
+        if (season === 'autumn' && isGrassList[mi] && f > 1.055) {
+          d[o] = 196; d[o + 1] = 84; d[o + 2] = 32;
+        } else if (season === 'autumn' && isGrassList[mi] && f < 0.945) {
+          d[o] = 132; d[o + 1] = 104; d[o + 2] = 44;
+        } else {
+          d[o] = Math.min(255, Math.round(c[0] * f));
+          d[o + 1] = Math.min(255, Math.round(c[1] * f));
+          d[o + 2] = Math.min(255, Math.round(c[2] * f));
+        }
+      }
+      d[o + 3] = 255;
+    }
+    this.g.putImageData(img, 0, 0);
+    if (this.tex) this.tex.needsUpdate = true;
+  }
+
+  setSeason(season = 'summer') {
+    this.season = season;
+    this._repaintTopTexture(season);
+  }
+
+  setSurfaceQuality({ pbr = false, wet = false } = {}) {
+    if (this._topMesh && this._topMesh.material) {
+      const m = this._topMesh.material;
+      if (pbr) {
+        m.roughness = wet ? 0.22 : 0.68;
+        m.metalness = wet ? 0.28 : 0.08;
+      } else {
+        m.roughness = 0.96;
+        m.metalness = 0.0;
+      }
+      m.needsUpdate = true;
+    }
+    if (this._bedrockMesh && this._bedrockMesh.material) {
+      this._bedrockMesh.material.roughness = pbr ? 0.80 : 0.96;
+      this._bedrockMesh.material.metalness = pbr ? 0.05 : 0.0;
+      this._bedrockMesh.material.needsUpdate = true;
+    }
+    if (this._sidesMesh && this._sidesMesh.material) {
+      this._sidesMesh.material.roughness = pbr ? 0.78 : 0.96;
+      this._sidesMesh.material.metalness = pbr ? 0.05 : 0.0;
+      this._sidesMesh.material.needsUpdate = true;
+    }
   }
 
   // Taban kayası yüzeyi: çukur kırılınca görünen koyu, çatlaklı taş (üst katmandan belirgin biçimde farklı)
@@ -509,8 +605,9 @@ export class Terrain {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82, metalness: 0.05 }));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0.0 }));
     mesh.receiveShadow = true;
+    this._bedrockMesh = mesh;
     this.scene.add(mesh);
     this.objects.push(mesh);
   }
@@ -576,8 +673,9 @@ export class Terrain {
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.78, metalness: 0.05 }));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.96, metalness: 0.0 }));
     mesh.receiveShadow = true;
+    this._sidesMesh = mesh;
     this.scene.add(mesh);
     this.objects.push(mesh);
   }

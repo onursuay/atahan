@@ -9,11 +9,11 @@ import { VOXEL_SIZE, FINE } from './config.js';
 export { VOXEL_SIZE };
 
 // Her küpün yüzüne 2x2 ince ızgara (tuğla/tahta/beton derzi): küpler yarı boyutlu küplerden örülmüş gibi görünür
-function makeCubeTexture(def) {
+function makeCubeTexture(def, colorOverride = null) {
   const N = 16, c = document.createElement('canvas');
   c.width = c.height = N;
   const g = c.getContext('2d');
-  const base = def.color;
+  const base = colorOverride !== null ? colorOverride : def.color;
   const shade = (f) => `rgb(${Math.min(255, Math.round(((base >> 16) & 255) * f))},${Math.min(255, Math.round(((base >> 8) & 255) * f))},${Math.min(255, Math.round((base & 255) * f))})`;
   const h = N / 2;
   const isBrick = def.id === 1, isWood = def.id === 2, isGlass = def.id === 4;
@@ -117,6 +117,14 @@ export class VoxelWorld {
 
     // Her malzeme tipi için InstancedMesh (Binlerce minik küpü tek bir GPU çağrısıyla 60 FPS çizer)
     this.materials = {};
+    this._pbrProfiles = {};
+    this._seasonTexCache = { summer: {}, autumn: {}, winter: {} };
+    this._currentSeason = 'summer';
+    this._pbrEnabled = false;
+    this.streamDist = CHUNK_STREAM_DIST;
+    this.shadowDist = 28;        // Başlangıç: klasik düşük gölge mesafesi (Ayarlardan 135m'ye çıkarılabilir)
+    this.shadowsEnabled = true;
+    this.treeShadows = false;
     this.chunkMeshes = [];
     this.rimMeshes = {};     // çukur kenarı küpleri için (zemin malzemesi başına dinamik)
     this.terrain = new Terrain(scene, physicsWorld);
@@ -164,18 +172,95 @@ export class VoxelWorld {
       else if (isBrick) { roughness = 0.62; metalness = 0.04; }
       else if (isStone) { roughness = 0.52; metalness = 0.08; }
 
-      // Teardown PBR Malzeme Sistemi (Yansımalı, gerçekçi ışık ve pürüzlülük tepkisi)
-      this.materials[matDef.id] = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: makeCubeTexture(matDef),
+      // PBR profilini kaydet; oyun açılışında klasik mat görünümde başlar (parlama yok)
+      this._pbrProfiles[matDef.id] = {
         roughness,
         metalness,
+        isGlass,
+        isLamp: !!matDef.isLamp,
+        lampEmissiveIntensity: 2.2
+      };
+
+      const tex = makeCubeTexture(matDef);
+      this._seasonTexCache.summer[matDef.id] = tex;
+
+      // Klasik başlangıç (düz, yansımasız, parlamasız)
+      this.materials[matDef.id] = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: tex,
+        roughness: isGlass ? 0.35 : 0.94,
+        metalness: isIron || isGold ? 0.12 : 0.0,
         transparent: isGlass,
-        opacity: isGlass ? 0.65 : 1.0,
-        // Lamba küpleri Teardown tarzı güçlü kendi ışığıyla parlar
-        ...(matDef.isLamp ? { emissive: new THREE.Color(matDef.emissive || 0xffc066), emissiveIntensity: 2.2, roughness: 0.1 } : {})
+        opacity: isGlass ? 0.62 : 1.0,
+        ...(matDef.isLamp ? { emissive: new THREE.Color(matDef.emissive || 0xffe4a0), emissiveIntensity: 0.9, roughness: 0.5 } : {})
       });
     });
+  }
+
+  // Ayarlar menüsünden PBR / Yansıma kalitesini canlı aç/kapat
+  setPBRMode(enabled, wet = false) {
+    this._pbrEnabled = !!enabled;
+    for (const idStr of Object.keys(this.materials)) {
+      const id = Number(idStr);
+      const mat = this.materials[id];
+      const prof = this._pbrProfiles[id];
+      if (!mat || !prof) continue;
+      if (enabled) {
+        mat.roughness = wet && !prof.isGlass && !prof.isLamp ? Math.max(0.18, prof.roughness * 0.45) : prof.roughness;
+        mat.metalness = prof.metalness;
+        if (prof.isGlass) mat.opacity = 0.68;
+        if (prof.isLamp) { mat.roughness = 0.1; mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 1.4); }
+      } else {
+        mat.roughness = prof.isGlass ? 0.35 : 0.94;
+        mat.metalness = (id === PALETTE.IRON.id || id === PALETTE.GOLD.id) ? 0.12 : 0.0;
+        if (prof.isGlass) mat.opacity = 0.62;
+        if (prof.isLamp) mat.roughness = 0.5;
+      }
+      mat.needsUpdate = true;
+    }
+    if (this.terrain && this.terrain.setSurfaceQuality) {
+      this.terrain.setSurfaceQuality({ pbr: !!enabled, wet: !!wet });
+    }
+  }
+
+  // Mevsim değiştirme: Yaz / Sonbahar / Kış (ağaç yaprakları, çatılar ve zemin anında güncellenir)
+  setSeason(season = 'summer') {
+    this._currentSeason = season;
+    const overrides = {
+      autumn: {
+        [PALETTE.GRASS.id]: 0xd97706,        // sıcak sonbahar turuncusu
+        [PALETTE.DGREEN.id]: 0x9a3412,       // koyu kızıl-kahve yaprak
+        [PALETTE.CACTUS_GREEN.id]: 0xeab308  // altın sarısı tepe yaprakları
+      },
+      winter: {
+        [PALETTE.GRASS.id]: 0xe6f0fa,        // karla kaplı yapraklar
+        [PALETTE.DGREEN.id]: 0x2d5447,       // buzlu kış çamı
+        [PALETTE.CACTUS_GREEN.id]: 0xf4f8fc, // bembeyaz kar tepesi
+        [PALETTE.ROOF.id]: 0xdbe6f2          // karlı çatılar
+      }
+    };
+    const seasonMap = overrides[season] || {};
+    const watched = [PALETTE.GRASS, PALETTE.DGREEN, PALETTE.CACTUS_GREEN, PALETTE.ROOF];
+    for (const def of watched) {
+      const mat = this.materials[def.id];
+      if (!mat) continue;
+      if (season === 'summer' || seasonMap[def.id] === undefined) {
+        mat.map = this._seasonTexCache.summer[def.id];
+      } else {
+        if (!this._seasonTexCache[season][def.id]) {
+          this._seasonTexCache[season][def.id] = makeCubeTexture(def, seasonMap[def.id]);
+        }
+        mat.map = this._seasonTexCache[season][def.id];
+      }
+      mat.needsUpdate = true;
+    }
+    if (this.terrain && this.terrain.setSeason) {
+      this.terrain.setSeason(season);
+    }
+  }
+
+  forceShadowRefresh() {
+    this._cullTimer = 999;
   }
 
   // Minik Küp Ekleme
@@ -293,13 +378,15 @@ export class VoxelWorld {
       const cx = Number(parts[1]);
       const cz = Number(parts[2]);
       const mesh = new THREE.InstancedMesh(this.cubeGeo, this.materials[typeId], list.length);
-      const isGround = typeId === PALETTE.ASPHALT.id || typeId === PALETTE.GRASS.id || typeId === PALETTE.SAND.id;
+      const isGround = typeId === PALETTE.ASPHALT.id || typeId === PALETTE.SAND.id;
+      const isFoliage = typeId === PALETTE.GRASS.id || typeId === PALETTE.DGREEN.id || typeId === PALETTE.CACTUS_GREEN.id;
       // Doğu tepesindeki Zengin Villası nirengi noktasıdır; uzaktan daima görünür
       const isLandmark = (cx >= 7 && cx <= 10 && cz >= -4 && cz <= 0);
       mesh.userData = {
         cx, cz,
         center: new THREE.Vector3((cx + 0.5) * CHUNK_SIZE, 15, (cz + 0.5) * CHUNK_SIZE),
         isGround,
+        isFoliage,
         isLandmark
       };
       mesh.boundingSphere = new THREE.Sphere(mesh.userData.center, CHUNK_SIZE * 0.85 + 25);
@@ -914,8 +1001,11 @@ export class VoxelWorld {
     if (this._cullTimer >= 0.06 && camPos && this.chunkMeshes.length > 0) {
       this._cullTimer = 0;
       const camX = camPos.x, camZ = camPos.z;
-      const maxDistSq = CHUNK_STREAM_DIST * CHUNK_STREAM_DIST;
-      const shadowDistSq = 35 * 35; // 35 metre odaklanmış dinamik gölge (kasmayı ve draw call yükünü tamamen engeller)
+      const streamD = this.streamDist || CHUNK_STREAM_DIST;
+      const maxDistSq = streamD * streamD;
+      const shadowD = this.shadowDist || 0;
+      const shadowDistSq = shadowD * shadowD;
+      const shadowsOn = !!this.shadowsEnabled && shadowD > 0;
       for (let i = 0; i < this.chunkMeshes.length; i++) {
         const m = this.chunkMeshes[i];
         const u = m.userData;
@@ -932,7 +1022,14 @@ export class VoxelWorld {
           m.visible = false;
         } else {
           m.visible = true;
-          m.castShadow = !u.isGround && d2 < shadowDistSq;
+          if (!shadowsOn || u.isGround) {
+            m.castShadow = false;
+          } else if (u.isFoliage && !this.treeShadows) {
+            m.castShadow = false;
+          } else {
+            m.castShadow = d2 < shadowDistSq;
+          }
+          m.receiveShadow = shadowsOn;
         }
       }
     }
