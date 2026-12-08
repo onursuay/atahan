@@ -224,7 +224,7 @@ export class StoryManager {
       padding: 12px 24px; background: rgba(15, 23, 42, 0.95);
       color: #facc15; border: 2px solid #eab308; border-radius: 8px;
       font-size: 15px; font-weight: 800; letter-spacing: 1px;
-      cursor: pointer; pointer-events: auto; opacity: 0; z-index: 100001;
+      cursor: pointer; display: none; pointer-events: none; opacity: 0; z-index: 100001;
       box-shadow: 0 4px 24px rgba(0,0,0,0.8);
       transition: opacity 0.3s, transform 0.15s, background 0.2s;
     `;
@@ -232,7 +232,7 @@ export class StoryManager {
     skip.onmouseleave = () => { skip.style.background = 'rgba(15, 23, 42, 0.95)'; skip.style.color = '#facc15'; };
     skip.onclick = (e) => {
       e.stopPropagation();
-      sound.playUiBeep();
+      if (sound.playUiBeep) sound.playUiBeep();
       this.skipCurrentCinematic();
     };
     container.appendChild(skip);
@@ -376,6 +376,7 @@ export class StoryManager {
 
   showSkipButton(visible) {
     if (!this.skipButton) return;
+    this.skipButton.style.display = visible ? 'block' : 'none';
     this.skipButton.style.opacity = visible ? '1' : '0';
     this.skipButton.style.pointerEvents = visible ? 'auto' : 'none';
   }
@@ -1063,7 +1064,7 @@ export class StoryManager {
       this.camera.lookAt(-105.0, 1.2, 2.1);
 
       this.setMission('LİMUZİNE BİNİLİYOR...', 'David Sterling’in altın kaplama limuzini sizi bekliyor.');
-      sound.playUiBeep();
+      if (sound.playUiBeep) sound.playUiBeep();
     }
   }
 
@@ -1671,7 +1672,7 @@ export class StoryManager {
           text: 'David Sterling paramı ve silahlarımı gasp etti... Ama aklımı ve mühendisliğimi hesaba katmadı. Tasarımlar ve şemalar hazır!',
           onStart: () => {
             this.workshopStage = 'blueprint';
-            sound.playUiBeep();
+            if (sound.playUiBeep) sound.playUiBeep();
             sound.playSaberOn();
           }
         },
@@ -1885,21 +1886,21 @@ export class StoryManager {
           }
           this.camera.position.set(378.0, vy + 1.9, vz - 2.5);
           this.camera.lookAt(383.0, vy + 1.5, vz);
-          sound.playUiBeep();
+          if (sound.playUiBeep) sound.playUiBeep();
         }
       },
       {
         speaker: 'police', name: 'POLİS ŞEFİ', color: '#38bdf8',
         text: 'David Sterling bu şehrin en büyük vergi mükellefi ve özel dokunulmazlığı var! Ona saldırmak için hiçbir yasal ruhsatın ve izin belgen yok!',
         onStart: () => {
-          sound.playUiBeep();
+          if (sound.playUiBeep) sound.playUiBeep();
         }
       },
       {
         speaker: 'police', name: 'POLİS ŞEFİ', color: '#38bdf8',
         text: 'Eğer ona saldırırsan ya da canına kast edersen devasa para cezalarına çarptırılırsın ve EN AZ 7 YIL ağır hapis cezası alırsın!',
         onStart: () => {
-          sound.playUiBeep();
+          if (sound.playUiBeep) sound.playUiBeep();
         }
       },
       {
@@ -1914,14 +1915,14 @@ export class StoryManager {
         speaker: 'player', name: 'OYUNCU', color: '#38bdf8',
         text: '...Anlaşıldı memur bey. Kanunlara saygılıyım. Geri çekiliyorum.',
         onStart: () => {
-          sound.playUiBeep();
+          if (sound.playUiBeep) sound.playUiBeep();
         }
       },
       {
         speaker: 'police', name: 'POLİS ŞEFİ', color: '#38bdf8',
         text: 'Akıllıca bir karar evlat. Şimdi polis aracına bin, seni evine bırakıyoruz. Ve sakın bir daha buraya yaklaşma!',
         onStart: () => {
-          sound.playUiBeep();
+          if (sound.playUiBeep) sound.playUiBeep();
         }
       }
     ], () => {
@@ -2080,7 +2081,7 @@ export class StoryManager {
         speaker: 'player_determined', name: 'OYUNCU (YENİ SÜPER SİLAH)', color: '#38bdf8',
         text: 'Demek kanunların arkasına saklanıyorsun David... Bakalım arkasında durduğun hiçbir zırh ve duvar bu silahın gücüne dayanabilecek mi!',
         onStart: () => {
-          sound.playUiBeep();
+          if (sound.playUiBeep) sound.playUiBeep();
         }
       }
     ], () => {

@@ -1,12 +1,17 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CAR PARKING MULTIPLAYER TARZI CANLI AYARLAR & GRAFİK / HAVA DURUMU SİSTEMİ
-//  • Sağ en üst çapraz köşede küçük ayarlar (⚙️) tuşu — oyun açıkken her an erişilir.
-//  • Tıklanınca kompakt, şeffaf küçük menü açılır; oyun kapanmaz, arkada canlı devam eder.
-//  • Oyun ilk açıldığında tam eski klasik görünümde başlar (parlama yok, PBR yok, düşük gölge).
-//  • Ayarlardan Gölgeler en üst seviyeye (ULTRA) çıkarıldığında oyun kalitesi dramatik
-//    biçimde yükselir ve gölgeler, yansımalar, ışıklar son derece gerçekçi olur.
+//  • Sol en üst köşede minik ayarlar (⚙️) butonu — menüde ve oyun sırasında her an erişilir [O].
+//  • Tıklanınca oyuncunun karşısında ayarlar penceresi açılır; oyun kapanmaz, arkada devam eder.
+//  • Oyun HER açılışta "Düşük" modda başlar (kasmaz). Düşük / Orta / Yüksek / Ultra modları ya da
+//    gölge, yansıma, parlama (bloom), dinamik ışık, partikül, bulut, su dalgası, çözünürlük,
+//    görüş mesafesi, FPS limiti tek tek ayarlanabilir.
 //  • Gece / Gün Batımı / Gündüz, Yaz / Sonbahar / Kış (Karlı), Yağmur & Sis modları.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -242,23 +247,69 @@ class WeatherEffects {
   }
 }
 
+// ── CAR PARKING TARZI KALİTE MODLARI ────────────────────────────────────────
+// Oyun HER açılışta "Düşük" modda başlar (kasmaz). Oyuncu isterse Orta / Yüksek / Ultra seçer
+// ya da her efekti tek tek açıp kapatır.
+const PRESETS = {
+  low:    { shadowLevel: 'low',    resolution: 0.8,     drawDistance: 150, reflections: 'off',    bloom: 'off',  sunFlare: false, dynamicLights: 'low',    particles: 'low',    clouds: false, waves: false, cinematicTone: false },
+  medium: { shadowLevel: 'medium', resolution: 1.0,     drawDistance: 210, reflections: 'medium', bloom: 'off',  sunFlare: false, dynamicLights: 'medium', particles: 'medium', clouds: true,  waves: true,  cinematicTone: true },
+  high:   { shadowLevel: 'high',   resolution: 'high',  drawDistance: 270, reflections: 'high',   bloom: 'low',  sunFlare: true,  dynamicLights: 'high',   particles: 'high',   clouds: true,  waves: true,  cinematicTone: true },
+  ultra:  { shadowLevel: 'ultra',  resolution: 'ultra', drawDistance: 340, reflections: 'high',   bloom: 'high', sunFlare: true,  dynamicLights: 'ultra',  particles: 'high',   clouds: true,  waves: true,  cinematicTone: true }
+};
+const PRESET_KEYS = Object.keys(PRESETS.low);
+const LIGHT_POOL = { off: 0, low: 2, medium: 4, high: 6, ultra: 8 };
+const PARTICLE_CAP = { low: 70, medium: 150, high: 260 };
+const PRESET_NAMES = { low: 'DÜŞÜK', medium: 'ORTA', high: 'YÜKSEK', ultra: 'ULTRA', custom: 'ÖZEL' };
+
+const UI_SPEC = {
+  graphics: [
+    { type: 'preset' },
+    { type: 'range', key: 'resolution', label: 'ÇÖZÜNÜRLÜK', min: 0.5, max: 2, step: 0.05, fmt: v => `${Math.round(v * 100)}%` },
+    { type: 'range', key: 'drawDistance', label: 'GÖRÜŞ MESAFESİ', min: 80, max: 360, step: 10, fmt: v => `${v} m` },
+    { type: 'seg', key: 'fpsLimit', label: 'FPS LİMİTİ', opts: [[30, '30'], [60, '60'], [0, 'Sınırsız']] },
+    { type: 'toggle', key: 'cinematicTone', label: '🎬 Sinematik Renk (HDR)' },
+    { type: 'toggle', key: 'showFps', label: '📊 FPS Göstergesi' }
+  ],
+  effects: [
+    { type: 'seg', key: 'shadowLevel', label: '🌗 GÖLGELER', opts: [['off', 'Kapalı'], ['low', 'Düşük'], ['medium', 'Orta'], ['high', 'Yüksek'], ['ultra', 'Ultra']] },
+    { type: 'seg', key: 'reflections', label: '🪞 YANSIMALAR', opts: [['off', 'Kapalı'], ['medium', 'Orta'], ['high', 'Yüksek']] },
+    { type: 'seg', key: 'bloom', label: '✨ PARLAMA (BLOOM)', opts: [['off', 'Kapalı'], ['low', 'Düşük'], ['high', 'Yüksek']] },
+    { type: 'seg', key: 'dynamicLights', label: '💡 DİNAMİK IŞIKLAR', opts: [['off', 'Kapalı'], ['low', 'Düşük'], ['medium', 'Orta'], ['high', 'Yüksek'], ['ultra', 'Ultra']] },
+    { type: 'seg', key: 'particles', label: '💥 PARTİKÜL EFEKTLERİ', opts: [['low', 'Düşük'], ['medium', 'Orta'], ['high', 'Yüksek']] },
+    { type: 'toggle', key: 'sunFlare', label: '☀️ Güneş Işını & Lens Parlaması' },
+    { type: 'toggle', key: 'clouds', label: '☁️ Bulutlar' },
+    { type: 'toggle', key: 'waves', label: '🌊 Su Dalgaları' }
+  ],
+  world: [
+    { type: 'seg', key: 'timeMode', label: 'ZAMAN', opts: [['day', '☀️ Gündüz'], ['sunset', '🌅 Akşam'], ['night', '🌙 Gece']] },
+    { type: 'toggle', key: 'autoCycle', label: '🔄 Otomatik Gece-Gündüz' },
+    { type: 'seg', key: 'season', label: 'MEVSİM', opts: [['summer', '☀️ Yaz'], ['autumn', '🍂 Sonbahar'], ['winter', '❄️ Kış']] },
+    { type: 'seg', key: 'weather', label: 'HAVA DURUMU', opts: [['clear', '🌤️ Açık'], ['snow', '❄️ Karlı'], ['rain', '🌧️ Yağmur'], ['fog', '🌫️ Sisli']] }
+  ]
+};
+
 // ── ANA AYARLAR YÖNETİCİSİ ───────────────────────────────────────────────────
 export class GraphicsSettings {
   constructor(ctx) {
-    this.ctx = ctx; // { scene, camera, renderer, sunLight, ambientLight, hemiLight, voxelWorld, getDayNight, getWaterMat, getSound, getFirstPerson, setFirstPerson, getMouseSens, setMouseSens, setBaseFov }
+    // ctx: { scene, camera, renderer, sunLight, voxelWorld, getDayNight, getWaterMat, getSound, getFirstPerson,
+    //        setFirstPerson, getMouseSens, setMouseSens, setBaseFov, getLightPool, getParticles, getClouds, onClose }
+    this.ctx = ctx;
     this.isOpen = false;
     this.activeTab = 'graphics';
     this.shadowUpdateInterval = 3;
-
-    // Başlangıç: Tam eski klasik ayarlar (parlama yok, PBR yok, hafif/düşük gölge, akıcı klasik kalite)
+    this.bloomActive = false;
+    this.composer = null;
     this.state = this._defaultState();
-
     this.weatherFX = new WeatherEffects(ctx.scene);
 
-    // FPS sayacı
     this._fpsFrames = 0;
     this._fpsTime = 0;
     this._fpsValue = 60;
+
+    this._optLookup = {};
+    for (const tab of Object.values(UI_SPEC)) {
+      for (const it of tab) if (it.opts) this._optLookup[it.key] = it.opts;
+    }
 
     this._injectStyles();
     this._buildUI();
@@ -268,590 +319,261 @@ export class GraphicsSettings {
 
   _defaultState() {
     return {
-      preset: 'low',           // 'low' (Klasik) | 'medium' | 'high' | 'ultra' | 'custom'
-      shadowLevel: 'low',      // 'off' | 'low' | 'medium' | 'high' | 'ultra'
-      resolution: 0.9,         // 0.6 .. 2.0
-      drawDistance: 180,       // 100 .. 360
-      pbrReflections: false,   // Başlangıçta KAPALI (eski mat görünüm)
-      sunFlare: false,         // Başlangıçta KAPALI (parlama efekti yok)
-      cinematicTone: false,    // Başlangıçta KAPALI (NoToneMapping)
+      preset: 'low',
+      ...PRESETS.low,
+      fpsLimit: 60,
       showFps: false,
-      timeMode: 'day',         // 'day' | 'sunset' | 'night'
+      timeMode: 'day',
       autoCycle: false,
-      season: 'summer',        // 'summer' | 'autumn' | 'winter'
-      weather: 'clear',        // 'clear' | 'snow' | 'rain' | 'fog'
+      season: 'summer',
+      weather: 'clear',
       fov: 70
     };
   }
+
+  _resolveResolution(v) {
+    const dpr = window.devicePixelRatio || 1;
+    if (v === 'high') return Math.min(1.5, Math.max(1.2, dpr));
+    if (v === 'ultra') return Math.min(2.0, Math.max(1.5, dpr));
+    return v;
+  }
+
+  // Ana döngünün okuduğu hafif efekt bayrakları
+  get fx() {
+    const p = this.state.particles;
+    return {
+      leaves: p !== 'low',
+      fountainRate: p === 'low' ? 0.35 : (p === 'medium' ? 0.7 : 1),
+      waves: !!this.state.waves
+    };
+  }
+  get fpsLimit() { return this.state.fpsLimit || 0; }
 
   _injectStyles() {
     if (document.getElementById('cpm-settings-styles')) return;
     const style = document.createElement('style');
     style.id = 'cpm-settings-styles';
     style.textContent = `
-      body.intro #cpm-settings-btn,
-      body.intro #cpm-settings-panel,
-      body.intro #cpm-fps-badge,
       body.story-cinematic #cpm-settings-btn,
-      body.story-cinematic #cpm-settings-panel {
-        display: none !important;
-      }
+      body.story-cinematic #cpm-settings-panel { display: none !important; }
 
-      /* Sağ en üst çapraz köşe — Car Parking tarzı küçük Ayarlar tuşu */
+      /* Sol en üst köşe: Car Parking tarzı minik ayarlar butonu (oyun açıkken ve menüde her zaman) */
       #cpm-settings-btn {
-        position: fixed;
-        top: 12px;
-        right: 12px;
-        z-index: 140;
-        width: 42px;
-        height: 42px;
-        border-radius: 10px;
-        background: rgba(15, 23, 42, 0.82);
-        border: 2px solid rgba(148, 163, 184, 0.45);
+        position: fixed; top: 12px; left: 12px; z-index: 231;
+        width: 40px; height: 40px; border-radius: 10px;
+        background: rgba(15, 23, 42, 0.85);
+        border: 2px solid rgba(148, 163, 184, 0.5);
         box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
-        color: #f8fafc;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        pointer-events: auto;
-        backdrop-filter: blur(6px);
-        transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+        color: #f8fafc; display: flex; align-items: center; justify-content: center;
+        cursor: pointer; pointer-events: auto;
+        transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
       }
-      #cpm-settings-btn:hover {
-        background: rgba(30, 41, 59, 0.94);
-        border-color: #f59e0b;
-        box-shadow: 0 4px 18px rgba(245, 158, 11, 0.35);
-        transform: scale(1.06);
-      }
-      #cpm-settings-btn.open {
-        background: linear-gradient(135deg, #f59e0b, #d97706);
-        border-color: #fde68a;
-        box-shadow: 0 0 18px rgba(245, 158, 11, 0.55);
-      }
-      #cpm-settings-btn svg {
-        width: 22px;
-        height: 22px;
-        transition: transform 0.35s ease;
-      }
+      #cpm-settings-btn:hover { background: rgba(30, 41, 59, 0.95); border-color: #f59e0b; transform: scale(1.06); }
+      #cpm-settings-btn.open { background: linear-gradient(135deg, #f59e0b, #d97706); border-color: #fde68a; }
+      #cpm-settings-btn svg { width: 22px; height: 22px; transition: transform 0.3s ease; }
       #cpm-settings-btn:hover svg { transform: rotate(45deg); }
       #cpm-settings-btn.open svg { transform: rotate(90deg); }
 
-      /* FPS sayacı */
       #cpm-fps-badge {
-        position: fixed;
-        top: 14px;
-        right: 62px;
-        z-index: 138;
-        padding: 4px 9px;
-        border-radius: 6px;
-        background: rgba(15, 23, 42, 0.78);
-        border: 1px solid rgba(74, 222, 128, 0.45);
-        color: #4ade80;
-        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-        font-size: 11px;
-        font-weight: 800;
-        letter-spacing: 0.5px;
-        pointer-events: none;
-        display: none;
+        position: fixed; top: 20px; left: 60px; z-index: 229;
+        padding: 3px 8px; border-radius: 6px;
+        background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(74, 222, 128, 0.45);
+        color: #4ade80; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font-size: 11px; font-weight: 800; pointer-events: none; display: none;
       }
       #cpm-fps-badge.show { display: block; }
 
-      /* Car Parking tarzı küçük, arka planı kapatmayan canlı ayarlar penceresi */
+      /* Oyuncunun tam karşısında açılan ayarlar penceresi (oyun arkada devam eder) */
       #cpm-settings-panel {
-        position: fixed;
-        top: 62px;
-        right: 12px;
-        z-index: 139;
-        width: 332px;
-        max-height: calc(100vh - 76px);
-        display: none;
-        flex-direction: column;
-        background: rgba(13, 19, 31, 0.88);
-        border: 1.5px solid rgba(148, 163, 184, 0.32);
-        border-radius: 14px;
-        box-shadow: 0 16px 42px rgba(0, 0, 0, 0.65);
-        backdrop-filter: blur(10px);
-        color: #f1f5f9;
-        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-        overflow: hidden;
-        pointer-events: auto;
-        user-select: none;
+        position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+        z-index: 230; width: min(580px, 94vw); max-height: 88vh;
+        display: none; flex-direction: column;
+        background: rgba(12, 18, 30, 0.96);
+        border: 1.5px solid rgba(148, 163, 184, 0.35); border-radius: 16px;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+        color: #f1f5f9; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        overflow: hidden; pointer-events: auto; user-select: none;
       }
-      #cpm-settings-panel.open {
-        display: flex;
-        animation: cpmPop 0.16s ease-out;
-      }
-      @keyframes cpmPop {
-        from { opacity: 0; transform: translateY(-6px) scale(0.97); }
-        to   { opacity: 1; transform: translateY(0) scale(1); }
-      }
+      #cpm-settings-panel.open { display: flex; animation: cpmFade 0.14s ease-out; }
+      @keyframes cpmFade { from { opacity: 0; } to { opacity: 1; } }
 
-      .cpm-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 10px 13px;
-        background: linear-gradient(90deg, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.92));
-        border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-      }
-      .cpm-title-wrap {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-      .cpm-title {
-        font-size: 13px;
-        font-weight: 800;
-        letter-spacing: 0.7px;
-        color: #f8fafc;
-      }
-      .cpm-quality-pill {
-        font-size: 10px;
-        font-weight: 800;
-        padding: 2px 7px;
-        border-radius: 999px;
-        background: rgba(59, 130, 246, 0.22);
-        border: 1px solid rgba(96, 165, 250, 0.5);
-        color: #93c5fd;
-        text-transform: uppercase;
-      }
-      .cpm-quality-pill.ultra {
-        background: rgba(245, 158, 11, 0.24);
-        border-color: rgba(251, 191, 36, 0.7);
-        color: #fde68a;
-      }
-      .cpm-header-right {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-      .cpm-live-fps {
-        font-size: 11px;
-        font-weight: 700;
-        color: #4ade80;
-      }
-      .cpm-close {
-        width: 26px;
-        height: 26px;
-        border-radius: 7px;
-        border: 1px solid rgba(148, 163, 184, 0.3);
-        background: rgba(30, 41, 59, 0.8);
-        color: #cbd5e1;
-        font-size: 14px;
-        font-weight: 700;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .cpm-close:hover {
-        background: #dc2626;
-        border-color: #f87171;
-        color: #fff;
-      }
+      .cpm-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px;
+        background: linear-gradient(90deg, #1e293b, #0f172a); border-bottom: 1px solid rgba(148, 163, 184, 0.2); }
+      .cpm-title-wrap { display: flex; align-items: center; gap: 10px; }
+      .cpm-title { font-size: 15px; font-weight: 900; letter-spacing: 1px; }
+      .cpm-quality-pill { font-size: 10px; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+        background: rgba(59, 130, 246, 0.22); border: 1px solid rgba(96, 165, 250, 0.5); color: #93c5fd; }
+      .cpm-quality-pill.ultra { background: rgba(245, 158, 11, 0.24); border-color: rgba(251, 191, 36, 0.7); color: #fde68a; }
+      .cpm-header-right { display: flex; align-items: center; gap: 10px; }
+      .cpm-live-fps { font-size: 12px; font-weight: 800; color: #4ade80; }
+      .cpm-close { width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.35);
+        background: #1e293b; color: #cbd5e1; font-size: 15px; font-weight: 800; cursor: pointer; }
+      .cpm-close:hover { background: #dc2626; border-color: #f87171; color: #fff; }
 
-      /* Sekmeler (CPM stil) */
-      .cpm-tabs {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 4px;
-        padding: 7px 10px;
-        background: rgba(15, 23, 42, 0.65);
-        border-bottom: 1px solid rgba(148, 163, 184, 0.15);
-      }
-      .cpm-tab {
-        padding: 6px 4px;
-        border-radius: 8px;
-        border: 1px solid transparent;
-        background: transparent;
-        color: #94a3b8;
-        font-size: 11px;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.14s ease;
-      }
-      .cpm-tab:hover {
-        color: #e2e8f0;
-        background: rgba(51, 65, 85, 0.45);
-      }
-      .cpm-tab.active {
-        background: linear-gradient(180deg, #f59e0b, #d97706);
-        color: #0f172a;
-        border-color: #fcd34d;
-        box-shadow: 0 2px 10px rgba(245, 158, 11, 0.3);
-      }
+      .cpm-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 9px 14px;
+        background: rgba(15, 23, 42, 0.8); border-bottom: 1px solid rgba(148, 163, 184, 0.15); }
+      .cpm-tab { padding: 8px 4px; border-radius: 9px; border: 1px solid transparent; background: transparent;
+        color: #94a3b8; font-size: 12px; font-weight: 800; cursor: pointer; }
+      .cpm-tab:hover { color: #e2e8f0; background: rgba(51, 65, 85, 0.5); }
+      .cpm-tab.active { background: linear-gradient(180deg, #f59e0b, #d97706); color: #0f172a; border-color: #fcd34d; }
 
-      /* İçerik alanı */
-      .cpm-body {
-        padding: 10px 12px 12px;
-        overflow-y: auto;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-      .cpm-body::-webkit-scrollbar { width: 5px; }
+      .cpm-body { padding: 12px 16px 14px; overflow-y: auto; }
+      .cpm-body::-webkit-scrollbar { width: 6px; }
       .cpm-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 4px; }
-
-      .cpm-pane { display: none; flex-direction: column; gap: 10px; }
+      .cpm-pane { display: none; flex-direction: column; gap: 9px; }
       .cpm-pane.active { display: flex; }
 
-      .cpm-group {
-        background: rgba(30, 41, 59, 0.55);
-        border: 1px solid rgba(148, 163, 184, 0.16);
-        border-radius: 10px;
-        padding: 9px 10px;
-        display: flex;
-        flex-direction: column;
-        gap: 7px;
-      }
-      .cpm-label-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        font-size: 11px;
-        font-weight: 700;
-        color: #cbd5e1;
-      }
-      .cpm-val {
-        color: #fbbf24;
-        font-weight: 800;
-        font-size: 11px;
-      }
-      .cpm-subhint {
-        font-size: 10px;
-        color: #94a3b8;
-        line-height: 1.35;
-      }
+      .cpm-group { background: rgba(30, 41, 59, 0.6); border: 1px solid rgba(148, 163, 184, 0.16);
+        border-radius: 11px; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; }
+      .cpm-label-row { display: flex; align-items: center; justify-content: space-between;
+        font-size: 12px; font-weight: 800; color: #cbd5e1; letter-spacing: 0.4px; }
+      .cpm-val { color: #fbbf24; font-weight: 900; font-size: 12px; }
+      .cpm-subhint { font-size: 11px; color: #94a3b8; line-height: 1.4; }
 
-      /* Çoklu seçim çubukları (CPM buton sıraları) */
-      .cpm-seg {
-        display: grid;
-        gap: 4px;
-      }
-      .cpm-seg-3 { grid-template-columns: repeat(3, 1fr); }
-      .cpm-seg-4 { grid-template-columns: repeat(4, 1fr); }
-      .cpm-seg-5 { grid-template-columns: repeat(5, 1fr); }
+      .cpm-seg { display: grid; gap: 5px; }
+      .cpm-opt-btn { padding: 7px 3px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.25);
+        background: rgba(15, 23, 42, 0.8); color: #cbd5e1; font-size: 11.5px; font-weight: 700;
+        cursor: pointer; text-align: center; white-space: nowrap; }
+      .cpm-opt-btn:hover { background: rgba(51, 65, 85, 0.9); color: #fff; }
+      .cpm-opt-btn.active { background: linear-gradient(180deg, #3b82f6, #2563eb); border-color: #93c5fd; color: #fff; }
+      .cpm-opt-btn.active-gold { background: linear-gradient(180deg, #f59e0b, #d97706); border-color: #fde68a; color: #0f172a; }
 
-      .cpm-opt-btn {
-        padding: 6px 3px;
-        border-radius: 7px;
-        border: 1px solid rgba(148, 163, 184, 0.24);
-        background: rgba(15, 23, 42, 0.72);
-        color: #cbd5e1;
-        font-size: 10.5px;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.13s ease;
-        text-align: center;
-        white-space: nowrap;
-      }
-      .cpm-opt-btn:hover {
-        background: rgba(51, 65, 85, 0.85);
-        color: #fff;
-      }
-      .cpm-opt-btn.active {
-        background: linear-gradient(180deg, #3b82f6, #2563eb);
-        border-color: #93c5fd;
-        color: #fff;
-        box-shadow: 0 2px 8px rgba(37, 99, 235, 0.45);
-      }
-      .cpm-opt-btn.active-gold {
-        background: linear-gradient(180deg, #f59e0b, #d97706);
-        border-color: #fde68a;
-        color: #0f172a;
-        box-shadow: 0 2px 10px rgba(245, 158, 11, 0.45);
-      }
+      .cpm-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .cpm-toggle-name { font-size: 12.5px; font-weight: 700; color: #e2e8f0; }
+      .cpm-switch { position: relative; width: 44px; height: 23px; border-radius: 999px; flex-shrink: 0;
+        background: #334155; border: 1px solid rgba(148, 163, 184, 0.35); cursor: pointer; }
+      .cpm-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px;
+        border-radius: 50%; background: #e2e8f0; transition: transform 0.15s ease; }
+      .cpm-switch.on { background: #22c55e; border-color: #86efac; }
+      .cpm-switch.on::after { transform: translateX(21px); background: #fff; }
 
-      /* Aç/Kapa Toggle satırları */
-      .cpm-toggle-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 3px 0;
-      }
-      .cpm-toggle-name {
-        font-size: 11.5px;
-        font-weight: 600;
-        color: #e2e8f0;
-      }
-      .cpm-switch {
-        position: relative;
-        width: 42px;
-        height: 22px;
-        border-radius: 999px;
-        background: rgba(51, 65, 85, 0.9);
-        border: 1px solid rgba(148, 163, 184, 0.3);
-        cursor: pointer;
-        transition: background 0.18s ease, border-color 0.18s ease;
-        flex-shrink: 0;
-      }
-      .cpm-switch::after {
-        content: '';
-        position: absolute;
-        top: 2px;
-        left: 2px;
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        background: #e2e8f0;
-        transition: transform 0.18s ease;
-      }
-      .cpm-switch.on {
-        background: #22c55e;
-        border-color: #86efac;
-      }
-      .cpm-switch.on::after {
-        transform: translateX(20px);
-        background: #fff;
-      }
-
-      /* Slider */
-      .cpm-range {
-        width: 100%;
-        accent-color: #f59e0b;
-        cursor: pointer;
-        height: 5px;
-      }
-
-      .cpm-reset-btn {
-        width: 100%;
-        padding: 8px;
-        border-radius: 8px;
-        border: 1px solid rgba(248, 113, 113, 0.45);
-        background: rgba(127, 29, 29, 0.45);
-        color: #fecaca;
-        font-size: 11px;
-        font-weight: 700;
-        cursor: pointer;
-        transition: background 0.15s ease;
-      }
-      .cpm-reset-btn:hover {
-        background: rgba(185, 28, 28, 0.72);
-        color: #fff;
-      }
-
-      .cpm-footer-tip {
-        font-size: 10px;
-        color: #94a3b8;
-        text-align: center;
-        padding: 6px 10px 8px;
-        background: rgba(15, 23, 42, 0.55);
-        border-top: 1px solid rgba(148, 163, 184, 0.14);
-      }
+      .cpm-range { width: 100%; accent-color: #f59e0b; cursor: pointer; }
+      .cpm-reset-btn { width: 100%; padding: 10px; border-radius: 9px; border: 1px solid rgba(248, 113, 113, 0.45);
+        background: rgba(127, 29, 29, 0.5); color: #fecaca; font-size: 12px; font-weight: 800; cursor: pointer; }
+      .cpm-reset-btn:hover { background: rgba(185, 28, 28, 0.8); color: #fff; }
+      .cpm-footer-tip { font-size: 11px; color: #94a3b8; text-align: center; padding: 8px 12px;
+        background: rgba(15, 23, 42, 0.7); border-top: 1px solid rgba(148, 163, 184, 0.14); }
     `;
     document.head.appendChild(style);
   }
 
+  _renderItem(it) {
+    if (it.type === 'preset') {
+      return `
+        <div class="cpm-group">
+          <div class="cpm-label-row"><span>GRAFİK KALİTESİ</span><span class="cpm-val" id="cpm-preset-val">Düşük</span></div>
+          <div class="cpm-seg" style="grid-template-columns: repeat(4, 1fr);">
+            <button class="cpm-opt-btn" data-preset="low">Düşük</button>
+            <button class="cpm-opt-btn" data-preset="medium">Orta</button>
+            <button class="cpm-opt-btn" data-preset="high">Yüksek</button>
+            <button class="cpm-opt-btn" data-preset="ultra">Ultra</button>
+          </div>
+          <div class="cpm-subhint">Oyun her açılışta <b>Düşük</b> modda başlar (kasmaz). En yüksek görüntü için <b>Ultra</b>'yı seç.</div>
+        </div>`;
+    }
+    if (it.type === 'range') {
+      return `
+        <div class="cpm-group">
+          <div class="cpm-label-row"><span>${it.label}</span><span class="cpm-val" id="cpm-val-${it.key}"></span></div>
+          <input class="cpm-range" type="range" data-key="${it.key}" min="${it.min}" max="${it.max}" step="${it.step}" />
+        </div>`;
+    }
+    if (it.type === 'seg') {
+      return `
+        <div class="cpm-group">
+          <div class="cpm-label-row"><span>${it.label}</span><span class="cpm-val" id="cpm-val-${it.key}"></span></div>
+          <div class="cpm-seg" style="grid-template-columns: repeat(${it.opts.length}, 1fr);">
+            ${it.opts.map(([v, l]) => `<button class="cpm-opt-btn" data-key="${it.key}" data-val="${v}">${l}</button>`).join('')}
+          </div>
+        </div>`;
+    }
+    if (it.type === 'toggle') {
+      return `
+        <div class="cpm-group">
+          <div class="cpm-toggle-row"><span class="cpm-toggle-name">${it.label}</span><button class="cpm-switch" data-key="${it.key}"></button></div>
+        </div>`;
+    }
+    return '';
+  }
+
   _buildUI() {
-    // 1. Sağ en üst köşe ayarlar tuşu
     const btn = document.createElement('button');
     btn.id = 'cpm-settings-btn';
-    btn.title = 'Ayarlar [O] — Oyun arkada devam eder';
+    btn.title = 'Ayarlar [O]';
     btn.innerHTML = `
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="3.2"></circle>
         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-      </svg>
-    `;
+      </svg>`;
     document.body.appendChild(btn);
     this.btnEl = btn;
 
-    // 2. FPS rozeti
     const fpsBadge = document.createElement('div');
     fpsBadge.id = 'cpm-fps-badge';
     fpsBadge.textContent = '60 FPS';
     document.body.appendChild(fpsBadge);
     this.fpsBadgeEl = fpsBadge;
 
-    // 3. Kompakt Car Parking ayarlar paneli
+    const pane = (name) => UI_SPEC[name].map(it => this._renderItem(it)).join('');
     const panel = document.createElement('div');
     panel.id = 'cpm-settings-panel';
     panel.innerHTML = `
       <div class="cpm-header">
         <div class="cpm-title-wrap">
           <span class="cpm-title">⚙️ AYARLAR</span>
-          <span class="cpm-quality-pill" id="cpm-preset-pill">KLASİK</span>
+          <span class="cpm-quality-pill" id="cpm-preset-pill">DÜŞÜK</span>
         </div>
         <div class="cpm-header-right">
           <span class="cpm-live-fps" id="cpm-panel-fps">60 FPS</span>
-          <button class="cpm-close" id="cpm-close-btn" title="Kapat [O]">✕</button>
+          <button class="cpm-close" id="cpm-close-btn" title="Kapat [O / ESC]">✕</button>
         </div>
       </div>
-
       <div class="cpm-tabs">
         <button class="cpm-tab active" data-tab="graphics">🎮 GRAFİK</button>
-        <button class="cpm-tab" data-tab="world">🌦️ HAVA & ZAMAN</button>
+        <button class="cpm-tab" data-tab="effects">✨ EFEKTLER</button>
+        <button class="cpm-tab" data-tab="world">🌦️ HAVA</button>
         <button class="cpm-tab" data-tab="controls">🔊 KONTROL</button>
       </div>
-
       <div class="cpm-body">
-        <!-- GRAFİK SEKMESİ -->
-        <div class="cpm-pane active" data-pane="graphics">
-          <div class="cpm-group">
-            <div class="cpm-label-row">
-              <span>GRAFİK KALİTESİ</span>
-              <span class="cpm-val" id="cpm-preset-val">Klasik</span>
-            </div>
-            <div class="cpm-seg cpm-seg-4" id="cpm-preset-btns">
-              <button class="cpm-opt-btn active" data-preset="low">Düşük</button>
-              <button class="cpm-opt-btn" data-preset="medium">Orta</button>
-              <button class="cpm-opt-btn" data-preset="high">Yüksek</button>
-              <button class="cpm-opt-btn" data-preset="ultra">Ultra</button>
-            </div>
-          </div>
-
-          <div class="cpm-group">
-            <div class="cpm-toggle-row">
-              <span class="cpm-toggle-name">🌗 Gölgeler</span>
-              <button class="cpm-switch on" id="cpm-shadow-toggle" aria-label="Gölgeleri Aç/Kapat"></button>
-            </div>
-            <div class="cpm-seg cpm-seg-5" id="cpm-shadow-btns">
-              ${SHADOW_LEVELS.map(s => `<button class="cpm-opt-btn" data-shadow="${s.id}">${s.label}</button>`).join('')}
-            </div>
-            <div class="cpm-subhint" id="cpm-shadow-hint">
-              Düşük: hafif klasik gölgeler. Ultra: en üst kalite ve gerçekçi gölgeler!
-            </div>
-          </div>
-
-          <div class="cpm-group">
-            <div class="cpm-label-row">
-              <span>ÇÖZÜNÜRLÜK</span>
-              <span class="cpm-val" id="cpm-res-val">90%</span>
-            </div>
-            <input class="cpm-range" id="cpm-res-slider" type="range" min="0.6" max="2.0" step="0.1" value="0.9" />
-
-            <div class="cpm-label-row" style="margin-top:4px;">
-              <span>GÖRÜŞ MESAFESİ</span>
-              <span class="cpm-val" id="cpm-dist-val">180 m</span>
-            </div>
-            <input class="cpm-range" id="cpm-dist-slider" type="range" min="100" max="360" step="10" value="180" />
-          </div>
-
-          <div class="cpm-group">
-            <div class="cpm-toggle-row">
-              <span class="cpm-toggle-name">✨ Yansıma & PBR Kalitesi</span>
-              <button class="cpm-switch" id="cpm-pbr-toggle"></button>
-            </div>
-            <div class="cpm-toggle-row">
-              <span class="cpm-toggle-name">☀️ Parlama & Güneş Efekti</span>
-              <button class="cpm-switch" id="cpm-flare-toggle"></button>
-            </div>
-            <div class="cpm-toggle-row">
-              <span class="cpm-toggle-name">🎬 Sinematik Renk (HDR)</span>
-              <button class="cpm-switch" id="cpm-tone-toggle"></button>
-            </div>
-            <div class="cpm-toggle-row">
-              <span class="cpm-toggle-name">📊 FPS Göstergesi</span>
-              <button class="cpm-switch" id="cpm-fps-toggle"></button>
-            </div>
-          </div>
-        </div>
-
-        <!-- HAVA & ZAMAN SEKMESİ -->
-        <div class="cpm-pane" data-pane="world">
-          <div class="cpm-group">
-            <div class="cpm-label-row">
-              <span>ZAMAN / SAAT</span>
-              <span class="cpm-val" id="cpm-time-val">Gündüz</span>
-            </div>
-            <div class="cpm-seg cpm-seg-3" id="cpm-time-btns">
-              <button class="cpm-opt-btn active" data-time="day">☀️ Gündüz</button>
-              <button class="cpm-opt-btn" data-time="sunset">🌅 Akşam</button>
-              <button class="cpm-opt-btn" data-time="night">🌙 Gece</button>
-            </div>
-            <div class="cpm-toggle-row" style="margin-top:2px;">
-              <span class="cpm-toggle-name">🔄 Otomatik Gece-Gündüz</span>
-              <button class="cpm-switch" id="cpm-cycle-toggle"></button>
-            </div>
-          </div>
-
-          <div class="cpm-group">
-            <div class="cpm-label-row">
-              <span>MEVSİM</span>
-              <span class="cpm-val" id="cpm-season-val">Yaz</span>
-            </div>
-            <div class="cpm-seg cpm-seg-3" id="cpm-season-btns">
-              <button class="cpm-opt-btn active" data-season="summer">☀️ Yaz</button>
-              <button class="cpm-opt-btn" data-season="autumn">🍂 Sonbahar</button>
-              <button class="cpm-opt-btn" data-season="winter">❄️ Kış</button>
-            </div>
-            <div class="cpm-subhint">
-              Ağaçlar, zemin ve gökyüzü seçtiğin mevsime anında uyum sağlar.
-            </div>
-          </div>
-
-          <div class="cpm-group">
-            <div class="cpm-label-row">
-              <span>HAVA DURUMU</span>
-              <span class="cpm-val" id="cpm-weather-val">Açık</span>
-            </div>
-            <div class="cpm-seg cpm-seg-4" id="cpm-weather-btns">
-              <button class="cpm-opt-btn active" data-weather="clear">🌤️ Açık</button>
-              <button class="cpm-opt-btn" data-weather="snow">❄️ Karlı</button>
-              <button class="cpm-opt-btn" data-weather="rain">🌧️ Yağmur</button>
-              <button class="cpm-opt-btn" data-weather="fog">🌫️ Sisli</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- KONTROL & SES SEKMESİ -->
+        <div class="cpm-pane active" data-pane="graphics">${pane('graphics')}</div>
+        <div class="cpm-pane" data-pane="effects">${pane('effects')}</div>
+        <div class="cpm-pane" data-pane="world">${pane('world')}</div>
         <div class="cpm-pane" data-pane="controls">
           <div class="cpm-group">
-            <div class="cpm-toggle-row">
-              <span class="cpm-toggle-name">🔊 Oyun Sesi</span>
-              <button class="cpm-switch on" id="cpm-sound-toggle"></button>
-            </div>
+            <div class="cpm-toggle-row"><span class="cpm-toggle-name">🔊 Oyun Sesi</span><button class="cpm-switch on" id="cpm-sound-toggle"></button></div>
           </div>
-
           <div class="cpm-group">
-            <div class="cpm-label-row">
-              <span>FARE HASSASİYETİ</span>
-              <span class="cpm-val" id="cpm-sens-val">1.0</span>
-            </div>
+            <div class="cpm-label-row"><span>FARE HASSASİYETİ</span><span class="cpm-val" id="cpm-sens-val">1.0</span></div>
             <input class="cpm-range" id="cpm-sens-slider" type="range" min="0.3" max="2.5" step="0.1" value="1.0" />
-
-            <div class="cpm-label-row" style="margin-top:4px;">
-              <span>GÖRÜŞ AÇISI (FOV)</span>
-              <span class="cpm-val" id="cpm-fov-val">70°</span>
-            </div>
-            <input class="cpm-range" id="cpm-fov-slider" type="range" min="55" max="100" step="1" value="70" />
           </div>
-
           <div class="cpm-group">
-            <div class="cpm-label-row">
-              <span>KAMERA MODU</span>
-            </div>
-            <div class="cpm-seg cpm-seg-3" style="grid-template-columns: 1fr 1fr;" id="cpm-cam-btns">
+            <div class="cpm-label-row"><span>GÖRÜŞ AÇISI (FOV)</span><span class="cpm-val" id="cpm-val-fov">70°</span></div>
+            <input class="cpm-range" type="range" data-key="fov" min="55" max="100" step="1" value="70" />
+          </div>
+          <div class="cpm-group">
+            <div class="cpm-label-row"><span>KAMERA</span></div>
+            <div class="cpm-seg" style="grid-template-columns: 1fr 1fr;">
               <button class="cpm-opt-btn" data-cam="fp">👁️ 1. Şahıs</button>
               <button class="cpm-opt-btn" data-cam="tp">🎥 3. Şahıs</button>
             </div>
           </div>
-
-          <button class="cpm-reset-btn" id="cpm-reset-btn">↺ KLASİK BAŞLANGIÇ AYARLARINA SIFIRLA</button>
+          <button class="cpm-reset-btn" id="cpm-reset-btn">↺ VARSAYILAN (DÜŞÜK) AYARLARA SIFIRLA</button>
         </div>
       </div>
-
-      <div class="cpm-footer-tip">
-        Oyun arkada canlı devam eder • [O] Ayarlar • [ESC] İmleci Serbest Bırak
-      </div>
-    `;
+      <div class="cpm-footer-tip">Oyun arkada devam eder • [O] Ayarlar • [ESC] Kapat</div>`;
     document.body.appendChild(panel);
     this.panelEl = panel;
   }
 
   _bindUIEvents() {
     const stop = (e) => e.stopPropagation();
-    ['mousedown', 'mouseup', 'click', 'wheel', 'contextmenu'].forEach(ev => {
+    ['mousedown', 'mouseup', 'click', 'wheel', 'contextmenu', 'mousemove'].forEach(ev => {
       this.panelEl.addEventListener(ev, stop);
       this.btnEl.addEventListener(ev, stop);
     });
-
     this.btnEl.addEventListener('click', () => this.toggle());
-    this.panelEl.querySelector('#cpm-close-btn').addEventListener('click', () => this.close());
+    this.panelEl.querySelector('#cpm-close-btn').addEventListener('click', () => this.close(true));
 
-    // Sekme geçişleri
     this.panelEl.querySelectorAll('.cpm-tab').forEach(tab => {
       tab.addEventListener('click', () => {
         this.activeTab = tab.dataset.tab;
@@ -860,118 +582,22 @@ export class GraphicsSettings {
       });
     });
 
-    // Kalite modları (Düşük/Klasik, Orta, Yüksek, Ultra)
-    this.panelEl.querySelectorAll('#cpm-preset-btns .cpm-opt-btn').forEach(b => {
-      b.addEventListener('click', () => this.applyPreset(b.dataset.preset));
-    });
+    this.panelEl.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => this.applyPreset(b.dataset.preset)));
 
-    // Gölgeler aç/kapat toggle
-    this.panelEl.querySelector('#cpm-shadow-toggle').addEventListener('click', () => {
-      if (this.state.shadowLevel === 'off') {
-        this.setShadowLevel(this._lastShadowLevel || 'low', false);
-      } else {
-        this._lastShadowLevel = this.state.shadowLevel;
-        this.setShadowLevel('off', false);
-      }
-    });
-
-    // Gölge seviyesi butonları (Kapalı / Düşük / Orta / Yüksek / Ultra)
-    this.panelEl.querySelectorAll('#cpm-shadow-btns .cpm-opt-btn').forEach(b => {
-      b.addEventListener('click', () => this.setShadowLevel(b.dataset.shadow, true));
-    });
-
-    // Çözünürlük
-    const resSlider = this.panelEl.querySelector('#cpm-res-slider');
-    resSlider.addEventListener('input', () => {
-      this.state.resolution = parseFloat(resSlider.value);
-      this.state.preset = 'custom';
-      this._applyResolution();
-      this._syncUI();
-    });
-
-    // Görüş mesafesi
-    const distSlider = this.panelEl.querySelector('#cpm-dist-slider');
-    distSlider.addEventListener('input', () => {
-      this.state.drawDistance = parseInt(distSlider.value, 10);
-      this.state.preset = 'custom';
-      this._applyDrawDistance();
-      this._syncUI();
-    });
-
-    // Yansıma & PBR
-    this.panelEl.querySelector('#cpm-pbr-toggle').addEventListener('click', () => {
-      this.state.pbrReflections = !this.state.pbrReflections;
-      this.state.preset = 'custom';
-      this._applyMaterials();
-      this._syncUI();
-    });
-
-    // Parlama & Güneş Efekti
-    this.panelEl.querySelector('#cpm-flare-toggle').addEventListener('click', () => {
-      this.state.sunFlare = !this.state.sunFlare;
-      this.state.preset = 'custom';
-      this._applyEnvironment();
-      this._syncUI();
-    });
-
-    // Sinematik Renk (HDR)
-    this.panelEl.querySelector('#cpm-tone-toggle').addEventListener('click', () => {
-      this.state.cinematicTone = !this.state.cinematicTone;
-      this.state.preset = 'custom';
-      this._applyToneMapping();
-      this._syncUI();
-    });
-
-    // FPS göstergesi
-    this.panelEl.querySelector('#cpm-fps-toggle').addEventListener('click', () => {
-      this.state.showFps = !this.state.showFps;
-      this.fpsBadgeEl.classList.toggle('show', this.state.showFps);
-      this._syncUI();
-    });
-
-    // Zaman (Gündüz / Akşam / Gece)
-    this.panelEl.querySelectorAll('#cpm-time-btns .cpm-opt-btn').forEach(b => {
+    this.panelEl.querySelectorAll('.cpm-opt-btn[data-key]').forEach(b => {
       b.addEventListener('click', () => {
-        this.state.timeMode = b.dataset.time;
-        this.state.autoCycle = false;
-        this._applyEnvironment();
-        this._syncUI();
+        const opts = this._optLookup[b.dataset.key] || [];
+        const found = opts.find(([v]) => String(v) === b.dataset.val);
+        if (found) this.setValue(b.dataset.key, found[0]);
       });
     });
-
-    // Otomatik gece-gündüz döngüsü
-    this.panelEl.querySelector('#cpm-cycle-toggle').addEventListener('click', () => {
-      this.state.autoCycle = !this.state.autoCycle;
-      this._applyEnvironment();
-      this._syncUI();
+    this.panelEl.querySelectorAll('.cpm-switch[data-key]').forEach(b => {
+      b.addEventListener('click', () => this.setValue(b.dataset.key, !this.state[b.dataset.key]));
+    });
+    this.panelEl.querySelectorAll('input.cpm-range[data-key]').forEach(inp => {
+      inp.addEventListener('input', () => this.setValue(inp.dataset.key, parseFloat(inp.value)));
     });
 
-    // Mevsim (Yaz / Sonbahar / Kış)
-    this.panelEl.querySelectorAll('#cpm-season-btns .cpm-opt-btn').forEach(b => {
-      b.addEventListener('click', () => {
-        const nextSeason = b.dataset.season;
-        this.state.season = nextSeason;
-        // Kış seçilince kar yağışını otomatik aç, Yaz seçilince karı kapat (kullanıcı hava durumundan yine değiştirebilir)
-        if (nextSeason === 'winter' && this.state.weather === 'clear') {
-          this.state.weather = 'snow';
-        } else if (nextSeason !== 'winter' && this.state.weather === 'snow') {
-          this.state.weather = 'clear';
-        }
-        this._applySeasonAndWeather();
-        this._syncUI();
-      });
-    });
-
-    // Hava durumu (Açık / Karlı / Yağmurlu / Sisli)
-    this.panelEl.querySelectorAll('#cpm-weather-btns .cpm-opt-btn').forEach(b => {
-      b.addEventListener('click', () => {
-        this.state.weather = b.dataset.weather;
-        this._applySeasonAndWeather();
-        this._syncUI();
-      });
-    });
-
-    // Ses
     this.panelEl.querySelector('#cpm-sound-toggle').addEventListener('click', () => {
       const snd = this.ctx.getSound && this.ctx.getSound();
       if (snd) {
@@ -984,41 +610,62 @@ export class GraphicsSettings {
       }
       this._syncUI();
     });
-
-    // Fare hassasiyeti
-    const sensSlider = this.panelEl.querySelector('#cpm-sens-slider');
-    sensSlider.addEventListener('input', () => {
-      const val = parseFloat(sensSlider.value);
+    const sens = this.panelEl.querySelector('#cpm-sens-slider');
+    sens.addEventListener('input', () => {
+      const val = parseFloat(sens.value);
       if (this.ctx.setMouseSens) this.ctx.setMouseSens(val);
-      const mmSens = document.getElementById('mm-sens');
-      if (mmSens) mmSens.value = String(val);
+      const mm = document.getElementById('mm-sens');
+      if (mm) mm.value = String(val);
       this._syncUI();
     });
-
-    // FOV
-    const fovSlider = this.panelEl.querySelector('#cpm-fov-slider');
-    fovSlider.addEventListener('input', () => {
-      this.state.fov = parseInt(fovSlider.value, 10);
-      if (this.ctx.setBaseFov) this.ctx.setBaseFov(this.state.fov);
+    this.panelEl.querySelectorAll('[data-cam]').forEach(b => b.addEventListener('click', () => {
+      if (this.ctx.setFirstPerson) this.ctx.setFirstPerson(b.dataset.cam === 'fp');
       this._syncUI();
-    });
-
-    // Kamera 1. / 3. Şahıs
-    this.panelEl.querySelectorAll('#cpm-cam-btns .cpm-opt-btn').forEach(b => {
-      b.addEventListener('click', () => {
-        if (this.ctx.setFirstPerson) this.ctx.setFirstPerson(b.dataset.cam === 'fp');
-        this._syncUI();
-      });
-    });
-
-    // Klasik ayarlara sıfırla
+    }));
     this.panelEl.querySelector('#cpm-reset-btn').addEventListener('click', () => {
-      const keepFps = this.state.showFps;
       this.state = this._defaultState();
-      this.state.showFps = keepFps;
       if (this.ctx.setBaseFov) this.ctx.setBaseFov(this.state.fov);
       this.applyAll(true);
     });
+  }
+
+  // Tek bir ayarı değiştir ve yalnız ilgili sistemi güncelle
+  setValue(key, val) {
+    this.state[key] = val;
+    if (PRESET_KEYS.includes(key)) this.state.preset = 'custom';
+    switch (key) {
+      case 'shadowLevel': this._applyShadows(true); this._applyEnvironment(); break;
+      case 'resolution': this._applyResolution(); break;
+      case 'drawDistance': this._applyDrawDistance(); break;
+      case 'reflections': this._applyReflections(); break;
+      case 'bloom': this._applyBloom(); break;
+      case 'dynamicLights': this._applyDynamicLights(); break;
+      case 'particles': this._applyParticles(); break;
+      case 'clouds': this._applyClouds(); break;
+      case 'cinematicTone': this._applyToneMapping(); break;
+      case 'sunFlare': this._applyEnvironment(); break;
+      case 'showFps': this.fpsBadgeEl.classList.toggle('show', !!val); break;
+      case 'timeMode': this.state.autoCycle = false; this._applyEnvironment(); break;
+      case 'autoCycle': this._applyEnvironment(); break;
+      case 'season':
+        if (val === 'winter' && this.state.weather === 'clear') this.state.weather = 'snow';
+        else if (val !== 'winter' && this.state.weather === 'snow') this.state.weather = 'clear';
+        this._applySeason();
+        break;
+      case 'weather': this._applyWeather(); break;
+      case 'fov': if (this.ctx.setBaseFov) this.ctx.setBaseFov(val); break;
+      default: break;
+    }
+    this._syncUI();
+  }
+
+  applyPreset(preset) {
+    const p = PRESETS[preset];
+    if (!p) return;
+    Object.assign(this.state, p);
+    this.state.preset = preset;
+    this.applyGraphics(true);
+    this._syncUI();
   }
 
   open() {
@@ -1032,98 +679,24 @@ export class GraphicsSettings {
     this._syncUI();
   }
 
-  close() {
+  close(fromUser = false) {
     if (!this.isOpen) return;
     this.isOpen = false;
     this.btnEl.classList.remove('open');
     this.panelEl.classList.remove('open');
+    if (fromUser && this.ctx.onClose) this.ctx.onClose();
   }
 
   toggle() {
-    if (this.isOpen) this.close();
+    if (this.isOpen) this.close(true);
     else this.open();
   }
 
-  // Car Parking hazır kalite modları
-  applyPreset(preset) {
-    this.state.preset = preset;
-    if (preset === 'low') {
-      // Tam eski klasik görünüm: hafif temel gölge, parlama yok, PBR yok
-      this.state.shadowLevel = 'low';
-      this.state.resolution = 0.9;
-      this.state.drawDistance = 180;
-      this.state.pbrReflections = false;
-      this.state.sunFlare = false;
-      this.state.cinematicTone = false;
-    } else if (preset === 'medium') {
-      this.state.shadowLevel = 'medium';
-      this.state.resolution = 1.0;
-      this.state.drawDistance = 220;
-      this.state.pbrReflections = false;
-      this.state.sunFlare = false;
-      this.state.cinematicTone = true;
-    } else if (preset === 'high') {
-      this.state.shadowLevel = 'high';
-      this.state.resolution = Math.min(1.5, Math.max(1.2, window.devicePixelRatio || 1.25));
-      this.state.drawDistance = 270;
-      this.state.pbrReflections = true;
-      this.state.sunFlare = true;
-      this.state.cinematicTone = true;
-    } else if (preset === 'ultra') {
-      this.state.shadowLevel = 'ultra';
-      this.state.resolution = Math.min(2.0, Math.max(1.5, window.devicePixelRatio || 1.75));
-      this.state.drawDistance = 340;
-      this.state.pbrReflections = true;
-      this.state.sunFlare = true;
-      this.state.cinematicTone = true;
-    }
-    this.applyAll(true);
-  }
-
-  // Gölgeler ayarı: En üst seviyeye (Yüksek / Ultra) çıkarıldığında oyun kalitesi de otomatik yükselir!
-  setShadowLevel(level, autoBoostQuality = true) {
-    this.state.shadowLevel = level;
-    if (level !== 'off') this._lastShadowLevel = level;
-
-    if (autoBoostQuality) {
-      if (level === 'ultra') {
-        // Kullanıcının özel isteği: Gölgeleri en üst seviyeye çıkarınca tüm oyun kalitesi çok yükselir ve gölgeler çok gerçekçi durur!
-        this.state.preset = 'ultra';
-        this.state.resolution = Math.min(2.0, Math.max(1.5, window.devicePixelRatio || 1.75));
-        this.state.drawDistance = Math.max(this.state.drawDistance, 320);
-        this.state.pbrReflections = true;
-        this.state.sunFlare = true;
-        this.state.cinematicTone = true;
-      } else if (level === 'high') {
-        this.state.preset = 'high';
-        this.state.resolution = Math.min(1.5, Math.max(1.2, window.devicePixelRatio || 1.25));
-        this.state.drawDistance = Math.max(this.state.drawDistance, 260);
-        this.state.pbrReflections = true;
-        this.state.cinematicTone = true;
-      } else if (level === 'medium') {
-        this.state.preset = 'medium';
-        this.state.resolution = Math.max(this.state.resolution, 1.0);
-        this.state.drawDistance = Math.max(this.state.drawDistance, 210);
-      } else if (level === 'low') {
-        this.state.preset = 'low';
-        this.state.resolution = 0.9;
-        this.state.drawDistance = 180;
-        this.state.pbrReflections = false;
-        this.state.sunFlare = false;
-        this.state.cinematicTone = false;
-      } else {
-        this.state.preset = 'custom';
-      }
-    } else {
-      this.state.preset = 'custom';
-    }
-    this.applyAll(true);
-  }
-
   _getLightingTier() {
-    if (this.state.shadowLevel === 'ultra' || this.state.preset === 'ultra') return 'ultra';
-    if (this.state.shadowLevel === 'high' || this.state.preset === 'high') return 'high';
-    if (this.state.shadowLevel === 'medium' || this.state.preset === 'medium') return 'medium';
+    const s = this.state.shadowLevel;
+    if (s === 'ultra') return 'ultra';
+    if (s === 'high') return 'high';
+    if (s === 'medium') return 'medium';
     return 'classic';
   }
 
@@ -1136,137 +709,63 @@ export class GraphicsSettings {
         else obj.material.needsUpdate = true;
       });
     }
-    if (voxelWorld && voxelWorld.materials) {
-      Object.values(voxelWorld.materials).forEach(m => { if (m) m.needsUpdate = true; });
-    }
+    if (voxelWorld && voxelWorld.materials) Object.values(voxelWorld.materials).forEach(m => { if (m) m.needsUpdate = true; });
   }
 
   _applyShadows(forceRecompile = false) {
     const { renderer, sunLight, voxelWorld } = this.ctx;
     const lvl = this.state.shadowLevel;
-    const maxTex = (renderer && renderer.capabilities && renderer.capabilities.maxTextureSize) ? renderer.capabilities.maxTextureSize : 2048;
+    const maxTex = renderer && renderer.capabilities && renderer.capabilities.maxTextureSize ? renderer.capabilities.maxTextureSize : 2048;
+    const cfg = {
+      off:    { on: false, size: 512,  type: THREE.BasicShadowMap,   frustum: 40,  dist: 0,   bias: -0.0012,  nb: 0.03,  radius: 1,   trees: false, every: 9999 },
+      low:    { on: true,  size: 512,  type: THREE.BasicShadowMap,   frustum: 40,  dist: 30,  bias: -0.0014,  nb: 0.04,  radius: 1,   trees: false, every: 3 },
+      medium: { on: true,  size: 1024, type: THREE.PCFShadowMap,     frustum: 62,  dist: 55,  bias: -0.0006,  nb: 0.025, radius: 1.5, trees: true,  every: 2 },
+      high:   { on: true,  size: Math.min(2048, maxTex), type: THREE.PCFSoftShadowMap, frustum: 85, dist: 95, bias: -0.0004, nb: 0.02, radius: 2.2, trees: true, every: 1 },
+      ultra:  { on: true,  size: Math.min(4096, maxTex), type: THREE.PCFSoftShadowMap, frustum: 110, dist: 140, bias: -0.00025, nb: 0.018, radius: 2.8, trees: true, every: 1 }
+    }[lvl] || null;
+    if (!cfg || !renderer) return;
 
-    let enabled = lvl !== 'off';
-    let mapSize = 512;
-    let mapType = THREE.BasicShadowMap;
-    let frustum = 44;
-    let shadowDist = 28;
-    let bias = -0.0012;
-    let normalBias = 0.03;
-    let radius = 1;
-    let treeShadows = false;
-    let interval = 3;
-
-    if (lvl === 'off') {
-      enabled = false;
-      shadowDist = 0;
-      interval = 9999;
-    } else if (lvl === 'low') {
-      // Başlangıç: hafif, kaba/klasik düşük gölgeler
-      mapSize = 512;
-      mapType = THREE.BasicShadowMap;
-      frustum = 44;
-      shadowDist = 28;
-      bias = -0.0014;
-      normalBias = 0.04;
-      treeShadows = false;
-      interval = 3;
-    } else if (lvl === 'medium') {
-      mapSize = 1024;
-      mapType = THREE.PCFShadowMap;
-      frustum = 62;
-      shadowDist = 52;
-      bias = -0.0006;
-      normalBias = 0.025;
-      radius = 1.5;
-      treeShadows = true;
-      interval = 2;
-    } else if (lvl === 'high') {
-      mapSize = Math.min(2048, maxTex);
-      mapType = THREE.PCFSoftShadowMap;
-      frustum = 85;
-      shadowDist = 90;
-      bias = -0.0004;
-      normalBias = 0.02;
-      radius = 2.2;
-      treeShadows = true;
-      interval = 1;
-    } else if (lvl === 'ultra') {
-      // En üst seviye: ultra keskin, yumuşak kenarlı, uzun menzilli gerçekçi gölgeler
-      mapSize = Math.min(4096, maxTex);
-      mapType = THREE.PCFSoftShadowMap;
-      frustum = 105;
-      shadowDist = 135;
-      bias = -0.00025;
-      normalBias = 0.018;
-      radius = 2.8;
-      treeShadows = true;
-      interval = 1;
-    }
-
-    this.shadowUpdateInterval = interval;
-
-    const prevEnabled = renderer.shadowMap.enabled;
-    const prevType = renderer.shadowMap.type;
-    renderer.shadowMap.enabled = enabled;
-    renderer.shadowMap.type = mapType;
-
+    this.shadowUpdateInterval = cfg.every;
+    const prevEnabled = renderer.shadowMap.enabled, prevType = renderer.shadowMap.type;
+    renderer.shadowMap.enabled = cfg.on;
+    renderer.shadowMap.type = cfg.type;
     if (sunLight) {
-      sunLight.castShadow = enabled;
-      if (sunLight.shadow) {
-        if (sunLight.shadow.mapSize.width !== mapSize || sunLight.shadow.mapSize.height !== mapSize) {
-          if (sunLight.shadow.map) {
-            sunLight.shadow.map.dispose();
-            sunLight.shadow.map = null;
-          }
-          sunLight.shadow.mapSize.set(mapSize, mapSize);
-        }
-        sunLight.shadow.camera.left = -frustum;
-        sunLight.shadow.camera.right = frustum;
-        sunLight.shadow.camera.top = frustum;
-        sunLight.shadow.camera.bottom = -frustum;
-        sunLight.shadow.camera.near = 8;
-        sunLight.shadow.camera.far = 230;
-        sunLight.shadow.camera.updateProjectionMatrix();
-        sunLight.shadow.bias = bias;
-        sunLight.shadow.normalBias = normalBias;
-        sunLight.shadow.radius = radius;
-        sunLight.shadow.needsUpdate = true;
+      sunLight.castShadow = cfg.on;
+      const sh = sunLight.shadow;
+      if (sh.mapSize.width !== cfg.size) {
+        if (sh.map) { sh.map.dispose(); sh.map = null; }
+        sh.mapSize.set(cfg.size, cfg.size);
       }
+      sh.camera.left = -cfg.frustum; sh.camera.right = cfg.frustum;
+      sh.camera.top = cfg.frustum; sh.camera.bottom = -cfg.frustum;
+      sh.camera.near = 8; sh.camera.far = 240;
+      sh.camera.updateProjectionMatrix();
+      sh.bias = cfg.bias; sh.normalBias = cfg.nb; sh.radius = cfg.radius;
+      sh.needsUpdate = true;
     }
-
     if (voxelWorld) {
-      voxelWorld.shadowsEnabled = enabled;
-      voxelWorld.shadowDist = shadowDist;
-      voxelWorld.treeShadows = treeShadows;
+      voxelWorld.shadowsEnabled = cfg.on;
+      voxelWorld.shadowDist = cfg.dist;
+      voxelWorld.treeShadows = cfg.trees;
       if (voxelWorld.forceShadowRefresh) voxelWorld.forceShadowRefresh();
     }
-
-    if (forceRecompile || prevEnabled !== enabled || prevType !== mapType) {
-      this._recompileSceneMaterials();
-    }
-    renderer.shadowMap.needsUpdate = true;
+    if (forceRecompile || prevEnabled !== cfg.on || prevType !== cfg.type) this._recompileSceneMaterials();
   }
 
   _applyResolution() {
     const { renderer } = this.ctx;
     if (!renderer) return;
-    const dpr = Math.max(0.5, Math.min(2.0, this.state.resolution));
+    const dpr = Math.max(0.5, Math.min(2.0, this._resolveResolution(this.state.resolution)));
     renderer.setPixelRatio(dpr);
     renderer.setSize(window.innerWidth, window.innerHeight, false);
-    if (renderer.domElement) {
-      renderer.domElement.style.width = '100%';
-      renderer.domElement.style.height = '100%';
-    }
+    if (renderer.domElement) { renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%'; }
+    this._sizeComposer();
   }
 
   _applyDrawDistance() {
     const { camera, voxelWorld } = this.ctx;
     const dist = this.state.drawDistance;
-    if (camera) {
-      camera.far = Math.max(140, dist + 55);
-      camera.updateProjectionMatrix();
-    }
+    if (camera) { camera.far = Math.max(140, dist + 60); camera.updateProjectionMatrix(); }
     if (voxelWorld) {
       voxelWorld.streamDist = dist;
       if (voxelWorld.forceShadowRefresh) voxelWorld.forceShadowRefresh();
@@ -1285,39 +784,115 @@ export class GraphicsSettings {
       renderer.toneMapping = THREE.NoToneMapping;
       renderer.toneMappingExposure = 1.0;
     }
-    if (prev !== renderer.toneMapping) {
+    if (prev !== renderer.toneMapping) this._recompileSceneMaterials();
+  }
+
+  _envMap() {
+    if (this._env !== undefined) return this._env;
+    try {
+      const pm = new THREE.PMREMGenerator(this.ctx.renderer);
+      this._env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+      pm.dispose();
+    } catch (e) {
+      console.warn('Yansıma ortam haritası oluşturulamadı:', e);
+      this._env = null;
+    }
+    return this._env;
+  }
+
+  _applyReflections() {
+    const { voxelWorld, getWaterMat, scene } = this.ctx;
+    const r = this.state.reflections;
+    const pbr = r !== 'off';
+    const wet = this.state.weather === 'rain';
+    if (voxelWorld && voxelWorld.setPBRMode) voxelWorld.setPBRMode(pbr, wet);
+    const waterMat = getWaterMat && getWaterMat();
+    if (waterMat) {
+      if (r === 'high') { waterMat.roughness = 0.06; waterMat.metalness = 0.5; }
+      else if (r === 'medium') { waterMat.roughness = 0.3; waterMat.metalness = 0.2; }
+      else { waterMat.roughness = 0.88; waterMat.metalness = 0.0; }
+      waterMat.needsUpdate = true;
+    }
+    if (scene) {
+      const env = r === 'high' ? this._envMap() : null;
+      if (scene.environment !== env) {
+        scene.environment = env;
+        if ('environmentIntensity' in scene) scene.environmentIntensity = 0.35;
+        this._recompileSceneMaterials();
+      }
+    }
+  }
+
+  _sizeComposer() {
+    if (!this.composer) return;
+    const { renderer } = this.ctx;
+    this.composer.setPixelRatio(renderer.getPixelRatio());
+    this.composer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  _applyBloom() {
+    const b = this.state.bloom;
+    if (b === 'off') { this.bloomActive = false; return; }
+    if (!this.composer) {
+      try {
+        const { renderer, scene, camera } = this.ctx;
+        this.composer = new EffectComposer(renderer);
+        this.composer.addPass(new RenderPass(scene, camera));
+        this.bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.35, 0.35, 0.85);
+        this.composer.addPass(this.bloomPass);
+        this.composer.addPass(new OutputPass());
+      } catch (e) {
+        console.warn('Bloom başlatılamadı:', e);
+        this.composer = null;
+        this.bloomActive = false;
+        return;
+      }
+    }
+    this.bloomPass.strength = b === 'high' ? 0.6 : 0.32;
+    this.bloomPass.radius = b === 'high' ? 0.5 : 0.35;
+    this.bloomPass.threshold = 0.85;
+    this._sizeComposer();
+    this.bloomActive = true;
+  }
+
+  // Ana döngü çağırır: bloom açıksa sahneyi efektle çizer (true döner), kapalıysa normal çizime bırakır
+  renderScene() {
+    if (!this.bloomActive || !this.composer) return false;
+    try {
+      this.composer.render();
+      return true;
+    } catch (e) {
+      console.warn('Bloom çizim hatası, kapatıldı:', e);
+      this.bloomActive = false;
+      return false;
+    }
+  }
+
+  _applyDynamicLights() {
+    const pool = this.ctx.getLightPool && this.ctx.getLightPool();
+    if (!pool) return;
+    const want = LIGHT_POOL[this.state.dynamicLights] ?? 2;
+    if (pool.size !== want) {
+      pool.setSize(want);
       this._recompileSceneMaterials();
     }
   }
 
-  _applyMaterials() {
-    const { voxelWorld, getWaterMat } = this.ctx;
-    const pbr = !!this.state.pbrReflections;
-    const wet = this.state.weather === 'rain';
-    if (voxelWorld && voxelWorld.setPBRMode) {
-      voxelWorld.setPBRMode(pbr, wet);
-    }
-    const waterMat = getWaterMat && getWaterMat();
-    if (waterMat) {
-      if (pbr) {
-        waterMat.roughness = 0.08;
-        waterMat.metalness = 0.42;
-      } else {
-        waterMat.roughness = 0.88;
-        waterMat.metalness = 0.0;
-      }
-      waterMat.needsUpdate = true;
-    }
+  _applyParticles() {
+    const ps = this.ctx.getParticles && this.ctx.getParticles();
+    if (ps) ps.maxParticles = PARTICLE_CAP[this.state.particles] || 70;
+  }
+
+  _applyClouds() {
+    const clouds = this.ctx.getClouds && this.ctx.getClouds();
+    if (Array.isArray(clouds)) clouds.forEach(c => { if (c && c.mesh) c.mesh.visible = !!this.state.clouds; });
   }
 
   _applyEnvironment() {
     const dn = this.ctx.getDayNight && this.ctx.getDayNight();
     if (!dn) return;
-    if (this.state.autoCycle) {
-      dn.autoCycle = true;
-    } else {
-      dn.setTimeMode(this.state.timeMode);
-    }
+    if (this.state.autoCycle) dn.autoCycle = true;
+    else dn.setTimeMode(this.state.timeMode);
     dn.setEnvironment({
       season: this.state.season,
       weather: this.state.weather,
@@ -1329,55 +904,69 @@ export class GraphicsSettings {
     if (el) el.innerText = dn.label();
   }
 
-  _applySeasonAndWeather() {
+  _applySeason() {
     const { voxelWorld } = this.ctx;
-    if (voxelWorld && voxelWorld.setSeason) {
-      voxelWorld.setSeason(this.state.season);
-    }
+    if (voxelWorld && voxelWorld.setSeason) voxelWorld.setSeason(this.state.season);
+    this._applyWeather();
+  }
+
+  _applyWeather() {
     this.weatherFX.setState(this.state.weather, this.state.season);
-    this._applyMaterials();
+    this._applyReflections();
     this._applyEnvironment();
   }
 
-  applyAll(forceRecompile = false) {
+  // Grafik ayarlarının tamamı (mevsim zemini yeniden boyanmaz: pahalı)
+  applyGraphics(forceRecompile = false) {
     this._applyResolution();
     this._applyShadows(forceRecompile);
     this._applyToneMapping();
     this._applyDrawDistance();
-    this._applySeasonAndWeather();
-    this.fpsBadgeEl.classList.toggle('show', this.state.showFps);
+    this._applyReflections();
+    this._applyBloom();
+    this._applyDynamicLights();
+    this._applyParticles();
+    this._applyClouds();
+    this.fpsBadgeEl.classList.toggle('show', !!this.state.showFps);
+  }
+
+  applyAll(forceRecompile = false) {
+    this.applyGraphics(forceRecompile);
+    const vw = this.ctx.voxelWorld;
+    if (vw && vw._currentSeason !== this.state.season) this._applySeason();
+    else this._applyWeather();
     this._syncUI();
   }
 
+  // Yeni harita yüklendiğinde (yeni zemin, yeni gökyüzü döngüsü, yeni ışıklar)
   onLevelLoaded() {
-    this.applyAll(false);
+    this._applyReflections();
+    this._applyClouds();
+    this._applyEnvironment();
+    this.weatherFX.setState(this.state.weather, this.state.season);
+    const vw = this.ctx.voxelWorld;
+    if (vw) {
+      vw.streamDist = this.state.drawDistance;
+      if (vw.forceShadowRefresh) vw.forceShadowRefresh();
+    }
   }
 
-  onResize() {
-    this._applyResolution();
-  }
+  onResize() { this._applyResolution(); }
 
   update(dt, camPos) {
     this.weatherFX.update(dt, camPos);
-
-    // FPS ölçümü
     this._fpsFrames++;
     this._fpsTime += dt;
-    if (this._fpsTime >= 0.4) {
+    if (this._fpsTime >= 0.5) {
       this._fpsValue = Math.round(this._fpsFrames / this._fpsTime);
       this._fpsFrames = 0;
       this._fpsTime = 0;
       const txt = `${this._fpsValue} FPS`;
-      if (this.state.showFps && this.fpsBadgeEl) {
-        this.fpsBadgeEl.textContent = txt;
-        this.fpsBadgeEl.style.color = this._fpsValue >= 50 ? '#4ade80' : (this._fpsValue >= 30 ? '#fbbf24' : '#f87171');
-      }
+      const col = this._fpsValue >= 50 ? '#4ade80' : (this._fpsValue >= 30 ? '#fbbf24' : '#f87171');
+      if (this.state.showFps) { this.fpsBadgeEl.textContent = txt; this.fpsBadgeEl.style.color = col; }
       if (this.isOpen) {
         const pf = this.panelEl.querySelector('#cpm-panel-fps');
-        if (pf) {
-          pf.textContent = txt;
-          pf.style.color = this._fpsValue >= 50 ? '#4ade80' : (this._fpsValue >= 30 ? '#fbbf24' : '#f87171');
-        }
+        if (pf) { pf.textContent = txt; pf.style.color = col; }
       }
     }
   }
@@ -1386,86 +975,52 @@ export class GraphicsSettings {
     const p = this.panelEl;
     if (!p) return;
     const s = this.state;
-
-    const presetNames = { low: 'KLASİK', medium: 'ORTA', high: 'YÜKSEK', ultra: 'ULTRA', custom: 'ÖZEL' };
     const pill = p.querySelector('#cpm-preset-pill');
-    if (pill) {
-      pill.textContent = presetNames[s.preset] || 'ÖZEL';
-      pill.classList.toggle('ultra', s.preset === 'ultra' || s.shadowLevel === 'ultra');
-    }
-    const pVal = p.querySelector('#cpm-preset-val');
-    if (pVal) pVal.textContent = presetNames[s.preset] || 'Özel';
-
-    p.querySelectorAll('#cpm-preset-btns .cpm-opt-btn').forEach(b => {
+    pill.textContent = PRESET_NAMES[s.preset] || 'ÖZEL';
+    pill.classList.toggle('ultra', s.preset === 'ultra');
+    p.querySelector('#cpm-preset-val').textContent = PRESET_NAMES[s.preset] || 'ÖZEL';
+    p.querySelectorAll('[data-preset]').forEach(b => {
       const act = b.dataset.preset === s.preset;
       b.classList.toggle('active', act && s.preset !== 'ultra');
       b.classList.toggle('active-gold', act && s.preset === 'ultra');
     });
 
-    // Gölgeler
-    p.querySelector('#cpm-shadow-toggle').classList.toggle('on', s.shadowLevel !== 'off');
-    p.querySelectorAll('#cpm-shadow-btns .cpm-opt-btn').forEach(b => {
-      const act = b.dataset.shadow === s.shadowLevel;
-      b.classList.toggle('active', act && s.shadowLevel !== 'ultra');
-      b.classList.toggle('active-gold', act && s.shadowLevel === 'ultra');
+    p.querySelectorAll('.cpm-opt-btn[data-key]').forEach(b => {
+      const key = b.dataset.key;
+      let act = String(s[key]) === b.dataset.val;
+      if (key === 'timeMode' && s.autoCycle) act = false;
+      const gold = act && b.dataset.val === 'ultra';
+      b.classList.toggle('active', act && !gold);
+      b.classList.toggle('active-gold', gold);
     });
-    const shHints = {
-      off: 'Gölgeler kapalı — maksimum FPS.',
-      low: 'Klasik düşük gölgeler (başlangıç modu — hafif ve akıcı).',
-      medium: 'Orta kalite yumuşak gölgeler + ağaç gölgeleri.',
-      high: 'Yüksek kalite gerçekçi gölgeler + PBR yansıma aktif!',
-      ultra: '✨ ULTRA: 4K gerçekçi gölgeler, PBR, HDR ve güneş efektleri aktif!'
-    };
-    const shHintEl = p.querySelector('#cpm-shadow-hint');
-    if (shHintEl) shHintEl.textContent = shHints[s.shadowLevel] || '';
+    for (const [key, opts] of Object.entries(this._optLookup)) {
+      const el = p.querySelector(`#cpm-val-${key}`);
+      if (!el) continue;
+      if (key === 'timeMode' && s.autoCycle) { el.textContent = 'Otomatik'; continue; }
+      const f = opts.find(([v]) => String(v) === String(s[key]));
+      el.textContent = f ? f[1].replace(/^[^\wÇĞİÖŞÜçğıöşü0-9]+\s*/u, '') : '';
+    }
+    p.querySelectorAll('.cpm-switch[data-key]').forEach(b => b.classList.toggle('on', !!s[b.dataset.key]));
 
-    // Sliders
-    p.querySelector('#cpm-res-slider').value = String(s.resolution);
-    p.querySelector('#cpm-res-val').textContent = `${Math.round(s.resolution * 100)}%`;
-    p.querySelector('#cpm-dist-slider').value = String(s.drawDistance);
-    p.querySelector('#cpm-dist-val').textContent = `${s.drawDistance} m`;
+    const res = this._resolveResolution(s.resolution);
+    const resInp = p.querySelector('input[data-key="resolution"]');
+    if (resInp) resInp.value = String(res);
+    const resVal = p.querySelector('#cpm-val-resolution');
+    if (resVal) resVal.textContent = `${Math.round(res * 100)}%`;
+    const distInp = p.querySelector('input[data-key="drawDistance"]');
+    if (distInp) distInp.value = String(s.drawDistance);
+    const distVal = p.querySelector('#cpm-val-drawDistance');
+    if (distVal) distVal.textContent = `${s.drawDistance} m`;
+    const fovInp = p.querySelector('input[data-key="fov"]');
+    if (fovInp) fovInp.value = String(s.fov);
+    p.querySelector('#cpm-val-fov').textContent = `${s.fov}°`;
 
-    // Toggles
-    p.querySelector('#cpm-pbr-toggle').classList.toggle('on', s.pbrReflections);
-    p.querySelector('#cpm-flare-toggle').classList.toggle('on', s.sunFlare);
-    p.querySelector('#cpm-tone-toggle').classList.toggle('on', s.cinematicTone);
-    p.querySelector('#cpm-fps-toggle').classList.toggle('on', s.showFps);
-
-    // Ortam
-    const timeNames = { day: 'Gündüz', sunset: 'Gün Batımı', night: 'Gece' };
-    p.querySelector('#cpm-time-val').textContent = s.autoCycle ? 'Otomatik' : (timeNames[s.timeMode] || 'Gündüz');
-    p.querySelectorAll('#cpm-time-btns .cpm-opt-btn').forEach(b => {
-      b.classList.toggle('active', !s.autoCycle && b.dataset.time === s.timeMode);
-    });
-    p.querySelector('#cpm-cycle-toggle').classList.toggle('on', s.autoCycle);
-
-    const seasonNames = { summer: 'Yaz', autumn: 'Sonbahar', winter: 'Kış' };
-    p.querySelector('#cpm-season-val').textContent = seasonNames[s.season] || 'Yaz';
-    p.querySelectorAll('#cpm-season-btns .cpm-opt-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.season === s.season);
-    });
-
-    const weatherNames = { clear: 'Açık', snow: 'Karlı', rain: 'Yağmurlu', fog: 'Sisli' };
-    p.querySelector('#cpm-weather-val').textContent = weatherNames[s.weather] || 'Açık';
-    p.querySelectorAll('#cpm-weather-btns .cpm-opt-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.weather === s.weather);
-    });
-
-    // Kontrol & Ses
     const snd = this.ctx.getSound && this.ctx.getSound();
-    const isMuted = snd ? !!snd.muted : false;
-    p.querySelector('#cpm-sound-toggle').classList.toggle('on', !isMuted);
-
+    p.querySelector('#cpm-sound-toggle').classList.toggle('on', !(snd && snd.muted));
     const sens = this.ctx.getMouseSens ? this.ctx.getMouseSens() : 1.0;
     p.querySelector('#cpm-sens-slider').value = String(sens);
-    p.querySelector('#cpm-sens-val').textContent = sens.toFixed(1);
-
-    p.querySelector('#cpm-fov-slider').value = String(s.fov);
-    p.querySelector('#cpm-fov-val').textContent = `${s.fov}°`;
-
+    p.querySelector('#cpm-sens-val').textContent = Number(sens).toFixed(1);
     const fp = this.ctx.getFirstPerson ? this.ctx.getFirstPerson() : true;
-    p.querySelectorAll('#cpm-cam-btns .cpm-opt-btn').forEach(b => {
-      b.classList.toggle('active', (b.dataset.cam === 'fp') === fp);
-    });
+    p.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', (b.dataset.cam === 'fp') === fp));
   }
 }

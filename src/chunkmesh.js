@@ -1,0 +1,253 @@
+import * as THREE from 'three';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PERFORMANS ÇEKİRDEĞİ: YÜZ AYIKLAMALI + AÇGÖZLÜ (GREEDY) BİRLEŞTİRİLMİŞ VOXEL ÇANKLARI
+//
+// KÖK NEDEN: Harita büyüdükçe her 0.25 m'lik küp ayrı bir 12 üçgenlik kutu olarak çiziliyordu
+// (Büyük Şehir'de 1.8 milyon küp = 21 milyon üçgen). Bir duvarın içindeki küplerin yüzlerinin
+// çoğu komşu küplerle kapalıdır ve asla görünmez; yine de GPU hepsini işliyordu (gölge geçişinde 2 kez).
+//
+// ÇÖZÜM: Her (malzeme × çank) grubu, yalnız GÖRÜNEN yüzleri içeren ve aynı düzlemdeki bitişik
+// yüzleri tek dikdörtgende birleştiren tek bir geometriye dönüştürülür. Doku her küpte tekrarlandığı
+// için (RepeatWrapping) görünüm birebir aynıdır.
+//
+// YIKIM BOZULMAZ: Bir gruptaki herhangi bir küp ilk kez gizlendiğinde/kırıldığında (setMatrixAt),
+// o grup ve komşu küplerin grupları anında eski sistemle aynı InstancedMesh'e dönüşür.
+// Böylece tüm yıkım, çökme, kesme kodları hiç değişmeden çalışmaya devam eder; yalnız hasar
+// görmemiş (haritanın %99'u) bölgeler ucuz çizilir.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const DIRS = [
+  [1, 0, 0], [-1, 0, 0],
+  [0, 1, 0], [0, -1, 0],
+  [0, 0, 1], [0, 0, -1]
+];
+const FLIP = [true, false, true, false, false, true];
+const NRM = DIRS;
+const OFF = 4096; // indeks kaydırma (negatif koordinatlar için)
+
+const _zeroScale = new THREE.Matrix4().makeScale(0, 0, 0);
+
+// Komşu yüz görünür mü? (komşu yok/kırık veya şeffaf cam ise görünür)
+function exposedFace(vw, v, dx, dy, dz, glassId) {
+  const n = vw.voxels.get(`${v.ix + dx},${v.iy + dy},${v.iz + dz}`);
+  if (!n || !n.active) return true;
+  if (n.type.id === glassId) return v.type.id !== glassId;
+  return false;
+}
+
+// Yalnız görünen yüzleri içeren, açgözlü birleştirilmiş BufferGeometry üretir.
+export function buildGreedyGeometry(list, vw, S, glassId) {
+  const planes = new Map(); // key -> [u, v, u, v, ...]
+  for (let i = 0; i < list.length; i++) {
+    const v = list[i];
+    if (!v.active) continue;
+    for (let d = 0; d < 6; d++) {
+      const dir = DIRS[d];
+      if (!exposedFace(vw, v, dir[0], dir[1], dir[2], glassId)) continue;
+      let plane, u, w;
+      if (d < 2) { plane = v.ix; u = v.iz; w = v.iy; }
+      else if (d < 4) { plane = v.iy; u = v.ix; w = v.iz; }
+      else { plane = v.iz; u = v.ix; w = v.iy; }
+      const k = d * 100000 + (plane + OFF);
+      let arr = planes.get(k);
+      if (!arr) { arr = []; planes.set(k, arr); }
+      arr.push(u, w);
+    }
+  }
+
+  // Dörtgen sayısını önceden bilmediğimiz için dinamik diziler
+  const pos = [], nrm = [], uv = [];
+  let quads = 0;
+  const half = S / 2;
+
+  for (const [k, arr] of planes) {
+    const d = Math.floor(k / 100000);
+    const plane = (k % 100000) - OFF;
+    let minU = Infinity, maxU = -Infinity, minW = Infinity, maxW = -Infinity;
+    for (let i = 0; i < arr.length; i += 2) {
+      const u = arr[i], w = arr[i + 1];
+      if (u < minU) minU = u; if (u > maxU) maxU = u;
+      if (w < minW) minW = w; if (w > maxW) maxW = w;
+    }
+    const W = maxU - minU + 1, H = maxW - minW + 1;
+    const mask = new Uint8Array(W * H);
+    for (let i = 0; i < arr.length; i += 2) mask[(arr[i + 1] - minW) * W + (arr[i] - minU)] = 1;
+
+    const n = NRM[d];
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (!mask[y * W + x]) continue;
+        let wd = 1;
+        while (x + wd < W && mask[y * W + x + wd]) wd++;
+        let ht = 1;
+        outer: while (y + ht < H) {
+          const row = (y + ht) * W;
+          for (let t = 0; t < wd; t++) if (!mask[row + x + t]) break outer;
+          ht++;
+        }
+        for (let yy = 0; yy < ht; yy++) {
+          const row = (y + yy) * W;
+          for (let t = 0; t < wd; t++) mask[row + x + t] = 0;
+        }
+
+        const u0 = minU + x, w0 = minW + y;
+        // Köşe noktası O, eksen A (u yönü), eksen B (w yönü)
+        let ox, oy, oz, ax = 0, ay = 0, az = 0, bx = 0, by = 0, bz = 0;
+        if (d < 2) {
+          ox = plane * S + (d === 0 ? half : -half);
+          oz = u0 * S - half; oy = w0 * S;
+          az = wd * S; by = ht * S;
+        } else if (d < 4) {
+          oy = plane * S + (d === 2 ? S : 0);
+          ox = u0 * S - half; oz = w0 * S - half;
+          ax = wd * S; bz = ht * S;
+        } else {
+          oz = plane * S + (d === 4 ? half : -half);
+          ox = u0 * S - half; oy = w0 * S;
+          ax = wd * S; by = ht * S;
+        }
+        // 4 köşe: O, O+A, O+A+B, O+B
+        pos.push(
+          ox, oy, oz,
+          ox + ax, oy + ay, oz + az,
+          ox + ax + bx, oy + ay + by, oz + az + bz,
+          ox + bx, oy + by, oz + bz
+        );
+        for (let c = 0; c < 4; c++) nrm.push(n[0], n[1], n[2]);
+        uv.push(0, 0, wd, 0, wd, ht, 0, ht);
+        quads++;
+      }
+    }
+  }
+
+  if (quads === 0) return null;
+  const vCount = quads * 4;
+  const index = vCount > 65535 ? new Uint32Array(quads * 6) : new Uint16Array(quads * 6);
+  for (let q = 0; q < quads; q++) {
+    const b = q * 4, o = q * 6;
+    // FLIP gereksinimi yöne bağlı; yön bilgisini normalden çıkar
+    const nx = nrm[b * 3], ny = nrm[b * 3 + 1], nz = nrm[b * 3 + 2];
+    const flip = nx > 0 || ny > 0 || nz < 0;
+    if (flip) { index[o] = b; index[o + 1] = b + 2; index[o + 2] = b + 1; index[o + 3] = b; index[o + 4] = b + 3; index[o + 5] = b + 2; }
+    else { index[o] = b; index[o + 1] = b + 1; index[o + 2] = b + 2; index[o + 3] = b; index[o + 4] = b + 2; index[o + 5] = b + 3; }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(new THREE.BufferAttribute(index, 1));
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+  geo.userData.quads = quads;
+  return geo;
+}
+
+// Bir (malzeme × çank) grubunu temsil eder. Başlangıçta ucuz birleştirilmiş geometri çizer;
+// ilk hasarda eski sistemin InstancedMesh'ine dönüşür. Eski InstancedMesh API'sini (setMatrixAt,
+// getMatrixAt, instanceMatrix, count) taklit eder, böylece yıkım kodu değişmeden çalışır.
+export class ChunkGroup extends THREE.Group {
+  constructor(vw, list, material, cubeGeo, geo, userData) {
+    super();
+    this.vw = vw;
+    this.list = list;
+    this.material = material;
+    this.cubeGeo = cubeGeo;
+    this.isChunkGroup = true;
+    this.userData = userData;
+    this.instanced = null;
+    this.merged = null;
+    this.matrixAutoUpdate = false;
+    this._cast = false;
+    this._recv = true;
+    if (geo) {
+      this.merged = new THREE.Mesh(geo, material);
+      this.merged.matrixAutoUpdate = false;
+      this.merged.castShadow = this._cast;
+      this.merged.receiveShadow = this._recv;
+      this.add(this.merged);
+    }
+  }
+
+  get castShadow() { return this._cast; }
+  set castShadow(v) {
+    this._cast = v;
+    if (this.merged) this.merged.castShadow = v;
+    if (this.instanced) this.instanced.castShadow = v;
+  }
+  get receiveShadow() { return this._recv; }
+  set receiveShadow(v) {
+    this._recv = v;
+    if (this.merged) this.merged.receiveShadow = v;
+    if (this.instanced) this.instanced.receiveShadow = v;
+  }
+
+  get count() { return this.list.length; }
+
+  // Eski sistemle birebir aynı InstancedMesh'e dönüş (yalnız ilk hasarda, grup başına bir kez)
+  ensureInstanced() {
+    if (this.instanced) return this.instanced;
+    const list = this.list;
+    const mesh = new THREE.InstancedMesh(this.cubeGeo, this.material, Math.max(1, list.length));
+    mesh.matrixAutoUpdate = false;
+    mesh.castShadow = this._cast;
+    mesh.receiveShadow = this._recv;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const arr = mesh.instanceMatrix.array;
+    for (let i = 0; i < list.length; i++) {
+      const v = list[i];
+      const o = i * 16;
+      // Grubun kendi örneği hâlâ bu gruba aitse ve aktifse çiz; değilse (çöken parçaya taşınmış/kırılmış) gizle
+      if (v.active && v.mesh === this) {
+        arr[o] = 1; arr[o + 1] = 0; arr[o + 2] = 0; arr[o + 3] = 0;
+        arr[o + 4] = 0; arr[o + 5] = 1; arr[o + 6] = 0; arr[o + 7] = 0;
+        arr[o + 8] = 0; arr[o + 9] = 0; arr[o + 10] = 1; arr[o + 11] = 0;
+        arr[o + 12] = v.x; arr[o + 13] = v.y; arr[o + 14] = v.z; arr[o + 15] = 1;
+      } else {
+        _zeroScale.toArray(arr, o);
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    this.instanced = mesh;
+    this.add(mesh);
+    if (this.merged) {
+      this.remove(this.merged);
+      this.merged.geometry.dispose();
+      this.merged = null;
+    }
+    return mesh;
+  }
+
+  // Bir küp değiştiğinde (gizlendi/kırıldı): kendi grubunu ve komşu küplerin gruplarını eski sisteme çevir
+  _wakeNeighbors(v) {
+    if (!v) return;
+    const vw = this.vw;
+    for (let d = 0; d < 6; d++) {
+      const dir = DIRS[d];
+      const n = vw.voxels.get(`${v.ix + dir[0]},${v.iy + dir[1]},${v.iz + dir[2]}`);
+      if (n && n.mesh && n.mesh.isChunkGroup && n.mesh !== this && !n.mesh.instanced) n.mesh.ensureInstanced();
+    }
+  }
+
+  setMatrixAt(i, m) {
+    const mesh = this.ensureInstanced();
+    this._wakeNeighbors(this.list[i]);
+    mesh.setMatrixAt(i, m);
+  }
+
+  getMatrixAt(i, m) {
+    if (this.instanced) return this.instanced.getMatrixAt(i, m);
+    const v = this.list[i];
+    return m.makeTranslation(v.x, v.y, v.z);
+  }
+
+  get instanceMatrix() {
+    return this.ensureInstanced().instanceMatrix;
+  }
+
+  dispose() {
+    if (this.merged) { this.merged.geometry.dispose(); this.merged = null; }
+    if (this.instanced) { this.instanced.dispose(); this.instanced = null; }
+  }
+}

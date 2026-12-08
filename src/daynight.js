@@ -199,7 +199,7 @@ export class DayNight {
       if (this.scene.fog) {
         if (this.scene.fog.color && this.scene.fog.color.copy) this.scene.fog.color.copy(sky);
         const dist = this.drawDistance || 180;
-        let nearFactor = 0.62, farFactor = 1.05;
+        let nearFactor = 0.7, farFactor = 1.12;
         if (this.weather === 'fog') { nearFactor = 0.08; farFactor = 0.36; }
         else if (this.weather === 'snow') { nearFactor = 0.25; farFactor = 0.68; }
         else if (this.weather === 'rain') { nearFactor = 0.32; farFactor = 0.76; }
@@ -237,6 +237,9 @@ export class DayNight {
       } else {
         this.hemi.intensity = 0; // Klasik başlangıçta kapalı
       }
+      // Kapalıyken shader'dan tamamen çıkar (görünmez ışık piksel maliyeti yaratmaz)
+      const hemiOn = this.hemi.intensity > 0;
+      if (this.hemi.visible !== hemiOn) this.hemi.visible = hemiOn;
     }
 
     // Güneş / ay ışığı: tek yönlü ışık; ufka inerken turuncu, gece mavi

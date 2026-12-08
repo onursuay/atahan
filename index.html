@@ -92,7 +92,7 @@
       justify-content: space-between;
       align-items: flex-start;
       gap: 15px;
-      padding-right: 48px;
+      padding-left: 46px; /* sol üst köşedeki ⚙️ ayarlar butonuna yer */
     }
 
     /* Minecraft Taş Panel Görünümü */
@@ -306,6 +306,7 @@
     .quick-actions {
       display: flex;
       gap: 6px;
+      pointer-events: auto;
     }
 
     .icon-btn {
@@ -319,6 +320,7 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
+      pointer-events: auto;
       font-size: 16px;
       box-shadow: 3px 3px 0 rgba(0,0,0,0.6);
     }

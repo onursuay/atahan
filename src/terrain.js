@@ -125,17 +125,8 @@ export class Terrain {
   // Alt katman (taban kayası) her kara hücresinde katıdır; üst katman yalnız sağlam hücrelerde.
   solidAt(x, feet, z, halfW) {
     if (!this.land) return false;
-    // Yeraltı Metro İstasyonları ve Tünel Geçişi
-    // Sokak zeminini (y >= -0.2) kesinlikle delmez; yalnız merdiven giriş boşluklarında ve yer altındayken (-4.5 .. -0.2 m) tünel boşluğu sağlar.
-    const inTunnelX = x >= -115 && x <= 330;
-    const inTunnelZ = z >= 17 && z <= 27;
-    const isStairs = (Math.abs(x - (-57)) < 3.0 && Math.abs(z - 18.5) < 5.5) ||
-                     (Math.abs(x - 272) < 3.0 && Math.abs(z - 18.5) < 5.5);
-
-    if (inTunnelX && inTunnelZ) {
-      if (feet < -4.5) return true;  // istasyon peronu & ray tabanı
-      if (feet < -0.2 || isStairs) return false; // yeraltı tünel boşluğu veya merdiven inişi
-    }
+    // Not: Eski metro tüneli için zeminde açılan görünmez boşluk kaldırıldı (metro sistemi oyundan çıkarılmıştı).
+    // O boşluk yüzünden şehirde ev/başlangıç noktasının altındaki zemin "delikti" ve oyuncu yerin altına düşebiliyordu.
     const b = this.bounds;
     const c0 = Math.floor((x - halfW - b.minX) / CELL);
     const c1 = Math.floor((x + halfW - 1e-4 - b.minX) / CELL);

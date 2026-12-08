@@ -4,6 +4,7 @@ import * as CANNON from 'cannon-es';
 import { sound } from './audio.js';
 import { Terrain, GROUND_Y, BEDROCK_Y } from './terrain.js';
 import { CollapseSystem } from './collapse.js';
+import { buildGreedyGeometry, ChunkGroup } from './chunkmesh.js';
 
 import { VOXEL_SIZE, FINE } from './config.js';
 export { VOXEL_SIZE };
@@ -30,6 +31,7 @@ function makeCubeTexture(def, colorOverride = null) {
   if (isWood) { g.fillStyle = shade(0.8); g.fillRect(0, h / 2, N, 1); g.fillRect(0, h + h / 2, N, 1); }
   const tex = new THREE.CanvasTexture(c);
   tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; // birleştirilmiş yüzlerde doku her küpte tekrarlanır
   tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -372,42 +374,38 @@ export class VoxelWorld {
     }
 
     const dummy = new THREE.Object3D();
+    let quadTotal = 0;
     for (const [gk, list] of groups.entries()) {
       const parts = gk.split('|');
       const typeId = Number(parts[0]);
       const cx = Number(parts[1]);
       const cz = Number(parts[2]);
-      const mesh = new THREE.InstancedMesh(this.cubeGeo, this.materials[typeId], list.length);
       const isGround = typeId === PALETTE.ASPHALT.id || typeId === PALETTE.SAND.id;
       const isFoliage = typeId === PALETTE.GRASS.id || typeId === PALETTE.DGREEN.id || typeId === PALETTE.CACTUS_GREEN.id;
       // Doğu tepesindeki Zengin Villası nirengi noktasıdır; uzaktan daima görünür
       const isLandmark = (cx >= 7 && cx <= 10 && cz >= -4 && cz <= 0);
-      mesh.userData = {
+      const userData = {
         cx, cz,
         center: new THREE.Vector3((cx + 0.5) * CHUNK_SIZE, 15, (cz + 0.5) * CHUNK_SIZE),
         isGround,
         isFoliage,
         isLandmark
       };
-      mesh.boundingSphere = new THREE.Sphere(mesh.userData.center, CHUNK_SIZE * 0.85 + 25);
+      // PERFORMANS: yalnız görünen yüzlerden oluşan, birleştirilmiş tek geometri (ilk hasarda eski sisteme döner)
+      const geo = buildGreedyGeometry(list, this, VOXEL_SIZE, PALETTE.GLASS.id);
+      if (geo) quadTotal += geo.userData.quads;
+      const mesh = new ChunkGroup(this, list, this.materials[typeId], this.cubeGeo, geo, userData);
       mesh.castShadow = false; // update() içinde kameraya yakınlığa göre dinamik belirlenir (0 lag)
       mesh.receiveShadow = true;
-      mesh.frustumCulled = true;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-
       for (let i = 0; i < list.length; i++) {
         const v = list[i];
-        dummy.position.set(v.x, v.y, v.z);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
         v.instanceIdx = i;
         v.mesh = mesh;
       }
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
       this.scene.add(mesh);
       this.chunkMeshes.push(mesh);
     }
+    this.renderStats = { voxels: this.voxels.size, groups: this.chunkMeshes.length, triangles: quadTotal * 2, legacyTriangles: this.voxels.size * 12 };
 
     this.terrain.build();
     this._createRimMeshes();

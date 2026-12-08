@@ -622,9 +622,10 @@ export class Character {
     this._rightEye.visible = !on && this.currentMode === 'cyborg';
     // Kaş, göz ve 3D burun üçüncü şahısta asla kadraja girmez
     if (this.faceDetails) this.faceDetails.forEach(m => m.visible = false);
-    // Kollar omuz hizasından biraz içeri ve öne alınır: aşağı bakınca ve çekiç savururken kadraja girer
-    this.leftArm.position.set(on ? -0.45 : -0.6, 1.3, on ? 0.1 : 0);
-    this.rightArm.position.set(on ? 0.45 : 0.6, 1.3, on ? 0.1 : 0);
+    // Kollar omuz hizasından biraz içeri ve öne alınır: aşağı bakınca ve çekiç savururken kadraja girer.
+    // Birinci şahısta göz gerçek insan boyuna (~1.73 m) indirildiği için omuzlar da aynı miktar (0.55 m) aşağıdadır.
+    this.leftArm.position.set(on ? -0.45 : -0.6, on ? 0.75 : 1.3, on ? 0.1 : 0);
+    this.rightArm.position.set(on ? 0.45 : 0.6, on ? 0.75 : 1.3, on ? 0.1 : 0);
   }
 
   // Lazer ışını görsel efekti (kırmızı çizgi)
