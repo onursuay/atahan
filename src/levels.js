@@ -179,6 +179,28 @@ export class LevelManager {
           desc: 'Bizim iki katlı evimiz ve testereli mekanik kulüp evi! Gerçekçi yıkım efektleriyle dilediğince test et!'
         },
         builder: this.buildMaintenanceMap.bind(this)
+      },
+      {
+        id: 1,
+        title: '🏙️ BÜYÜK ŞEHİR',
+        desc: 'Gökdelenler, sahil, süpermarket, lüks otel, zengin abinin villası, yollar ve trafik.',
+        targetPercent: 70,
+        spawn: { x: -110.25, y: 7.05, z: 19.75, yaw: 0, pitch: 0.0 },
+        bounds: { minX: -260, maxX: 160, minZ: -210, maxZ: 240, maxY: 68 },
+        water: { x: -45, y: -0.15, z: 15 },
+        features: {
+          traffic: true,
+          cars: true,
+          metro: false,
+          bus: false,
+          seaLife: true,
+          cityNPCs: true
+        },
+        mission: {
+          title: '🏙️ BÜYÜK ŞEHİR',
+          desc: 'Devasa Şehir! Binaları, süpermarketi, oteli, villayı ve caddeleri keşfet!'
+        },
+        builder: this.buildFullCityWorld.bind(this)
       }
     ];
   }
@@ -2948,9 +2970,9 @@ export class LevelManager {
     };
     this.world.homeTV = homeTV;
 
-    // Başlangıç noktası: 2. kattaki televizyon odasında koltuğun üstü
+    // Başlangıç noktası: 2. kattaki televizyon odasında koltuğun üstü (yalnız Büyük Şehir kurulurken güncellenir)
     const cityCfg = this.levelConfigs.find(c => c.title && c.title.includes('ŞEHİR'));
-    if (cityCfg) {
+    if (cityCfg && this.levelConfigs[this.currentLevelIndex] === cityCfg) {
       cityCfg.spawn.x = seatX; cityCfg.spawn.z = seatZ; cityCfg.spawn.y = seatTopY + 1.05;
     }
     this.world.homeSeat = { x: seatX, y: seatTopY, z: seatZ, tvX, tvY };

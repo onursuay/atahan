@@ -32,7 +32,7 @@ let settingsManager = null, dragLookActive = false;
 let cars, hp = 100, lastHitT = 0, invulnUntil = 0;
 let waterMesh = null, fakeOceanMesh = null;
 let planes, bombs, npcs, handWeapons, character, weaponSystem, levelManager, particleSystem, voxelWorld;
-let props, mapSystem, seaLife, storyManager;
+let props, mapSystem, seaLife, storyManager, busManager = null;
 
 let currentScore = 0;
 let isLevelCompleted = false;
@@ -660,11 +660,34 @@ function startIntro() {
     };
 
     if (mapCityBtn) mapCityBtn.onclick = () => {
-      startExperimentMap();
+      startCityMap();
     };
 
     const startCityMap = () => {
-      startExperimentMap();
+      try {
+        if (introMenuEl) introMenuEl.style.display = 'none';
+        const mm = document.getElementById('main-menu');
+        if (mm) mm.style.display = 'none';
+        introWaiting = false;
+        introActive = false;
+        introPlayed = true;
+        seated = false;
+        eyeOffset = 1.8;
+        introT = 0;
+        try { sound.init(); } catch (e) {}
+        document.body.classList.remove('intro');
+        if (introFadeEl) introFadeEl.style.display = 'none';
+        window._gameMode = 'freeroam';
+        window._octopusUnlocked = true;
+        window._onlyOctopusMode = false;
+        if (remoteModel) remoteModel.visible = false;
+        if (handWeapons && !handWeapons.root.visible) handWeapons.root.visible = true;
+        loadLevel(1);
+        buildLevelSelectButtons();
+        if (document.pointerLockElement !== canvasContainer) canvasContainer.requestPointerLock();
+      } catch (err) {
+        console.warn('Şehir haritası başlatma hatası:', err);
+      }
     };
     window.__startCity = startCityMap;
 
@@ -1645,7 +1668,7 @@ function setupEventListeners() {
     };
   }
   if (typeof window.__startExperiment !== 'function') {
-    const startFromMenu = () => {
+    const startMapFromMenu = (levelIndex) => {
       const mm = document.getElementById('main-menu');
       if (mm) mm.style.display = 'none';
       const fade = document.getElementById('intro-fade');
@@ -1653,13 +1676,22 @@ function setupEventListeners() {
       document.body.classList.remove('intro');
       introWaiting = false;
       introActive = false;
+      introPlayed = true;
       seated = false;
       eyeOffset = 1.8;
+      window._gameMode = 'freeroam';
+      window._octopusUnlocked = true;
+      window._onlyOctopusMode = false;
       try { sound.init(); } catch (e) {}
-      if (settingsManager) settingsManager.onLevelLoaded();
+      if (levelManager && levelManager.currentLevelIndex !== levelIndex) {
+        loadLevel(levelIndex);
+        buildLevelSelectButtons();
+      } else if (settingsManager) {
+        settingsManager.onLevelLoaded();
+      }
     };
-    window.__startExperiment = startFromMenu;
-    window.__startCity = startFromMenu;
+    window.__startExperiment = () => startMapFromMenu(0);
+    window.__startCity = () => startMapFromMenu(1);
   }
 
   document.getElementById('btn-restart').addEventListener('click', (e) => {
