@@ -1112,5 +1112,7 @@ export class VoxelWorld {
     this.robberyZones = [];
     this.bankCurbs = [];
     this.showcaseNPCs = [];
+    this.lootSpawns = [];
+    this.marketEntries = [];
   }
 }

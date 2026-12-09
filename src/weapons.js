@@ -97,7 +97,7 @@ export class WeaponSystem {
     body.addEventListener('collide', () => {
       if (projectile.exploded) return;
       if (!w.bounce) {
-        this.explode(projectile);
+        projectile._collideExplode = true;
       } else {
         sound.playBlockHit();
       }
@@ -139,6 +139,11 @@ export class WeaponSystem {
 
     for (let i = this.activeProjectiles.length - 1; i >= 0; i--) {
       const p = this.activeProjectiles[i];
+      if (p._collideExplode && !p.exploded) {
+        p.mesh.position.copy(p.body.position);
+        this.explode(p);
+        continue;
+      }
       p.life -= dt;
 
       this.particleSystem.createThrusterTrail(p.mesh.position);

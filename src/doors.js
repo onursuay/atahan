@@ -40,7 +40,7 @@ export class DoorSystem {
 
   // ── Kapı ekleme ──
   // Menteşeli kapı: (hx,hz) menteşe noktası; (ax,az) kapının kapalıyken uzandığı birim yön; width/height/y metre.
-  addHinged({ hx, hz, ax, az, width, height, y, color = null, insetColor = null, handleColor = null, minAngle = -ANGLE_LIMIT, maxAngle = ANGLE_LIMIT, thick = null, cabinet = false }) {
+  addHinged({ hx, hz, ax, az, width, height, y, color = null, insetColor = null, handleColor = null, minAngle = -ANGLE_LIMIT, maxAngle = ANGLE_LIMIT, thick = null, cabinet = false, autoClose = false }) {
     const root = new THREE.Group();
     const th = thick || (cabinet ? 0.055 : THICK);
     const pMat = color ? new THREE.MeshLambertMaterial({ color }) : this.woodMat;
@@ -71,7 +71,7 @@ export class DoorSystem {
     }
     root.position.set(hx, y, hz);
     this.group.add(root);
-    const d = { kind: 'hinged', cabinet, root, hx, hz, ax, az, width, height, y, thick: th, minAngle, maxAngle, color: color || 0x8a5a2b, angle: 0, vel: 0, hp: cabinet ? 8 : DOOR_HP, broken: false };
+    const d = { kind: 'hinged', cabinet, autoClose: !!autoClose, root, hx, hz, ax, az, width, height, y, thick: th, minAngle, maxAngle, color: color || 0x8a5a2b, angle: 0, vel: 0, hp: cabinet ? 8 : DOOR_HP, broken: false };
     this._pose(d);
     this.doors.push(d);
     return d;
@@ -458,7 +458,10 @@ export class DoorSystem {
       if (d.broken) continue;
       if (d.kind === 'hinged' || d.kind === 'oven') {
         if (this.drag && this.drag.door === d) continue;                 // tutulurken fare belirler
-        if (Math.abs(d.vel) > 0.01) {
+        if (d.kind === 'hinged' && d.autoClose && (Math.abs(d.angle) > 0.015 || Math.abs(d.vel) > 0.03)) {
+          d.vel += (-3.4 * d.angle - 2.6 * d.vel) * dt;
+        }
+        if (Math.abs(d.vel) > 0.01 || (d.kind === 'hinged' && d.autoClose && Math.abs(d.angle) > 0.015)) {
           const prev = d.angle;
           d.vel *= Math.exp(-3.2 * dt);                                  // sürtünme: kapı durur
           d.angle += d.vel * dt;
@@ -471,7 +474,12 @@ export class DoorSystem {
           } else if (prev * d.angle <= 0 && prev !== 0 && Math.abs(d.vel) > 1.2) {
             sound.playDoorHit(Math.min(1, Math.abs(d.vel) / 4));         // kapanma anında çarpar
           }
-          if (Math.abs(d.vel) < 0.03) d.vel = 0;
+          if (d.autoClose && Math.abs(d.angle) < 0.025 && Math.abs(d.vel) < 0.06) {
+            d.angle = 0;
+            d.vel = 0;
+          } else if (Math.abs(d.vel) < 0.03 && !d.autoClose) {
+            d.vel = 0;
+          }
           this._pose(d);
         }
       } else if (d.kind === 'sliding') {
@@ -495,5 +503,16 @@ export class DoorSystem {
         if (moving) this._pose(d);
       }
     }
+  }
+
+  getHandleWorldPos(d) {
+    if (!d) return null;
+    if (d.kind === 'hinged') {
+      const c = Math.cos(d.angle), s = Math.sin(d.angle);
+      const dx = d.ax * c + (-d.az) * s, dz = d.az * c + d.ax * s;
+      const dist = Math.max(0.15, d.width - 0.22);
+      return { x: d.hx + dx * dist, y: d.y + d.height * 0.45, z: d.hz + dz * dist };
+    }
+    return { x: d.sx + d.ax * d.width * 0.5, y: d.y + d.height * 0.45, z: d.sz + d.az * d.width * 0.5 };
   }
 }

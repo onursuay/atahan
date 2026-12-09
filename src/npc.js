@@ -4,6 +4,16 @@ import { VOXEL_SIZE } from './teardown.js';
 import { GROUND_Y, BEDROCK_Y } from './terrain.js';
 import { insideVillaWalls } from './villa.js';
 import { DogManager, CatManager } from './animals.js';
+import {
+  CURRENCY_SHORT,
+  pickDenomination,
+  decomposeAmount,
+  createBanknoteStackMesh,
+  createMoneyBagMesh,
+  createWalletMesh,
+  createGoldBarMesh,
+  createDiamondMesh
+} from './currency.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // NPC İNSANLAR: normal insanın bir buçuk katı boyunda (2.5 m) voxel devler. Rastgele dolaşırlar; deniz, çukur kenarı veya duvara
@@ -93,8 +103,10 @@ export class NPCManager {
     this.hotelStaffNPCs = [];
     this.policeActorsList = [];
     this.robberyCash = [];
+    this.lootItems = [];
     this.robberyMsg = '';
     this.robberyMsgT = 0;
+    this._marketPickT = 2.0;
     this.maxNPCs = NPC_COUNT;
     this.frozen = false;
   }
@@ -172,6 +184,10 @@ export class NPCManager {
       this.robberyCash.forEach(c => this.scene.remove(c.mesh));
     }
     this.robberyCash = [];
+    if (this.lootItems) {
+      this.lootItems.forEach(l => this.scene.remove(l.mesh));
+    }
+    this.lootItems = [];
     this.robberyMsg = '';
     this.robberyMsgT = 0;
     if (this.policeActorsList) {
@@ -208,6 +224,9 @@ export class NPCManager {
     for (const sm of this.voxelWorld.supermarketSpecialNPCs || []) this._spawnSupermarketSpecialNPC(sm);
     for (const hs of this.voxelWorld.hotelStaff || []) this._spawnHotelStaffNPC(hs);
     this._spawnPoliceActors();
+    for (const lt of this.voxelWorld.lootSpawns || []) {
+      this.spawnLoot(lt.kind, { x: lt.x, y: lt.y, z: lt.z }, lt.value || pickDenomination('high'));
+    }
   }
 
   _spawnShowcase() {
@@ -809,6 +828,8 @@ export class NPCManager {
     this._updatePlaygroundKids(dt);
     this._updatePoliceActors(dt);
     this._updateRobberyCash(dt);
+    this._updateLoot(dt);
+    this._assignMarketVisits(dt);
 
     // Gece olduğunda şirket binalarındaki çalışanlar ellerinde kahverengi şirket çantasıyla sakin bir şekilde binayı boşaltır;
     // gündüz olduğunda (bina yıkılmadıysa) masalarına geri dönerler.
@@ -1909,6 +1930,7 @@ export class NPCManager {
     if (n.skate) { this._stepSkate(n, dt); return; }                   // buz pistinde patenle kayar
     if (n.worker) {                                                    // çalışan: tahliyedeyse merdivenden inip kaçar, değilse yerinde çalışır
       if (n.evacPhase) { this._stepEvac(n, dt); return; }
+      if (n.robberyTeller) { return; }
       n.cycle += dt * (n.sit ? (n.watchTV ? 2.2 : 7) : 1.5);
       if (n.cook) { n.lArm.rotation.x = -0.9 + Math.sin(n.cycle * 1.1) * 0.45; n.rArm.rotation.x = -0.9 - Math.sin(n.cycle * 1.1 + 1.6) * 0.45; n.group.rotation.y = n.heading + Math.sin(n.cycle * 0.8) * 0.15; }   // mutfak tezgâhında kesip karıştırır
       else if (n.eat) { n.lArm.rotation.x = -1.1; n.rArm.rotation.x = -1.3 - 1.1 * Math.max(0, Math.sin(n.cycle * 0.3 + n.cycleOff)); }   // yemek yer: sağ elini ağzına götürür
@@ -1921,6 +1943,18 @@ export class NPCManager {
       else if (n.sit) { n.lArm.rotation.x = -1.15 + Math.sin(n.cycle) * 0.12; n.rArm.rotation.x = -1.15 + Math.sin(n.cycle + 2) * 0.12; }
       else { n.lArm.rotation.x = Math.sin(n.cycle) * 0.08; n.rArm.rotation.x = -Math.sin(n.cycle) * 0.08; }
       return;
+    }
+    if (n.jackedOwner) {
+      if (this._stepJackedOwner(n, dt)) return;
+    }
+    if (n.mugging) {
+      if (this._stepMugging(n, dt)) return;
+    }
+    if (n.marketVisit) {
+      if (this._stepMarketVisit(n, dt)) return;
+    }
+    if (n.fleeT > 0) {
+      n.fleeT -= dt;
     }
     if (n.bankVisitor) {
       const bv = n.bankVisitor;
@@ -1950,8 +1984,9 @@ export class NPCManager {
     }
     const moving = n.pause <= 0 && !n.trimming && !n.inspecting;
 
+    const spdMul = n.fleeT > 0 ? 2.0 : 1.0;
     if (moving) {
-      const dx = Math.sin(n.heading) * SPEED * dt, dz = Math.cos(n.heading) * SPEED * dt;
+      const dx = Math.sin(n.heading) * SPEED * spdMul * dt, dz = Math.cos(n.heading) * SPEED * spdMul * dt;
       // Önüne bak: deniz, kara dışı veya duvar varsa sağa ya da sola dön
       const ax = n.x + Math.sin(n.heading) * 0.7 * SCALE, az = n.z + Math.cos(n.heading) * 0.7 * SCALE;
       const outside = n.bounds && (ax < n.bounds.minX || ax > n.bounds.maxX || az < n.bounds.minZ || az > n.bounds.maxZ);
@@ -2136,16 +2171,93 @@ export class NPCManager {
     }
   }
 
-  _spawnCashDrop(pos) {
-    for (let i = 0; i < 4; i++) {
-      const bundle = new THREE.Group();
-      const bill = new THREE.Mesh(boxGeo(0.32, 0.08, 0.18), mat(0x22c55e));
-      const band = new THREE.Mesh(boxGeo(0.08, 0.085, 0.19), mat(0xfef08a));
-      bundle.add(bill, band);
-      bundle.position.set(pos.x + (i - 1.5) * 0.24, pos.y + 0.05 + Math.floor(i / 2) * 0.08, pos.z + ((i % 2) - 0.5) * 0.18);
-      bundle.rotation.y = (i - 1.5) * 0.22;
-      this.scene.add(bundle);
-      this.robberyCash.push({ mesh: bundle, life: 16.0 });
+  _spawnCashDrop(pos, value = 100, vel = null) {
+    this.spawnLoot('cash_stack', pos, value, vel);
+  }
+
+  // E tuşuyla yerden toplanabilir 3B para, torba, cüzdan, külçe altın veya elmas oluşturur
+  spawnLoot(kind, pos, value = 100, vel = null) {
+    let mesh;
+    if (kind === 'money_bag') mesh = createMoneyBagMesh();
+    else if (kind === 'wallet') mesh = createWalletMesh(pickDenomination());
+    else if (kind === 'gold_bar') mesh = createGoldBarMesh();
+    else if (kind === 'diamond') mesh = createDiamondMesh();
+    else {
+      const denom = pickDenomination(value >= 150 ? 'high' : 'all');
+      mesh = createBanknoteStackMesh(denom);
+      if (!value) value = denom;
+    }
+    mesh.position.set(pos.x, pos.y, pos.z);
+    mesh.rotation.y = Math.random() * Math.PI * 2;
+    this.scene.add(mesh);
+    const v = vel ? new THREE.Vector3(vel.x || 0, vel.y || 0, vel.z || 0) : new THREE.Vector3();
+    const settled = !vel;
+    this.lootItems.push({
+      kind, mesh, x: pos.x, y: pos.y, z: pos.z,
+      vx: v.x, vy: v.y, vz: v.z, value: Math.round(value || 100),
+      settled, rotY: mesh.rotation.y, collected: false, life: kind === 'wallet' || kind === 'money_bag' || kind === 'cash_stack' ? 90 : 9999
+    });
+  }
+
+  nearestLoot(playerPos, maxDist = 2.8) {
+    let best = null, bd = maxDist;
+    for (const l of this.lootItems) {
+      if (l.collected) continue;
+      const d = Math.hypot(l.x - playerPos.x, l.z - playerPos.z);
+      if (d < bd && Math.abs(l.y - playerPos.y) < 3.0) {
+        bd = d;
+        best = l;
+      }
+    }
+    return best;
+  }
+
+  collectLoot(item) {
+    if (!item || item.collected) return null;
+    item.collected = true;
+    this.scene.remove(item.mesh);
+    const idx = this.lootItems.indexOf(item);
+    if (idx >= 0) this.lootItems.splice(idx, 1);
+    const names = {
+      wallet: 'CÜZDAN',
+      money_bag: 'PARA ÇANTASI',
+      cash_stack: 'DESTE',
+      gold_bar: 'ALTIN KÜLÇE',
+      diamond: 'ELMAS'
+    };
+    const lbl = `+${item.value} ${CURRENCY_SHORT} (${names[item.kind] || 'GANİMET'})`;
+    return { value: item.value, kind: item.kind, label: lbl };
+  }
+
+  _updateLoot(dt) {
+    if (!this.lootItems || !this.lootItems.length) return;
+    for (let i = this.lootItems.length - 1; i >= 0; i--) {
+      const l = this.lootItems[i];
+      if (l.collected) { this.lootItems.splice(i, 1); continue; }
+      l.life -= dt;
+      if (l.life <= 0) {
+        this.scene.remove(l.mesh);
+        this.lootItems.splice(i, 1);
+        continue;
+      }
+      if (!l.settled) {
+        l.vy -= 18 * dt;
+        l.x += l.vx * dt;
+        l.z += l.vz * dt;
+        const ny = l.y + l.vy * dt;
+        const gy = this.voxelWorld.terrain.topYAt(l.x, l.z);
+        const floorY = gy > -Infinity ? Math.max(0.55, gy + 0.04) : 0.55;
+        if (this._solid(l.x, ny - 0.04, l.z, 0.25) || ny <= floorY) {
+          l.y = Math.max(floorY, l.y);
+          l.vx = 0; l.vy = 0; l.vz = 0;
+          l.settled = true;
+        } else {
+          l.y = ny;
+          l.rotY += dt * 3.5;
+        }
+        l.mesh.position.set(l.x, l.y, l.z);
+        l.mesh.rotation.y = l.rotY;
+      }
     }
   }
 
@@ -2160,36 +2272,382 @@ export class NPCManager {
     }
   }
 
-  // Banka, Market ve Bakkallarda silah çekince çalışanların ellerini animasyonlu kaldırması ve 3 sn sonra masaya para bırakması
-  updateRobbery(dt, playerPos, armed, hudEl) {
-    if (this.frozen) {
-      if (hudEl) hudEl.classList.remove('show');
-      return;
+  // Yaya cüzdan soyma & piyasa/market ziyareti & şoför kovalama yardımcıları
+  _assignMarketVisits(dt) {
+    if (this.frozen) return;
+    const entries = this.voxelWorld.marketEntries || [];
+    if (!entries.length) return;
+    this._marketPickT -= dt;
+    if (this._marketPickT > 0) return;
+    this._marketPickT = 4.2;
+    let activeVisits = 0;
+    for (const n of this.npcs) if (n.marketVisit) activeVisits++;
+    if (activeVisits >= 3) return;
+
+    for (const n of this.npcs) {
+      if (n.worker || n.resident || n.boss || n.bankVisitor || n.marketVisit || n.mugging || n.jackedOwner || n.evacPhase || n.frozenShowcase || n.grabbed) continue;
+      if (n.handsUpT > 0.05 || n.proneT > 0.05) continue;
+      let best = null, bd = 26;
+      for (const e of entries) {
+        if (!e.door || e.door.broken) continue;
+        const d = Math.hypot(e.outside.x - n.x, e.outside.z - n.z);
+        if (d < bd) { bd = d; best = e; }
+      }
+      if (best) {
+        n.marketVisit = { entry: best, stage: 'walk_door', t: 0 };
+        n.pause = 0;
+        break;
+      }
     }
+  }
+
+  _stepMarketVisit(n, dt) {
+    const mv = n.marketVisit, e = mv.entry, door = e.door;
+    if (!door || door.broken) { n.marketVisit = null; return false; }
+    mv.t += dt;
+    if (mv.t > 24) { n.marketVisit = null; return false; }
+
+    const moveTo = (tx, tz, spd = SPEED) => {
+      const dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz);
+      if (d < 0.45) return true;
+      n.heading = Math.atan2(dx, dz);
+      const step = Math.min(d, spd * dt);
+      n.x += (dx / d) * step; n.z += (dz / d) * step;
+      n.cycle += dt * 7.5;
+      const sw = Math.sin(n.cycle) * 0.65;
+      n.lLeg.rotation.x = sw; n.rLeg.rotation.x = -sw;
+      n.lArm.rotation.x = -sw * 0.7; n.rArm.rotation.x = sw * 0.7;
+      n.group.position.set(n.x, n.y, n.z);
+      n.group.rotation.y = n.heading;
+      return false;
+    };
+
+    if (mv.stage === 'walk_door') {
+      if (moveTo(e.outside.x, e.outside.z)) { mv.stage = 'open_door'; mv.t = 0; }
+      return true;
+    }
+    if (mv.stage === 'open_door') {
+      const hp = this.voxelWorld.doors && this.voxelWorld.doors.getHandleWorldPos ? this.voxelWorld.doors.getHandleWorldPos(door) : e.inside;
+      if (hp) n.heading = Math.atan2(hp.x - n.x, hp.z - n.z);
+      n.group.rotation.y = n.heading;
+      n.rArm.rotation.x = -1.45 * Math.min(1, mv.t * 2.5);
+      if (mv.t > 0.35 && !mv.openedOut) {
+        mv.openedOut = true;
+        door.vel = 2.6;
+      }
+      if (mv.t > 0.9) { mv.stage = 'walk_in'; mv.t = 0; }
+      return true;
+    }
+    if (mv.stage === 'walk_in') {
+      if (moveTo(e.browse.x, e.browse.z)) { mv.stage = 'browse'; mv.t = 0; }
+      return true;
+    }
+    if (mv.stage === 'browse') {
+      n.lLeg.rotation.x *= 0.85; n.rLeg.rotation.x *= 0.85;
+      n.rArm.rotation.x = -0.8 + Math.sin(mv.t * 3) * 0.25;
+      if (mv.t > 3.5) { mv.stage = 'exit_approach'; mv.t = 0; }
+      return true;
+    }
+    if (mv.stage === 'exit_approach') {
+      if (moveTo(e.inside.x, e.inside.z)) { mv.stage = 'open_exit'; mv.t = 0; }
+      return true;
+    }
+    if (mv.stage === 'open_exit') {
+      n.rArm.rotation.x = -1.4 * Math.min(1, mv.t * 2.5);
+      if (mv.t > 0.35 && !mv.openedIn) {
+        mv.openedIn = true;
+        door.vel = -2.5;
+      }
+      if (mv.t > 0.85) { mv.stage = 'walk_out'; mv.t = 0; }
+      return true;
+    }
+    if (mv.stage === 'walk_out') {
+      if (moveTo(e.outside.x, e.outside.z)) { n.marketVisit = null; n.pause = 0.6; }
+      return true;
+    }
+    return false;
+  }
+
+  _stepMugging(n, dt) {
+    const m = n.mugging;
+    m.t += dt;
+    const dx = this.playerPos.x - n.x, dz = this.playerPos.z - n.z;
+    n.heading = Math.atan2(dx, dz);
+    n.group.rotation.y = n.heading;
+    n.lLeg.rotation.x *= 0.8; n.rLeg.rotation.x *= 0.8;
+    if (m.stage === 'hands') {
+      const k = Math.min(1, m.t / 0.45);
+      n.lArm.rotation.x = -2.6 * k; n.rArm.rotation.x = -2.6 * k;
+      if (m.t >= 0.9) { m.stage = 'pocket'; m.t = 0; }
+    } else {
+      const k = Math.min(1, m.t / 0.45);
+      n.rArm.rotation.x = -1.1 * Math.sin(k * Math.PI);
+      n.lArm.rotation.x = -2.1;
+      if (m.t >= 0.45 && !m.dropped) {
+        m.dropped = true;
+        const val = pickDenomination('mid');
+        const dist = Math.max(0.5, Math.hypot(dx, dz));
+        const tx = dx / dist, tz = dz / dist;
+        this.spawnLoot('wallet', { x: n.x + tx * 0.5, y: n.y + 1.0, z: n.z + tz * 0.5 }, val, { x: tx * 2.4, y: 2.2, z: tz * 2.4 });
+      }
+      if (m.t >= 0.75) {
+        n.mugged = true;
+        n.mugging = null;
+        n.heading += Math.PI;
+        n.fleeT = 4.2;
+      }
+    }
+    n.group.position.set(n.x, n.y, n.z);
+    return true;
+  }
+
+  // Arabasından zorla indirilen sürücü: düşer, kalkar, "Arabamı geri getir!" bağırarak biraz koşar, sonra normal yaya olur
+  spawnCarjackedDriver(car, pos, ejectDir) {
+    if (this.frozen) return null;
+    const dc = (car && car.g && car.g.userData && car.g.userData.driverColors) || {};
+    const body = this._makeBody(false, null, { skin: dc.skin, shirt: dc.shirt });
+    body.g.scale.setScalar(SCALE);
+    const y = Math.max(0.5, pos.y || 0.5);
+    body.g.position.set(pos.x, y, pos.z);
+    this.scene.add(body.g);
+
+    // Kafa üstü sade konuşma etiketi ("Arabamı geri getir!")
+    let shoutSprite = null;
+    if (typeof document !== 'undefined') {
+      const cv = document.createElement('canvas');
+      cv.width = 320; cv.height = 64;
+      const c = cv.getContext('2d');
+      if (c) {
+        c.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        c.fillRect(4, 6, 312, 50);
+        c.strokeStyle = '#facc15';
+        c.lineWidth = 3;
+        c.strokeRect(4, 6, 312, 50);
+        c.fillStyle = '#fef08a';
+        c.font = 'bold 24px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('ARABAMI GERİ GETİR!', 160, 32);
+        const tex = new THREE.CanvasTexture(cv);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+        sp.position.set(0, 2.05, 0);
+        sp.scale.set(2.3, 0.48, 1);
+        body.g.add(sp);
+        shoutSprite = sp;
+      }
+    }
+
+    const rec = {
+      ...body, group: body.g,
+      x: pos.x, y, z: pos.z, vy: 0,
+      heading: Math.atan2(ejectDir.x || 0, ejectDir.z || 1),
+      turnTimer: 3, pause: 0, cycle: 0, grounded: true,
+      jackedOwner: { car, t: 0, stage: 'tumble', ejectX: ejectDir.x || 0, ejectZ: ejectDir.z || 1, sprite: shoutSprite },
+      value: 50
+    };
+    this.npcs.push(rec);
+    return rec;
+  }
+
+  _stepJackedOwner(n, dt) {
+    const jo = n.jackedOwner;
+    jo.t += dt;
+    if (jo.stage === 'tumble') {
+      n.x += jo.ejectX * 2.2 * dt;
+      n.z += jo.ejectZ * 2.2 * dt;
+      const fall = Math.sin(Math.min(1, jo.t / 0.65) * Math.PI);
+      n.group.position.set(n.x, n.y + fall * 0.25, n.z);
+      n.group.rotation.set(fall * 0.85, n.heading, 0, 'YXZ');
+      n.lArm.rotation.x = -1.6 * fall; n.rArm.rotation.x = -1.6 * fall;
+      if (jo.t >= 0.65) { jo.stage = 'chase'; jo.t = 0; n.group.rotation.x = 0; }
+      return true;
+    }
+    if (jo.stage === 'chase') {
+      const target = (jo.car && jo.car.pos) ? jo.car.pos : this.playerPos;
+      const dx = target.x - n.x, dz = target.z - n.z;
+      const d = Math.hypot(dx, dz);
+      if (jo.t > 5.5 || d > 28) {
+        jo.stage = 'pant'; jo.t = 0;
+        if (jo.sprite) { n.group.remove(jo.sprite); jo.sprite = null; }
+        return true;
+      }
+      if (d > 2.2) {
+        n.heading = Math.atan2(dx, dz);
+        const spd = 4.6;
+        n.x += (dx / d) * spd * dt;
+        n.z += (dz / d) * spd * dt;
+      }
+      const gy = this.voxelWorld.terrain.topYAt(n.x, n.z);
+      if (gy > -Infinity) n.y = gy;
+      n.cycle += dt * 13;
+      const sw = Math.sin(n.cycle) * 0.9;
+      n.lLeg.rotation.x = sw; n.rLeg.rotation.x = -sw;
+      n.lArm.rotation.x = -sw * 0.9; n.rArm.rotation.x = -2.2 + Math.sin(n.cycle * 0.5) * 0.4;
+      n.group.position.set(n.x, n.y, n.z);
+      n.group.rotation.set(0.08, n.heading, 0, 'YXZ');
+      return true;
+    }
+    if (jo.stage === 'pant') {
+      n.lLeg.rotation.x *= 0.85; n.rLeg.rotation.x *= 0.85;
+      n.lArm.rotation.x *= 0.85; n.rArm.rotation.x *= 0.85;
+      n.group.position.set(n.x, n.y, n.z);
+      if (jo.t > 1.2) {
+        n.jackedOwner = null;
+        n.pause = 0.5;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // Banka, Market ve Bakkallarda soygun: bekleme mesajı YOK, animasyonlu kasa şifresi / torba doldurma / yere yatma + sokak soygunu
+  updateRobbery(dt, playerPos, armed, hudEl) {
+    if (hudEl) hudEl.classList.remove('show');
+    if (this.frozen) return;
+
     const zones = this.voxelWorld.robberyZones || [];
     let activeZone = null;
     for (const z of zones) {
       if (z.cooldown > 0) {
         z.cooldown -= dt;
-        if (z.cooldown <= 0) { z.robbed = false; z.timer = 0; }
+        if (z.cooldown <= 0) {
+          z.robbed = false;
+          z.timer = 0;
+          z.robState = null;
+        }
       }
       const b = z.bounds;
       if (playerPos.x >= b.minX && playerPos.x <= b.maxX && playerPos.z >= b.minZ && playerPos.z <= b.maxZ && Math.abs(playerPos.y - 1.5) < 4.5) {
         activeZone = z;
-      } else if (!z.robbed) {
-        z.timer = Math.max(0, (z.timer || 0) - dt * 1.5);
       }
     }
 
-    // Bölgedeki tüm NPC'lerin elleri animasyonlu (ani sıçrama olmadan) kalkar/iner
+    // Aktif soygun bölgesindeki veznedar / çalışan animasyonları (şifre girme, desteyi tezgâha uzatma veya torba doldurma)
+    if (armed && activeZone && !activeZone.robbed) {
+      if (!activeZone.robState) {
+        let bestTeller = null, bd = 999;
+        for (const n of this.npcs) {
+          if (n.frozenShowcase || n.evacPhase || n.grabbed || !n.worker || n.sit) continue;
+          const b = activeZone.bounds;
+          if (n.x >= b.minX && n.x <= b.maxX && n.z >= b.minZ && n.z <= b.maxZ) {
+            const d = Math.hypot(n.x - playerPos.x, n.z - playerPos.z);
+            if (d < bd) { bd = d; bestTeller = n; }
+          }
+        }
+        activeZone.robState = { stage: 'hands', t: 0, teller: bestTeller, dropCount: 0, bagProp: null };
+        if (bestTeller) bestTeller.robberyTeller = true;
+      }
+      const rs = activeZone.robState;
+      rs.t += dt;
+      const teller = rs.teller;
+      if (rs.stage === 'hands') {
+        if (rs.t >= 0.85) { rs.stage = 'walk_safe'; rs.t = 0; }
+      } else if (rs.stage === 'walk_safe') {
+        const sp = activeZone.safePos || activeZone.counterPos || activeZone.dropPos;
+        if (teller && sp) {
+          const dx = sp.x - teller.x, dz = sp.z - teller.z, d = Math.hypot(dx, dz);
+          if (d < 0.6 || rs.t > 2.0) {
+            rs.stage = 'keypad'; rs.t = 0;
+          } else {
+            const step = Math.min(d, 2.2 * dt);
+            teller.x += (dx / d) * step; teller.z += (dz / d) * step;
+            teller.heading = Math.atan2(dx, dz);
+            teller.cycle += dt * 7;
+            teller.lLeg.rotation.x = Math.sin(teller.cycle) * 0.5;
+            teller.rLeg.rotation.x = -Math.sin(teller.cycle) * 0.5;
+            teller.group.position.set(teller.x, teller.y, teller.z);
+            teller.group.rotation.y = teller.heading;
+          }
+        } else {
+          rs.stage = 'keypad'; rs.t = 0;
+        }
+      } else if (rs.stage === 'keypad') {
+        if (teller) {
+          teller.lLeg.rotation.x = 0; teller.rLeg.rotation.x = 0;
+          // Kasaya şifre giriyormuş gibi kollar yukarı-aşağı ve sağa-sola hareket eder
+          teller.rArm.rotation.x = -1.35 + Math.sin(rs.t * 14) * 0.28;
+          teller.rArm.rotation.z = Math.cos(rs.t * 11) * 0.25;
+          teller.lArm.rotation.x = -1.15 + Math.cos(rs.t * 9) * 0.18;
+        }
+        if (rs.t >= 1.65) {
+          rs.stage = activeZone.rich ? 'bag_fill' : 'hand_cash';
+          rs.t = 0;
+          if (teller && activeZone.rich) {
+            const bm = createMoneyBagMesh();
+            bm.scale.setScalar(0.75);
+            bm.position.set(0, -0.45, 0.16);
+            teller.lArm.add(bm);
+            rs.bagProp = bm;
+          }
+        }
+      } else if (rs.stage === 'hand_cash') {
+        // Az paralı banka/market: masaya doğru eğilip parayı doğrudan masanın ÜSTÜNE koyar
+        const cp = activeZone.counterPos || activeZone.dropPos;
+        if (teller && cp) {
+          const dx = cp.x - teller.x, dz = cp.z - teller.z, d = Math.hypot(dx, dz);
+          if (d > 1.15 && rs.t < 1.2) {
+            const step = Math.min(d, 2.2 * dt);
+            teller.x += (dx / d) * step; teller.z += (dz / d) * step;
+          }
+          teller.heading = Math.atan2(dx, dz);
+          teller.group.position.set(teller.x, teller.y, teller.z);
+          teller.group.rotation.y = teller.heading;
+          teller.rArm.rotation.x = -1.25 - Math.sin(rs.t * 6) * 0.35;
+          teller.lArm.rotation.x = -1.1;
+        }
+        if (rs.dropCount < 3 && rs.t > 0.45 + rs.dropCount * 0.45) {
+          const denom = pickDenomination('mid');
+          const off = (rs.dropCount - 1) * 0.42;
+          this.spawnLoot('cash_stack', { x: cp.x + off, y: cp.y + 0.04, z: cp.z }, denom);
+          rs.dropCount++;
+        }
+        if (rs.t >= 1.95) {
+          activeZone.robbed = true; activeZone.cooldown = 30.0;
+          if (teller) teller.robberyTeller = false;
+        }
+      } else if (rs.stage === 'bag_fill') {
+        // Çok paralı banka/market: arkadaki torbayı açar, elleriyle 4 kez para doldurup önümüze fırlatır
+        if (teller) {
+          teller.lArm.rotation.x = -1.15;
+          teller.rArm.rotation.x = -0.85 - Math.sin(rs.t * 9) * 0.65;
+          teller.rArm.rotation.z = Math.cos(rs.t * 9) * 0.28;
+        }
+        if (rs.t >= 2.2) {
+          if (rs.bagProp && teller) teller.lArm.remove(rs.bagProp);
+          const cp = activeZone.counterPos || activeZone.dropPos;
+          const td = activeZone.throwDir || { x: 0, z: 1 };
+          this.spawnLoot('money_bag', { x: cp.x, y: cp.y + 0.35, z: cp.z }, activeZone.reward, { x: td.x * 2.8, y: 2.4, z: td.z * 2.8 });
+          if (teller) {
+            teller.rArm.rotation.set(-2.4, 0, 0);
+            teller.robberyTeller = false;
+          }
+          activeZone.robbed = true;
+          activeZone.cooldown = 30.0;
+        }
+      }
+    } else if (activeZone && activeZone.robState && !activeZone.robbed) {
+      if (activeZone.robState.bagProp && activeZone.robState.teller) {
+        activeZone.robState.teller.lArm.remove(activeZone.robState.bagProp);
+      }
+      if (activeZone.robState.teller) activeZone.robState.teller.robberyTeller = false;
+      activeZone.robState = null;
+    }
+
+    // Bölgedeki diğer tüm NPC'lerin elleri animasyonlu kalkar; oyuncu yaklaşınca yere yatarlar (prone)
     for (const n of this.npcs) {
-      if (n.frozenShowcase || n.evacPhase || n.grabbed || n.thrownVel) continue;
+      if (n.frozenShowcase || n.evacPhase || n.grabbed || n.thrownVel || n.robberyTeller) continue;
       let scared = false;
+      let lieDown = false;
       if (armed && activeZone && !activeZone.robbed) {
         const b = activeZone.bounds;
-        if (n.x >= b.minX && n.x <= b.maxX && n.z >= b.minZ && n.z <= b.maxZ) scared = true;
+        if (n.x >= b.minX && n.x <= b.maxX && n.z >= b.minZ && n.z <= b.maxZ) {
+          scared = true;
+          if (!n.sit && Math.hypot(n.x - playerPos.x, n.z - playerPos.z) < 4.5) lieDown = true;
+        }
       }
-      n.handsUpT = THREE.MathUtils.clamp((n.handsUpT || 0) + (scared ? dt * 2.6 : -dt * 2.2), 0, 1);
+      n.handsUpT = THREE.MathUtils.clamp((n.handsUpT || 0) + (scared ? dt * 2.4 : -dt * 2.0), 0, 1);
+      n.proneT = THREE.MathUtils.clamp((n.proneT || 0) + (lieDown ? dt * 1.8 : -dt * 1.6), 0, 1);
+
       if (scared) {
         n.heading = Math.atan2(playerPos.x - n.x, playerPos.z - n.z);
         n.group.rotation.y = n.heading;
@@ -2201,31 +2659,27 @@ export class NPCManager {
         n.lArm.rotation.z = THREE.MathUtils.lerp(n.lArm.rotation.z || 0, -0.18, h);
         n.rArm.rotation.z = THREE.MathUtils.lerp(n.rArm.rotation.z || 0, 0.18, h);
       }
+      if (n.proneT > 0.002) {
+        const pe = n.proneT * n.proneT * (3 - 2 * n.proneT);
+        n.group.rotation.order = 'YXZ';
+        n.group.rotation.x = -1.42 * pe;
+        n.group.position.y = n.y - 0.15 * pe;
+      } else if (!n.sit && !n.lie && !n.jackedOwner && n.group.rotation.x !== 0) {
+        n.group.rotation.x = 0;
+        n.group.position.y = n.y;
+      }
     }
 
-    if (this.robberyMsgT > 0) this.robberyMsgT = Math.max(0, this.robberyMsgT - dt);
-
-    if (armed && activeZone && !activeZone.robbed) {
-      activeZone.timer = (activeZone.timer || 0) + dt;
-      const rem = Math.max(1, Math.ceil(3.0 - activeZone.timer));
-      if (hudEl) {
-        hudEl.textContent = `💰 ${activeZone.name} SOYGUNU: ${rem} SN (BEKLE...)`;
-        hudEl.classList.add('show');
+    // Sokaktaki rastgele yayaya silah çekip yaklaşınca cüzdanını atıp kaçar
+    if (armed && !activeZone) {
+      for (const n of this.npcs) {
+        if (n.worker || n.resident || n.boss || n.bankVisitor || n.jackedOwner || n.marketVisit || n.mugged || n.mugging || n.frozenShowcase || n.grabbed) continue;
+        const d = Math.hypot(n.x - playerPos.x, n.z - playerPos.z);
+        if (d < 6.2 && Math.abs(n.y - playerPos.y) < 3.0) {
+          n.mugging = { stage: 'hands', t: 0, dropped: false };
+          break;
+        }
       }
-      if (activeZone.timer >= 3.0) {
-        activeZone.robbed = true;
-        activeZone.cooldown = 30.0;
-        activeZone.timer = 0;
-        this._spawnCashDrop(activeZone.dropPos);
-        if (this.onScore) this.onScore(activeZone.reward, `+$${activeZone.reward} SOYGUN PARASI!`);
-        this.robberyMsg = `💵 +$${activeZone.reward} PARA MASAYA BIRAKILDI!`;
-        this.robberyMsgT = 3.0;
-      }
-    } else if (this.robberyMsgT > 0 && hudEl) {
-      hudEl.textContent = this.robberyMsg;
-      hudEl.classList.add('show');
-    } else if (hudEl) {
-      hudEl.classList.remove('show');
     }
   }
 

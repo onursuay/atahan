@@ -467,6 +467,9 @@ export class CarManager {
       else if (car.state === 'bank_park') {
         this._updateBankPark(car, dt);
       }
+      else if (car.state === 'jacking') {
+        car.speed = 0;
+      }
       else if (car.state === 'parked') { car.life += dt; if (car.life > 150 && !car.permanent) { this.scene.remove(car.g); this.cars.splice(i, 1); this.respawn.push(3); continue; } }
       else {
         car.life += dt;
@@ -747,10 +750,23 @@ export class CarManager {
     return best;
   }
 
+  // Sürücü kapısının (direksiyon tarafı, sol taraf) dışındaki dünya konumu
+  getDriverDoorWorldPos(car) {
+    if (!car) return null;
+    const fx = car.fwd.x, fz = car.fwd.z;
+    // Araç lokal ekseninde sürücü sol yanda (z = -seatZ): dünya sağ yönü (-fz, fx), sol yönü (fz, -fx)
+    const outX = fz, outZ = -fx;
+    const x = car.pos.x + fx * (car.T.seatX || 0) + outX * (car.T.wid / 2 + 0.72);
+    const z = car.pos.z + fz * (car.T.seatX || 0) + outZ * (car.T.wid / 2 + 0.72);
+    return { x, y: car.pos.y, z, outX, outZ };
+  }
+
   enter(car) {
     this.driven = car;
     if (car.bankPark && car.bankPark.doorPivot) car.bankPark.doorPivot.rotation.y = 0;
+    if (car.g.userData && car.g.userData.leftDoorPivot) car.g.userData.leftDoorPivot.rotation.y = 0;
     car.bankPark = null;
+    car.wasOccupied = false;
     car.state = 'driven'; car.turn = null; car.speed = Math.max(0, Math.min(car.speed, 6));
     car.heading = Math.atan2(car.fwd.z, car.fwd.x);
     car.g.traverse(o => { if (o.userData.person) o.visible = false; });

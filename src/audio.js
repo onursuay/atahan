@@ -236,8 +236,50 @@ class SoundEngine {
     if (kind === 'sniper') this._burst(now + 0.22, 0.9, 0.12, 'lowpass', 700, 100, 0.5);  // uzaktan yankı
   }
 
-  // Pompalının sürgüsü (Kullanıcı talebi: kaldırıldı)
-  playPump() {}
+  // Pompalı sürgü çekişi (yumuşak mekanik kayma sesi — tık tık değil)
+  playPump() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._burst(now, 0.09, 0.20, 'bandpass', 950, 1500, 1.8);
+    this._burst(now + 0.14, 0.09, 0.22, 'bandpass', 1450, 880, 1.8);
+  }
+
+  // Yumuşak gerçekçi cam kırılma sesi (TV / vitrin kırılması — kulak tırmalamaz)
+  playGlassBreak() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._burst(now, 0.06, 0.26, 'bandpass', 2400, 1300, 1.4);
+    this._burst(now + 0.04, 0.18, 0.18, 'highpass', 2800, 1600, 0.9);
+    const chimes = [2350, 2920, 3480];
+    chimes.forEach((f, idx) => {
+      this._thump(now + idx * 0.035, 0.09, 0.08, f, f * 0.88, 'sine');
+    });
+  }
+
+  // Kablo kopma kıvılcım sesi
+  playCableSnap() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._burst(now, 0.045, 0.28, 'highpass', 2200, 900, 1.2);
+    this._thump(now, 0.07, 0.14, 520, 140, 'triangle');
+  }
+
+  // Kısa araba çalıştırma marş sesi (döngü yok, 0.55 sn sonunda söner)
+  playEngineStart() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._burst(now, 0.14, 0.16, 'bandpass', 420, 240, 1.5);
+    this._thump(now + 0.05, 0.22, 0.20, 95, 62, 'sawtooth');
+    this._thump(now + 0.22, 0.34, 0.24, 65, 118, 'triangle');
+  }
+
+  // Para / cüzdan / elmas toplama sesi
+  playMoneyPickup() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._thump(now, 0.08, 0.14, 740, 980, 'sine');
+    this._thump(now + 0.06, 0.11, 0.15, 980, 1320, 'sine');
+  }
 
   // Şarjör değiştirme / dolum sesi (Kullanıcı talebi: kaldırıldı)
   playReload() {

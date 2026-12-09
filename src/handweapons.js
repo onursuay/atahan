@@ -369,7 +369,7 @@ export class HandWeapons {
         B(0.062, 0.20, 0.10, blackPoly, 0, -0.14, 0.06)
       ], [0.26, -0.22, -0.5]),
 
-      // 6: POMPALI TÜFEK / SHOTGUN (Çift namlu/şarjör tüpü, ahşap kurma kolu, ahşap kundak, tetik grubu)
+      // 6: POMPALI TÜFEK / SHOTGUN (Çift namlu/şarjör tüpü, hareketli ahşap kurma kolu, ahşap kundak, tetik grubu)
       6: mk([
         // Üst ateşleme namlusu
         B(0.055, 0.055, 1.10, steel, 0, 0.06, -0.38),
@@ -379,8 +379,6 @@ export class HandWeapons {
         B(0.06, 0.11, 0.04, steel, 0, 0.035, -0.72),
         // Arpacık boncuğu
         B(0.015, 0.02, 0.02, gold, 0, 0.095, -0.90),
-        // Tırtıklı ahşap pompalı kurma kolu (Pump action grip)
-        B(0.085, 0.085, 0.28, walnut, 0, 0.01, -0.36),
         // Çelik gövde (Receiver)
         B(0.075, 0.13, 0.38, dark, 0, 0.02, 0.02),
         // Kovan fırlatma boşluğu
@@ -484,17 +482,91 @@ export class HandWeapons {
     this.sniperShell.visible = false;
     this.root.add(this.sniperShell);
 
-    // Şarjör değiştirme animasyonu için sol el (el + ceket kolu)
-    const handG = new THREE.Group();
-    const skinMat = pbrMat(0xf1c27d, 0.65, 0.05);
-    const sleeveMat = pbrMat(0x1f2937, 0.72, 0.05);
-    handG.add(new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.085, 0.11), skinMat));
-    const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.095, 0.24), sleeveMat);
-    cuff.position.set(-0.02, -0.04, 0.17);
-    handG.add(cuff);
+    // Şarjör değiştirme animasyonu için tam kol (ceket kolu + gömlek manşeti + saat + doğal el & başparmak)
+    const skinMat = pbrMat(0xdfb292, 0.56, 0.04);
+    const jacketMat = pbrMat(0x334155, 0.62, 0.08);
+    const cuffMat = pbrMat(0xf1f5f9, 0.72, 0.02);
+    const watchMat = pbrMat(0x0f172a, 0.3, 0.65);
+    const makeArm = (isLeft = true) => {
+      const ag = new THREE.Group();
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.082, 0.115), skinMat);
+      const fingers = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.055, 0.055), skinMat);
+      fingers.position.set(isLeft ? 0.012 : -0.012, -0.015, -0.065);
+      const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.036, 0.068), skinMat);
+      thumb.position.set(isLeft ? 0.042 : -0.042, 0.028, -0.022);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.054, 0.055, 10), cuffMat);
+      cuff.rotation.x = Math.PI / 2;
+      cuff.position.set(0, -0.01, 0.08);
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.076, 0.38, 10), jacketMat);
+      sleeve.rotation.x = Math.PI / 2;
+      sleeve.position.set(isLeft ? -0.04 : 0.04, -0.05, 0.28);
+      sleeve.rotation.z = isLeft ? -0.14 : 0.14;
+      ag.add(palm, fingers, thumb, cuff, sleeve);
+      if (isLeft) {
+        const watch = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.025, 10), watchMat);
+        watch.rotation.x = Math.PI / 2;
+        watch.position.set(0, -0.005, 0.06);
+        ag.add(watch);
+      }
+      return ag;
+    };
+
+    const handG = makeArm(true);
     handG.visible = false;
     this.root.add(handG);
     this.reloadHand = handG;
+
+    // ── İKİ ELLİ TUTUŞ KOLLARI (Tabanca tek yerde birleşik çift el, Pompalı sürgü eli, AK-47 kundak eli) ──
+    // Tabanca (5): sağ el kabzada, sol el parmakları sağ elin üstünü sıkıca sarar (ekranda belirgin iki elli tutuş)
+    const pRight = makeArm(false);
+    pRight.position.set(0.015, -0.055, 0.045);
+    pRight.rotation.set(0.24, -0.24, 0);
+    const pLeftGrip = makeArm(true);
+    pLeftGrip.position.set(-0.025, -0.062, 0.032);
+    pLeftGrip.rotation.set(0.26, 0.65, -0.14);
+    this.gunModels[5].add(pRight, pLeftGrip);
+    this.pistolLeftGrip = pLeftGrip;
+
+    // Pompalı (6): hareketli kurma kolu + sağ dipçik eli + kurma koluna yapışık sol el + fırlayan büyük kırmızı kovan
+    const pumpGroup = new THREE.Group();
+    pumpGroup.add(B(0.088, 0.088, 0.28, walnut, 0, 0.01, -0.36));
+    const sRight = makeArm(false);
+    sRight.position.set(0.02, -0.06, 0.14);
+    sRight.rotation.set(0.12, -0.14, 0);
+    const sLeft = makeArm(true);
+    sLeft.position.set(-0.035, -0.02, -0.35);
+    sLeft.rotation.set(0.10, 0.42, -0.15);
+    pumpGroup.add(sLeft);
+    this.gunModels[6].add(pumpGroup, sRight);
+    this.shotgunPump = pumpGroup;
+    this.shotgunLeftArm = sLeft;
+    this.shotgunPumpT = 0;
+    this.shotgunShell = new THREE.Group();
+    this.shotgunShell.add(new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.11, 10), pbrMat(0xff3b3b, 0.35, 0.1)));
+    const sBrass = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.033, 0.030, 10), gold);
+    sBrass.position.y = -0.052;
+    this.shotgunShell.add(sBrass);
+    this.shotgunShell.visible = false;
+    this.root.add(this.shotgunShell);
+
+    // AK-47 (7): sağ el kabzada + sol el ahşap el kundağında (şarjör değiştirirken sol el koluyla şarjörü söker)
+    const akRight = makeArm(false);
+    akRight.position.set(0.02, -0.12, 0.11);
+    akRight.rotation.set(0.15, -0.14, 0);
+    const akLeft = makeArm(true);
+    akLeft.position.set(-0.03, -0.01, -0.40);
+    akLeft.rotation.set(0.10, 0.42, -0.15);
+    this.gunModels[7].add(akRight, akLeft);
+    this.akLeftArm = akLeft;
+
+    // Sniper (8): sağ el + ön sol el desteği
+    const snRight = makeArm(false);
+    snRight.position.set(0.02, -0.08, 0.18);
+    snRight.rotation.set(0.12, -0.12, 0);
+    const snLeft = makeArm(true);
+    snLeft.position.set(-0.03, -0.02, -0.32);
+    snLeft.rotation.set(0.10, 0.42, -0.15);
+    this.gunModels[8].add(snRight, snLeft);
   }
 
   setBombModel(i) {
@@ -640,13 +712,15 @@ export class HandWeapons {
     this.gunCooldown = Math.max(0, this.gunCooldown - dt);
     if (this.gunModels[this.current]) {
       const g = this.gunModels[this.current];
-      g.position.set(0.26 + swayX, -0.23 - swayY - drop, -0.52 + this.kick * 0.1);
+      const isPistol = this.current === 5;
+      g.position.set((isPistol ? 0.20 : 0.26) + swayX, (isPistol ? -0.11 : -0.23) - swayY - drop, (isPistol ? -0.58 : -0.52) + this.kick * 0.1);
       g.rotation.set(this.kick * 0.08, 0, 0);
       this._updateGunReloadAnim(g);
     } else if (this.reloadHand) {
       this.reloadHand.visible = false;
     }
     this._updateSniperBoltAndShell(dt);
+    this._updateShotgunPumpAndShell(dt);
     if (this.current === 7 && this.fireHeld) this.fireGun('ak47');
 
     // Minigun (1) ve çift minigun (9): basılı tutunca namlular dönmeye başlar, hızlanınca ateş eder.
@@ -968,68 +1042,102 @@ export class HandWeapons {
       this.akMagFresh.visible = false;
     }
     if (this.reloadHand) this.reloadHand.visible = false;
+    if (this.pistolLeftGrip) this.pistolLeftGrip.visible = true;
+    if (this.akLeftArm) this.akLeftArm.visible = true;
+    if (this.shotgunLeftArm) this.shotgunLeftArm.visible = true;
   }
 
   _updateGunReloadAnim(g) {
-    if (!this.reloading || (this.reloading.kind !== 'pistol' && this.reloading.kind !== 'ak47')) {
+    if (!this.reloading || (this.reloading.kind !== 'pistol' && this.reloading.kind !== 'ak47' && this.reloading.kind !== 'shotgun')) {
       this._resetMagVisuals();
       return;
     }
     const kind = this.reloading.kind;
     const u = Math.max(0, Math.min(1, this.reloading.t / this.reloading.dur));
+
+    if (kind === 'shotgun') {
+      // Pompalı doldurma: namluyu hafifçe yana/yanımıza çek, kurma kolunu geriye kaydırıp kırmızı kovan düşür, mermi sür ve geri kapat
+      const tilt = Math.sin(u * Math.PI);
+      g.position.x -= tilt * 0.09;
+      g.position.z += tilt * 0.12;
+      g.rotation.y += tilt * 0.28;
+      g.rotation.z += tilt * 0.22;
+      const pumpPull = u < 0.28 ? (u / 0.28) : (u < 0.78 ? 1.0 : Math.max(0, 1 - (u - 0.78) / 0.22));
+      if (this.shotgunPump) this.shotgunPump.position.z = pumpPull * 0.14;
+      if (this.shotgunLeftArm) this.shotgunLeftArm.visible = false;
+      this.reloadHand.visible = true;
+      let hx = -0.04, hy = -0.06, hz = -0.28;
+      if (u < 0.28) {
+        hx = -0.035; hy = -0.02; hz = -0.35 + pumpPull * 0.14;
+      } else if (u < 0.78) {
+        const cyc = ((u - 0.28) / 0.50) * 2;
+        const f = cyc - Math.floor(cyc);
+        hx = lerp(-0.18, -0.01, Math.sin(f * Math.PI));
+        hy = lerp(-0.34, -0.05, Math.sin(f * Math.PI));
+        hz = lerp(0.08, -0.04, Math.sin(f * Math.PI));
+      } else {
+        hx = -0.035; hy = -0.02; hz = -0.35 + pumpPull * 0.14;
+      }
+      this.reloadHand.position.set(hx, hy, hz).applyQuaternion(g.quaternion).add(g.position);
+      this.reloadHand.rotation.set(0.15, 0.35, -0.18);
+      return;
+    }
+
     g.rotation.z += Math.sin(u * Math.PI) * 0.34;
     g.rotation.x += Math.sin(u * Math.PI) * 0.14;
+    if (this.pistolLeftGrip) this.pistolLeftGrip.visible = false;
+    if (this.akLeftArm) this.akLeftArm.visible = false;
     this.reloadHand.visible = true;
 
     let hx = -0.26, hy = -0.40, hz = 0.08;
     if (kind === 'pistol') {
-      const seatY = -0.24, seatZ = 0.066;
+      const seatY = -0.20, seatZ = 0.066;
       if (u < 0.14) {
         const v = u / 0.14;
-        hx = lerp(-0.24, 0, v); hy = lerp(-0.42, seatY, v); hz = lerp(0.14, seatZ, v);
+        hx = lerp(-0.15, 0, v); hy = lerp(-0.13, -0.11, v); hz = lerp(0.01, seatZ, v);
         this.pistolMag.position.set(0, seatY, seatZ);
         this.pistolMag.rotation.set(0, 0, 0);
         this.pistolMag.visible = true; this.pistolMagFresh.visible = false;
       } else if (u < 0.28) {
         const v = (u - 0.14) / 0.14;
-        const py = seatY - 0.14 * v;
+        const py = seatY - 0.10 * v;
         this.pistolMag.position.set(0, py, seatZ);
         this.pistolMag.rotation.set(0, 0, 0);
-        hx = 0; hy = py; hz = seatZ;
+        hx = -0.01; hy = py + 0.16; hz = seatZ;
       } else if (u < 0.62) {
         const v = (u - 0.28) / 0.34;
         // Kameranın görüş açısında kalarak havaya minik dönen atış
         const tossX = -0.15 * Math.sin(v * Math.PI);
-        const tossY = (seatY - 0.12) + Math.sin(v * Math.PI) * 0.45;
-        this.pistolMag.position.set(tossX, tossY, -0.02);
+        const tossY = (seatY + 0.04) + Math.sin(v * Math.PI) * 0.34;
+        this.pistolMag.position.set(tossX, tossY, 0.0);
         this.pistolMag.rotation.set(v * Math.PI * 3.0, 0, v * Math.PI * 0.5);
-        hx = -0.11; hy = seatY - 0.12; hz = 0.04;
+        hx = -0.09; hy = -0.08; hz = 0.01;
       } else if (u < 0.74) {
         const v = (u - 0.62) / 0.12;
         if (v < 0.75) {
           this.pistolMag.visible = true; this.pistolMagFresh.visible = false;
-          const cy = lerp(seatY - 0.12, -0.44, v / 0.75);
-          const cx = lerp(-0.07, -0.26, v / 0.75);
-          this.pistolMag.position.set(cx, cy, lerp(0.04, 0.14, v / 0.75));
-          hx = cx; hy = cy; hz = 0.10;
+          const cy = lerp(seatY + 0.02, -0.14, v / 0.75);
+          const cx = lerp(-0.08, -0.16, v / 0.75);
+          this.pistolMag.position.set(cx, cy, lerp(0.02, 0.06, v / 0.75));
+          hx = cx; hy = cy + 0.08; hz = 0.03;
         } else {
           this.pistolMag.visible = false; this.pistolMagFresh.visible = true;
-          this.pistolMagFresh.position.set(-0.26, -0.44, 0.14);
-          hx = -0.26; hy = -0.44; hz = 0.14;
+          this.pistolMagFresh.position.set(-0.16, -0.14, 0.06);
+          hx = -0.16; hy = -0.12; hz = 0.04;
         }
       } else if (u < 0.88) {
         const v = (u - 0.74) / 0.14;
         this.pistolMag.visible = false; this.pistolMagFresh.visible = true;
-        hx = lerp(-0.26, 0, v); hy = lerp(-0.44, seatY - 0.14, v); hz = lerp(0.14, seatZ, v);
-        this.pistolMagFresh.position.set(hx, hy, hz);
+        hx = lerp(-0.16, 0, v); hy = lerp(-0.13, -0.14, v); hz = lerp(0.04, seatZ, v);
+        this.pistolMagFresh.position.set(hx, hy - 0.14, hz);
         this.pistolMagFresh.rotation.set(0, 0, 0);
       } else {
         const v = (u - 0.88) / 0.12;
         this.pistolMag.visible = false; this.pistolMagFresh.visible = true;
-        const insY = lerp(seatY - 0.14, seatY, Math.min(1, v * 1.4));
+        const insY = lerp(seatY - 0.10, seatY, Math.min(1, v * 1.4));
         this.pistolMagFresh.position.set(0, insY, seatZ);
-        if (v < 0.7) { hx = 0; hy = insY; hz = seatZ; }
-        else { const d = (v - 0.7) / 0.3; hx = lerp(0, -0.24, d); hy = lerp(insY, -0.42, d); hz = lerp(seatZ, 0.14, d); }
+        if (v < 0.7) { hx = 0; hy = insY + 0.16; hz = seatZ; }
+        else { const d = (v - 0.7) / 0.3; hx = lerp(0, -0.04, d); hy = lerp(insY + 0.16, -0.06, d); hz = lerp(seatZ, 0.02, d); }
       }
     } else {
       const seatY = -0.16, seatZ = -0.10;
@@ -1114,6 +1222,46 @@ export class HandWeapons {
     }
   }
 
+  _updateShotgunPumpAndShell(dt) {
+    if (!this.shotgunPump || !this.shotgunShell) return;
+    if (this.reloading && this.reloading.kind === 'shotgun') {
+      this.shotgunShell.visible = false;
+      return;
+    }
+    if (this.shotgunPumpT <= 0 || this.current !== 6) {
+      this.shotgunPump.position.z = 0;
+      this.shotgunShell.visible = false;
+      return;
+    }
+    this.shotgunPumpT += dt / 0.72;
+    const u = this.shotgunPumpT;
+    if (u >= 1) {
+      this.shotgunPumpT = 0;
+      this.shotgunPump.position.z = 0;
+      this.shotgunShell.visible = false;
+      return;
+    }
+    // Ateşten sonra namluyu çok az yanımıza çekip alt koldan geriye doğru kurar & kırmızı kovan düşer
+    const g = this.gunModels[6];
+    const sidePull = Math.sin(u * Math.PI);
+    g.position.x -= sidePull * 0.12;
+    g.position.y += sidePull * 0.03;
+    g.position.z += sidePull * 0.14;
+    g.rotation.y += sidePull * 0.42;
+    g.rotation.z += sidePull * 0.34;
+
+    const pull = u < 0.45 ? u / 0.45 : (1 - (u - 0.45) / 0.55);
+    this.shotgunPump.position.z = pull * 0.18;
+    if (u > 0.10 && u < 0.96) {
+      const sv = (u - 0.10) / 0.86;
+      this.shotgunShell.visible = true;
+      this.shotgunShell.position.set(0.22 + sv * 0.16, -0.08 + sv * 0.24 - sv * sv * 0.42, -0.48 + sv * 0.03);
+      this.shotgunShell.rotation.set(sv * 12, sv * 7, sv * 14);
+    } else {
+      this.shotgunShell.visible = false;
+    }
+  }
+
   _updateBeltPhysics(links, swayX, swayY, dt, sign = 1) {
     if (!links || !links.length) return;
     const dts = Math.min(dt, 0.04);
@@ -1146,9 +1294,10 @@ export class HandWeapons {
     this.kick = Math.min(1, (o.kick || 0.5));
     this.flashTimer = 0.05;
     if (kind === 'sniper') this.sniperBoltT = 0.001;
+    if (kind === 'shotgun') this.shotgunPumpT = 0.001;
     this.mag[kind]--;
     if (this.mag[kind] <= 0) this.reload();                       // şarjör boşaldı: otomatik değiştir
-    else if (kind === 'shotgun') sound.playPump(0.4);             // pompalıda her atıştan sonra sürgü
+    else if (kind === 'shotgun') sound.playPump();                // pompalıda her atıştan sonra sürgü
     this._ammoChanged();
     return true;
   }

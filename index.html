@@ -159,12 +159,12 @@
       box-shadow: 0 0 4px #5febe1;
     }
 
-    /* Skor Tablosu */
-    .score-card {
+    /* Skor & Börü Bakiye Tabloları */
+    .score-card, .money-card {
       text-align: right;
     }
 
-    .score-card .score-title {
+    .score-card .score-title, .money-card .score-title {
       font-size: 10px;
       color: #aaaaaa;
       text-shadow: 1px 1px #000;
@@ -176,6 +176,58 @@
       text-shadow: 2px 2px #003f00;
       margin-top: 2px;
     }
+
+    .money-card .score-val {
+      font-size: 18px;
+      color: #fde047;
+      text-shadow: 2px 2px #422006;
+      margin-top: 2px;
+    }
+
+    /* Bilgisayar E Tuşu Simgesi (yalnız şık 3D klavye tuşu ikonu) */
+    #keycap-e-prompt {
+      position: fixed;
+      left: 50%;
+      bottom: 22%;
+      transform: translateX(-50%) scale(0.92);
+      z-index: 46;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.14s ease, transform 0.14s ease;
+    }
+    #keycap-e-prompt.show {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+    #keycap-e-prompt kbd {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 46px;
+      height: 46px;
+      border-radius: 9px;
+      background: linear-gradient(180deg, #334155 0%, #1e293b 72%, #0f172a 100%);
+      border: 2px solid #94a3b8;
+      border-bottom: 6px solid #020617;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.3);
+      color: #f8fafc;
+      font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+      font-size: 21px;
+      font-weight: 800;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+      letter-spacing: 0;
+    }
+
+    #damage-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 55;
+      background: radial-gradient(circle at 50% 50%, transparent 45%, rgba(220, 38, 38, 0.65) 100%);
+      opacity: 0;
+      transition: opacity 0.18s ease-out;
+    }
+    #damage-flash.show { opacity: 1; }
 
     /* Alt Bölüm */
     .bottom-bar {
@@ -581,6 +633,8 @@
   <div id="score-popups"></div>
   <div id="daynight" style="position:fixed;right:18px;top:96px;z-index:40;pointer-events:none;font-size:11px;color:#fff;text-shadow:2px 2px #000;background:rgba(0,0,0,.35);padding:4px 9px;border-radius:4px"></div>
   <div id="robbery-hud"></div>
+  <div id="keycap-e-prompt" aria-hidden="true"><kbd>E</kbd></div>
+  <div id="damage-flash" aria-hidden="true"></div>
 
   <!-- HUD -->
   <div id="hud">
@@ -623,6 +677,11 @@
       <div class="panel score-card">
         <div class="score-title">SKOR</div>
         <div class="score-val" id="score-display">0</div>
+      </div>
+
+      <div class="panel money-card">
+        <div class="score-title">BÖRÜ</div>
+        <div class="score-val" id="money-display">0 BR</div>
       </div>
 
       <div class="quick-actions">

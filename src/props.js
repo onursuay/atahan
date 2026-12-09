@@ -13,7 +13,7 @@ import { VOXEL_SIZE } from './teardown.js';
 const S = VOXEL_SIZE;
 const GRAV = 22;
 const EPS = 1e-4;
-const CAP = 900;                  // tür başına en çok eşya
+const CAP = 1400;                 // tür başına en çok eşya
 
 const parts = (list) => mergeGeometries(list.map(([w, h, d, x, y, z, c]) => {
   const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z);
@@ -125,46 +125,59 @@ const KINDS = {
     [0.08, 0.08, 0.004, -0.09, 0.02, -0.085, 0x8b5cf6],                                 // ekranda renkli grafik penceresi
     [0.32, 0.016, 0.004, 0, -0.075, -0.085, 0x0284c7]                                   // görev çubuğu
   ]) },
-  // ── Şirket binaları & Teknomarketler için son model gaming masaüstü bilgisayar (RGB cam kasa + ultra-wide kavisli monitör + RGB mekanik klavye + gaming mouse) ──
-  desktop_pc: { half: [0.38, 0.28, 0.28], tint: false, mass: 2.2, shatterColor: 0x38bdf8, geo: () => parts([
-    // Monitör metal tabanı ve modern çift mafsallı dikme
-    [0.24, 0.016, 0.16, -0.05, -0.232, 0.08, 0x0f172a],
-    [0.05, 0.16, 0.04, -0.05, -0.15, 0.11, 0x334155],
-    // Ultra-wide kavisli çerçevesiz monitör arka gövdesi
-    [0.56, 0.32, 0.026, -0.05, 0.02, 0.08, 0x090d16],
-    [0.32, 0.18, 0.02, -0.05, 0.02, 0.10, 0x1e293b],
-    // Monitör arka RGB halkası (teknomarket ambiyans ışığı)
-    [0.18, 0.18, 0.006, -0.05, 0.02, 0.115, 0xa855f7],
-    // Parlak ultra-wide IPS panel (teknomarket yüksek çözünürlüklü demo ekranı)
-    [0.53, 0.29, 0.006, -0.05, 0.02, 0.064, 0x0284c7],
-    // Ekranda teknomarket canlı demo pencereleri ve benchmark grafikleri
-    [0.26, 0.18, 0.004, 0.07, 0.04, 0.060, 0xf8fafc],
-    [0.26, 0.028, 0.005, 0.07, 0.115, 0.059, 0x2563eb],
-    [0.18, 0.15, 0.004, -0.18, 0.045, 0.060, 0x0f172a],
-    [0.03, 0.07, 0.005, -0.22, 0.02, 0.059, 0x10b981],                                  // FPS göstergesi (yeşil)
-    [0.03, 0.11, 0.005, -0.17, 0.04, 0.059, 0x06b6d4],                                  // GPU yük grafiği (cyan)
-    [0.03, 0.09, 0.005, -0.12, 0.03, 0.059, 0xf43f5e],                                  // CPU sıcaklık grafiği (pembe/kırmızı)
-    [0.53, 0.022, 0.004, -0.05, -0.115, 0.060, 0x030712],                               // görev çubuğu
-    [0.016, 0.008, 0.006, -0.29, -0.135, 0.064, 0x22c55e],                              // güç LED'i
-    // RGB Mekanik Klavye (tuş altından parlayan neon aydınlatma)
-    [0.36, 0.02, 0.13, -0.03, -0.231, -0.11, 0x111827],
-    [0.34, 0.006, 0.022, -0.03, -0.218, -0.07, 0x38bdf8],                               // mavi LED tuş sırası
-    [0.34, 0.006, 0.022, -0.03, -0.218, -0.10, 0xa855f7],                               // mor LED tuş sırası
-    [0.26, 0.006, 0.022, -0.03, -0.218, -0.13, 0xec4899],                               // pembe LED tuş sırası
-    [0.15, 0.008, 0.018, -0.03, -0.218, -0.155, 0xffffff],                              // boşluk tuşu (beyaz)
-    // RGB Işıklı Geniş Gaming Mousepad ve LED Fare
-    [0.16, 0.006, 0.18, -0.28, -0.236, -0.11, 0x0b0f19],
-    [0.164, 0.003, 0.184, -0.28, -0.237, -0.11, 0x06b6d4],                              // mousepad kenar RGB neon şerit
-    [0.06, 0.028, 0.095, -0.28, -0.222, -0.11, 0x1e293b],                               // ergonomik gaming mouse gövdesi
-    [0.015, 0.012, 0.026, -0.28, -0.207, -0.09, 0xf43f5e],                              // aydınlatmalı tekerlek (RGB)
-    // Şeffaf Temperli Camlı RGB Gaming PC Kasası (PC Tower)
-    [0.16, 0.38, 0.32, 0.27, -0.05, 0.02, 0x090d16],                                    // ana metal gövde (siyah mat)
-    [0.01, 0.35, 0.29, 0.185, -0.05, 0.02, 0x38bdf8],                                   // şeffaf temperli cam panel ve iç neon aydınlatma
-    [0.14, 0.35, 0.014, 0.27, -0.05, -0.142, 0x111827],                                 // ön mesh ızgara
-    [0.08, 0.08, 0.012, 0.27, 0.06, -0.140, 0x06b6d4],                                  // ön üst RGB fan (cyan)
-    [0.08, 0.08, 0.012, 0.27, -0.05, -0.140, 0xa855f7],                                 // ön orta RGB fan (mor)
-    [0.08, 0.08, 0.012, 0.27, -0.15, -0.140, 0xf43f5e],                                 // ön alt RGB fan (kırmızı)
-    [0.06, 0.035, 0.012, 0.27, 0.11, 0.02, 0x22c55e]                                    // iç GPU LED barı
+  // ── Ev & Teknomarket Gaming Masaüstü Bilgisayar: 3 kat büyük geniş kavisli monitör + RGB mekanik klavye (kasa ve mouse kabloyla ayrı nesnedir) ──
+  desktop_pc: { half: [0.68, 0.48, 0.34], tint: false, mass: 2.6, shatterColor: 0x38bdf8, geo: () => parts([
+    [0.52, 0.04, 0.34, 0, -0.44, 0.06, 0x0f172a],                                          // ağır metal monitör tabanı
+    [0.12, 0.36, 0.09, 0, -0.24, 0.14, 0x334155],                                          // mafsallı monitör kolu
+    [1.30, 0.72, 0.055, 0, 0.06, 0.08, 0x090d16],                                          // 3x geniş çerçeve
+    [0.72, 0.40, 0.04, 0, 0.06, 0.12, 0x1e293b],                                           // arka kasa çıkıntısı & kablo yuvası
+    [0.40, 0.40, 0.015, 0, 0.06, 0.145, 0xa855f7],                                         // arka RGB halka
+    [1.22, 0.65, 0.014, 0, 0.06, 0.048, 0x0284c7],                                         // ultra-wide IPS panel
+    [0.58, 0.40, 0.010, 0.24, 0.10, 0.040, 0xf8fafc],                                      // pencere 1
+    [0.58, 0.06, 0.012, 0.24, 0.27, 0.038, 0x2563eb],                                      // başlık çubuğu
+    [0.42, 0.34, 0.010, -0.32, 0.11, 0.040, 0x0f172a],                                     // benchmark penceresi
+    [0.07, 0.16, 0.012, -0.42, 0.05, 0.038, 0x10b981],                                     // FPS bar
+    [0.07, 0.24, 0.012, -0.32, 0.09, 0.038, 0x06b6d4],                                     // GPU bar
+    [0.07, 0.20, 0.012, -0.22, 0.07, 0.038, 0xf43f5e],                                     // CPU bar
+    [1.22, 0.045, 0.010, 0, -0.245, 0.040, 0x030712],                                      // görev çubuğu
+    [0.035, 0.018, 0.014, -0.58, -0.27, 0.048, 0x22c55e],                                  // güç LED'i
+    // RGB Mekanik Klavye (monitör önünde)
+    [0.74, 0.042, 0.26, 0, -0.43, -0.18, 0x111827],
+    [0.70, 0.012, 0.045, 0, -0.405, -0.10, 0x38bdf8],
+    [0.70, 0.012, 0.045, 0, -0.405, -0.16, 0xa855f7],
+    [0.54, 0.012, 0.045, 0, -0.405, -0.22, 0xec4899],
+    [0.30, 0.016, 0.038, 0, -0.405, -0.27, 0xffffff]
+  ]) },
+  // ── Şirket, Banka ve Polis Ofis Bilgisayarı: 3 kat büyük kurumsal monitör + ofis klavyesi (OYUN KASASI YOK!) ──
+  office_pc: { half: [0.64, 0.46, 0.30], tint: false, mass: 2.2, shatterColor: 0x94a3b8, geo: () => parts([
+    [0.46, 0.035, 0.30, 0, -0.42, 0.06, 0x475569],                                         // fırçalanmış alüminyum ayak
+    [0.10, 0.34, 0.07, 0, -0.23, 0.12, 0x64748b],                                          // dikme
+    [1.20, 0.68, 0.045, 0, 0.06, 0.07, 0x1e293b],                                          // ince ofis çerçeve
+    [1.14, 0.61, 0.012, 0, 0.06, 0.042, 0xe2e8f0],                                         // ofis ekranı (açık gri/mavi tablo)
+    [0.98, 0.08, 0.014, 0, 0.30, 0.036, 0x1d4ed8],                                         // pencere üst bar
+    [0.96, 0.36, 0.012, 0, 0.04, 0.038, 0xf8fafc],                                         // belge alanı
+    [0.86, 0.025, 0.014, 0, 0.14, 0.034, 0x94a3b8],                                        // tablo satırları
+    [0.86, 0.025, 0.014, 0, 0.05, 0.034, 0x94a3b8],
+    [0.86, 0.025, 0.014, 0, -0.04, 0.034, 0x94a3b8],
+    [1.14, 0.04, 0.012, 0, -0.23, 0.038, 0x0f172a],                                        // alt bar
+    [0.68, 0.034, 0.22, 0, -0.42, -0.16, 0x1e293b],                                        // sade ofis klavyesi
+    [0.62, 0.012, 0.16, 0, -0.40, -0.16, 0x334155]
+  ]) },
+  // ── Ev Gaming PC Kasası (kabloyla bilgisayara bağlı, sallanınca sallanır/kopar) ──
+  pc_tower: { half: [0.24, 0.54, 0.44], tint: false, mass: 2.8, shatterColor: 0x38bdf8, geo: () => parts([
+    [0.44, 1.04, 0.84, 0, 0, 0, 0x090d16],                                                 // ana çelik gövde
+    [0.025, 0.94, 0.74, -0.22, 0, 0, 0x38bdf8],                                            // temperli cam yan panel
+    [0.38, 0.96, 0.035, 0, 0, -0.415, 0x111827],                                           // ön mesh ızgara
+    [0.24, 0.24, 0.03, 0, 0.28, -0.41, 0x06b6d4],                                          // üst RGB fan
+    [0.24, 0.24, 0.03, 0, 0.0, -0.41, 0xa855f7],                                           // orta RGB fan
+    [0.24, 0.24, 0.03, 0, -0.28, -0.41, 0xf43f5e],                                         // alt RGB fan
+    [0.22, 0.08, 0.04, -0.06, 0.08, 0.04, 0x22c55e]                                        // iç GPU LED
+  ]) },
+  // ── Kablolu Bilgisayar Faresi (Mouse) ──
+  pc_mouse: { half: [0.11, 0.055, 0.17], tint: false, mass: 0.35, shatterColor: 0x1e293b, geo: () => parts([
+    [0.20, 0.02, 0.32, 0, -0.042, 0, 0x0f172a],                                            // kompakt alt taban
+    [0.18, 0.075, 0.28, 0, 0.0, 0, 0x1e293b],                                              // fare gövdesi
+    [0.04, 0.035, 0.07, 0, 0.038, -0.06, 0xf43f5e]                                         // scroll tekerleği
   ]) },
   gift: { half: [0.1, 0.1, 0.1], tint: true, mass: 0.3, geo: () => parts([[0.2, 0.2, 0.2, 0, 0, 0, 0xffffff], [0.05, 0.205, 0.205, 0, 0, 0, 0xfacc15], [0.205, 0.205, 0.05, 0, 0, 0, 0xfacc15], [0.08, 0.05, 0.05, 0, 0.12, 0, 0xfacc15]]) },
   can: { half: [0.04, 0.065, 0.04], tint: true, mass: 0.2, geo: () => parts([[0.075, 0.13, 0.075, 0, 0, 0, 0xffffff], [0.078, 0.02, 0.078, 0, 0.07, 0, 0xcbd5e1], [0.078, 0.02, 0.078, 0, -0.07, 0, 0xcbd5e1]]) },
@@ -530,16 +543,61 @@ export class PropManager {
       this.kinds[name] = { mesh, half: new THREE.Vector3(...k.half), tint: k.tint, mass: k.mass, shatterColor: k.shatterColor || 0xd6b98a };
     }
     this.props = [];
+    this.cables = [];
+    this.cableGroup = new THREE.Group();
+    scene.add(this.cableGroup);
+    this._cableMat = new THREE.LineBasicMaterial({ color: 0x111827 });
     this.held = null; this.heldDebris = null; this.holdDist = 2.2; this.cam = null;
     this.tmpQ = new THREE.Quaternion(); this.tmpE = new THREE.Euler(); this.tmpM = new THREE.Matrix4(); this.one = new THREE.Vector3(1, 1, 1);
   }
 
   clear() {
     this.held = null; this.heldDebris = null; this.props = [];
+    for (const c of this.cables) {
+      if (c.line) { this.cableGroup.remove(c.line); c.line.geometry.dispose(); }
+    }
+    this.cables = [];
     for (const k of Object.values(this.kinds)) k.mesh.count = 0;
   }
 
-  // opts: { yaw, color, hung (askıda sabit), awake (havadan düşecek) }
+  _linkCable(a, b, offA, offB, restLen) {
+    if (!a || !b) return null;
+    const arr = new Float32Array(6 * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    const line = new THREE.Line(geo, this._cableMat);
+    line.frustumCulled = false;
+    this.cableGroup.add(line);
+    const c = { a, b, offA, offB, restLen, strain: 0, snapLimit: 2.3, broken: false, line, posAttr: geo.attributes.position };
+    this.cables.push(c);
+    this._updateCableMesh(c);
+    return c;
+  }
+
+  _worldAnchor(p, localOff, out) {
+    this.tmpE.set(p.pitch, p.yaw, p.roll, 'YXZ');
+    this.tmpQ.setFromEuler(this.tmpE);
+    return out.copy(localOff).applyQuaternion(this.tmpQ).add(p.pos);
+  }
+
+  _updateCableMesh(c) {
+    if (!c.line || c.broken) return;
+    const pA = this._worldAnchor(c.a, c.offA, new THREE.Vector3());
+    const pB = this._worldAnchor(c.b, c.offB, new THREE.Vector3());
+    const dist = pA.distanceTo(pB);
+    const sag = Math.max(0.04, (c.restLen - dist) * 0.42 + 0.08);
+    const arr = c.posAttr.array;
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5;
+      const drop = Math.sin(t * Math.PI) * sag;
+      arr[i * 3] = THREE.MathUtils.lerp(pA.x, pB.x, t);
+      arr[i * 3 + 1] = THREE.MathUtils.lerp(pA.y, pB.y, t) - drop;
+      arr[i * 3 + 2] = THREE.MathUtils.lerp(pA.z, pB.z, t);
+    }
+    c.posAttr.needsUpdate = true;
+  }
+
+  // opts: { yaw, color, hung (askıda sabit), awake (havadan düşecek), solo (bağlı kasa/fare ekleme) }
   add(kind, x, y, z, opts = {}) {
     const k = this.kinds[kind];
     if (!k || k.mesh.count >= CAP) return null;
@@ -554,6 +612,25 @@ export class PropManager {
     if (k.tint) { const c = new THREE.Color(colHex); k.mesh.setColorAt(p.idx, c); k.mesh.instanceColor.needsUpdate = true; }
     this.props.push(p);
     this._upload(p);
+
+    // Bilgisayar kurulumlarında fare ve (sadece ev PC'sinde) oyun kasası kabloyla bağlanır
+    if (!opts.solo && (kind === 'desktop_pc' || kind === 'office_pc')) {
+      const yaw = p.yaw;
+      const cs = Math.cos(yaw), sn = Math.sin(yaw);
+      const localToWorld = (lx, ly, lz) => [x + lx * cs + lz * sn, y + ly, z - lx * sn + lz * cs];
+      const [mx, my, mz] = localToWorld(-0.56, -0.39, -0.18);
+      const mouse = this.add('pc_mouse', mx, my, mz, { yaw, awake: opts.awake, solo: true });
+      if (mouse) {
+        this._linkCable(p, mouse, new THREE.Vector3(-0.18, 0.0, 0.14), new THREE.Vector3(0, 0.02, 0.15), 0.92);
+      }
+      if (kind === 'desktop_pc') {
+        const [tx, ty, tz] = localToWorld(0.84, 0.06, 0.02);
+        const tower = this.add('pc_tower', tx, ty, tz, { yaw, awake: opts.awake, solo: true });
+        if (tower) {
+          this._linkCable(p, tower, new THREE.Vector3(0.22, -0.05, 0.14), new THREE.Vector3(0, 0.25, 0.40), 1.28);
+        }
+      }
+    }
     return p;
   }
 
@@ -568,6 +645,12 @@ export class PropManager {
     if (!p || p.broken) return;
     p.broken = true;
     if (this.held === p) this.held = null;
+    for (const c of this.cables) {
+      if (!c.broken && (c.a === p || c.b === p)) {
+        c.broken = true;
+        if (c.line) c.line.visible = false;
+      }
+    }
     const pos = p.pos.clone();
     p.pos.set(0, -100, 0);
     p.sleep = true;
@@ -741,6 +824,13 @@ export class PropManager {
 
     p.held = true; p.hung = false; p.sleep = false; p.still = 0; p.tipped = false; p.thrown = false; p.steadyDrop = false;
     p.half.copy(p.baseHalf);
+    for (const c of this.cables) {
+      if (c.broken) continue;
+      if (c.a === p || c.b === p) {
+        const other = c.a === p ? c.b : c.a;
+        other.sleep = false; other.still = 0; other.steadyDrop = false;
+      }
+    }
     this.held = p; this.cam = camera; this.holdDist = THREE.MathUtils.clamp(r.dist, 1.0, 3.4);
     this.swipeSpeed = 0;
     sound.playWoodHit && sound.playWoodHit();
@@ -815,6 +905,20 @@ export class PropManager {
     this.swipeSpeed = 0;
     this.held = null;
     sound.playWoodHit && sound.playWoodHit();
+    for (const c of this.cables) {
+      if (c.broken) continue;
+      if (c.a === p || c.b === p) {
+        const partner = c.a === p ? c.b : c.a;
+        if (partner && !partner.broken) {
+          partner.sleep = false; partner.still = 0; partner.thrown = true; partner.steadyDrop = false;
+          partner.vel.copy(d).multiplyScalar(throwSpeed * 0.85);
+          partner.vel.y += 1.6;
+          partner.wx = (Math.random() - 0.5) * 10;
+          partner.wz = (Math.random() - 0.5) * 10;
+          partner.spin = (Math.random() - 0.5) * 10;
+        }
+      }
+    }
     return true;
   }
 
@@ -895,6 +999,79 @@ export class PropManager {
       if (p.hung && !p.held) continue;
       if (p.held) this._stepHeld(p, dt); else this._stepFree(p, dt);
       if (!p.broken) this._upload(p);
+    }
+    this._stepCables(dt);
+  }
+
+  _stepCables(dt) {
+    if (!this.cables.length) return;
+    const pA = new THREE.Vector3(), pB = new THREE.Vector3(), diff = new THREE.Vector3();
+    for (const c of this.cables) {
+      if (c.broken) continue;
+      const a = c.a, b = c.b;
+      if (a.broken || b.broken) { c.broken = true; if (c.line) c.line.visible = false; continue; }
+      if (a.sleep && b.sleep && !a.held && !b.held) continue;
+
+      a.sleep = false; a.still = 0;
+      b.sleep = false; b.still = 0;
+      this._worldAnchor(a, c.offA, pA);
+      this._worldAnchor(b, c.offB, pB);
+      diff.subVectors(pB, pA);
+      const dist = diff.length();
+
+      if (dist > c.restLen && dist > 1e-4) {
+        const u = diff.multiplyScalar(1 / dist);
+        const stretch = dist - c.restLen;
+        const relSp = a.vel.distanceTo(b.vel);
+
+        // Çok hızlı sallama / gerilme kablo gerginliğini artırır; limit aşılınca kablo kopar ve bağlı parça fırlar
+        if (stretch > c.restLen * 0.35 || relSp > 8.5) {
+          c.strain += dt * (stretch * 3.4 + relSp * 0.42);
+        } else {
+          c.strain = Math.max(0, c.strain - dt * 1.4);
+        }
+
+        if (c.strain >= c.snapLimit) {
+          c.broken = true;
+          if (c.line) c.line.visible = false;
+          sound.playCableSnap && sound.playCableSnap();
+          if (this.vw.particleSystem && this.vw.particleSystem.createSpark) {
+            this.vw.particleSystem.createSpark(pB.clone());
+          }
+          const flingTarget = b.held ? a : b;
+          const flingDir = b.held ? u : u.clone().negate();
+          flingTarget.thrown = true;
+          flingTarget.vel.addScaledVector(flingDir, 10 + Math.random() * 5);
+          flingTarget.vel.y += 3.5;
+          flingTarget.wx = (Math.random() - 0.5) * 14;
+          flingTarget.wz = (Math.random() - 0.5) * 14;
+          continue;
+        }
+
+        const kPull = Math.min(28, 12 + stretch * 16);
+        if (a.held) {
+          b.pos.addScaledVector(u, -Math.min(stretch * 0.55, 0.35));
+          b.vel.addScaledVector(u, -stretch * kPull * dt * 1.6);
+          b.vel.multiplyScalar(Math.exp(-1.5 * dt));
+          b.wx += u.z * stretch * 5 * dt;
+          b.wz -= u.x * stretch * 5 * dt;
+          b.spin += (u.x - u.z) * 2.5 * dt;
+          this._upload(b);
+        } else if (b.held) {
+          a.pos.addScaledVector(u, Math.min(stretch * 0.55, 0.35));
+          a.vel.addScaledVector(u, stretch * kPull * dt * 1.6);
+          this._upload(a);
+        } else {
+          const wA = 1 / Math.max(0.3, a.k.mass), wB = 1 / Math.max(0.3, b.k.mass);
+          const tot = wA + wB;
+          a.vel.addScaledVector(u, stretch * kPull * (wA / tot) * dt);
+          b.vel.addScaledVector(u, -stretch * kPull * (wB / tot) * dt);
+        }
+      } else {
+        c.strain = Math.max(0, c.strain - dt * 1.8);
+      }
+
+      this._updateCableMesh(c);
     }
   }
 

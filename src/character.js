@@ -28,10 +28,10 @@ const WATER_LEVEL = -0.15;   // main.js içindeki deniz yüzeyi (waterMesh.posit
 // ── Görünmez Okyanus Duvarı, Gökyüzü Tavanı & Dünya Sınırları ──
 // Kullanıcı İsteği: "Çok fazla havaya gidemeyelim. Sanki şehirde bir tüpün içindeymiş gibi, çok fazla yukarı çıktığımızda bir yerden sonra çıkamayalım."
 export const WORLD_BOUNDS = {
-  minX: -650,
+  minX: -760,
   maxX: 560,
-  minZ: -480,
-  maxZ: 440,
+  minZ: -680,
+  maxZ: 500,
   maxY: 68
 };
 const WATER_ENTER_DEPTH = 1.25;  // sığ sularda ayak yere basarken yürünür, göğüs hizasını geçip taban desteği kesilince yüzülür
@@ -134,178 +134,243 @@ export class Character {
   }
 
   initVoxelMesh() {
-    const faceTex = getCharacterFaceTexture();
-    const shirtTex = getCharacterShirtTexture();
-    const pantsTex = getCharacterPantsTexture();
-    const stoneTex = getStoneTexture();
-    const tntTex = getTNTSideTexture();
-
-    // Normal mod malzemeleri (Teardown PBR Yansımalı ve Parlak)
-    this._skinMat  = new THREE.MeshStandardMaterial({ color: 0xb98561, roughness: 0.50, metalness: 0.10 });
-    this._hairMat  = new THREE.MeshStandardMaterial({ color: 0x4a2f13, roughness: 0.35, metalness: 0.15 });
-    this._shirtMat = new THREE.MeshStandardMaterial({ map: shirtTex, roughness: 0.60, metalness: 0.08 });
-    this._pantsMat = new THREE.MeshStandardMaterial({ map: pantsTex, roughness: 0.65, metalness: 0.08 });
-    this._faceMat  = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.50, metalness: 0.10 });
+    // ── MODERN GÜNDELİK STİL KARAKTER (Blok/Minecraft görünümden tamamen arındırılmış, ne zengin ne fakir şehirli tarz) ──
+    this._skinMat   = new THREE.MeshStandardMaterial({ color: 0xdfb292, roughness: 0.56, metalness: 0.04 });
+    this._hairMat   = new THREE.MeshStandardMaterial({ color: 0x2d1d14, roughness: 0.48, metalness: 0.08 });
+    this._shirtMat  = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.62, metalness: 0.08 }); // şık antrasit günlük ceket
+    this._teeMat    = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72, metalness: 0.02 }); // temiz ekru tişört
+    this._pantsMat  = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.68, metalness: 0.05 }); // koyu kot pantolon
+    this._shoeMat   = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55, metalness: 0.08 });
+    this._soleMat   = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65, metalness: 0.02 });
+    this._beltMat   = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.5, metalness: 0.15 });
+    this._eyeWhite  = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
+    this._eyeDark   = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.20 });
 
     // Cyborg mod malzemeleri (Yüksek Yansımalı Titanyum & Parlayan Neon Gözler)
-    this._cyMetalMat  = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.20, metalness: 0.88 }); // parlak metalik gövde
-    this._cyArmorMat  = new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.22, metalness: 0.85 }); // zırh mavisi
-    this._eyeMatLeft  = new THREE.MeshStandardMaterial({ color: 0xff1e1e, emissive: 0xff1e1e, emissiveIntensity: 2.5, roughness: 0.1 });   // parlayan kırmızı göz sol
-    this._eyeMatRight = new THREE.MeshStandardMaterial({ color: 0xff1e1e, emissive: 0xff1e1e, emissiveIntensity: 2.5, roughness: 0.1 });   // parlayan kırmızı göz sağ
+    this._cyMetalMat  = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.20, metalness: 0.88 });
+    this._cyArmorMat  = new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.22, metalness: 0.85 });
+    this._eyeMatLeft  = new THREE.MeshStandardMaterial({ color: 0xff1e1e, emissive: 0xff1e1e, emissiveIntensity: 2.5, roughness: 0.1 });
+    this._eyeMatRight = new THREE.MeshStandardMaterial({ color: 0xff1e1e, emissive: 0xff1e1e, emissiveIntensity: 2.5, roughness: 0.1 });
 
-    // ── KAFA ──
-    const headGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
-    this._headMats = [
-      this._hairMat, this._hairMat, this._hairMat,
-      this._skinMat, this._faceMat, this._hairMat
-    ];
-    this.head = new THREE.Mesh(headGeo, this._headMats.slice());
-    this.head.position.y = 1.8;
+    // ── KAFA VE YUMUŞAK YÜZ HATTI ──
+    const headGeo = new THREE.SphereGeometry(0.28, 16, 14);
+    headGeo.scale(0.88, 1.06, 0.94);
+    this.head = new THREE.Mesh(headGeo, this._skinMat);
+    this.head.position.y = 1.76;
     this.head.castShadow = true;
     this.mesh.add(this.head);
 
+    // Katmanlı taranmış saç stili (kafa içi)
+    const hairGroup = new THREE.Group();
+    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.295, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), this._hairMat);
+    hairTop.scale.set(0.90, 1.02, 0.96);
+    hairTop.position.set(0, 0.03, -0.01);
+    const quiff = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), this._hairMat);
+    quiff.scale.set(1.35, 0.65, 1.15);
+    quiff.position.set(0, 0.24, 0.08);
+    quiff.rotation.x = -0.25;
+    const hairBack = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.21, 0.22, 12), this._hairMat);
+    hairBack.scale.set(0.88, 1.0, 0.82);
+    hairBack.position.set(0, 0.02, -0.05);
+    hairGroup.add(hairTop, quiff, hairBack);
+    this.head.add(hairGroup);
+    this._hairGroup = hairGroup;
+
+    // Boyun silindiri
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.115, 0.20, 12), this._skinMat);
+    neck.position.set(0, -0.30, 0);
+    this.head.add(neck);
+
+    // Sade göz, burun, kulak ve kaşlar (3. şahısta doğal görünür)
+    const eyeScleraL = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), this._eyeWhite);
+    eyeScleraL.scale.set(1.2, 0.8, 0.55); eyeScleraL.position.set(-0.085, 0.02, 0.24);
+    const eyeScleraR = eyeScleraL.clone(); eyeScleraR.position.x = 0.085;
+    const pupilL = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), this._eyeDark);
+    pupilL.position.set(-0.085, 0.02, 0.258);
+    const pupilR = pupilL.clone(); pupilR.position.x = 0.085;
+    const pNose = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.10, 6), this._skinMat);
+    pNose.rotation.x = Math.PI * 0.4;
+    pNose.position.set(0, -0.03, 0.265);
+    const browMat = new THREE.MeshStandardMaterial({ color: 0x261810, roughness: 0.6 });
+    const pBrowL = new THREE.Mesh(new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.015, 0.075, 4, 6) : new THREE.BoxGeometry(0.09, 0.025, 0.02), browMat);
+    pBrowL.rotation.z = Math.PI / 2 - 0.06; pBrowL.position.set(-0.088, 0.085, 0.252);
+    const pBrowR = pBrowL.clone(); pBrowR.rotation.z = Math.PI / 2 + 0.06; pBrowR.position.x = 0.088;
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.018, 0.02), new THREE.MeshStandardMaterial({ color: 0x8f5646 }));
+    mouth.position.set(0, -0.125, 0.248);
+    const pEarL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), this._skinMat);
+    pEarL.scale.set(0.55, 1.15, 0.85); pEarL.position.set(-0.245, -0.01, 0);
+    const pEarR = pEarL.clone(); pEarR.position.x = 0.245;
+    this.head.add(eyeScleraL, eyeScleraR, pupilL, pupilR, mouth);
+    this.faceDetails = [pNose, pBrowL, pBrowR, pEarL, pEarR, eyeScleraL, eyeScleraR, pupilL, pupilR, mouth];
+    this.head.add(pNose, pBrowL, pBrowR, pEarL, pEarR);
+
     // Cyborg Gözler (başlangıçta gizli)
-    const eyeGeo = new THREE.BoxGeometry(0.12, 0.12, 0.05);
+    const eyeGeo = new THREE.BoxGeometry(0.09, 0.055, 0.04);
     this._leftEye  = new THREE.Mesh(eyeGeo, this._eyeMatLeft);
     this._rightEye = new THREE.Mesh(eyeGeo, this._eyeMatRight);
-    this._leftEye.position.set(-0.18, 1.85, 0.41);
-    this._rightEye.position.set(0.18, 1.85, 0.41);
+    this._leftEye.position.set(-0.085, 1.78, 0.27);
+    this._rightEye.position.set(0.085, 1.78, 0.27);
     this._leftEye.visible = false;
     this._rightEye.visible = false;
-    this.mesh.add(this._leftEye);
-    this.mesh.add(this._rightEye);
+    this.mesh.add(this._leftEye, this._rightEye);
 
-    // ── 3D YÜZ VE DETAYLAR (Küçük Burun, Kaşlar, Kulaklar) ──
-    // Kafa içine eklenir; 3. şahıstayken kamerayı rahatsız etmemesi için gizli tutulur
-    const pNose = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 0.1), this._skinMat);
-    pNose.position.set(0, -0.04, 0.44);
-    const browMat = new THREE.MeshLambertMaterial({ color: 0x2b1b0e });
-    const pBrowL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.04), browMat);
-    pBrowL.position.set(-0.18, 0.16, 0.42); pBrowL.rotation.z = 0.04;
-    const pBrowR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.04), browMat);
-    pBrowR.position.set(0.18, 0.16, 0.42); pBrowR.rotation.z = -0.04;
-    const pEarL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.14), this._skinMat);
-    pEarL.position.set(-0.43, 0, 0);
-    const pEarR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.14), this._skinMat);
-    pEarR.position.set(0.43, 0, 0);
-    this.faceDetails = [pNose, pBrowL, pBrowR, pEarL, pEarR];
-    this.head.add(pNose, pBrowL, pBrowR, pEarL, pEarR);
-    // Üçüncü şahıstayken (ve uçarken) kaş/göz ekranda görünmesin
-    this.faceDetails.forEach(m => m.visible = false);
-
-    // ── GÖVDE ──
-    this._bodyMat = new THREE.MeshStandardMaterial({ map: shirtTex, roughness: 0.60, metalness: 0.08 });
-    this.torso = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.0, 0.4), this._bodyMat);
-    this.torso.position.y = 0.9;
+    // ── GÖVDE: Modern Günlük Şehir Ceketi + Ekru Tişört + Kemer ──
+    const torsoGeo = new THREE.CylinderGeometry(0.28, 0.24, 0.78, 14);
+    torsoGeo.scale(1.05, 1.0, 0.62);
+    this._bodyMat = this._shirtMat;
+    this.torso = new THREE.Mesh(torsoGeo, this._bodyMat);
+    this.torso.position.y = 0.98;
     this.torso.castShadow = true;
+    // Ön ekru tişört şeridi (açık ceket efekti)
+    const teeFront = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.72, 10, 1, false, -0.45, 0.90), this._teeMat);
+    teeFront.scale.set(1.0, 1.0, 0.64);
+    teeFront.position.set(0, 0.02, 0.025);
+    // Yaka & ceket fermuar detayları
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.036, 6, 14), this._shirtMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, 0.37, -0.01);
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.252, 0.252, 0.08, 14), this._beltMat);
+    belt.scale.set(1.05, 1.0, 0.63);
+    belt.position.set(0, -0.34, 0);
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.065, 0.03), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.7, roughness: 0.25 }));
+    buckle.position.set(0, -0.34, 0.16);
+    this.torso.add(teeFront, collar, belt, buckle);
+    this._torsoDetails = [teeFront, collar, belt, buckle];
     this.mesh.add(this.torso);
 
     // ── SOL KOL + ÇEKİÇ ──
     this.leftArm = new THREE.Group();
-    this.leftArm.position.set(-0.6, 1.3, 0);
+    this.leftArm.position.set(-0.295, 1.29, 0);
 
-    const armGeo = new THREE.BoxGeometry(0.38, 1.0, 0.38);
-    this._leftArmMesh = new THREE.Mesh(armGeo, this._shirtMat);
-    this._leftArmMesh.position.y = -0.45;
+    const shoulderGeo = new THREE.SphereGeometry(0.115, 10, 8);
+    const lShoulder = new THREE.Mesh(shoulderGeo, this._shirtMat);
+    lShoulder.scale.set(1.0, 0.9, 0.95);
+    const sleeveGeo = new THREE.CylinderGeometry(0.098, 0.080, 0.56, 12);
+    this._leftArmMesh = new THREE.Mesh(sleeveGeo, this._shirtMat);
+    this._leftArmMesh.position.y = -0.28;
     this._leftArmMesh.castShadow = true;
-    this.leftArm.add(this._leftArmMesh);
+    const lCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.084, 0.06, 12), this._teeMat);
+    lCuff.position.y = -0.57;
+    const watch = new THREE.Mesh(new THREE.CylinderGeometry(0.087, 0.087, 0.032, 12), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.3 }));
+    watch.position.y = -0.60;
+    const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), this._skinMat);
+    lHand.scale.set(0.9, 1.15, 0.9);
+    lHand.position.y = -0.67;
+    this.leftArm.add(lShoulder, this._leftArmMesh, lCuff, watch, lHand);
+    this._lShoulder = lShoulder;
 
     // Çekiç (Teardown Yansımalı Çelik Balyoz)
     this.hammer = new THREE.Group();
-    this.hammer.position.set(0, -0.85, 0.2);
+    this.hammer.position.set(0, -0.72, 0.18);
     const handleMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.1, 1.2, 0.1),
+      new THREE.BoxGeometry(0.09, 1.1, 0.09),
       new THREE.MeshStandardMaterial({ color: 0x854d0e, roughness: 0.45, metalness: 0.05 })
     );
     handleMesh.rotation.x = Math.PI / 4;
     handleMesh.castShadow = true;
     this.hammer.add(handleMesh);
     const hammerHead = new THREE.Mesh(
-      new THREE.BoxGeometry(0.35, 0.35, 0.65),
+      new THREE.BoxGeometry(0.32, 0.32, 0.60),
       new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.18, metalness: 0.88 })
     );
-    hammerHead.position.set(0, 0.42, 0.42);
+    hammerHead.position.set(0, 0.40, 0.40);
     hammerHead.castShadow = true;
     this.hammer.add(hammerHead);
-    this.hammer.visible = false; // Başlangıçta ve senaryo boyunca çekiç gizlidir
+    this.hammer.visible = false;
     this.leftArm.add(this.hammer);
     this.mesh.add(this.leftArm);
 
     // ── SAĞ KOL ──
     this.rightArm = new THREE.Group();
-    this.rightArm.position.set(0.6, 1.3, 0);
-    this._rightArmMesh = new THREE.Mesh(armGeo, this._shirtMat);
-    this._rightArmMesh.position.y = -0.45;
+    this.rightArm.position.set(0.295, 1.29, 0);
+    const rShoulder = new THREE.Mesh(shoulderGeo, this._shirtMat);
+    rShoulder.scale.set(1.0, 0.9, 0.95);
+    this._rightArmMesh = new THREE.Mesh(sleeveGeo, this._shirtMat);
+    this._rightArmMesh.position.y = -0.28;
     this._rightArmMesh.castShadow = true;
-    this.rightArm.add(this._rightArmMesh);
+    const rCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.084, 0.06, 12), this._teeMat);
+    rCuff.position.y = -0.57;
+    const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), this._skinMat);
+    rHand.scale.set(0.9, 1.15, 0.9);
+    rHand.position.y = -0.67;
+    this.rightArm.add(rShoulder, this._rightArmMesh, rCuff, rHand);
+    this._rShoulder = rShoulder;
 
     // ─── TABANCA (Normal Mod - Tuş 1) ───
     this.pistolGroup = new THREE.Group();
-    this.pistolGroup.position.set(0, -0.7, 0.35);
+    this.pistolGroup.position.set(0, -0.62, 0.25);
 
     const pistolBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.28, 0.48),
+      new THREE.BoxGeometry(0.14, 0.18, 0.34),
       new THREE.MeshLambertMaterial({ color: 0x1e293b })
     );
     this.pistolGroup.add(pistolBody);
 
     const pistolBarrel = new THREE.Mesh(
-      new THREE.BoxGeometry(0.1, 0.1, 0.55),
+      new THREE.BoxGeometry(0.07, 0.07, 0.42),
       new THREE.MeshLambertMaterial({ color: 0x0f172a })
     );
-    pistolBarrel.position.set(0, 0.1, 0.38);
+    pistolBarrel.position.set(0, 0.07, 0.28);
     this.pistolGroup.add(pistolBarrel);
 
-    // Namlu ucu referansı
     this.cannonMuzzle = new THREE.Group();
-    this.cannonMuzzle.position.set(0, 0.1, 0.72);
+    this.cannonMuzzle.position.set(0, 0.07, 0.52);
     this.pistolGroup.add(this.cannonMuzzle);
-
     this.rightArm.add(this.pistolGroup);
 
     // ─── CYBORG LAZER EMİTER (Cyborg Mod - Tuş 2 + R) ───
     this.laserGroup = new THREE.Group();
-    this.laserGroup.position.set(0, -0.7, 0.35);
+    this.laserGroup.position.set(0, -0.62, 0.25);
     this.laserGroup.visible = false;
 
-    // Mekanik el / lazer kolu
     const laserArmBase = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.32, 0.55),
+      new THREE.BoxGeometry(0.22, 0.22, 0.44),
       new THREE.MeshLambertMaterial({ color: 0x475569 })
     );
     this.laserGroup.add(laserArmBase);
 
-    // Lazer emiteri (parlak kırmızı küçük küp)
     this._laserEmitter = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 0.18, 0.22),
+      new THREE.BoxGeometry(0.14, 0.14, 0.18),
       new THREE.MeshBasicMaterial({ color: 0xef4444 })
     );
-    this._laserEmitter.position.set(0, 0, 0.38);
+    this._laserEmitter.position.set(0, 0, 0.30);
     this.laserGroup.add(this._laserEmitter);
 
-    // Lazer namlu ucu
     this.laserMuzzle = new THREE.Group();
-    this.laserMuzzle.position.set(0, 0, 0.5);
+    this.laserMuzzle.position.set(0, 0, 0.42);
     this.laserGroup.add(this.laserMuzzle);
 
     this.rightArm.add(this.laserGroup);
     this.mesh.add(this.rightArm);
 
-    // ── BACAKLAR ──
+    // ── BACAKLAR: Koyu Kot Pantolon + Modern Spor Ayakkabılar (ayak tabanı tam LEG_BOTTOM_Y = -0.475) ──
+    const legGeo = new THREE.CylinderGeometry(0.125, 0.095, 0.78, 12);
+    const makeSneaker = (parent) => {
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.10, 0.31), this._shoeMat);
+      upper.position.set(0, -0.40, 0.05);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 0.33), this._soleMat);
+      sole.position.set(0, -0.452, 0.05);
+      parent.add(upper, sole);
+    };
+
     this.leftLeg = new THREE.Group();
-    this.leftLeg.position.set(-0.2, 0.45, 0);
-    this._leftLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.95, 0.38), this._pantsMat);
-    this._leftLegMesh.position.y = -0.45;
+    this.leftLeg.position.set(-0.145, 0.56, 0);
+    this._leftLegMesh = new THREE.Mesh(legGeo, this._pantsMat);
+    this._leftLegMesh.position.y = -0.14;
+    this._leftLegMesh.scale.y = 0.76;
     this._leftLegMesh.castShadow = true;
     this.leftLeg.add(this._leftLegMesh);
+    makeSneaker(this.leftLeg);
     this.mesh.add(this.leftLeg);
 
     this.rightLeg = new THREE.Group();
-    this.rightLeg.position.set(0.2, 0.45, 0);
-    this._rightLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.95, 0.38), this._pantsMat);
-    this._rightLegMesh.position.y = -0.45;
+    this.rightLeg.position.set(0.145, 0.56, 0);
+    this._rightLegMesh = new THREE.Mesh(legGeo, this._pantsMat);
+    this._rightLegMesh.position.y = -0.14;
+    this._rightLegMesh.scale.y = 0.76;
     this._rightLegMesh.castShadow = true;
     this.rightLeg.add(this._rightLegMesh);
+    makeSneaker(this.rightLeg);
     this.mesh.add(this.rightLeg);
 
     this.scene.add(this.mesh);
@@ -316,44 +381,31 @@ export class Character {
     this.currentMode = mode;
 
     if (mode === 'cyborg') {
-      // Görünüm: Metalik zırh
-      this.head.material = [
-        this._cyMetalMat, this._cyMetalMat, this._cyMetalMat,
-        this._cyMetalMat, this._cyMetalMat, this._cyMetalMat
-      ];
-      this._bodyMat.color.setHex(0x1e3a5f);
+      this.head.material = this._cyMetalMat;
+      if (this._hairGroup) this._hairGroup.visible = false;
+      this.torso.material = this._cyArmorMat;
       this._leftArmMesh.material  = this._cyArmorMat;
       this._rightArmMesh.material = this._cyArmorMat;
+      if (this._lShoulder) this._lShoulder.material = this._cyArmorMat;
+      if (this._rShoulder) this._rShoulder.material = this._cyArmorMat;
       this._leftLegMesh.material  = this._cyMetalMat;
       this._rightLegMesh.material = this._cyMetalMat;
-
-      // Kırmızı gözler görünür
       this._leftEye.visible  = !this.firstPerson;
       this._rightEye.visible = !this.firstPerson;
-
-      // Silah: lazer emiteri
       this.pistolGroup.visible = false;
       this.laserGroup.visible  = true;
-
     } else {
-      // Normal mod görünümü geri yükle
-      this.head.material = [
-        this._hairMat, this._hairMat, this._hairMat,
-        this._skinMat, this._faceMat, this._hairMat
-      ];
-      this._bodyMat.color.setHex(0xffffff); // shader dokuyu geri getirsin
-      this._bodyMat.map = getCharacterShirtTexture();
-      this._bodyMat.needsUpdate = true;
+      this.head.material = this._skinMat;
+      if (this._hairGroup) this._hairGroup.visible = true;
+      this.torso.material = this._shirtMat;
       this._leftArmMesh.material  = this._shirtMat;
       this._rightArmMesh.material = this._shirtMat;
+      if (this._lShoulder) this._lShoulder.material = this._shirtMat;
+      if (this._rShoulder) this._rShoulder.material = this._shirtMat;
       this._leftLegMesh.material  = this._pantsMat;
       this._rightLegMesh.material = this._pantsMat;
-
-      // Gözler gizli
       this._leftEye.visible  = false;
       this._rightEye.visible = false;
-
-      // Silah: tabanca
       this.pistolGroup.visible = true;
       this.laserGroup.visible  = false;
     }
@@ -624,8 +676,8 @@ export class Character {
     if (this.faceDetails) this.faceDetails.forEach(m => m.visible = false);
     // Kollar omuz hizasından biraz içeri ve öne alınır: aşağı bakınca ve çekiç savururken kadraja girer.
     // Birinci şahısta göz gerçek insan boyuna (~1.73 m) indirildiği için omuzlar da aynı miktar (0.55 m) aşağıdadır.
-    this.leftArm.position.set(on ? -0.45 : -0.6, on ? 0.75 : 1.3, on ? 0.1 : 0);
-    this.rightArm.position.set(on ? 0.45 : 0.6, on ? 0.75 : 1.3, on ? 0.1 : 0);
+    this.leftArm.position.set(on ? -0.42 : -0.295, on ? 0.75 : 1.29, on ? 0.1 : 0);
+    this.rightArm.position.set(on ? 0.42 : 0.295, on ? 0.75 : 1.29, on ? 0.1 : 0);
   }
 
   // Lazer ışını görsel efekti (kırmızı çizgi)

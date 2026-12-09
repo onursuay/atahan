@@ -25,10 +25,11 @@ import { BusManager } from './bus.js';
 import { StoryManager, STORY_PHASES } from './story.js';
 import { GraphicsSettings } from './settings.js';
 import { DynamicBroadphase, PointLightPool } from './perf.js';
+import { CURRENCY_SHORT } from './currency.js';
 
 let scene, camera, renderer;
 let physicsWorld;
-let inCar = false, scopeOn = false, baseFov = 70, targetFov = 70;
+let inCar = false, carjack = null, scopeOn = false, baseFov = 70, targetFov = 70;
 let settingsManager = null, dragLookActive = false, lightPool = null, snapCamera = true;
 let cars, hp = 100, lastHitT = 0, invulnUntil = 0;
 let waterMesh = null, fakeOceanMesh = null;
@@ -36,6 +37,7 @@ let planes, bombs, npcs, handWeapons, character, weaponSystem, levelManager, par
 let props, mapSystem, seaLife, storyManager, busManager = null;
 
 let currentScore = 0;
+let currentMoney = 0;
 let isLevelCompleted = false;
 let screenShake = 0;
 let clouds = [];
@@ -84,6 +86,9 @@ const destructionBarEl = document.getElementById('destruction-bar');
 const targetPercentEl = document.getElementById('target-percent');
 const targetMarkerEl = document.getElementById('target-marker');
 const scoreDisplayEl = document.getElementById('score-display');
+const moneyDisplayEl = document.getElementById('money-display');
+const keycapEPromptEl = document.getElementById('keycap-e-prompt');
+const damageFlashEl = document.getElementById('damage-flash');
 const scorePopupsEl = document.getElementById('score-popups');
 
 const levelModal = document.getElementById('level-modal');
@@ -247,15 +252,24 @@ function init() {
     const d = Math.hypot(dx, dy, dz), reach = radius * 1.8;
     // Yakın patlamada hasar: merkezde ağır, uzaklaştıkça hafif
     const dmgReach = radius * 1.3;
-    if (d < dmgReach) damagePlayer((1 - d / dmgReach) * (radius * 24 + 25));
+    if (d < dmgReach) {
+      damagePlayer((1 - d / dmgReach) * (radius * 24 + 25));
+      if (damageFlashEl) {
+        damageFlashEl.classList.add('show');
+        clearTimeout(damageFlashEl._t);
+        damageFlashEl._t = setTimeout(() => damageFlashEl.classList.remove('show'), 260);
+      }
+    }
     if (d > reach || d < 0.01) return;
     const k = (1 - d / reach) * Math.min(1, force / 300) * 16;   // m/s
     character.applyKnock((dx / d) * k, Math.max(0, dy / d) * k * 0.7 + k * 0.25, (dz / d) * k);
   };
+  voxelWorld.onPlayerBlastDamage = voxelWorld.onBlast;
   bombs = new BombManager(scene, camera, voxelWorld, particleSystem, (s) => { screenShake = s; }, (n) => {
     document.getElementById('detonate-btn').classList.toggle('show', n > 0);
   });
   npcs = new NPCManager(scene, voxelWorld, particleSystem, (points, text) => addScore(points, text));
+  npcs.onMoney = (amount, label) => addMoney(amount, label);
   voxelWorld.npcs = npcs;
   handWeapons.npcs = npcs;
 
@@ -587,6 +601,8 @@ function updateGame(dt) {
     character.body.position.set(cp.x, cp.y + 1, cp.z);
     const dc = cars.driven;
     sound.updateEngine(dc.speed / (dc.T.speed[1] * 1.4), inputState.forward, inputState.jump || inputState.backward && dc.speed > 0);
+  } else if (carjack) {
+    _updateCarjack(dt);
   } else if (busManager && busManager.passengerState && busManager.passengerState.inBus) {
     // Otobüste yolcu olarak seyahat (şoför Rıza Kaptan sürer, oyuncu manzarayı seyreder)
     sound.stopEngine();
@@ -633,6 +649,11 @@ function updateGame(dt) {
   npcs.update(dt, character.mesh.position);
   const armedForRobbery = !inCar && !introActive && !introWaiting && [1, 5, 6, 7, 8, 9].includes(weaponSystem.currentWeapon);
   if (npcs && npcs.updateRobbery) npcs.updateRobbery(dt, character.mesh.position, armedForRobbery, document.getElementById('robbery-hud'));
+  if (keycapEPromptEl) {
+    const nearLoot = !inCar && !carjack && !introActive && !introWaiting && npcs && npcs.nearestLoot && !!npcs.nearestLoot(character.mesh.position, 2.8);
+    const nearCar = !inCar && !carjack && !introActive && !introWaiting && cars && cars.nearestEnterable && !!cars.nearestEnterable(character.mesh.position, 4.5);
+    keycapEPromptEl.classList.toggle('show', !!(nearLoot || nearCar));
+  }
   bombs.update(dt);
   planes.update(dt);
   cars.update(dt, character.mesh.position);
@@ -1067,6 +1088,7 @@ function loadLevel(index) {
   // 1. Önceki tüm araçları ve dinamik alt sistemleri temizle
   try { sound.stopEngine(); } catch(e){}
   inCar = false;
+  carjack = null;
   if (cars && cars.driven) cars.driven = null;
   try { weaponSystem.clear(); } catch(e){}
   try { bombs.clear(); } catch(e){}
@@ -1244,6 +1266,22 @@ function addScore(points, label) {
   }, 1200);
 }
 
+function addMoney(amount, label) {
+  currentMoney += Math.round(amount || 0);
+  if (moneyDisplayEl) moneyDisplayEl.innerText = `${currentMoney.toLocaleString()} ${CURRENCY_SHORT}`;
+
+  const popup = document.createElement('div');
+  popup.className = 'score-popup';
+  popup.style.color = '#fde047';
+  popup.innerText = label || `+${Math.round(amount)} ${CURRENCY_SHORT}`;
+  popup.style.left = `${window.innerWidth / 2 + (Math.random() - 0.5) * 90}px`;
+  popup.style.top = `${window.innerHeight / 2 - 58 + (Math.random() - 0.5) * 40}px`;
+  scorePopupsEl.appendChild(popup);
+  setTimeout(() => {
+    if (popup.parentElement) popup.parentElement.removeChild(popup);
+  }, 1200);
+}
+
 function triggerLevelWin(pct) {
   isLevelCompleted = true;
   sound.playLevelWin();
@@ -1312,6 +1350,87 @@ function updateWeaponUI() {
       ammoEl.innerText = a === Infinity ? '∞' : a;
     }
   });
+}
+
+function beginCarjack(car) {
+  if (!car || inCar || carjack) return;
+  releaseHand();
+  if (scopeOn) toggleScope();
+  const hadDriver = (car.state === 'drive' || car.state === 'bank_park');
+  car.state = 'jacking';
+  car.speed = 0;
+  const doorPos = cars.getDriverDoorWorldPos ? cars.getDriverDoorWorldPos(car) : { x: car.pos.x, y: car.pos.y, z: car.pos.z, outX: car.fwd.z, outZ: -car.fwd.x };
+  carjack = { car, hadDriver, doorPos, stage: 'walk', t: 0, ejected: false, startedSound: false };
+}
+
+function _updateCarjack(dt) {
+  if (!carjack) return;
+  const cj = carjack, car = cj.car;
+  if (!car || car.state === 'wreck') { carjack = null; return; }
+  const dp = cj.doorPos;
+  cj.t += dt;
+  const pos = character.body.position;
+  const pivot = car.g.userData && car.g.userData.leftDoorPivot;
+
+  if (cj.stage === 'walk') {
+    const dx = dp.x - pos.x, dz = dp.z - pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.45 || cj.t > 1.25) {
+      cj.stage = 'open'; cj.t = 0;
+    } else {
+      const spd = 6.2;
+      const step = Math.min(dist, spd * dt);
+      pos.x += (dx / dist) * step;
+      pos.z += (dz / dist) * step;
+      pos.y = (dp.y || car.pos.y) + 1.0;
+      const yaw = Math.atan2(dx, dz);
+      character.mesh.position.set(pos.x, pos.y - 0.525, pos.z);
+      character.mesh.rotation.y = yaw;
+      if (!firstPerson) cameraYaw = yaw + Math.PI;
+      character.walkCycle += dt * 13;
+      const sw = Math.sin(character.walkCycle) * 0.7;
+      character.leftLeg.rotation.x = sw; character.rightLeg.rotation.x = -sw;
+      character.leftArm.rotation.x = -sw * 0.7; character.rightArm.rotation.x = sw * 0.7;
+    }
+    return;
+  }
+
+  if (cj.stage === 'open') {
+    const u = Math.min(1, cj.t / 0.36);
+    if (pivot) pivot.rotation.y = u * 1.15;
+    character.rightArm.rotation.x = -1.4 * u;
+    const faceYaw = Math.atan2(car.pos.x - pos.x, car.pos.z - pos.z);
+    character.mesh.rotation.y = faceYaw;
+    if (cj.t >= 0.36) {
+      if (cj.hadDriver && !cj.ejected) {
+        cj.ejected = true;
+        car.g.traverse(o => { if (o.userData.person) o.visible = false; });
+        if (npcs && npcs.spawnCarjackedDriver) {
+          npcs.spawnCarjackedDriver(car, { x: dp.x, y: dp.y || car.pos.y, z: dp.z }, { x: dp.outX, z: dp.outZ });
+        }
+      }
+      cj.stage = 'board'; cj.t = 0;
+    }
+    return;
+  }
+
+  if (cj.stage === 'board') {
+    const u = Math.min(1, cj.t / 0.42);
+    if (pivot) pivot.rotation.y = (1 - u) * 1.15;
+    const tx = THREE.MathUtils.lerp(dp.x, car.pos.x, u);
+    const tz = THREE.MathUtils.lerp(dp.z, car.pos.z, u);
+    pos.x = tx; pos.z = tz; pos.y = (car.pos.y || 0.5) + 1.0;
+    character.mesh.position.set(tx, pos.y - 0.525, tz);
+    if (u >= 0.55 && !cj.startedSound) {
+      cj.startedSound = true;
+      if (sound.playEngineStart) sound.playEngineStart();
+    }
+    if (cj.t >= 0.42) {
+      if (pivot) pivot.rotation.y = 0;
+      carjack = null;
+      enterCar(car);
+    }
+  }
 }
 
 function enterCar(car) {
@@ -1617,7 +1736,7 @@ function setupEventListeners() {
       e.preventDefault();
     }
 
-    // E tuşu: Otobüse binme/inme, araca binme/inme veya çekiç vuruşu
+    // E tuşu: Yerden para/cüzdan/altın/elmas alma, araca binme/inme veya çekiç vuruşu
     if (key === 'e' || e.code === 'KeyE') {
       if (busManager && busManager.passengerState && busManager.passengerState.inBus) {
         busManager.exitBus();
@@ -1626,8 +1745,17 @@ function setupEventListeners() {
       if (busManager && busManager.handleUseKey()) return;
       if (inCar) exitCar();
       else {
+        const loot = npcs && npcs.nearestLoot ? npcs.nearestLoot(character.mesh.position, 2.8) : null;
+        if (loot && npcs.collectLoot) {
+          const got = npcs.collectLoot(loot);
+          if (got) {
+            if (got.value > 0) addMoney(got.value, got.label);
+            if (sound.playMoneyPickup) sound.playMoneyPickup();
+          }
+          return;
+        }
         const car = cars.nearestEnterable(character.mesh.position);
-        if (car) enterCar(car); else useHammer();
+        if (car) beginCarjack(car); else useHammer();
       }
     }
 

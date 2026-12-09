@@ -87,50 +87,94 @@ const BANKS = {
   yesil: { name: 'YEŞİL KREDİ', wall: P.DGREEN, trim: P.WHITE, sign: [0x15803d, 0xffffff], accent: P.LAMP_GREEN }
 };
 function bank(f, theme) {
-  const T = BANKS[theme], W0 = f.W, u0 = 3, u1 = f.W - 4, d0 = 4, d1 = f.D - 4, H = 14, Wd = u1 - u0 + 1;
+  const T = BANKS[theme], u0 = 2, u1 = f.W - 3, d0 = 4, d1 = f.D - 2, H = 14;
   const mid = Math.floor((u0 + u1) / 2);
   f.b(0, f.W - 1, 0, f.D - 1, 1, 1, P.CONCRETE);                       // meydan zemini
-  // Gövde
-  f.b(u0, u1, d0, d1, 1, H, T.wall);                                      // dolu blok, sonra içi oyulur
+  // Gövde (daha geniş & derin kasa odalı banka)
+  f.b(u0, u1, d0, d1, 1, H, T.wall);
   f.clr(u0 + 1, u1 - 1, d0 + 1, d1 - 1, 1, H - 1);
   f.b(u0, u1, d0, d1, H + 1, H + 1, P.WHITE);                           // çatı döşemesi
-  f.b(u0, u1, d0, d1, H + 2, H + 2, T.trim);                            // korkuluk halkası (üstü açık)
+  f.b(u0, u1, d0, d1, H + 2, H + 2, T.trim);                            // korkuluk halkası
   f.clr(u0 + 1, u1 - 1, d0 + 1, d1 - 1, H + 2, H + 2);
-  // Cephe: beyaz sütunlar arası cam; portik (öne çıkan sundurma)
+  // Cephe: beyaz sütunlar arası cam; portik + insan boyutlu kapı
   f.clr(u0 + 1, u1 - 1, d0, d0, 1, H - 1);
   f.b(u0 + 1, u1 - 1, d0, d0, 1, 9, P.GLASS);
-  for (let u = u0 + 1; u <= u1 - 1; u += 6) f.b(u, u + 1, d0 - 3, d0 - 2, 1, H, P.WHITE);   // 2x2 sütunlar
-  f.b(u0, u1, d0 - 4, d0, H, H, P.WHITE); f.b(u0, u1, d0 - 4, d0 - 4, H - 1, H, T.trim); f.b(u0, u1, d0 - 4, d0, H + 1, H + 1, P.GOLD);   // portik tavanı ve altın saçak
-  f.b(u0 - 1, u1 + 1, d0 - 6, d0 - 5, 1, 1, P.WHITE); f.b(u0 - 2, u1 + 2, d0 - 8, d0 - 7, 1, 1, P.CONCRETE);                               // basamaklar
-  f.door(mid - 2, mid + 1, 1, 7, d0);                                                                                                    // sürgülü cam giriş
-  f.b(mid - 3, mid + 2, d0 - 1, d0 - 1, 10, 13, T.trim); f.b(u0, u1, d0, d0, 10, 13, T.wall);                                              // giriş üstü bant
-  // Tabela ve madeni para amblemi
+  for (let u = u0 + 1; u <= u1 - 1; u += 6) f.b(u, u + 1, d0 - 3, d0 - 2, 1, H, P.WHITE);
+  f.b(u0, u1, d0 - 4, d0, H, H, P.WHITE); f.b(u0, u1, d0 - 4, d0 - 4, H - 1, H, T.trim); f.b(u0, u1, d0 - 4, d0, H + 1, H + 1, P.GOLD);
+  f.b(u0 - 1, u1 + 1, d0 - 6, d0 - 5, 1, 1, P.WHITE); f.b(u0 - 2, u1 + 2, d0 - 8, d0 - 7, 1, 1, P.CONCRETE);
+  f.door(mid - 2, mid + 1, 1, 7, d0);
+  f.b(mid - 3, mid + 2, d0 - 1, d0 - 1, 10, 13, T.trim); f.b(u0, u1, d0, d0, 10, 13, T.wall);
   f.sign(T.name, { bg: T.sign[0], fg: T.sign[1], w: 8.5, h: 1.5 }, mid, 11.4);
-  for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (a * a + b * b <= 5) f.b(mid + a, mid + a, d0 - 1, d0 - 1, H + 5 + b, H + 5 + b, P.GOLD);   // altın sikke
+  for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (a * a + b * b <= 5) f.b(mid + a, mid + a, d0 - 1, d0 - 1, H + 5 + b, H + 5 + b, P.GOLD);
   f.b(mid, mid, d0 - 1, d0 - 1, H + 4, H + 4, P.GOLD);
-  f.b(u0 - 2, u0 - 2, d0 - 3, d0 - 3, 1, 3, P.BLACK); f.b(u0 - 2, u0 - 2, d0 - 2, d0 - 2, 2, 3, P.LAMP_GREEN);                              // ATM: siyah kutu + yeşil ekran
-  // İç: halı, gişeler, kasa dairesi, ATM, bekleme
-  f.b(mid - 2, mid + 1, d0 + 1, d1 - 8, 1, 1, P.ROOF);                                                                                      // kırmızı halı
-  const gy = d1 - 9;
-  f.b(u0 + 2, u1 - 2, gy, gy, 1, 2, P.BLACK); f.b(u0 + 2, u1 - 2, gy, gy, 3, 3, P.WHITE);                                                    // gişe tezgâhı
-  for (let u = u0 + 4; u < u1 - 3; u += 5) { f.b(u, u + 2, gy, gy, 4, 6, P.GLASS); f.prop('desktop_pc', u + 1, gy + 1, 4, { yaw: f.yawOut() }); }   // cam bölme + normal bilgisayar
-  f.b(u0 + 2, u1 - 2, gy - 1, gy - 1, 4, 4, T.accent);                                                                                      // LED şerit
-  f.b(mid - 3, mid + 2, d1 - 1, d1, 2, 7, P.IRON); f.b(mid - 1, mid, d1 - 2, d1 - 2, 4, 5, P.GOLD); f.b(mid - 2, mid + 1, d1 - 2, d1 - 2, 3, 3, P.GOLD);   // kasa kapısı (demir) + altın çark
-  for (let k = 0; k < 4; k++) { f.b(u0 + 3 + k * 2, u0 + 3 + k * 2, d1, d1, 2, 3, P.IRON); }
-  for (let i = 0; i < 2; i++) { const u = u0 + 6 + i * 12; f.b(u, u + 3, d0 + 6, d0 + 6, 1, 1, P.WHITE); f.prop('chair', u + 1, d0 + 7.4, 2, { yaw: f.yawIn(), color: 0x1d4ed8 }); f.prop('chair', u + 3, d0 + 7.4, 2, { yaw: f.yawIn(), color: 0x1d4ed8 }); }   // bekleme sırası
-  f.prop('plant', u0 + 2, d0 + 3, 2); f.prop('plant', u1 - 2, d0 + 3, 2);
-  for (let u = u0 + 3; u < u1 - 2; u += 6) for (let d = d0 + 5; d < d1 - 3; d += 7) f.b(u, u, d, d, H, H, P.LAMP);                           // tavan lambaları
-  // Çalışanlar: gişelerin arkasında iki memur ayakta; bir yönetici
-  f.worker(u0 + 6, gy + 3, 2, f.yawOut(), 'stand', 'bank'); f.worker(u0 + 18, gy + 3, 2, f.yawOut(), 'stand', 'bank');
-  // Soygun bölgesi ve banka önü kenar park yeri
+  f.b(u0 - 2, u0 - 2, d0 - 3, d0 - 3, 1, 3, P.BLACK); f.b(u0 - 2, u0 - 2, d0 - 2, d0 - 2, 2, 3, P.LAMP_GREEN);
+
+  // İç: halı, gişeler, şirket ofis PC'leri (kasasız), şifreli duvar kasası, torba askısı
   const world = f.world, gb = f.box;
+  f.b(mid - 2, mid + 1, d0 + 1, d1 - 10, 1, 1, P.ROOF);
+  const gy = d1 - 12;
+  f.b(u0 + 2, u1 - 2, gy, gy, 1, 2, P.BLACK); f.b(u0 + 2, u1 - 2, gy, gy, 3, 3, P.WHITE);
+  for (let u = u0 + 4; u < u1 - 3; u += 6) {
+    f.b(u, u + 2, gy, gy, 4, 6, P.GLASS);
+    f.prop('office_pc', u + 1, gy + 1, 4, { yaw: f.yawOut() });
+  }
+  f.b(u0 + 2, u1 - 2, gy - 1, gy - 1, 4, 4, T.accent);
+
+  // Gişe arkasında duvara monte şifreli küçük kasa + para torba askılığı
+  const safeU = u1 - 5, bagU = u0 + 5, rearD = gy + 4;
+  f.b(safeU - 1, safeU + 1, rearD, rearD + 1, 1, 4, P.IRON);
+  f.b(safeU, safeU, rearD, rearD, 3, 3, P.LAMP_BLUE);
+  f.b(bagU - 1, bagU + 1, rearD, rearD, 1, 4, P.WOOD);
+  f.b(bagU, bagU, rearD, rearD, 3, 3, P.GOLD);
+
+  // Dev Arka Kasa Odası (Vault): altın külçeleri, elmaslar ve Börü desteleriyle dolu büyük hazine odası
+  const vd0 = d1 - 7, vd1 = d1 - 1;
+  f.b(u0 + 3, u1 - 3, vd0, vd1, 1, 8, P.IRON);
+  f.clr(u0 + 4, u1 - 4, vd0 + 1, vd1 - 1, 1, 7);
+  f.b(u0 + 4, u1 - 4, vd0 + 1, vd1 - 1, 8, 8, P.LAMP);
+  // Büyük kasa kapısı ve altın çark
+  f.clr(mid - 2, mid + 1, vd0, vd0, 1, 6);
+  f.b(mid - 3, mid - 3, vd0 - 1, vd0, 1, 7, P.GOLD);
+  f.b(mid + 2, mid + 2, vd0 - 1, vd0, 1, 7, P.GOLD);
+  // Kasa içi altın külçe yığınları (voxel + toplanabilir 3B altın, elmas ve Börü desteleri)
+  f.b(u0 + 5, u0 + 8, vd0 + 2, vd1 - 2, 1, 2, P.GOLD);
+  f.b(u1 - 8, u1 - 5, vd0 + 2, vd1 - 2, 1, 2, P.GOLD);
+  world.lootSpawns = world.lootSpawns || [];
+  for (let i = 0; i < 4; i++) {
+    const lu = u0 + 6 + i * 5, ld = vd0 + 3;
+    world.lootSpawns.push({ kind: 'gold_bar', x: f.wx(lu, ld), y: 0.55, z: f.wz(lu, ld), value: 350 });
+    world.lootSpawns.push({ kind: 'diamond', x: f.wx(lu + 1.5, ld + 1), y: 0.55, z: f.wz(lu + 1.5, ld + 1), value: 350 });
+    world.lootSpawns.push({ kind: 'cash_stack', x: f.wx(lu + 0.5, ld - 1), y: 0.55, z: f.wz(lu + 0.5, ld - 1), value: [150, 200, 250, 350][i % 4] });
+  }
+
+  // Bekleme sırası (oturaklar) ve sırada oturan vatandaş müşteriler
+  for (let i = 0; i < 2; i++) {
+    const u = u0 + 5 + i * 13;
+    f.b(u, u + 5, d0 + 6, d0 + 6, 1, 2, P.WOOD);
+    f.b(u, u + 5, d0 + 7, d0 + 7, 1, 3, T.wall);
+    f.worker(u + 1.5, d0 + 5.6, 1, f.yawIn(), 'sit', 'casual');
+    f.worker(u + 4.0, d0 + 5.6, 1, f.yawIn(), 'sit', 'casual');
+  }
+  f.prop('plant', u0 + 2, d0 + 3, 2); f.prop('plant', u1 - 2, d0 + 3, 2);
+  for (let u = u0 + 3; u < u1 - 2; u += 6) for (let d = d0 + 5; d < gy - 2; d += 7) f.b(u, u, d, d, H, H, P.LAMP);
+
+  // Gişe arkasında çalışan veznedarlar
+  f.worker(u0 + 7, gy + 2.2, 1, f.yawOut(), 'stand', 'bank');
+  f.worker(u1 - 7, gy + 2.2, 1, f.yawOut(), 'stand', 'bank');
+
+  // Soygun bölgesi: az paralı / çok paralı (para çantası doldurma) çeşitliliği
   world.robberyZones = world.robberyZones || [];
   world.robberyZones.push({
     kind: 'bank',
     name: T.name,
+    rich: theme !== 'yesil',
     bounds: { minX: gb.X0 * 0.5, maxX: gb.X1 * 0.5, minZ: gb.Z0 * 0.5, maxZ: gb.Z1 * 0.5 },
-    dropPos: { x: f.wx(mid, gy - 1), y: 1.6, z: f.wz(mid, gy - 1) },
-    reward: 25000,
+    dropPos: { x: f.wx(mid, gy - 0.6), y: 1.55, z: f.wz(mid, gy - 0.6) },
+    counterPos: { x: f.wx(mid, gy), y: 1.55, z: f.wz(mid, gy) },
+    safePos: { x: f.wx(safeU, rearD - 1.2), y: 0.5, z: f.wz(safeU, rearD - 1.2) },
+    bagRackPos: { x: f.wx(bagU, rearD - 1.2), y: 0.5, z: f.wz(bagU, rearD - 1.2) },
+    throwDir: { x: f.out[0], z: f.out[1] },
+    reward: theme === 'yesil' ? 850 : 1850,
     robbed: false,
     timer: 0
   });
@@ -286,7 +330,7 @@ function tower(f, theme) {
   const rd = dc - 5;
   f.b(u - 5, u + 5, rd, rd, 1, 2, P.BLACK);
   f.b(u - 5, u + 5, rd, rd, 3, 3, P.WHITE);
-  f.prop('desktop_pc', u - 2, rd, 4, { yaw: f.yawOut() });                                        // teknomarket masaüstü PC
+  f.prop('office_pc', u - 2, rd, 4, { yaw: f.yawOut() });                                        // ofis PC (kasasız)
   f.prop('laptop', u + 2, rd, 4, { yaw: f.yawOut() });                                            // teknomarket laptop
   f.prop('phone', u, rd, 4);
   world.workers.push({
@@ -356,9 +400,8 @@ function tower(f, theme) {
       const wx = 0.5 * (cx + Math.round(Math.cos(ang) * 8.8)), wz = 0.5 * (cz + Math.round(Math.sin(ang) * 8.8));
       const yaw = Math.atan2(Math.cos(ang), Math.sin(ang));             // masaya (dışa) bakar
 
-      // Teknomarketteki gibi: tek tip değil, zengin teknomarket dizilimi!
-      // Masada hem RGB kavisli ekranlı desktop PC, hem de yanında açık laptop / tablet
-      kit.prop('desktop_pc', 0.5 * px, 0.5 * (r + 2), 0.5 * pz, { yaw });
+      // Şirket ofisi düzeni: kurumsal kasasız monitörler (office_pc) ve laptoplar
+      kit.prop('office_pc', 0.5 * px, 0.5 * (r + 2), 0.5 * pz, { yaw });
       const sideX = 0.5 * px + Math.cos(yaw) * 0.45, sideZ = 0.5 * pz - Math.sin(yaw) * 0.45;
       if (i % 2 === 0) {
         kit.prop('laptop', sideX, 0.5 * (r + 2), sideZ, { yaw: yaw + 0.15 });
@@ -377,9 +420,9 @@ function tower(f, theme) {
     const mx0 = cx + 1, mx1 = cx + 5, mz0 = cz - 2, mz1 = cz + 2;
     kit.put(mx0, r, mz0, mx1, r + 1, mz1, P.BLACK);
     kit.put(mx0, r + 1, mz0, mx1, r + 1, mz1, P.WHITE);
-    kit.prop('desktop_pc', 0.5 * (mx0 + 1), 0.5 * (r + 2), 0.5 * mz0, { yaw: 0 });
+    kit.prop('office_pc', 0.5 * (mx0 + 1), 0.5 * (r + 2), 0.5 * mz0, { yaw: 0 });
     kit.prop('laptop', 0.5 * (mx1 - 1), 0.5 * (r + 2), 0.5 * mz0, { yaw: 0.1 });
-    kit.prop('desktop_pc', 0.5 * (mx0 + 1), 0.5 * (r + 2), 0.5 * mz1, { yaw: Math.PI });
+    kit.prop('office_pc', 0.5 * (mx0 + 1), 0.5 * (r + 2), 0.5 * mz1, { yaw: Math.PI });
     kit.prop('laptop', 0.5 * (mx1 - 1), 0.5 * (r + 2), 0.5 * mz1, { yaw: Math.PI - 0.1 });
 
     // Tavan spot lambaları

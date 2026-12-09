@@ -444,33 +444,42 @@ export function buildCar(kind, color, livery = null) {
   interior.add(swPivot);
   g.add(interior);
 
-  // Tam boyutlu, kabin içine milimetrik sığdırılmış sürücü & yolcu (uzuv dışarı taşmaz)
+  // Gerçekçi insan boyutunda, kabin içine tam sığdırılmış sürücü & yolcu (uzuv dışarı taşmaz)
+  let driverColors = null;
   const person = (z, isDriver) => {
     const pg = new THREE.Group();
     pg.userData.person = true;
-    const availH = Math.max(0.42, CABIN.roofY - seatBaseY - 0.05);
-    const pScale = Math.min(1.0, availH / 0.72);
-    const skin = lam(pick(skins)), shirt = lam(pick(shirts)), pants = lam(0x1e293b);
-    const mkP = (w, hh, d, m, x, y, zz) => {
-      const msh = new THREE.Mesh(box(w, hh, d), m);
+    const availH = Math.max(0.46, CABIN.roofY - seatBaseY - 0.03);
+    const skinCol = pick(skins), shirtCol = pick(shirts);
+    if (isDriver) driverColors = { skin: skinCol, shirt: shirtCol };
+    const skin = lam(skinCol), shirt = lam(shirtCol), hair = lam(0x2b1b0e), pants = lam(0x1e293b);
+    const mkP = (geo, m, x, y, zz) => {
+      const msh = new THREE.Mesh(geo, m);
       msh.position.set(x, y, zz);
       msh.userData.person = true;
       pg.add(msh);
+      return msh;
     };
-    const torsoH = 0.34 * pScale, torsoW = Math.min(0.32, (CABIN.cabW - 0.24) * 0.28);
-    mkP(0.20 * pScale, torsoH, torsoW, shirt, 0, torsoH * 0.5 + 0.04, 0);
-    const headS = Math.min(0.24, 0.24 * pScale);
-    mkP(headS, headS, headS, skin, 0.02 * pScale, torsoH + 0.05 + headS * 0.5, 0);
+    const torsoW = Math.min(0.44, Math.max(0.32, (CABIN.cabW - 0.16) * 0.34));
+    const headS = Math.min(0.30, Math.max(0.22, availH * 0.36));
+    const torsoH = Math.max(0.24, availH - headS - 0.06);
+    mkP(box(0.26, torsoH, torsoW), shirt, 0, torsoH * 0.5 + 0.03, 0);
+    // Omuzları biraz geniş ve doğal
+    const sh = mkP(box(0.20, 0.12, torsoW + 0.08), shirt, 0.02, torsoH - 0.03, 0);
+    sh.scale.set(1, 1, 1);
+    const head = mkP(new THREE.SphereGeometry(headS * 0.52, 10, 8), skin, 0.02, torsoH + 0.04 + headS * 0.45, 0);
+    head.scale.set(0.92, 1.04, 0.94);
+    mkP(box(headS * 0.85, headS * 0.30, headS * 0.85), hair, 0.0, torsoH + 0.05 + headS * 0.72, 0);
     // Bacaklar ileri (torpido altında kalır)
-    mkP(Math.min(0.32, (dashX - T.seatX) * 0.65), 0.12 * pScale, torsoW * 0.42, pants, 0.14, 0.04, torsoW * 0.24);
-    mkP(Math.min(0.32, (dashX - T.seatX) * 0.65), 0.12 * pScale, torsoW * 0.42, pants, 0.14, 0.04, -torsoW * 0.24);
+    mkP(box(Math.min(0.36, (dashX - T.seatX) * 0.65), 0.14, torsoW * 0.40), pants, 0.14, 0.04, torsoW * 0.24);
+    mkP(box(Math.min(0.36, (dashX - T.seatX) * 0.65), 0.14, torsoW * 0.40), pants, 0.14, 0.04, -torsoW * 0.24);
     // Kollar direksiyona (veya kucağa) uzanır
-    const armReach = isDriver ? Math.min(0.32, Math.max(0.18, (dashX - T.seatX) * 0.55)) : 0.22;
-    mkP(armReach, 0.10 * pScale, 0.09, shirt, armReach * 0.5, torsoH * 0.82, torsoW * 0.54);
-    mkP(armReach, 0.10 * pScale, 0.09, shirt, armReach * 0.5, torsoH * 0.82, -torsoW * 0.54);
+    const armReach = isDriver ? Math.min(0.38, Math.max(0.20, (dashX - T.seatX) * 0.60)) : 0.24;
+    mkP(box(armReach, 0.12, 0.11), shirt, armReach * 0.5, torsoH * 0.84, torsoW * 0.52);
+    mkP(box(armReach, 0.12, 0.11), shirt, armReach * 0.5, torsoH * 0.84, -torsoW * 0.52);
 
-    const clampedZ = THREE.MathUtils.clamp(z, -(CABIN.cabW * 0.5 - torsoW * 0.55), CABIN.cabW * 0.5 - torsoW * 0.55);
-    pg.position.set(T.seatX - 0.02, seatBaseY + 0.04, clampedZ);
+    const clampedZ = THREE.MathUtils.clamp(z, -(CABIN.cabW * 0.5 - torsoW * 0.58), CABIN.cabW * 0.5 - torsoW * 0.58);
+    pg.position.set(T.seatX - 0.02, seatBaseY + 0.02, clampedZ);
     g.add(pg);
   };
   person(driverZ, true);
@@ -524,6 +533,7 @@ export function buildCar(kind, color, livery = null) {
   g.userData.handbrake = hbPivot;
   g.userData.leftDoorPivot = leftDoorPivot;
   g.userData.rightDoorPivot = rightDoorPivot;
+  g.userData.driverColors = driverColors;
   g.userData.cabin = { ...CABIN, seatX: T.seatX, seatZ: driverZ, seatBaseY, eyeY: Math.min(CABIN.roofY - 0.08, seatBaseY + Math.max(0.38, CABIN.roofY - seatBaseY - 0.12)) };
   return g;
 }
