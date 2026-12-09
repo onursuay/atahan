@@ -36,7 +36,7 @@ const beamGeo = (() => { const g = new THREE.ConeGeometry(2.1, 9, 10, 1, true); 
 
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
-export const glassMat = new THREE.MeshLambertMaterial({ color: 0x1e293b, transparent: true, opacity: 0.55 });
+export const glassMat = new THREE.MeshLambertMaterial({ color: 0x334155, transparent: true, opacity: 0.34, depthWrite: false });
 const darkMat = lam(0x0f172a), lightMat = new THREE.MeshBasicMaterial({ color: 0xfff1a8 }), tailMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
 const skins = [0xe0ac86, 0xc68642, 0x8d5524, 0xf1c27d, 0xffdbac], shirts = [0xdc2626, 0x2563eb, 0x16a34a, 0xf59e0b, 0x9333ea];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -371,13 +371,127 @@ export function buildCar(kind, color, livery = null) {
   add(box(0.08, 0.2, 0.4), lightMat, T.len / 2, 0.62, 0.55); add(box(0.08, 0.2, 0.4), lightMat, T.len / 2, 0.62, -0.55);
   add(box(0.08, 0.2, 0.4), tailMat, -T.len / 2, 0.62, 0.55); add(box(0.08, 0.2, 0.4), tailMat, -T.len / 2, 0.62, -0.55);
 
-  // Sürücü (ve bazen yolcu): kabin camının arkasında görünür
-  const person = (z) => {
-    add(box(0.3, 0.3, 0.3), lam(pick(skins)), T.seatX, T.seatY + 0.18, z, true).userData.person = true;
-    add(box(0.34, 0.34, 0.26), lam(pick(shirts)), T.seatX, T.seatY - 0.08, z, true).userData.person = true;
+  // Kabin içi ölçütleri (kapı, tavan ve cam içine tam oturum; dışarı uzuv taşmasını önler)
+  const CABIN = {
+    sport:     { roofY: 1.12, floorY: 0.52, cabW: 1.50, dashX: 0.56 },
+    bvm:       { roofY: 1.30, floorY: 0.62, cabW: 1.58, dashX: 0.62 },
+    merzedes:  { roofY: 1.35, floorY: 0.64, cabW: 1.62, dashX: 0.68 },
+    mini:      { roofY: 1.60, floorY: 0.64, cabW: 1.22, dashX: 0.46 },
+    sedan:     { roofY: 1.56, floorY: 0.64, cabW: 1.52, dashX: 0.58 },
+    suv:       { roofY: 1.80, floorY: 0.76, cabW: 1.66, dashX: 0.78 },
+    pickup:    { roofY: 1.76, floorY: 0.76, cabW: 1.66, dashX: 1.38 },
+    van:       { roofY: 2.04, floorY: 0.84, cabW: 1.72, dashX: 1.98 },
+    truck:     { roofY: 2.75, floorY: 1.18, cabW: 2.00, dashX: 2.95 },
+    police:    { roofY: 1.58, floorY: 0.64, cabW: 1.56, dashX: 0.55 },
+    ambulance: { roofY: 2.15, floorY: 0.86, cabW: 1.76, dashX: 2.25 }
+  }[kind] || { roofY: 1.55, floorY: 0.64, cabW: 1.52, dashX: 0.60 };
+
+  const dashX = Math.max(T.seatX + 0.42, CABIN.dashX);
+  const cabH = Math.max(0.45, CABIN.roofY - CABIN.floorY);
+  const seatZ = Math.min(0.38, CABIN.cabW * 0.25);
+  const seatBaseY = CABIN.floorY + Math.min(0.18, cabH * 0.16);
+  const trimDark = lam(0x111827), seatMat = lam(0x1e293b), leatherMat = lam(0x334155);
+
+  // İç Kabin: Koltuklar, ön konsol, direksiyon simidi, vites ve el freni (1. ve 3. şahısta görünür)
+  const interior = new THREE.Group();
+  const addIn = (geo, m, x, y, z) => {
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(x, y, z);
+    interior.add(mesh);
+    return mesh;
   };
-  person(0.35);
-  if (Math.random() < 0.4) person(-0.35);
+  // Ön sürücü ve yolcu koltukları (taban + sırtlık + başlık, tavanın altında)
+  const backH = Math.max(0.28, Math.min(0.56, CABIN.roofY - seatBaseY - 0.18));
+  for (const sz of [seatZ, -seatZ]) {
+    addIn(box(0.44, 0.10, 0.42), seatMat, T.seatX + 0.04, seatBaseY, sz);
+    addIn(box(0.11, backH, 0.40), leatherMat, T.seatX - 0.16, seatBaseY + backH * 0.5 + 0.02, sz);
+    addIn(box(0.09, 0.12, 0.20), trimDark, T.seatX - 0.17, seatBaseY + backH + 0.06, sz);
+  }
+  // Orta konsol, vites kolu ve hareketli el freni kolu
+  addIn(box(0.62, 0.16, 0.22), trimDark, T.seatX + 0.14, seatBaseY + 0.04, 0);
+  const shifter = addIn(box(0.04, 0.16, 0.04), lam(0x64748b), T.seatX + 0.28, seatBaseY + 0.18, 0);
+  shifter.rotation.z = -0.15;
+  addIn(box(0.065, 0.05, 0.065), trimDark, T.seatX + 0.30, seatBaseY + 0.26, 0);
+
+  const hbPivot = new THREE.Group();
+  hbPivot.position.set(T.seatX + 0.04, seatBaseY + 0.12, 0.03);
+  const hbBar = new THREE.Mesh(box(0.22, 0.042, 0.042), lam(0x475569));
+  hbBar.position.set(0.10, 0, 0);
+  const hbGrip = new THREE.Mesh(box(0.09, 0.052, 0.052), lam(0xdc2626));
+  hbGrip.position.set(0.18, 0, 0);
+  hbPivot.add(hbBar, hbGrip);
+  hbPivot.rotation.z = 0.22;
+  interior.add(hbPivot);
+
+  // Ön torpido paneli ve göstergeler (sol direksiyonlu düzen)
+  const driverZ = -seatZ;
+  const dashY = seatBaseY + Math.min(0.26, cabH * 0.32);
+  addIn(box(0.28, 0.24, CABIN.cabW * 0.88), trimDark, dashX, dashY, 0);
+  addIn(box(0.04, 0.09, 0.26), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }), dashX - 0.14, dashY + 0.06, driverZ);
+
+  // Hareketli direksiyon kolonu ve simidi
+  const swPivot = new THREE.Group();
+  swPivot.position.set(dashX - 0.16, dashY + 0.10, driverZ);
+  swPivot.rotation.order = 'ZYX';
+  swPivot.rotation.z = 0.42;
+  const wheelTurn = new THREE.Group();
+  wheelTurn.add(new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.024, 6, 14), trimDark));
+  const rimSpokeH = new THREE.Mesh(box(0.02, 0.035, 0.25), lam(0x94a3b8));
+  rimSpokeH.rotation.y = Math.PI / 2;
+  wheelTurn.add(rimSpokeH, new THREE.Mesh(box(0.03, 0.08, 0.08), trimDark));
+  wheelTurn.rotation.y = Math.PI / 2;
+  swPivot.add(wheelTurn);
+  interior.add(swPivot);
+  g.add(interior);
+
+  // Tam boyutlu, kabin içine milimetrik sığdırılmış sürücü & yolcu (uzuv dışarı taşmaz)
+  const person = (z, isDriver) => {
+    const pg = new THREE.Group();
+    pg.userData.person = true;
+    const availH = Math.max(0.42, CABIN.roofY - seatBaseY - 0.05);
+    const pScale = Math.min(1.0, availH / 0.72);
+    const skin = lam(pick(skins)), shirt = lam(pick(shirts)), pants = lam(0x1e293b);
+    const mkP = (w, hh, d, m, x, y, zz) => {
+      const msh = new THREE.Mesh(box(w, hh, d), m);
+      msh.position.set(x, y, zz);
+      msh.userData.person = true;
+      pg.add(msh);
+    };
+    const torsoH = 0.34 * pScale, torsoW = Math.min(0.32, (CABIN.cabW - 0.24) * 0.28);
+    mkP(0.20 * pScale, torsoH, torsoW, shirt, 0, torsoH * 0.5 + 0.04, 0);
+    const headS = Math.min(0.24, 0.24 * pScale);
+    mkP(headS, headS, headS, skin, 0.02 * pScale, torsoH + 0.05 + headS * 0.5, 0);
+    // Bacaklar ileri (torpido altında kalır)
+    mkP(Math.min(0.32, (dashX - T.seatX) * 0.65), 0.12 * pScale, torsoW * 0.42, pants, 0.14, 0.04, torsoW * 0.24);
+    mkP(Math.min(0.32, (dashX - T.seatX) * 0.65), 0.12 * pScale, torsoW * 0.42, pants, 0.14, 0.04, -torsoW * 0.24);
+    // Kollar direksiyona (veya kucağa) uzanır
+    const armReach = isDriver ? Math.min(0.32, Math.max(0.18, (dashX - T.seatX) * 0.55)) : 0.22;
+    mkP(armReach, 0.10 * pScale, 0.09, shirt, armReach * 0.5, torsoH * 0.82, torsoW * 0.54);
+    mkP(armReach, 0.10 * pScale, 0.09, shirt, armReach * 0.5, torsoH * 0.82, -torsoW * 0.54);
+
+    const clampedZ = THREE.MathUtils.clamp(z, -(CABIN.cabW * 0.5 - torsoW * 0.55), CABIN.cabW * 0.5 - torsoW * 0.55);
+    pg.position.set(T.seatX - 0.02, seatBaseY + 0.04, clampedZ);
+    g.add(pg);
+  };
+  person(driverZ, true);
+  if (Math.random() < 0.4) person(seatZ, false);
+
+  // Menteşeli sol & sağ kapı panelleri (kenarda durup yolcu indirirken yumuşak açılır)
+  const makeDoorPivot = (szSign) => {
+    const dp = new THREE.Group();
+    const doorLen = Math.min(1.05, T.len * 0.28);
+    dp.position.set(T.seatX + doorLen * 0.48, 0.56, szSign * (T.wid / 2 - 0.015));
+    const leaf = new THREE.Mesh(box(doorLen, 0.42, 0.05), body);
+    leaf.position.set(-doorLen * 0.5, 0, 0);
+    const trim = new THREE.Mesh(box(doorLen * 0.9, 0.04, 0.06), trimDark);
+    trim.position.set(-doorLen * 0.5, 0.19, 0);
+    dp.add(leaf, trim);
+    dp.userData.side = szSign;
+    g.add(dp);
+    return dp;
+  };
+  const leftDoorPivot = makeDoorPivot(-1);
+  const rightDoorPivot = makeDoorPivot(1);
 
   // Bölgeler
   const zones = {};
@@ -406,5 +520,10 @@ export function buildCar(kind, color, livery = null) {
   const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(T.len / 2 - 0.1, 0.62, 0); beam.userData.beam = true; beam.frustumCulled = false; g.add(beam);
   g.userData.zones = zones;
   g.userData.lights = extra.lights || null;
+  g.userData.steeringWheel = wheelTurn;
+  g.userData.handbrake = hbPivot;
+  g.userData.leftDoorPivot = leftDoorPivot;
+  g.userData.rightDoorPivot = rightDoorPivot;
+  g.userData.cabin = { ...CABIN, seatX: T.seatX, seatZ: driverZ, seatBaseY, eyeY: Math.min(CABIN.roofY - 0.08, seatBaseY + Math.max(0.38, CABIN.roofY - seatBaseY - 0.12)) };
   return g;
 }

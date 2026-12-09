@@ -8,6 +8,8 @@ import { buildTraffic } from './traffic.js';
 import { furnishMall as furnishMallShops } from './mall.js';
 import { buildSpecialty, isSpecialLot } from './specialty.js';
 import { buildCentralPark } from './park.js';
+import { TYPES } from './carmodels.js';
+import { PROP_HALF } from './props.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ÖLÇEK KATMANI
@@ -160,10 +162,33 @@ export class LevelManager {
     this.levelConfigs = [
       {
         id: 0,
+        title: '🏙️ BÜYÜK ŞEHİR',
+        desc: 'Evimiz, sokaklar, AVM, okullar, polis merkezi, bankalar, dev asma köprü, havalimanı ve tepede zengin villa.',
+        targetPercent: 70,
+        spawn: { x: -110.25, y: 7.05, z: 19.75, yaw: 0, pitch: 0.0 },
+        bounds: { minX: -590, maxX: 540, minZ: -525, maxZ: 365, maxY: 72 },
+        water: { x: 112.5, y: -0.15, z: 0 },
+        features: {
+          traffic: true,
+          cars: true,
+          metro: false,
+          bus: false,
+          seaLife: true,
+          cityNPCs: true,
+          showcase: false
+        },
+        mission: {
+          title: '🏙️ BÜYÜK ŞEHİR',
+          desc: 'Dev Metropol! Evimizden çıkıp şehrini, mağazaları, bankaları ve asma köprüyü keşfet!'
+        },
+        builder: this.buildFullCityWorld.bind(this)
+      },
+      {
+        id: 1,
         title: '🔬 DENEY HARİTASI',
         desc: 'Bizim 2 katlı evimiz, bahçe arazisi ve mekanik kulüp evi (testereli atölye).',
         targetPercent: 50,
-        spawn: { x: 0, y: 2.5, z: 14, yaw: 0, pitch: 0.0 },   // evlere ve ağaca dönük başlar
+        spawn: { x: 0, y: 2.5, z: 14, yaw: 0, pitch: 0.0 },
         bounds: { minX: -60, maxX: 60, minZ: -60, maxZ: 60, maxY: 40 },
         water: { x: 0, y: -0.35, z: 0 },
         features: {
@@ -172,7 +197,8 @@ export class LevelManager {
           metro: false,
           bus: false,
           seaLife: false,
-          cityNPCs: false
+          cityNPCs: false,
+          showcase: false
         },
         mission: {
           title: '🔬 DENEY HARİTASI',
@@ -181,26 +207,27 @@ export class LevelManager {
         builder: this.buildMaintenanceMap.bind(this)
       },
       {
-        id: 1,
-        title: '🏙️ BÜYÜK ŞEHİR',
-        desc: 'Gökdelenler, sahil, süpermarket, lüks otel, zengin abinin villası, yollar ve trafik.',
-        targetPercent: 70,
-        spawn: { x: -110.25, y: 7.05, z: 19.75, yaw: 0, pitch: 0.0 },
-        bounds: { minX: -260, maxX: 160, minZ: -210, maxZ: 240, maxY: 68 },
-        water: { x: -45, y: -0.15, z: 15 },
+        id: 2,
+        title: '🏛️ SERGİ HARİTASI',
+        desc: 'Oyundaki tüm malzemeler, eşyalar, araç türleri, insan karakterleri ve bina tipleri düzenli sırayla.',
+        targetPercent: 100,
+        spawn: { x: 0, y: 2.2, z: 42, yaw: 0, pitch: -0.05 },
+        bounds: { minX: -150, maxX: 150, minZ: -120, maxZ: 120, maxY: 50 },
+        water: { x: 0, y: -12, z: 0 },
         features: {
-          traffic: true,
+          traffic: false,
           cars: true,
           metro: false,
           bus: false,
-          seaLife: true,
-          cityNPCs: true
+          seaLife: false,
+          cityNPCs: true,
+          showcase: true
         },
         mission: {
-          title: '🏙️ BÜYÜK ŞEHİR',
-          desc: 'Devasa Şehir! Binaları, süpermarketi, oteli, villayı ve caddeleri keşfet!'
+          title: '🏛️ SERGİ HARİTASI',
+          desc: 'Tüm materyaller, objeler, araç türleri, NPC tipleri ve bina modelleri düzenli sergi düzeninde!'
         },
-        builder: this.buildFullCityWorld.bind(this)
+        builder: this.buildShowcaseMap.bind(this)
       }
     ];
   }
@@ -209,6 +236,7 @@ export class LevelManager {
   buildFullCityWorld() {
     const w = new ScaledBuilder(this.world);
     this.b = w;
+    this._streetItems = [];
     this.world.fountains = [];
     this.world.residents = [];
     this.world.parkedCars = [];
@@ -216,139 +244,180 @@ export class LevelManager {
     this.world.marketCats = [];
     this.world.marketShoppers = [];
     this.world.bakkalKids = [];
-    this.world.propSpawns = [];  // tutulabilir eşyalar: { kind, x, y, z, yaw, color, hung } (main.js props.js'e aktarır)
+    this.world.propSpawns = [];  // tutulabilir eşyalar: { kind, x, y, z, yaw, color, hung }
     this.world.shelves = [];     // mutfak dolabı, fırın ve buzdolabı içindeki ince raflar
-    this.world.officeBuildings = []; // şirket binaları (hasar alınca çalışanların kaçması için)
+    this.world.officeBuildings = [];
     this.world.workers = []; this.world.bosses = []; this.world.guards = []; this.world.dogs = [];
     this.world.doctors = []; this.world.schoolChildren = [];
-    this.world.lamps = [];       // sokak lambası kafaları (gece ışık havuzları ve gerçek ışık için): { x, y, z, gy }
-    const ISL = 346; // zengin bölgenin x kayması (eski birim): köprü 3x uzadığı için +180 birim doğuya alındı (166 + 180)
+    this.world.policeActors = [];
+    this.world.robberyZones = [];
+    this.world.bankCurbs = [];
+    this.world.showcaseNPCs = [];
+    this.world.lamps = [];       // sokak lambası kafaları (gece ışık havuzları ve gerçek ışık için)
+    const ISL = 346; // zengin bölgenin x kayması (köprü 3x uzadığı için doğuya alındı)
 
     // ==========================================
-    // 1. ZEMİN, SAHİL & YOLLAR (Stabil, Optimize Çekirdek Şehir Alanı)
+    // 1. ZEMİN, SAHİL, YOLLAR — DEVASA METROPOL HARİTASI
     // ==========================================
-    // Şehir Adası Zemin Betonu ve Park Çimleri
-    w.fillBox(-250, 0, -190, 130, 0, 230, PALETTE.CONCRETE);
-    w.fillBox(-250, 0, 110, 130, 0, 230, PALETTE.GRASS); // Güney yeşil park & sahil kordonu
-    w.fillBox(10, 0, -190, 130, 0, 10, PALETTE.GRASS);   // Doğu villa & tepe arazisi
+    w.fillBox(240, 0, -400, 427, 0, 400, PALETTE.GRASS);
+    w.fillBox(428, 0, -300, 720, 0, 300, PALETTE.GRASS); // Tepe arazisi
+    this._setHills();
 
-    // Organik Sahil Kumsalı
+    // Batı Ada ve Havalimanı Zemin Betonu
+    w.fillBox(-770, 0, -680, -530, 0, 480, PALETTE.CONCRETE);
+    w.fillBox(-530, 0, -480, 20, 0, 480, PALETTE.CONCRETE);
     this.buildOrganicBeach();
 
-    // Asfalt Yollar (cityplan.js yol şebekesi)
+    w.fillBox(240, 0, -380, 290, 0, 380, PALETTE.CONCRETE);
+    w.fillBox(321, 0, -380, 370, 0, 380, PALETTE.CONCRETE);
+    w.fillBox(370, 0, -380, 428, 0, 380, PALETTE.CONCRETE);
+
+    // Yollar: asfalt cityplan.js tanımından boyanır
     for (const r of ROADS) for (const sg of paintSegments(r)) w.fillBox(sg.x0, 0, sg.z0, sg.x1, 0, sg.z1, PALETTE.ASPHALT);
-    ROUNDABOUTS.forEach(g => {
-      this.buildRoundaboutGround(g);
-      this.buildRoundaboutCenter(g);
-    });
-    paintVillaRoad(this.world.terrain, PALETTE.ASPHALT);        // tepeye çıkan kavisli yol + ön avlu
-    buildTraffic(this);                                          // trafik ışıkları ve yol tabelaları: yolun kenarında
+    ROUNDABOUTS.forEach(g => this.buildRoundaboutGround(g));
+    paintVillaRoad(this.world.terrain, PALETTE.ASPHALT);
+
+    // Otoyol orta bariyeri ve çift kollu aydınlatma
+    [[-126, -96], [-80, -52], [-36, -8], [8, 36], [52, 80], [96, 126]].forEach(([a, b]) => w.fillBox(305, 1, a, 305, 2, b, PALETTE.CONCRETE));
+    for (let z = -130; z <= 130; z += 15) if ([0, 44, -44, 88, -88, 134, -134].every(g => Math.abs(z - g) > 10)) this.lamp(305, z, 1, 0, true, true);
 
     // ==========================================
-    // 3. BATI ADA: ŞEHİR (eski merkez + batıya genişleme)
+    // 2. ASMA KÖPRÜ (iki adayı bağlar)
     // ==========================================
-    // Gerçekçi dünya bina renkleri: ten rengi / bej, krem, doğal taş, sıcak gri, terakota, antrasit
-    const CC = { wall: PALETTE.BEIGE, floor: PALETTE.WOOD };       // Ten rengi / bej cephe
-    const BR = { wall: PALETTE.STONE, floor: PALETTE.WOOD };       // Doğal taş / traverten
-    const CR = { wall: PALETTE.CREAM, floor: PALETTE.WOOD };       // Krem / fildişi
-    const TR = { wall: PALETTE.TERRACOTTA, floor: PALETTE.WOOD };  // Terakota kiremit
-    const GR = { wall: PALETTE.WARM_GRAY, floor: PALETTE.WOOD };   // Sıcak açık gri
-    const SL = { wall: PALETTE.SLATE, floor: PALETTE.WOOD };       // Antrasit panel
+    this.buildSuspensionBridge();
 
-    buildSpecialty(this);                                        // bankalar, fast-food restoranlar, silindir şirket kuleleri (çalışanlar + patron)
+    // ==========================================
+    // 3. BATI ADA: ŞEHİR (klasik düzen + çakışmasız iyileştirme)
+    // ==========================================
+    const CC = { wall: PALETTE.BEIGE, floor: PALETTE.WOOD };
+    const BR = { wall: PALETTE.STONE, floor: PALETTE.WOOD };
+    const CR = { wall: PALETTE.CREAM, floor: PALETTE.WOOD };
+    const TR = { wall: PALETTE.TERRACOTTA, floor: PALETTE.WOOD };
+    const GR = { wall: PALETTE.WARM_GRAY, floor: PALETTE.WOOD };
+
+    buildSpecialty(this);                                        // bankalar, fast-food restoranlar, silindir şirket kuleleri
     this.buildCityApartment(-72, 1, 8, -54, 32, 26, PALETTE.BEIGE);
     this.buildCityBank(-72, 1, -26, -54, 20, -8);
-    // KAFECİ & KAHVE EVİ (Kullanıcı İsteği: ahşap cepheli, espresso barlı, barista çalışanlı, tatlı reyonlu kahveci)
     this.buildCoffeeShop(-72, 1, 28, -54, 10, 52);
     this.buildTower(-70, 1, -50, -58, 34, -36, { ...CR, side: 'x2', interior: 'hotel' });
-    // GAYRİMENKULCÜ & ANAHTARCI (Kullanıcı İsteği: ev anahtarları panolu, emlakçı masalı, çilingirli ofis)
     this.buildRealEstateAndLocksmith(-42, 1, 10, -32, 12, 28);
     this.buildTower(-42, 1, -30, -32, 26, -8, { ...CC, side: 'x1' });
-    // ELEKTRONİK EŞYALAR MAĞAZASI (Kullanıcı İsteği: gaming bilgisayarları, telefonlar, konsollar ve teknoloji personeli)
     this.buildElectronicsStore(-42, 1, 32, -32, 12, 54);
     this.buildTower(-42, 1, -52, -32, 26, -34, { ...TR, side: 'x1' });
     this.buildTower(-22, 1, 8, -14, 30, 30, { ...GR, side: 'x1' });
     this.buildTower(-22, 1, -30, -14, 20, -8, { ...CC, side: 'x1' });
-    this.buildOutdoorFashionStore(-22, 1, 34, -14, 12, 52);          // AVM dışı bağımsız MODA & GİYİM mağazası
+    this.buildOutdoorFashionStore(-22, 1, 34, -14, 12, 52);
     this.buildTower(-22, 1, -52, -14, 12, -34, { ...BR, side: 'x1' });
-    // ── KOCAMAN 2 KATLI HİPER SÜPERMARKET (AVM KADAR GENİŞLETİLMİŞ & BÜYÜTÜLMÜŞ) ──
-    // Kullanıcı İsteği: "Bizim AVM kadar bir geniş yap. Bayağı bir genişlet onu ve rafların arasındaki boşluk çok küçük. Oraları birazcık aç böyle. Oyundaki eşyaları daha gerçekçi yap lütfen."
-    // 46x60 birim (34.5 m x 45 m), açık tavan, Teardown çelik kafes kirişleri, yürüyen rampa, ultra geniş reyon aralıkları (9 birim = 6.75 m ferah geçiş),
-    // fırın, manav, şarküteri, 6 adet bantlı kasa ve büyütülmüş çikolatalar/cipsler!
+
+    // Dev 2 Katlı Hiper Süpermarket
     this.buildMegaSupermarket(-80, 1, 72, -34, 22, 128);
     this.buildTower(-22, 1, -96, -14, 18, -76, { ...CR, side: 'x1' });
     this.buildTower(-22, 1, -124, -14, 14, -102, { ...TR, side: 'x1' });
-    // Batı genişlemesi (x -154..-80): yeni mahalleler
+
+    // Batı genişlemesi (-154..-80)
     this.buildTower(-120, 1, 8, -96, 26, 40, { ...CC, side: 'z1' });
     this.buildTower(-120, 1, -40, -96, 22, -8, { ...GR, side: 'z2' });
     this.buildTower(-120, 1, 74, -96, 12, 100, { ...BR, side: 'z1' });
     this.buildTower(-120, 1, -100, -96, 14, -74, { ...CR, side: 'z2' });
     this.buildBakkal(-120, 1, 104, -96, 8, 126, 'GÜVEN BAKKALI', 0x16a34a);
     this.buildTower(-120, 1, -126, -96, 16, -104, { ...TR, side: 'z2' });
-    this.buildTower(-150, 1, -40, -134, 10, -8, { ...SL, side: 'x2' });
+    // Evimizin hemen karşısı: Detaylı Polis Merkezi!
+    this.buildPoliceStation(-150, 1, -40, -134, 12, -8, 'x2');
     this.buildTower(-150, 1, 74, -134, 12, 110, { ...CC, side: 'x2' });
     this.buildTower(-150, 1, -110, -134, 12, -74, { ...BR, side: 'x2' });
     this.buildTower(-81, 1, 10, -74, 20, 36, { ...CR, side: 'z1' });
     this.buildTower(-81, 1, -36, -74, 18, -10, { ...TR, side: 'z2' });
 
-    // Genişletilen Batı Şehir Blokları & Kuleleri (bulvar x=-170 ile çakışmayacak şekilde x: -202..-182 bloğuna alındı)
+    // Batı Şehir Blokları
     this.buildTower(-202, 1, 8, -182, 16, 40, { ...CC, side: 'x2' });
     this.buildTower(-202, 1, -40, -182, 14, -8, { ...GR, side: 'x2' });
     this.buildTower(-202, 1, 74, -182, 14, 110, { ...BR, side: 'x2' });
     this.buildTower(-202, 1, -110, -182, 14, -74, { ...CR, side: 'x2' });
-    // Removed duplicate bakkal in bank block
 
-    // ── ŞEHİRDEKİ EVİMİZ, GARAJIMIZ & SEDAN ARABA (Müstakil & Şirket binasından arındırılmış!) ──
-    this.buildHome(-150, 1, 8, -134, 13, 40);                       // Oyuncunun iki katlı evi: üst kat TV odasında başlar, alt katta mutfak
-    this.buildGarage(-150, 1, 44, -134, 8, 59);                     // Yanındaki garaj: cadde66'dan tamamen arındırıldı
+    // ── ŞEHİRDEKİ EVİMİZ & GARAJIMIZ ──
+    this.buildHome(-150, 1, 8, -134, 13, 40);
+    this.buildGarage(-150, 1, 44, -134, 8, 59);
 
-    // ── GENİŞLETİLMİŞ KUZEY & GÜNEY ŞEHİR MAHALLELERİ VE YENİ BİNALAR ──
-    // 1. GRAND LUXURY RESORT & HOTEL (5 Yıldızlı Lüks Otel, Girişte Sağda & Solda Nöbetçi Kapı Görevlileri, Lobi, Odalar, Teras)
-    this.buildGrandLuxuryHotel(-80, 1, 142, -34, 30, 188);
+    // ── KUZEY & GÜNEY ŞEHİR BLOKLARI (Dönel kavşak ve yollardan tamamen arındırılmış parseller!) ──
+    this.buildGrandLuxuryHotel(-80, 1, 142, -34, 30, 176);
+    this.buildSeasidePromenadePark(-20, 1, 142, 4, 8, 188);
+    this.buildCityCourthouse(-121, 1, 142, -93, 22, 176);
+    this.buildCulturalArtCenter(-204, 1, 156, -176, 20, 190);
+    this.buildGrandCineplex(-80, 1, -176, -34, 22, -144);
+    this.buildSkylinePlazaTower(-121, 1, -176, -93, 38, -144);
+    this.buildSportsArenaComplex(-204, 1, -190, -176, 18, -156);
 
-    // 2. OTEL YANI SAHİL KORDONU, DENİZ TERASI VE KAFE
-    this.buildSeasidePromenadePark(-32, 1, 142, -14, 8, 188);
-
-    // 3. ŞEHİR ADLİYESİ VE BELEDİYE SARAYI (Courthouse & City Hall - Yoldan tamamen arındırılmış blok)
-    this.buildCityCourthouse(-121, 1, 142, -93, 22, 188);
-
-    // 4. ŞEHİR KÜLTÜR VE ÇAĞDAŞ SANAT MERKEZİ (Modern Cultural & Art Center)
-    this.buildCulturalArtCenter(-204, 1, 142, -176, 20, 188);
-
-    // 5. KUZEY BLOKLARI: MODERN SİNEMA VE EĞLENCE KOMPLEKSİ (Grand Cineplex & Bowling)
-    this.buildGrandCineplex(-80, 1, -190, -34, 22, -144);
-
-    // 6. KUZEY BLOKLARI: FİNANS VE ULUSLARARASI TİCARET GÖKDELENİ (Skyline Plaza Tower - 38 metre cam kule)
-    this.buildSkylinePlazaTower(-121, 1, -190, -93, 38, -144);
-
-    // 7. KUZEY BLOKLARI: ŞEHİR SPOR VE FİTNESS ARENA KOMPLEKSİ (Sports Arena & Gym)
-    this.buildSportsArenaComplex(-204, 1, -190, -176, 18, -144);
-
-    // 8. DOĞU SAHİL REZİDANS VE İŞ BLOKLARI
-    // Removed duplicate tower
-    // Removed duplicate tower
-
-    // ── MAHALLE ÇOCUK PARKI (Salıncaklar, kaydırak, kum havuzu, tahterevalli, karusel, banklar ve oynayan çocuklar) ──
-    // Removed playground inside MegaSupermarket block
-    // Yanına şık balkonlu ten rengi / bej rezidans apartmanı
-    // Removed conflicting apartment inside MegaSupermarket block
-    // ==========================================
-    // 4. 🏰 ZENGİN ABİNİN VİLLASI & MALİKANESİ (Doğu Parselinde, Havuzlu ve Geniş Bahçeli)
-    // ==========================================
-    this.buildLuxuryVilla(24, 1, -60, 68, 15, -12, PALETTE.WHITE, 'Zengin Abinin Villası');
-    this.buildLuxuryMansion(24, 1, 12, 68, 16, 56);
-
-    // Trafik Işıkları ve Tabelalar
+    // Havalimanı, göbek anıtları, trafik ışıkları, tepe villa, Merkez Park, inşaat alanı
+    this.buildAirport();
+    ROUNDABOUTS.forEach(g => this.buildRoundaboutCenter(g));
     buildTraffic(this);
+    buildVilla(this.world);
+    buildCentralPark(this);
+    this.buildSite(-81, -124, -53, -74);
 
     // ==========================================
-    // 5. 🚗 CADDE BOYU PARK EDİLMİŞ ARABALAR VE SAHİPLERİ
+    // 4. DOĞU ADA: HASTANE, AVM, İTFAİYE, POLİS, OKUL, APARTMANLAR
+    // ==========================================
+    this.buildGrandHospital(324, 1, 52, 360, 26, 126);
+    this.buildMall(323, 1, -127, 360, 34, -50);
+    this.buildFireStation(270, 1, 52, 288, 14, 82);
+    this.buildPoliceStation(270, 1, 96, 286, 12, 120, 'z1');
+    this.buildGrandSchoolCampus(274, 1, 146, 356, 18, 258);
+    this.buildTower(270, 1, -38, 288, 26, -8, { ...CC, side: 'z2' });
+    this.buildTower(270, 1, -82, 288, 20, -50, { ...BR, side: 'z1', interior: 'hotel' });
+    this.buildBakkal(270, 1, -122, 286, 8, -100, 'YILDIZ BAKKALI', 0xdc2626);
+    this.buildTower(324, 1, 8, 356, 28, 38, { ...CC, side: 'z1' });
+    this.buildTower(324, 1, -38, 356, 22, -8, { ...BR, side: 'z2' });
+    this.buildTower(374, 1, 78, 394, 14, 100, { ...BR, side: 'x1' });
+    this.buildTower(398, 1, 78, 416, 16, 104, { ...CC, side: 'x1' });
+    [[-164, -142, 'z2']].forEach(([za, zb, door]) => {
+      this.buildTower(270, 1, za, 288, 14, zb, { ...BR, side: door });
+      this.buildTower(324, 1, za, 356, 16, zb, { ...CC, side: door });
+    });
+    this.buildOverpass();
+    this.buildTower(374, 1, -104, 394, 14, -78, { ...CC, side: 'x1' });
+    this.buildTower(398, 1, -108, 416, 18, -80, { ...BR, side: 'x1' });
+
+    // Doğu Ada Lüks Yaşam Alanları
+    this.buildLuxuryVilla(374, 1, -240, 414, 13, -196, PALETTE.WHITE, 'Villa Akdeniz');
+    this.buildLuxuryVilla(374, 1, -320, 414, 13, -276, PALETTE.BEIGE, 'Villa Bella Vista');
+    this.buildLuxuryVilla(374, 1, 280, 414, 13, 324, PALETTE.CREAM, 'Villa Panorama');
+    this.buildLuxuryVilla(374, 1, 332, 414, 13, 376, PALETTE.TERRACOTTA, 'Villa Zümrüt');
+    this.buildTower(324, 1, -330, 358, 34, -265, { wall: PALETTE.WHITE, floor: PALETTE.WOOD, side: 'z1', sign: true, interior: 'hotel' });
+    this.buildCityBank(324, 1, -243, 356, 24, -195);
+    this.buildCityApartment(270, 1, -330, 288, 22, -270, PALETTE.BEIGE, 'z1');
+    this.buildTower(270, 1, -243, 288, 14, -195, { wall: PALETTE.WHITE, floor: PALETTE.WOOD, side: 'z1', sign: true, interior: 'hospital' });
+    this.buildTower(324, 1, 277, 358, 26, 318, { wall: PALETTE.CONCRETE, floor: PALETTE.WOOD, side: 'z2' });
+    this.buildTower(324, 1, 328, 358, 18, 344, { wall: PALETTE.BRICK, floor: PALETTE.WOOD, side: 'z2' });
+    this.buildTower(270, 1, 325, 288, 14, 344, { wall: PALETTE.TERRACOTTA, floor: PALETTE.WOOD, side: 'z1' });
+    this.buildOutdoorFashionStore(270, 1, 277, 288, 12, 315);
+    this.buildTower(244, 1, 8, 258, 10, 38, { wall: PALETTE.WHITE, floor: PALETTE.WOOD, side: 'x2' });
+    this.buildOutdoorTeknoMarket(270, 1, 8, 288, 12, 38);
+
+    // Zengin Bölge (doğu adanın doğusu) — prosedürel binalardan önce yerleştirilir ki çakışmasın
+    this.buildGrandCinema(28 + ISL, 1, -28, 42 + ISL, 18, -4);
+    this.buildLuxuryVilla(28 + ISL, 1, 6, 42 + ISL, 18, 26);
+    this.buildLuxuryMansion(48 + ISL, 1, -14, 64 + ISL, 18, 14);
+    this.buildLuxuryBoutique(48 + ISL, 1, 16, 62 + ISL, 14, 28);
+    this.buildTower(48 + ISL, 1, -30, 57 + ISL, 14, -18, { wall: PALETTE.CONCRETE, floor: PALETTE.WOOD, side: 'x1' });
+    this.buildTower(62 + ISL, 1, -30, 69 + ISL, 26, -18, { wall: PALETTE.CONCRETE, floor: PALETTE.WOOD, side: 'x1' });
+    for (let z = -60; z <= 60; z += 20) { this.tree(419, z, 7); this.lamp(387, z + 4, 0, 0); }
+
+    // Prosedürel mahalleler en son doldurulur (hiçbir özel bina / yol ile çakışmaz!)
+    this.buildNewDistricts();
+
+    // ==========================================
+    // 5. CADDE KENARI PARK ARAÇLARI VE SAHİPLERİ
     // ==========================================
     const vw = this.world;
     const p1Idx = vw.parkedCars.length;
-    vw.parkedCars.push({ kind: 'sedan', color: 0x2563eb, x: -72 * 0.75, y: 0.5, z: -14 * 0.75, heading: 0 }); // Bakkal önü park aracı
+    vw.parkedCars.push({ kind: 'sedan', color: 0x2563eb, x: -72 * 0.75, y: 0.5, z: -14 * 0.75, heading: 0 });
     const p2Idx = vw.parkedCars.length;
-    vw.parkedCars.push({ kind: 'suv', color: 0xdc2626, x: -30 * 0.75, y: 0.5, z: 70 * 0.75, heading: Math.PI / 2 }); // Market önü SUV
+    vw.parkedCars.push({ kind: 'suv', color: 0xdc2626, x: -30 * 0.75, y: 0.5, z: 70 * 0.75, heading: Math.PI / 2 });
+    const p3Idx = vw.parkedCars.length;
+    vw.parkedCars.push({ kind: 'van', color: 0xfacc15, x: 268 * 0.75, y: 0.5, z: 142 * 0.75, heading: 0 });
+    const p4Idx = vw.parkedCars.length;
+    vw.parkedCars.push({ kind: 'merzedes', color: 0x111827, x: 314 * 0.75, y: 0.5, z: 48 * 0.75, heading: Math.PI / 2 });
 
     vw.carOwners.push({
       spawnPos: { x: -66 * 0.75, y: 0.5, z: -20 * 0.75 },
@@ -362,17 +431,36 @@ export class LevelManager {
     });
 
     // ==========================================
-    // 6. 💡 SOKAK DONATIMI: Döküm Gri Lambalar, Ağaçlar & Çöp Kutuları
+    // 6. SOKAK DONATIMI: Lambalar, ağaçlar, çöp kutuları, banklar, çiçeklikler, otobüs durakları
     // ==========================================
-    for (const zc of [-134, -66, 0, 66, 134]) {
-      for (let x = -180; x <= -20; x += 28) {
-        this.lamp(x, zc + 6.5, 0, -1);
-        this.trashBin(x + 4, zc + 7);
-        this.lamp(x + 14, zc - 6.5, 0, 1);
+    for (const zc of [-450, -380, -320, -266, -200, -134, -66, 0, 66, 134, 200, 266, 320, 380, 450]) {
+      for (let x = -340; x <= -30; x += 22) {
+        this.lamp(x, zc + 6.5, 0, -1); this.trashBin(x + 4, zc + 7);
+        this.lamp(x + 11, zc - 6.5, 0, 1); this.trashBin(x + 15, zc - 7);
       }
-      for (let x = -170; x <= -30; x += 44) {
-        this.tree(x, zc + 6.5, 6);
+      for (let x = -336; x <= -32; x += 36) {
+        this.tree(x, zc + 6.5, 6); this.tree(x + 18, zc - 6.5, 6);
       }
+      if (Math.abs(zc) <= 134) {
+        for (let x = -195; x <= -38; x += 48) {
+          this.bench(x + 6, zc + 7.2, 'z');
+          this.streetPlanter(x + 26, zc - 7.2);
+        }
+      }
+    }
+    // Şehir otobüs durakları (ana caddeler boyunca kaldırımda)
+    this.busShelter(-156, 7.5, 'z');
+    this.busShelter(-64, 58.5, 'z');
+    this.busShelter(-108, -7.5, 'z');
+    this.busShelter(265, 58.5, 'z');
+
+    for (let x = 270; x <= 352; x += 16) {
+      [-350, -250, -180, -134, -44, 44, 134, 180, 250, 350].forEach(zz => {
+        if (Math.abs(x - 305) > 20 && !(Math.abs(zz) === 88 && x > 286)) {
+          this.lamp(x, zz + 6.5, 0, -1);
+          this.lamp(x + 8, zz - 6.5, 0, 1);
+        }
+      });
     }
   }
 
@@ -561,23 +649,29 @@ export class LevelManager {
       return false;
     };
 
+    const inSite = (minX, maxX, minZ, maxZ) => maxX >= -82 && minX <= -52 && maxZ >= -125 && minZ <= -73;
+
+    const ALL_ROADS = roadRects();
+
     const placeBuilding = (x1, x2, z1, z2, doorSide) => {
       const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
       const minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
       if (maxX - minX < 8 || maxZ - minZ < 8) return false;
-      if (near(minX, maxX, minZ, maxZ) || inAirport(minX, maxX, minZ, maxZ) || inEastParkOrVilla(minX, maxX, minZ, maxZ) || isSpecialLot(minX, maxX, minZ, maxZ)) return false;
+      if (near(minX, maxX, minZ, maxZ) || inAirport(minX, maxX, minZ, maxZ) || inEastParkOrVilla(minX, maxX, minZ, maxZ) || inSite(minX, maxX, minZ, maxZ) || isSpecialLot(minX, maxX, minZ, maxZ)) return false;
 
-      // KESİN KURAL: "Bina içine bina ekleme" — Ayak izi başka bir binayla asla çakışamaz!
+      // KESİN KURAL: Binalar birbirine girmeyecek (en az 1 birim pay)
       const collides = this.b.footprints.some(r =>
-        Math.max(minX, r.minX) < Math.min(maxX, r.maxX) &&
-        Math.max(minZ, r.minZ) < Math.min(maxZ, r.maxZ)
+        Math.max(minX, r.minX - 1) <= Math.min(maxX, r.maxX + 1) &&
+        Math.max(minZ, r.minZ - 1) <= Math.min(maxZ, r.maxZ + 1)
       );
       if (collides) return false;
 
-      // Yol üstüne asla bina konmaz
-      if (onRoadFast(minX, minZ, 0) || onRoadFast(maxX, maxZ, 0) ||
-          onRoadFast(minX, maxZ, 0) || onRoadFast(maxX, minZ, 0) ||
-          onRoadFast((minX + maxX) / 2, (minZ + maxZ) / 2, 0)) return false;
+      // Tam dikdörtgen kontrolü: hiçbir yol veya dönel kavşak parsel içinden geçemez
+      const hitsRoad = ALL_ROADS.some(r =>
+        Math.max(minX - 1, r.minX) <= Math.min(maxX + 1, r.maxX) &&
+        Math.max(minZ - 1, r.minZ) <= Math.min(maxZ + 1, r.maxZ)
+      );
+      if (hitsRoad) return false;
 
       const st = ARCH_STYLES[Math.floor(rnd() * ARCH_STYLES.length)];
       const bType = Math.floor(rnd() * 12);
@@ -630,10 +724,10 @@ export class LevelManager {
     };
 
     // ══════════════════════════════════════════════════════════
-    // 1. BATI ADASI: TÜM BOŞ DİKDÖRTGEN YOL ALANLARINI DOLDURMA
+    // 1. BATI ADASI: YERLEŞİK ŞEHİR BLOKLARINI DOLDURMA (performans ve kara sınırı dostu)
     // ══════════════════════════════════════════════════════════
-    const X_ROADS = [-750, -650, -530, -450, -410, -360, -310, -260, -210, -170, -127, -87, -27];
-    const Z_ROADS = [-480, -420, -380, -320, -266, -200, -134, -66, 0, 66, 134, 200, 266, 320, 380, 420, 480];
+    const X_ROADS = [-260, -210, -170, -127, -87, -27];
+    const Z_ROADS = [-266, -200, -134, -66, 0, 66, 134, 200, 266];
 
     for (let i = 0; i < X_ROADS.length - 1; i++) {
       const rx0 = X_ROADS[i], rx1 = X_ROADS[i + 1];
@@ -682,7 +776,7 @@ export class LevelManager {
       [324, 360],  // otoyol ile ei-dogu arası
       [374, 418]   // ei-dogu doğusu (villa ve tepe parseli)
     ];
-    const EAST_Z_ROADS = [-350, -250, -180, -134, -88, -44, 0, 44, 88, 134, 270, 350];
+    const EAST_Z_ROADS = [-250, -180, -134, -88, -44, 0, 44, 88, 134, 270];
 
     for (const [bx0, bx1] of EAST_X_COLS) {
       const bW = bx1 - bx0;
@@ -723,9 +817,17 @@ export class LevelManager {
     return this.world.doors.doors.some(d => { const cx = (d.kind === 'hinged' ? d.hx : d.sx) + d.ax * d.width / 2, cz = (d.kind === 'hinged' ? d.hz : d.sz) + d.az * d.width / 2; return Math.hypot(cx - mx, cz - mz) < r + d.width / 2; });
   }
 
+  _spotFree(x, z, r = 1.6) {
+    this._streetItems = this._streetItems || [];
+    if (this._streetItems.some(p => Math.hypot(p.x - x, p.z - z) < r)) return false;
+    this._streetItems.push({ x, z });
+    return true;
+  }
+
   lamp(x, z, dx = 0, dz = 0, both = false, onRoadOk = false) {
     if (!this._isOnLand(x, z)) return; // Okyanusa lamba konmaz
-    if (this.b.blocked(x, z, 0) || (!onRoadOk && onRoadFast(x, z, 0)) || this._nearDoor(x, z)) return;   // lamba bina içine ya da yolun üstüne konmaz
+    if (this.b.blocked(x, z, 1) || (!onRoadOk && onRoadFast(x, z, 1)) || this._nearDoor(x, z, 2.5)) return;   // lamba bina içine ya da yolun üstüne konmaz
+    if (!onRoadOk && !this._spotFree(x, z, 1.8)) return;
     this.lampSub(Math.round(K * x), Math.round(K * z), GROUND_ROW_SUB, dx, dz, both);
   }
 
@@ -758,16 +860,61 @@ export class LevelManager {
 
   trashBin(x, z) {
     if (!this._isOnLand(x, z)) return; // Okyanusa çöp kutusu konmaz
-    if (this.b.blocked(x, z, 0) || onRoadFast(x, z, 0) || this._nearDoor(x, z)) return;   // çöp kutusu yolun üstüne konmaz
+    if (this.b.blocked(x, z, 1) || onRoadFast(x, z, 1) || this._nearDoor(x, z, 2.5)) return;   // çöp kutusu yolun üstüne konmaz
+    if (!this._spotFree(x, z, 1.5)) return;
     const w = this.b, sx = Math.round(K * x), sz = Math.round(K * z);
     w.raw(sx, GROUND_ROW_SUB, sz, sx + 1, GROUND_ROW_SUB + 3, sz + 1, PALETTE.SLATE);
     w.raw(sx, GROUND_ROW_SUB + 4, sz, sx + 1, GROUND_ROW_SUB + 4, sz + 1, PALETTE.WOOD);
   }
 
+  // Gerçekçi şehir bankı (kaldırım bankı)
+  bench(x, z, dir = 'z') {
+    if (!this._isOnLand(x, z)) return;
+    if (this.b.blocked(x, z, 1.5) || onRoadFast(x, z, 1.5) || this._nearDoor(x, z, 3)) return;
+    if (!this._spotFree(x, z, 2.4)) return;
+    const w = this.b, sx = Math.round(K * x), sz = Math.round(K * z), B = GROUND_ROW_SUB;
+    if (dir === 'z') {
+      w.raw(sx - 2, B, sz, sx + 2, B + 1, sz + 1, PALETTE.WOOD);
+      w.raw(sx - 2, B + 2, sz + 1, sx + 2, B + 3, sz + 1, PALETTE.WOOD);
+      w.raw(sx - 2, B, sz, sx - 2, B + 1, sz, PALETTE.IRON);
+      w.raw(sx + 2, B, sz, sx + 2, B + 1, sz, PALETTE.IRON);
+    } else {
+      w.raw(sx, B, sz - 2, sx + 1, B + 1, sz + 2, PALETTE.WOOD);
+      w.raw(sx + 1, B + 2, sz - 2, sx + 1, B + 3, sz + 2, PALETTE.WOOD);
+    }
+  }
+
+  // Taş saksılı kaldırım çiçekliği / peyzaj
+  streetPlanter(x, z) {
+    if (!this._isOnLand(x, z)) return;
+    if (this.b.blocked(x, z, 1.5) || onRoadFast(x, z, 1.5) || this._nearDoor(x, z, 3)) return;
+    if (!this._spotFree(x, z, 2.2)) return;
+    const w = this.b, sx = Math.round(K * x), sz = Math.round(K * z), B = GROUND_ROW_SUB;
+    w.raw(sx - 2, B, sz - 1, sx + 2, B + 1, sz + 1, PALETTE.STONE);
+    w.raw(sx - 1, B + 2, sz, sx + 1, B + 3, sz, PALETTE.DGREEN);
+    w.raw(sx, B + 4, sz, sx, B + 4, sz, PALETTE.LAMP_ORANGE);
+  }
+
+  // Camlı otobüs durağı (oturma bankı + tabela direği)
+  busShelter(x, z, dir = 'z') {
+    if (!this._isOnLand(x, z)) return;
+    if (this.b.blocked(x, z, 2) || onRoadFast(x, z, 1.5) || this._nearDoor(x, z, 4)) return;
+    if (!this._spotFree(x, z, 4.0)) return;
+    const w = this.b, sx = Math.round(K * x), sz = Math.round(K * z), B = GROUND_ROW_SUB;
+    w.raw(sx - 4, B, sz, sx - 4, B + 6, sz, PALETTE.IRON);
+    w.raw(sx + 4, B, sz, sx + 4, B + 6, sz, PALETTE.IRON);
+    w.raw(sx - 3, B + 1, sz + 1, sx + 3, B + 5, sz + 1, PALETTE.GLASS);
+    w.raw(sx - 4, B + 7, sz - 2, sx + 4, B + 7, sz + 1, PALETTE.SLATE);
+    w.raw(sx - 2, B, sz, sx + 2, B + 1, sz, PALETTE.WOOD);
+    w.raw(sx + 5, B, sz, sx + 5, B + 8, sz, PALETTE.NAVY);
+    w.raw(sx + 5, B + 7, sz, sx + 6, B + 8, sz, PALETTE.GOLD);
+  }
+
   // Gerçekçi ve Organik Şehir Ağaçları (Kökler, dallar ve yuvarlatılmış çok tonlu yaprak kümeleri)
   tree(x, z, h) {
     if (!this._isOnLand(x, z)) return; // Okyanus üstüne ağaç dikilmez
-    if (this.b.blocked(x, z, 1) || onRoadFast(x, z, 2) || this._nearDoor(x, z, 3)) return;   // ağaç taçı yola taşmasın (2 birim pay)
+    if (this.b.blocked(x, z, 2) || onRoadFast(x, z, 2) || this._nearDoor(x, z, 3)) return;   // ağaç taçı yola taşmasın (2 birim pay)
+    if (!this._spotFree(x, z, 2.2)) return;
     const w = this.b;
     // 1. Kök yayılımı
     w.fillBox(x - 1, 0, z, x + 1, 1, z, PALETTE.WOOD);
@@ -1189,6 +1336,16 @@ export class LevelManager {
     w.fillBox(csX, y1, zc + 2, csX + 1, y1 + 2, zc + 5, PALETTE.WHITE);
     vw.propSpawns.push({ kind: 'cash_register', x: (csX + 0.5) * 0.75, y: (y1 + 2.5) * 0.5, z: (zc + 3.5) * 0.75, yaw: -Math.PI / 2 });
     vw.workers.push({ x: (csX + 0.2) * 0.75, y: 0.5, z: (zc + 3.5) * 0.75, yaw: Math.PI / 2, pose: 'stand', style: 'shop', shirt: 0x16a34a });
+    vw.robberyZones = vw.robberyZones || [];
+    vw.robberyZones.push({
+      kind: 'market',
+      name: 'SÜPERMARKET',
+      bounds: { minX: x1 * 0.75, maxX: x2 * 0.75, minZ: z1 * 0.75, maxZ: z2 * 0.75 },
+      dropPos: { x: (csX + 1.0) * 0.75, y: 1.65, z: (zc + 3.5) * 0.75 },
+      reward: 8000,
+      robbed: false,
+      timer: 0
+    });
 
     // Market Önü Kedileri (yatan kedi, yürüyen kedi, maskot kedi ve mama kabı)
     vw.marketCats = vw.marketCats || [];
@@ -1242,6 +1399,16 @@ export class LevelManager {
     w.fillBox(csX - 1, y1, zc - 2, csX, y1 + 2, zc - 1, PALETTE.WHITE);
     vw.propSpawns.push({ kind: 'cash_register', x: (csX - 0.5) * 0.75, y: (y1 + 2.5) * 0.5, z: (zc - 1.5) * 0.75, yaw: Math.PI / 2 });
     vw.workers.push({ x: (csX - 0.8) * 0.75, y: 0.5, z: (zc - 1.5) * 0.75, yaw: -Math.PI / 2, pose: 'stand', style: 'shop', shirt: 0xd97706 });
+    vw.robberyZones = vw.robberyZones || [];
+    vw.robberyZones.push({
+      kind: 'bakkal',
+      name,
+      bounds: { minX: x1 * 0.75, maxX: x2 * 0.75, minZ: z1 * 0.75, maxZ: z2 * 0.75 },
+      dropPos: { x: (csX - 0.5) * 0.75, y: 1.65, z: (zc - 1.5) * 0.75 },
+      reward: 4000,
+      robbed: false,
+      timer: 0
+    });
 
     // Bakkala gelip ekmek alan çocuk
     vw.bakkalKids = vw.bakkalKids || [];
@@ -1366,6 +1533,16 @@ export class LevelManager {
         shirt: 0x16a34a
       });
     }
+    vw.robberyZones = vw.robberyZones || [];
+    vw.robberyZones.push({
+      kind: 'market',
+      name: 'MEGA GROSS MARKET',
+      bounds: { minX: x1 * 0.75, maxX: x2 * 0.75, minZ: z1 * 0.75, maxZ: z2 * 0.75 },
+      dropPos: { x: (checkoutX + 1.2) * 0.75, y: 1.65, z: (z1 + 22) * 0.75 },
+      reward: 15000,
+      robbed: false,
+      timer: 0
+    });
 
     // 8. ZEMİN KAT REYONLARI (Ground Floor Aisles)
     const makeSteelShelf = (sx1, sy1, sz1, sx2, sy2, sz2) => {
@@ -3583,14 +3760,163 @@ export class LevelManager {
     w.fillBox(x2 + 1, y1, z2 - 6, x2 + 1, y1 + 2, z2 - 5, PALETTE.IRON);     // dış ATM
 
     this.addStairs(x1, y1, z1, x2, y2, z2);
-    // Vezne bankoları
+    // Vezne bankoları ve banka çalışanları
     w.fillBox(x1 + 3, y1, z2 - 5, x2 - 3, y1 + 1, z2 - 4, PALETTE.WOOD);
+    const vw = this.world;
+    vw.workers.push({ x: (doorX - 3) * 0.75, y: 0.5, z: (z2 - 6) * 0.75, yaw: 0, pose: 'stand', style: 'bank' });
+    vw.workers.push({ x: (doorX + 3) * 0.75, y: 0.5, z: (z2 - 6) * 0.75, yaw: 0, pose: 'stand', style: 'bank' });
+    vw.robberyZones = vw.robberyZones || [];
+    vw.robberyZones.push({
+      kind: 'bank',
+      name: 'ŞEHİR BANKASI',
+      bounds: { minX: x1 * 0.75, maxX: x2 * 0.75, minZ: z1 * 0.75, maxZ: z2 * 0.75 },
+      dropPos: { x: doorX * 0.75, y: 1.65, z: (z2 - 4.5) * 0.75 },
+      reward: 25000,
+      robbed: false,
+      timer: 0
+    });
+    vw.bankCurbs = vw.bankCurbs || [];
+    vw.bankCurbs.push({
+      x: doorX * 0.75,
+      z: (z2 + 4.8) * 0.75,
+      entryX: doorX * 0.75,
+      entryZ: (z2 + 0.5) * 0.75,
+      heading: 0,
+      name: 'ŞEHİR BANKASI'
+    });
 
     // Demir kasa odası: demir duvarlar, çekiçle kırılamaz
     w.fillHollowBox(x1 + 2, y1, z1 + 2, x1 + 8, y1 + 5, z1 + 8, PALETTE.IRON, PALETTE.IRON);
     w.clearBox(x1 + 5, y1, z1 + 8, x1 + 6, y1 + 3, z1 + 8);
     w.fillBox(x1 + 3, y1, z1 + 3, x1 + 5, y1 + 1, z1 + 5, PALETTE.GOLD);
     w.fillBox(x1 + 6, y1, z1 + 3, x1 + 7, y1 + 2, z1 + 4, PALETTE.TNT);
+  }
+
+  // ── DÜZENLİ & DETAYLI POLİS MERKEZİ ──
+  // Temiz iç mimari: danışma deski, bilgisayarlı çalışma masaları, kahve/donat masası,
+  // duvara yaslanıp kelepçe çeviren polis + karşısında kahve tutup donat yiyerek sohbet eden polis, nezarethane, polis aracı.
+  buildPoliceStation(x1, y1, z1, x2, y2, z2, side = 'x2') {
+    const w = this.b, vw = this.world;
+    w.beginBuilding();
+    w.fillHollowBox(x1, y1, z1, x2, y2, z2, PALETTE.WHITE, PALETTE.CONCRETE);
+    // Alt katta lacivert/antrasit taş etek ve üst çatı şeridi
+    w.fillBox(x1, y1, z1, x2, y1 + 2, z1, PALETTE.NAVY);
+    w.fillBox(x1, y1, z2, x2, y1 + 2, z2, PALETTE.NAVY);
+    w.fillBox(x1, y1, z1, x1, y1 + 2, z2, PALETTE.NAVY);
+    w.fillBox(x2, y1, z1, x2, y1 + 2, z2, PALETTE.NAVY);
+    w.fillBox(x1, y2, z1, x2, y2, z2, PALETTE.SLATE);
+    // Mavi-kırmızı çatı siren lambaları
+    const cx = Math.round((x1 + x2) / 2), cz = Math.round((z1 + z2) / 2);
+    w.fillBox(cx - 2, y2 + 1, cz, cx - 1, y2 + 2, cz, PALETTE.LAMP_BLUE);
+    w.fillBox(cx + 1, y2 + 1, cz, cx + 2, y2 + 2, cz, PALETTE.LAMP_RED);
+
+    const kit = new Kit(vw);
+    // Giriş kapısı, ferah vitrin camları ve neon tabela
+    if (side === 'x2') {
+      w.clearBox(x2, y1, cz - 2, x2, y1 + 4, cz + 2);
+      vw.doors.addSliding({ sx: x2 * 0.75, sz: cz * 0.75, ax: 0, az: 1, width: 3.4, height: 2.8, y: 0.5 });
+      w.fillBox(x2, y1 + 1, z1 + 3, x2, y1 + 4, cz - 4, PALETTE.GLASS);
+      w.fillBox(x2, y1 + 1, cz + 4, x2, y1 + 4, z2 - 3, PALETTE.GLASS);
+      w.fillBox(x2, y1 + 5, cz - 4, x2 + 2, y1 + 5, cz + 4, PALETTE.NAVY);
+      kit.sign('POLİS MERKEZİ', { neon: true, color: 0x1d4ed8, fg: 0xffffff, w: 6.4, h: 1.2 }, (x2 + 0.35) * 0.75, (y1 + 7) * 0.5, cz * 0.75, -Math.PI / 2);
+    } else if (side === 'z1') {
+      w.clearBox(cx - 2, y1, z1, cx + 2, y1 + 4, z1);
+      vw.doors.addSliding({ sx: cx * 0.75, sz: z1 * 0.75, ax: 1, az: 0, width: 3.4, height: 2.8, y: 0.5 });
+      w.fillBox(x1 + 2, y1 + 1, z1, cx - 4, y1 + 4, z1, PALETTE.GLASS);
+      w.fillBox(cx + 4, y1 + 1, z1, x2 - 2, y1 + 4, z1, PALETTE.GLASS);
+      w.fillBox(cx - 4, y1 + 5, z1 - 2, cx + 4, y1 + 5, z1, PALETTE.NAVY);
+      kit.sign('POLİS MERKEZİ', { neon: true, color: 0x1d4ed8, fg: 0xffffff, w: 6.4, h: 1.2 }, cx * 0.75, (y1 + 7) * 0.5, (z1 - 0.35) * 0.75, Math.PI);
+    } else {
+      w.clearBox(cx - 2, y1, z2, cx + 2, y1 + 4, z2);
+      vw.doors.addSliding({ sx: cx * 0.75, sz: z2 * 0.75, ax: 1, az: 0, width: 3.4, height: 2.8, y: 0.5 });
+      w.fillBox(x1 + 2, y1 + 1, z2, cx - 4, y1 + 4, z2, PALETTE.GLASS);
+      w.fillBox(cx + 4, y1 + 1, z2, x2 - 2, y1 + 4, z2, PALETTE.GLASS);
+      w.fillBox(cx - 4, y1 + 5, z2, cx + 4, y1 + 5, z2 + 2, PALETTE.NAVY);
+      kit.sign('POLİS MERKEZİ', { neon: true, color: 0x1d4ed8, fg: 0xffffff, w: 6.4, h: 1.2 }, cx * 0.75, (y1 + 7) * 0.5, (z2 + 0.35) * 0.75, 0);
+    }
+    this.addWindowBands(x1, y1, z1, x2, y2, z2, side);
+
+    // Tavan lambaları (aydınlık ve ferah merkez içi)
+    for (let z = z1 + 5; z <= z2 - 5; z += 7) {
+      w.fillBox(cx, y2 - 1, z, cx, y2 - 1, z, PALETTE.LAMP);
+    }
+
+    vw.policeActors = vw.policeActors || [];
+
+    // 1. Ön Danışma / Resepsiyon Deski (girişin tam karşısında düzenli konumda)
+    const rx = side === 'x2' ? x2 - 5 : cx;
+    const rz = side === 'x2' ? cz : (side === 'z1' ? z1 + 5 : z2 - 5);
+    w.fillBox(rx - 1, y1, rz - 2, rx + 1, y1 + 1, rz + 2, PALETTE.NAVY);
+    w.fillBox(rx - 1, y1 + 2, rz - 2, rx + 1, y1 + 2, rz + 2, PALETTE.WHITE);
+    vw.propSpawns.push({ kind: 'desktop_pc', x: rx * 0.75, y: 1.65, z: (rz - 0.8) * 0.75, yaw: side === 'x2' ? -Math.PI / 2 : 0 });
+    vw.propSpawns.push({ kind: 'coffee', x: rx * 0.75, y: 1.65, z: (rz + 1.0) * 0.75 });
+    vw.policeActors.push({
+      role: 'desk',
+      x: (side === 'x2' ? rx - 2.1 : rx) * 0.75,
+      y: 0.5,
+      z: (side === 'x2' ? rz : (side === 'z1' ? rz + 2.1 : rz - 2.1)) * 0.75,
+      yaw: side === 'x2' ? Math.PI / 2 : (side === 'z1' ? Math.PI : 0)
+    });
+
+    // 2. Düzenli Çalışma Masası (Bilgisayarlı & Donatlı Memur)
+    const dx = side === 'x2' ? x1 + 5 : x2 - 4;
+    const dz = side === 'x2' ? z1 + 6 : z2 - 6;
+    w.fillBox(dx - 2, y1, dz - 1, dx + 2, y1 + 1, dz + 1, PALETTE.WOOD);
+    vw.propSpawns.push({ kind: 'desktop_pc', x: (dx - 0.5) * 0.75, y: 1.35, z: dz * 0.75, yaw: Math.PI });
+    vw.propSpawns.push({ kind: 'coffee', x: (dx + 1.2) * 0.75, y: 1.35, z: (dz + 0.4) * 0.75 });
+    vw.propSpawns.push({ kind: 'donut', x: (dx + 1.0) * 0.75, y: 1.35, z: (dz - 0.5) * 0.75 });
+    vw.propSpawns.push({ kind: 'chair', x: dx * 0.75, y: 0.5, z: (dz - 1.8) * 0.75, yaw: 0, color: 0x1e293b });
+    vw.policeActors.push({
+      role: 'desk',
+      x: dx * 0.75,
+      y: 0.5,
+      z: (dz - 1.8) * 0.75,
+      yaw: 0
+    });
+
+    // 3. Dinlenme & Sohbet Köşesi:
+    //    - Duvarda yaslanıp yavaşça elinde kelepçe çeviren polis ('cuffs')
+    //    - Karşısında kahvesini tutup donat yiyerek sohbet eden polis ('donut_chat')
+    const wallX = (x1 + 2.1) * 0.75;
+    const chatZ = (side === 'z1' ? cz + 2 : cz + 5) * 0.75;
+    vw.policeActors.push({
+      role: 'cuffs',
+      x: wallX,
+      y: 0.5,
+      z: chatZ,
+      yaw: Math.PI / 2
+    });
+    vw.policeActors.push({
+      role: 'donut_chat',
+      x: wallX + 1.65,
+      y: 0.5,
+      z: chatZ,
+      yaw: -Math.PI / 2
+    });
+    // Kahve & Donat Sehpası (tam sohbet köşesinin yanında)
+    const btX = x1 + 4, btZ = side === 'z1' ? z2 - 5 : z2 - 5;
+    w.fillBox(btX - 1, y1, btZ - 1, btX + 1, y1 + 1, btZ + 1, PALETTE.WOOD);
+    vw.propSpawns.push({ kind: 'tray', x: btX * 0.75, y: 1.32, z: btZ * 0.75 });
+    vw.propSpawns.push({ kind: 'donut', x: (btX - 0.5) * 0.75, y: 1.38, z: (btZ - 0.3) * 0.75 });
+    vw.propSpawns.push({ kind: 'donut', x: (btX + 0.5) * 0.75, y: 1.38, z: (btZ + 0.3) * 0.75 });
+    vw.propSpawns.push({ kind: 'coffee', x: (btX + 0.6) * 0.75, y: 1.35, z: (btZ - 0.5) * 0.75 });
+
+    // 4. Temiz Nezarethane Hücresi (demir parmaklık + yatak/bank)
+    const cellX0 = x1 + 1, cellX1 = x1 + 5, cellZ0 = z1 + 1, cellZ1 = z1 + 5;
+    for (let x = cellX0; x <= cellX1; x += 1) {
+      if (x !== cellX0 + 2) w.fillBox(x, y1, cellZ1, x, y1 + 4, cellZ1, PALETTE.IRON);
+    }
+    w.fillBox(cellX1, y1, cellZ0, cellX1, y1 + 4, cellZ1, PALETTE.IRON);
+    w.fillBox(cellX0 + 1, y1, cellZ0 + 1, cellX0 + 3, y1 + 1, cellZ0 + 2, PALETTE.SLATE);
+
+    // 5. Merkezin önündeki devriye polis aracı
+    if (side === 'x2') {
+      vw.parkedCars.push({ kind: 'police', color: 0x1d4ed8, x: (x2 + 3.2) * 0.75, y: 0.5, z: (cz - 4) * 0.75, heading: 0 });
+    } else if (side === 'z1') {
+      vw.parkedCars.push({ kind: 'police', color: 0x1d4ed8, x: (cx - 4) * 0.75, y: 0.5, z: (z1 - 3.2) * 0.75, heading: Math.PI / 2 });
+    } else {
+      vw.parkedCars.push({ kind: 'police', color: 0x1d4ed8, x: (cx - 4) * 0.75, y: 0.5, z: (z2 + 3.2) * 0.75, heading: Math.PI / 2 });
+    }
   }
 
   // ── KAFECİ & KAHVE EVİ (COFFEE SHOP) ──
@@ -4383,17 +4709,10 @@ export class LevelManager {
     // Metal / antrasit endüstriyel çatı
     w.fillBox(x1 - 1, y2, z1 - 1, x2 + 1, y2 + 1, z2 + 1, PALETTE.SLATE);
 
-    // Voxel doğrudan yerleştirici
+    // Voxel doğrudan yerleştirici (0.25 -> 0.5 m voxel hizalaması için replaceBox kullanır)
     const vw = this.world;
     const vput = (ix0, iy0, iz0, ix1, iy1, iz1, mat) => {
-      for (let x = ix0; x <= ix1; x++) {
-        for (let y = iy0; y <= iy1; y++) {
-          for (let z = iz0; z <= iz1; z++) {
-            vw.voxels.delete(`${x},${y},${z}`);
-            vw.setVoxel(x, y, z, mat);
-          }
-        }
-      }
+      vw.replaceBox(ix0, iy0, iz0, ix1, iy1, iz1, mat);
     };
 
     const vx1 = Math.round(K * x1), vx2 = Math.round(K * x2);
@@ -4450,6 +4769,7 @@ export class LevelManager {
   }
 
   buildMaintenanceMap() {
+    this._streetItems = [];
     this.world.fountains = [];
     this.world.residents = [];
     this.world.parkedCars = [];
@@ -4462,6 +4782,10 @@ export class LevelManager {
     this.world.officeBuildings = [];
     this.world.workers = []; this.world.bosses = []; this.world.guards = []; this.world.dogs = [];
     this.world.doctors = []; this.world.schoolChildren = [];
+    this.world.policeActors = [];
+    this.world.robberyZones = [];
+    this.world.bankCurbs = [];
+    this.world.showcaseNPCs = [];
     this.world.lamps = [];
     if (this.world.doors) this.world.doors.doors = [];
 
@@ -4496,6 +4820,134 @@ export class LevelManager {
     this.buildClubhouse(9, 1, -10, 25, 11, 14);
   }
 
+  // ── SERGİ / MÜZE HARİTASI (Statik: hareket etmeyen tüm malzemeler, eşyalar, araç türleri, NPC tipleri, binalar) ──
+  buildShowcaseMap() {
+    const w = new ScaledBuilder(this.world);
+    const vw = this.world;
+    const kit = new Kit(vw);
+    this.b = w;
+    this._streetItems = [];
+    vw.fountains = []; vw.residents = []; vw.parkedCars = []; vw.carOwners = [];
+    vw.marketCats = []; vw.marketShoppers = []; vw.bakkalKids = []; vw.propSpawns = [];
+    vw.shelves = []; vw.officeBuildings = []; vw.workers = []; vw.bosses = [];
+    vw.guards = []; vw.dogs = []; vw.doctors = []; vw.schoolChildren = [];
+    vw.policeActors = []; vw.robberyZones = []; vw.bankCurbs = []; vw.showcaseNPCs = [];
+    vw.lamps = [];
+    if (vw.doors) vw.doors.doors = [];
+
+    // Geniş, aydınlık açık hava sergi meydanı
+    w.fillBox(-175, 0, -135, 175, 0, 140, PALETTE.CONCRETE);
+    w.fillBox(-165, 0, 44, 165, 0, 46, PALETTE.GRASS);
+    w.fillBox(-165, 0, 24, 165, 0, 25, PALETTE.GRASS);
+    w.fillBox(-165, 0, -4, 165, 0, -2, PALETTE.GRASS);
+    w.fillBox(-165, 0, -56, 165, 0, -54, PALETTE.GRASS);
+
+    // Ana sergi başlıkları (yüksek kemer hizasında, modelleri kapatmaz)
+    kit.sign('1. MALZEMELER (BLOKLAR)', { bg: 0x0f172a, fg: 0xfacc15, w: 9.0, h: 1.3 }, 0, 5.6, 36.5 * 0.75, 0);
+    kit.sign('2. TÜM EŞYALAR (OBJELER)', { bg: 0x0f172a, fg: 0x38bdf8, w: 9.0, h: 1.3 }, 0, 5.6, 23 * 0.75, 0);
+    kit.sign('3. ARAÇ TÜRLERİ (STATİK)', { bg: 0x0f172a, fg: 0x4ade80, w: 9.0, h: 1.3 }, 0, 5.8, -14.0, 0);
+    kit.sign('4. KARAKTER & HAYVAN TİPLERİ', { bg: 0x0f172a, fg: 0xf472b6, w: 9.5, h: 1.3 }, 0, 5.8, -26.5, 0);
+    kit.sign('5. BİNA TİPLERİ (KUZEY SIRASI)', { bg: 0x0f172a, fg: 0xfbbf24, w: 10.5, h: 1.4 }, 0, 6.4, -45.0, 0);
+
+    // ── BÖLGE 1: TÜM PALETTE MALZEMELERİ ──
+    const matKeys = Object.keys(PALETTE);
+    matKeys.forEach((key, idx) => {
+      const col = idx % 18;
+      const row = Math.floor(idx / 18);
+      const uX = -51 + col * 6;
+      const uZ = 28 + row * 7;
+      w.fillBox(uX - 1, 1, uZ - 1, uX + 1, 2, uZ + 1, PALETTE[key]);
+      kit.sign(key, { bg: 0x1e293b, fg: 0xf8fafc, w: 2.2, h: 0.45 }, uX * 0.75, 2.35, uZ * 0.75, 0);
+    });
+
+    // ── BÖLGE 2: TÜM EŞYA / PROP TÜRLERİ ──
+    const propKeys = Object.keys(PROP_HALF);
+    const colsP = 16;
+    propKeys.forEach((kind, idx) => {
+      const col = idx % colsP;
+      const row = Math.floor(idx / colsP);
+      const uX = -45 + col * 6;
+      const uZ = 2 + row * 4;
+      w.fillBox(uX, 1, uZ, uX, 1, uZ, PALETTE.WHITE);
+      const hOff = PROP_HALF[kind]?.y || 0.25;
+      vw.propSpawns.push({ kind, x: uX * 0.75, y: 1.05 + hOff, z: uZ * 0.75, yaw: 0 });
+    });
+
+    // ── BÖLGE 3: ARAÇ TÜRLERİ (SADECE TİPLERİNE GÖRE, RENK TEKRARI YOK) ──
+    const carLabels = {
+      sport: 'SPOR ARABA', bvm: 'BVM', merzedes: 'MERZEDES', mini: 'MİNİ',
+      sedan: 'SEDAN', suv: 'SUV', pickup: 'PİKAP', van: 'MİNİBÜS',
+      truck: 'KAMYON', police: 'POLİS', ambulance: 'AMBULANS'
+    };
+    const carColors = {
+      sport: 0xdc2626, bvm: 0x1d4ed8, merzedes: 0x111827, mini: 0x16a34a,
+      sedan: 0x2563eb, suv: 0x475569, pickup: 0xb45309, van: 0xfacc15,
+      truck: 0xf97316, police: 0x1d4ed8, ambulance: 0xffffff
+    };
+    const carTypes = Object.keys(TYPES);
+    carTypes.forEach((kind, idx) => {
+      const cx = (idx - (carTypes.length - 1) / 2) * 8.5;
+      const cz = -20.0;
+      vw.parkedCars.push({ kind, color: carColors[kind] || 0x2563eb, x: cx, y: 0.5, z: cz, heading: 0.35 });
+      kit.sign(carLabels[kind] || kind.toUpperCase(), { bg: 0x1e293b, fg: 0xf8fafc, w: 3.4, h: 0.65 }, cx, 2.9, cz - 2.6, 0);
+    });
+
+    // ── BÖLGE 4: DONMUŞ KARAKTER & HAYVAN TİPLERİ ──
+    const npcSpecs = [
+      { label: 'VATANDAŞ (E)', gender: 'M', style: null, shirt: 0x2563eb },
+      { label: 'VATANDAŞ (K)', gender: 'F', style: null, shirt: 0xec4899 },
+      { label: 'ÇOCUK', gender: 'M', style: null, k: 0.72, shirt: 0xf59e0b },
+      { label: 'OFİS ÇALIŞANI', gender: 'M', style: 'office' },
+      { label: 'PATRON', gender: 'M', style: 'boss' },
+      { label: 'BANKACI', gender: 'M', style: 'bank' },
+      { label: 'POLİS', gender: 'M', style: 'cop', shirt: 0x1e293b },
+      { label: 'DOKTOR', gender: 'M', style: 'doctor', shirt: 0xffffff },
+      { label: 'KASİYER', gender: 'F', style: 'shop', shirt: 0x16a34a },
+      { label: 'BARİSTA', gender: 'M', style: 'cafe', shirt: 0xd97706 },
+      { label: 'GÜVENLİK', gender: 'M', style: 'guard', shirt: 0x0f172a },
+      { label: 'AŞÇI', gender: 'M', style: null, cook: true },
+      { label: 'KÖPEK', kind: 'dog' },
+      { label: 'KEDİ', kind: 'cat' }
+    ];
+    npcSpecs.forEach((s, idx) => {
+      const nx = (idx - (npcSpecs.length - 1) / 2) * 5.2;
+      const nz = -32.0;
+      vw.showcaseNPCs.push({ ...s, x: nx, y: 0.5, z: nz, yaw: 0 });
+      kit.sign(s.label, { bg: 0x1e293b, fg: 0xfef08a, w: 3.0, h: 0.55 }, nx, 3.0, nz - 1.1, 0);
+    });
+
+    // ── BÖLGE 5: BİNA TİPLERİ (BİRBİRİNE GİRMEYEN AYRI PARSELLER) ──
+    const labelBuilding = (name, ux1, ux2, uzFace, dirYaw = 0) => {
+      kit.sign(name, { neon: true, color: 0x2563eb, fg: 0xffffff, w: 6.4, h: 1.0 }, ((ux1 + ux2) / 2) * 0.75, 11.0, uzFace * 0.75, dirYaw);
+    };
+    this.buildHome(-142, 1, -100, -126, 13, -68); labelBuilding('EVİMİZ', -142, -126, -65);
+    this.buildBakkal(-114, 1, -100, -98, 8, -78, 'BAKKAL', 0xb45309); labelBuilding('BAKKAL', -114, -98, -74);
+    this.buildMarket(-86, 1, -100, -66, 10, -74); labelBuilding('SÜPERMARKET', -86, -66, -70);
+    this.buildCoffeeShop(-54, 1, -100, -36, 10, -76); labelBuilding('KAFECİ', -54, -36, -72);
+    this.buildCityBank(-24, 1, -100, -6, 16, -78); labelBuilding('BANKA', -24, -6, -74);
+    this.buildPoliceStation(6, 1, -100, 22, 12, -70, 'z2'); labelBuilding('POLİS MERKEZİ', 6, 22, -66);
+    this.buildTower(34, 1, -100, 50, 24, -80, { wall: PALETTE.BEIGE, floor: PALETTE.WOOD, side: 'z2', interior: 'office', sign: true }); labelBuilding('ŞİRKET KULESİ', 34, 50, -76);
+    this.buildCityApartment(62, 1, -100, 80, 22, -78, PALETTE.TERRACOTTA, 'z2'); labelBuilding('APARTMAN', 62, 80, -74);
+    this.buildLuxuryVilla(92, 1, -100, 126, 15, -66, PALETTE.WHITE, 'VİLLA'); labelBuilding('LÜKS VİLLA', 92, 126, -62);
+
+    // Güney sırası
+    this.buildGarage(-126, 1, 74, -110, 8, 90); labelBuilding('GARAJ', -126, -110, 71, Math.PI);
+    this.buildClubhouse(-98, 1, 74, -82, 11, 98); labelBuilding('KULÜP EVİ', -98, -82, 71, Math.PI);
+    this.buildFireStation(-70, 1, 74, -50, 14, 102); labelBuilding('İTFAİYE', -70, -50, 71, Math.PI);
+    this.buildHospital(-38, 1, 74, -12, 18, 104); labelBuilding('HASTANE', -38, -12, 71, Math.PI);
+    this.buildMall(2, 1, 74, 42, 28, 122); labelBuilding('AVM', 2, 42, 71, Math.PI);
+    this.buildElectronicsStore(56, 1, 74, 68, 12, 98); labelBuilding('ELEKTRONİK', 56, 68, 71, Math.PI);
+    this.buildOutdoorFashionStore(82, 1, 74, 96, 12, 98); labelBuilding('GİYİM MAĞAZASI', 82, 96, 71, Math.PI);
+
+    // Sergi haritasında hiçbir otomatik iç mekân NPC'si veya park aracı karışmasın: sadece showcaseNPCs & 11 araç tipi kalsın
+    vw.parkedCars = vw.parkedCars.slice(0, carTypes.length);
+    vw.workers = []; vw.bosses = []; vw.guards = []; vw.doctors = [];
+    vw.schoolChildren = []; vw.residents = []; vw.marketShoppers = []; vw.bakkalKids = [];
+    vw.carOwners = []; vw.marketCats = []; vw.dogs = []; vw.policeActors = [];
+    vw.robberyZones = []; vw.bankCurbs = [];
+    vw.fountains = []; vw.homeSeat = null; vw.homeTV = null;
+  }
+
   loadLevel(index = 0) {
     this.world.clear();
     const idx = (index >= 0 && index < this.levelConfigs.length) ? index : 0;
@@ -4504,7 +4956,7 @@ export class LevelManager {
     const cfg = this.levelConfigs[idx];
     cfg.builder();
     this.world.buildMeshBuffers();
-    if (this.world.bridge && idx === 1) this.world.bridge.attach();
+    if (this.world.bridge) this.world.bridge.attach();
     return cfg;
   }
 }

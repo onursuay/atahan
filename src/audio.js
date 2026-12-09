@@ -155,28 +155,8 @@ class SoundEngine {
     }, 60);
   }
 
-  // Blok çarpışma / yıkılma sesi
-  playBlockHit() {
-    if (this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
-
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-
-    osc.type = 'sine';
-    const freq = 120 + Math.random() * 80;
-    osc.frequency.setValueAtTime(freq, now);
-    osc.frequency.exponentialRampToValueAtTime(40, now + 0.1);
-
-    gain.gain.setValueAtTime(0.15, now);
-    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
-
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-
-    osc.start(now);
-    osc.stop(now + 0.1);
-  }
+  // Blok çarpışma / yıkılma sesi (Kullanıcı talebi: kalp atışı / tık tık sesleri kaldırıldı)
+  playBlockHit() {}
 
   // Karakter zıplama sesi (Kullanıcı talebi: kaldırıldı)
   playJump() {}

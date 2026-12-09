@@ -1,4 +1,4 @@
 // Küp (voxel) boyutu: dünyanın tüm yıkılabilir parçaları bu boyuttadır (metre).
-// 2 kat daha küçük küpler (0.25 m) ile yüksek detaylı Teardown voksel fiziği.
-export const VOXEL_SIZE = 0.25;
+// Klasik büyük şehir hizalaması (0.5 m) ve ince detaylı iç mekânlar (FINE = 0.25 m).
+export const VOXEL_SIZE = 0.5;
 export const FINE = 0.25;

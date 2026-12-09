@@ -168,6 +168,14 @@ export class CatManager {
     this.bowls = [];
   }
 
+  addStaticCat(x, y, z, yaw = 0) {
+    const m = makeCat(1);
+    m.g.position.set(x, y, z);
+    m.g.rotation.y = yaw;
+    this.scene.add(m.g);
+    this.cats.push({ m, type: 'sleeping', x, y, z, t: 0 });
+  }
+
   addMarketCats(mx, my, mz) {
     // 1) Yatan Kedi (Sleeping)
     const m1 = makeCat(0);

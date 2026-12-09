@@ -9,18 +9,18 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 // CAR PARKING MULTIPLAYER TARZI CANLI AYARLAR & GRAFİK / HAVA DURUMU SİSTEMİ
 //  • Sol en üst köşede minik ayarlar (⚙️) butonu — menüde ve oyun sırasında her an erişilir [O].
 //  • Tıklanınca oyuncunun karşısında ayarlar penceresi açılır; oyun kapanmaz, arkada devam eder.
-//  • Oyun HER açılışta "Düşük" modda başlar (kasmaz). Düşük / Orta / Yüksek / Ultra modları ya da
+//  • Oyun HER açılışta "Normal" modda ve en kısa görüş mesafesinde başlar (kasmaz). Kapalı / Normal / İdeal / Yüksek / Çok Yüksek modları
 //    gölge, yansıma, parlama (bloom), dinamik ışık, partikül, bulut, su dalgası, çözünürlük,
-//    görüş mesafesi, FPS limiti tek tek ayarlanabilir.
+//    görüş mesafesi, FPS limiti, yaya/araç sayıları tek tek ayarlanabilir ve sadece Kaydet'e basılınca kalıcı olur.
 //  • Gece / Gün Batımı / Gündüz, Yaz / Sonbahar / Kış (Karlı), Yağmur & Sis modları.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const SHADOW_LEVELS = [
-  { id: 'off',    label: 'Kapalı' },
-  { id: 'low',    label: 'Düşük'  },
-  { id: 'medium', label: 'Orta'   },
-  { id: 'high',   label: 'Yüksek' },
-  { id: 'ultra',  label: 'Ultra'  }
+  { id: 'off',      label: 'Kapalı'     },
+  { id: 'normal',   label: 'Normal'     },
+  { id: 'ideal',    label: 'İdeal'      },
+  { id: 'high',     label: 'Yüksek'     },
+  { id: 'veryHigh', label: 'Çok Yüksek' }
 ];
 
 function makeSoftParticleTex() {
@@ -248,18 +248,20 @@ class WeatherEffects {
 }
 
 // ── CAR PARKING TARZI KALİTE MODLARI ────────────────────────────────────────
-// Oyun HER açılışta "Düşük" modda başlar (kasmaz). Oyuncu isterse Orta / Yüksek / Ultra seçer
+// Oyun HER açılışta "Normal" modda başlar (kasmaz). Oyuncu isterse İdeal / Yüksek / Çok Yüksek seçer
 // ya da her efekti tek tek açıp kapatır.
+const SAVE_KEY = 'atahan_saved_settings_v2';
+
 const PRESETS = {
-  low:    { shadowLevel: 'low',    resolution: 0.8,     drawDistance: 150, reflections: 'off',    bloom: 'off',  sunFlare: false, dynamicLights: 'low',    particles: 'low',    clouds: false, waves: false, cinematicTone: false },
-  medium: { shadowLevel: 'medium', resolution: 1.0,     drawDistance: 210, reflections: 'medium', bloom: 'off',  sunFlare: false, dynamicLights: 'medium', particles: 'medium', clouds: true,  waves: true,  cinematicTone: true },
-  high:   { shadowLevel: 'high',   resolution: 'high',  drawDistance: 270, reflections: 'high',   bloom: 'low',  sunFlare: true,  dynamicLights: 'high',   particles: 'high',   clouds: true,  waves: true,  cinematicTone: true },
-  ultra:  { shadowLevel: 'ultra',  resolution: 'ultra', drawDistance: 340, reflections: 'high',   bloom: 'high', sunFlare: true,  dynamicLights: 'ultra',  particles: 'high',   clouds: true,  waves: true,  cinematicTone: true }
+  normal:   { shadowLevel: 'off',      resolution: 0.85,       drawDistance: 80,  reflections: 'off',      bloom: 'off',    sunFlare: false, dynamicLights: 'off',      particles: 'normal',   clouds: false, waves: false, cinematicTone: false },
+  ideal:    { shadowLevel: 'normal',   resolution: 1.0,        drawDistance: 140, reflections: 'ideal',    bloom: 'off',    sunFlare: false, dynamicLights: 'normal',   particles: 'ideal',    clouds: true,  waves: false, cinematicTone: false },
+  high:     { shadowLevel: 'high',     resolution: 'high',     drawDistance: 230, reflections: 'high',     bloom: 'normal', sunFlare: true,  dynamicLights: 'high',     particles: 'high',     clouds: true,  waves: true,  cinematicTone: true },
+  veryHigh: { shadowLevel: 'veryHigh', resolution: 'veryHigh', drawDistance: 330, reflections: 'veryHigh', bloom: 'high',   sunFlare: true,  dynamicLights: 'veryHigh', particles: 'veryHigh', clouds: true,  waves: true,  cinematicTone: true }
 };
-const PRESET_KEYS = Object.keys(PRESETS.low);
-const LIGHT_POOL = { off: 0, low: 2, medium: 4, high: 6, ultra: 8 };
-const PARTICLE_CAP = { low: 70, medium: 150, high: 260 };
-const PRESET_NAMES = { low: 'DÜŞÜK', medium: 'ORTA', high: 'YÜKSEK', ultra: 'ULTRA', custom: 'ÖZEL' };
+const PRESET_KEYS = Object.keys(PRESETS.normal);
+const LIGHT_POOL = { off: 0, normal: 2, ideal: 4, high: 6, veryHigh: 8 };
+const PARTICLE_CAP = { normal: 70, ideal: 130, high: 200, veryHigh: 260 };
+const PRESET_NAMES = { normal: 'NORMAL', ideal: 'İDEAL', high: 'YÜKSEK', veryHigh: 'ÇOK YÜKSEK', custom: 'ÖZEL' };
 
 const UI_SPEC = {
   graphics: [
@@ -271,11 +273,11 @@ const UI_SPEC = {
     { type: 'toggle', key: 'showFps', label: '📊 FPS Göstergesi' }
   ],
   effects: [
-    { type: 'seg', key: 'shadowLevel', label: '🌗 GÖLGELER', opts: [['off', 'Kapalı'], ['low', 'Düşük'], ['medium', 'Orta'], ['high', 'Yüksek'], ['ultra', 'Ultra']] },
-    { type: 'seg', key: 'reflections', label: '🪞 YANSIMALAR', opts: [['off', 'Kapalı'], ['medium', 'Orta'], ['high', 'Yüksek']] },
-    { type: 'seg', key: 'bloom', label: '✨ PARLAMA (BLOOM)', opts: [['off', 'Kapalı'], ['low', 'Düşük'], ['high', 'Yüksek']] },
-    { type: 'seg', key: 'dynamicLights', label: '💡 DİNAMİK IŞIKLAR', opts: [['off', 'Kapalı'], ['low', 'Düşük'], ['medium', 'Orta'], ['high', 'Yüksek'], ['ultra', 'Ultra']] },
-    { type: 'seg', key: 'particles', label: '💥 PARTİKÜL EFEKTLERİ', opts: [['low', 'Düşük'], ['medium', 'Orta'], ['high', 'Yüksek']] },
+    { type: 'seg', key: 'shadowLevel', label: '🌗 GÖLGELER', opts: [['off', 'Kapalı'], ['normal', 'Normal'], ['ideal', 'İdeal'], ['high', 'Yüksek'], ['veryHigh', 'Çok Yüksek']] },
+    { type: 'seg', key: 'reflections', label: '🪞 YANSIMALAR', opts: [['off', 'Kapalı'], ['ideal', 'İdeal'], ['high', 'Yüksek'], ['veryHigh', 'Çok Yüksek']] },
+    { type: 'seg', key: 'bloom', label: '✨ PARLAMA (BLOOM)', opts: [['off', 'Kapalı'], ['normal', 'Normal'], ['high', 'Yüksek']] },
+    { type: 'seg', key: 'dynamicLights', label: '💡 DİNAMİK IŞIKLAR', opts: [['off', 'Kapalı'], ['normal', 'Normal'], ['ideal', 'İdeal'], ['high', 'Yüksek'], ['veryHigh', 'Çok Yüksek']] },
+    { type: 'seg', key: 'particles', label: '💥 PARTİKÜL EFEKTLERİ', opts: [['normal', 'Normal'], ['ideal', 'İdeal'], ['high', 'Yüksek'], ['veryHigh', 'Çok Yüksek']] },
     { type: 'toggle', key: 'sunFlare', label: '☀️ Güneş Işını & Lens Parlaması' },
     { type: 'toggle', key: 'clouds', label: '☁️ Bulutlar' },
     { type: 'toggle', key: 'waves', label: '🌊 Su Dalgaları' }
@@ -284,7 +286,9 @@ const UI_SPEC = {
     { type: 'seg', key: 'timeMode', label: 'ZAMAN', opts: [['day', '☀️ Gündüz'], ['sunset', '🌅 Akşam'], ['night', '🌙 Gece']] },
     { type: 'toggle', key: 'autoCycle', label: '🔄 Otomatik Gece-Gündüz' },
     { type: 'seg', key: 'season', label: 'MEVSİM', opts: [['summer', '☀️ Yaz'], ['autumn', '🍂 Sonbahar'], ['winter', '❄️ Kış']] },
-    { type: 'seg', key: 'weather', label: 'HAVA DURUMU', opts: [['clear', '🌤️ Açık'], ['snow', '❄️ Karlı'], ['rain', '🌧️ Yağmur'], ['fog', '🌫️ Sisli']] }
+    { type: 'seg', key: 'weather', label: 'HAVA DURUMU', opts: [['clear', '🌤️ Açık'], ['snow', '❄️ Karlı'], ['rain', '🌧️ Yağmur'], ['fog', '🌫️ Sisli']] },
+    { type: 'range', key: 'npcCount', label: '🚶 YAYA / NPC SAYISI', min: 1, max: 80, step: 1, fmt: v => `${Math.round(v)}` },
+    { type: 'range', key: 'carCount', label: '🚗 TRAFİK ARAÇ SAYISI', min: 1, max: 30, step: 1, fmt: v => `${Math.round(v)}` }
   ]
 };
 
@@ -292,7 +296,7 @@ const UI_SPEC = {
 export class GraphicsSettings {
   constructor(ctx) {
     // ctx: { scene, camera, renderer, sunLight, voxelWorld, getDayNight, getWaterMat, getSound, getFirstPerson,
-    //        setFirstPerson, getMouseSens, setMouseSens, setBaseFov, getLightPool, getParticles, getClouds, onClose }
+    //        setFirstPerson, setMuted, getMouseSens, setMouseSens, setBaseFov, setNpcCount, setCarCount, getLightPool, getParticles, getClouds, onClose }
     this.ctx = ctx;
     this.isOpen = false;
     this.activeTab = 'graphics';
@@ -300,6 +304,7 @@ export class GraphicsSettings {
     this.bloomActive = false;
     this.composer = null;
     this.state = this._defaultState();
+    this._loadSaved();
     this.weatherFX = new WeatherEffects(ctx.scene);
 
     this._fpsFrames = 0;
@@ -319,22 +324,56 @@ export class GraphicsSettings {
 
   _defaultState() {
     return {
-      preset: 'low',
-      ...PRESETS.low,
+      preset: 'normal',
+      ...PRESETS.normal,
       fpsLimit: 60,
       showFps: false,
       timeMode: 'day',
       autoCycle: false,
       season: 'summer',
       weather: 'clear',
-      fov: 70
+      fov: 70,
+      npcCount: 12,
+      carCount: 6
     };
+  }
+
+  _loadSaved() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object') return;
+      for (const k of Object.keys(this.state)) {
+        if (saved[k] !== undefined) this.state[k] = saved[k];
+      }
+      this.state.npcCount = Math.max(1, Math.min(80, Number(this.state.npcCount) || 12));
+      this.state.carCount = Math.max(1, Math.min(30, Number(this.state.carCount) || 6));
+      if (saved.fov && this.ctx.setBaseFov) this.ctx.setBaseFov(this.state.fov);
+      if (typeof saved.mouseSens === 'number' && this.ctx.setMouseSens) this.ctx.setMouseSens(saved.mouseSens);
+      if (typeof saved.firstPerson === 'boolean' && this.ctx.setFirstPerson) this.ctx.setFirstPerson(saved.firstPerson);
+      if (typeof saved.muted === 'boolean' && this.ctx.setMuted) this.ctx.setMuted(saved.muted);
+    } catch (e) { console.warn('Kayıtlı ayar okuma hatası:', e); }
+  }
+
+  _saveExplicit() {
+    try {
+      const snd = this.ctx.getSound && this.ctx.getSound();
+      const payload = {
+        ...this.state,
+        mouseSens: this.ctx.getMouseSens ? this.ctx.getMouseSens() : 1.0,
+        firstPerson: this.ctx.getFirstPerson ? this.ctx.getFirstPerson() : false,
+        muted: !!(snd && snd.muted)
+      };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+      return true;
+    } catch (e) { return false; }
   }
 
   _resolveResolution(v) {
     const dpr = window.devicePixelRatio || 1;
     if (v === 'high') return Math.min(1.5, Math.max(1.2, dpr));
-    if (v === 'ultra') return Math.min(2.0, Math.max(1.5, dpr));
+    if (v === 'veryHigh') return Math.min(2.0, Math.max(1.5, dpr));
     return v;
   }
 
@@ -342,8 +381,8 @@ export class GraphicsSettings {
   get fx() {
     const p = this.state.particles;
     return {
-      leaves: p !== 'low',
-      fountainRate: p === 'low' ? 0.35 : (p === 'medium' ? 0.7 : 1),
+      leaves: p !== 'normal',
+      fountainRate: p === 'normal' ? 0.35 : (p === 'ideal' ? 0.7 : 1),
       waves: !!this.state.waves
     };
   }
@@ -359,7 +398,7 @@ export class GraphicsSettings {
 
       /* Sol en üst köşe: Car Parking tarzı minik ayarlar butonu (oyun açıkken ve menüde her zaman) */
       #cpm-settings-btn {
-        position: fixed; top: 12px; left: 12px; z-index: 231;
+        position: fixed; top: 12px; left: 12px; z-index: 100011;
         width: 40px; height: 40px; border-radius: 10px;
         background: rgba(15, 23, 42, 0.85);
         border: 2px solid rgba(148, 163, 184, 0.5);
@@ -375,7 +414,7 @@ export class GraphicsSettings {
       #cpm-settings-btn.open svg { transform: rotate(90deg); }
 
       #cpm-fps-badge {
-        position: fixed; top: 20px; left: 60px; z-index: 229;
+        position: fixed; top: 20px; left: 60px; z-index: 100009;
         padding: 3px 8px; border-radius: 6px;
         background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(74, 222, 128, 0.45);
         color: #4ade80; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -386,7 +425,7 @@ export class GraphicsSettings {
       /* Oyuncunun tam karşısında açılan ayarlar penceresi (oyun arkada devam eder) */
       #cpm-settings-panel {
         position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-        z-index: 230; width: min(580px, 94vw); max-height: 88vh;
+        z-index: 100010; width: min(580px, 94vw); max-height: 88vh;
         display: none; flex-direction: column;
         background: rgba(12, 18, 30, 0.96);
         border: 1.5px solid rgba(148, 163, 184, 0.35); border-radius: 16px;
@@ -448,11 +487,16 @@ export class GraphicsSettings {
       .cpm-switch.on::after { transform: translateX(21px); background: #fff; }
 
       .cpm-range { width: 100%; accent-color: #f59e0b; cursor: pointer; }
+      .cpm-save-btn { width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid rgba(74, 222, 128, 0.65);
+        background: linear-gradient(180deg, #16a34a, #15803d); color: #fff; font-size: 12px; font-weight: 800; cursor: pointer;
+        margin: 0; transition: transform 0.12s ease, background 0.15s ease; }
+      .cpm-save-btn:hover { background: linear-gradient(180deg, #22c55e, #16a34a); }
+      .cpm-save-bar { padding: 8px 14px; background: rgba(15, 23, 42, 0.85); border-top: 1px solid rgba(148, 163, 184, 0.16); display: flex; flex-direction: column; gap: 6px; }
       .cpm-reset-btn { width: 100%; padding: 10px; border-radius: 9px; border: 1px solid rgba(248, 113, 113, 0.45);
         background: rgba(127, 29, 29, 0.5); color: #fecaca; font-size: 12px; font-weight: 800; cursor: pointer; }
       .cpm-reset-btn:hover { background: rgba(185, 28, 28, 0.8); color: #fff; }
-      .cpm-footer-tip { font-size: 11px; color: #94a3b8; text-align: center; padding: 8px 12px;
-        background: rgba(15, 23, 42, 0.7); border-top: 1px solid rgba(148, 163, 184, 0.14); }
+      .cpm-footer-tip { font-size: 11px; color: #94a3b8; text-align: center; padding: 6px 12px 8px;
+        background: rgba(15, 23, 42, 0.7); }
     `;
     document.head.appendChild(style);
   }
@@ -461,14 +505,14 @@ export class GraphicsSettings {
     if (it.type === 'preset') {
       return `
         <div class="cpm-group">
-          <div class="cpm-label-row"><span>GRAFİK KALİTESİ</span><span class="cpm-val" id="cpm-preset-val">Düşük</span></div>
+          <div class="cpm-label-row"><span>GRAFİK KALİTESİ</span><span class="cpm-val" id="cpm-preset-val">Normal</span></div>
           <div class="cpm-seg" style="grid-template-columns: repeat(4, 1fr);">
-            <button class="cpm-opt-btn" data-preset="low">Düşük</button>
-            <button class="cpm-opt-btn" data-preset="medium">Orta</button>
+            <button class="cpm-opt-btn" data-preset="normal">Normal</button>
+            <button class="cpm-opt-btn" data-preset="ideal">İdeal</button>
             <button class="cpm-opt-btn" data-preset="high">Yüksek</button>
-            <button class="cpm-opt-btn" data-preset="ultra">Ultra</button>
+            <button class="cpm-opt-btn" data-preset="veryHigh">Çok Yüksek</button>
           </div>
-          <div class="cpm-subhint">Oyun her açılışta <b>Düşük</b> modda başlar (kasmaz). En yüksek görüntü için <b>Ultra</b>'yı seç.</div>
+          <div class="cpm-subhint">Oyun varsayılan olarak <b>Normal</b> ve en kısa görüş mesafesinde başlar. Kalıcı yapmak için aşağıdan <b>Kaydet</b>'e bas.</div>
         </div>`;
     }
     if (it.type === 'range') {
@@ -521,7 +565,7 @@ export class GraphicsSettings {
       <div class="cpm-header">
         <div class="cpm-title-wrap">
           <span class="cpm-title">⚙️ AYARLAR</span>
-          <span class="cpm-quality-pill" id="cpm-preset-pill">DÜŞÜK</span>
+          <span class="cpm-quality-pill" id="cpm-preset-pill">NORMAL</span>
         </div>
         <div class="cpm-header-right">
           <span class="cpm-live-fps" id="cpm-panel-fps">60 FPS</span>
@@ -557,10 +601,13 @@ export class GraphicsSettings {
               <button class="cpm-opt-btn" data-cam="tp">🎥 3. Şahıs</button>
             </div>
           </div>
-          <button class="cpm-reset-btn" id="cpm-reset-btn">↺ VARSAYILAN (DÜŞÜK) AYARLARA SIFIRLA</button>
+          <button class="cpm-reset-btn" id="cpm-reset-btn">↺ VARSAYILAN (NORMAL) AYARLARA SIFIRLA</button>
         </div>
       </div>
-      <div class="cpm-footer-tip">Oyun arkada devam eder • [O] Ayarlar • [ESC] Kapat</div>`;
+      <div class="cpm-save-bar">
+        <button class="cpm-save-btn" id="cpm-save-btn">💾 AYARLARI KAYDET</button>
+      </div>
+      <div class="cpm-footer-tip">Oyun arkada devam eder • Yalnız Kaydet'e basınca kalıcı olur • [O] / [ESC]</div>`;
     document.body.appendChild(panel);
     this.panelEl = panel;
   }
@@ -622,7 +669,16 @@ export class GraphicsSettings {
       if (this.ctx.setFirstPerson) this.ctx.setFirstPerson(b.dataset.cam === 'fp');
       this._syncUI();
     }));
+    const saveBtn = this.panelEl.querySelector('#cpm-save-btn');
+    saveBtn.addEventListener('click', () => {
+      if (this._saveExplicit()) {
+        saveBtn.textContent = '✓ AYARLAR KAYDEDİLDİ!';
+        clearTimeout(this._saveTimer);
+        this._saveTimer = setTimeout(() => { saveBtn.textContent = '💾 AYARLARI KAYDET'; }, 2000);
+      }
+    });
     this.panelEl.querySelector('#cpm-reset-btn').addEventListener('click', () => {
+      try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
       this.state = this._defaultState();
       if (this.ctx.setBaseFov) this.ctx.setBaseFov(this.state.fov);
       this.applyAll(true);
@@ -654,6 +710,14 @@ export class GraphicsSettings {
         break;
       case 'weather': this._applyWeather(); break;
       case 'fov': if (this.ctx.setBaseFov) this.ctx.setBaseFov(val); break;
+      case 'npcCount':
+        this.state.npcCount = Math.max(1, Math.min(80, Math.round(val)));
+        if (this.ctx.setNpcCount) this.ctx.setNpcCount(this.state.npcCount);
+        break;
+      case 'carCount':
+        this.state.carCount = Math.max(1, Math.min(30, Math.round(val)));
+        if (this.ctx.setCarCount) this.ctx.setCarCount(this.state.carCount);
+        break;
       default: break;
     }
     this._syncUI();
@@ -694,9 +758,9 @@ export class GraphicsSettings {
 
   _getLightingTier() {
     const s = this.state.shadowLevel;
-    if (s === 'ultra') return 'ultra';
+    if (s === 'veryHigh') return 'veryHigh';
     if (s === 'high') return 'high';
-    if (s === 'medium') return 'medium';
+    if (s === 'ideal') return 'ideal';
     return 'classic';
   }
 
@@ -717,11 +781,11 @@ export class GraphicsSettings {
     const lvl = this.state.shadowLevel;
     const maxTex = renderer && renderer.capabilities && renderer.capabilities.maxTextureSize ? renderer.capabilities.maxTextureSize : 2048;
     const cfg = {
-      off:    { on: false, size: 512,  type: THREE.BasicShadowMap,   frustum: 40,  dist: 0,   bias: -0.0012,  nb: 0.03,  radius: 1,   trees: false, every: 9999 },
-      low:    { on: true,  size: 512,  type: THREE.BasicShadowMap,   frustum: 40,  dist: 30,  bias: -0.0014,  nb: 0.04,  radius: 1,   trees: false, every: 3 },
-      medium: { on: true,  size: 1024, type: THREE.PCFShadowMap,     frustum: 62,  dist: 55,  bias: -0.0006,  nb: 0.025, radius: 1.5, trees: true,  every: 2 },
-      high:   { on: true,  size: Math.min(2048, maxTex), type: THREE.PCFSoftShadowMap, frustum: 85, dist: 95, bias: -0.0004, nb: 0.02, radius: 2.2, trees: true, every: 1 },
-      ultra:  { on: true,  size: Math.min(4096, maxTex), type: THREE.PCFSoftShadowMap, frustum: 110, dist: 140, bias: -0.00025, nb: 0.018, radius: 2.8, trees: true, every: 1 }
+      off:      { on: false, size: 512,  type: THREE.BasicShadowMap,   frustum: 40,  dist: 0,   bias: -0.0012,  nb: 0.03,  radius: 1,   trees: false, every: 9999 },
+      normal:   { on: true,  size: 512,  type: THREE.BasicShadowMap,   frustum: 40,  dist: 30,  bias: -0.0014,  nb: 0.04,  radius: 1,   trees: false, every: 3 },
+      ideal:    { on: true,  size: 1024, type: THREE.PCFShadowMap,     frustum: 62,  dist: 55,  bias: -0.0006,  nb: 0.025, radius: 1.5, trees: true,  every: 2 },
+      high:     { on: true,  size: Math.min(2048, maxTex), type: THREE.PCFSoftShadowMap, frustum: 85, dist: 95, bias: -0.0004, nb: 0.02, radius: 2.2, trees: true, every: 1 },
+      veryHigh: { on: true,  size: Math.min(4096, maxTex), type: THREE.PCFSoftShadowMap, frustum: 110, dist: 140, bias: -0.00025, nb: 0.018, radius: 2.8, trees: true, every: 1 }
     }[lvl] || null;
     if (!cfg || !renderer) return;
 
@@ -779,7 +843,7 @@ export class GraphicsSettings {
     const prev = renderer.toneMapping;
     if (this.state.cinematicTone) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = this._getLightingTier() === 'ultra' ? 1.12 : 1.06;
+      renderer.toneMappingExposure = this._getLightingTier() === 'veryHigh' ? 1.12 : 1.06;
     } else {
       renderer.toneMapping = THREE.NoToneMapping;
       renderer.toneMappingExposure = 1.0;
@@ -808,13 +872,13 @@ export class GraphicsSettings {
     if (voxelWorld && voxelWorld.setPBRMode) voxelWorld.setPBRMode(pbr, wet);
     const waterMat = getWaterMat && getWaterMat();
     if (waterMat) {
-      if (r === 'high') { waterMat.roughness = 0.06; waterMat.metalness = 0.5; }
-      else if (r === 'medium') { waterMat.roughness = 0.3; waterMat.metalness = 0.2; }
+      if (r === 'veryHigh' || r === 'high') { waterMat.roughness = 0.06; waterMat.metalness = 0.5; }
+      else if (r === 'ideal') { waterMat.roughness = 0.3; waterMat.metalness = 0.2; }
       else { waterMat.roughness = 0.88; waterMat.metalness = 0.0; }
       waterMat.needsUpdate = true;
     }
     if (scene) {
-      const env = r === 'high' ? this._envMap() : null;
+      const env = (r === 'veryHigh' || r === 'high') ? this._envMap() : null;
       if (scene.environment !== env) {
         scene.environment = env;
         if ('environmentIntensity' in scene) scene.environmentIntensity = 0.35;
@@ -871,7 +935,7 @@ export class GraphicsSettings {
   _applyDynamicLights() {
     const pool = this.ctx.getLightPool && this.ctx.getLightPool();
     if (!pool) return;
-    const want = LIGHT_POOL[this.state.dynamicLights] ?? 2;
+    const want = LIGHT_POOL[this.state.dynamicLights] ?? 0;
     if (pool.size !== want) {
       pool.setSize(want);
       this._recompileSceneMaterials();
@@ -932,6 +996,8 @@ export class GraphicsSettings {
 
   applyAll(forceRecompile = false) {
     this.applyGraphics(forceRecompile);
+    if (this.ctx.setNpcCount) this.ctx.setNpcCount(this.state.npcCount);
+    if (this.ctx.setCarCount) this.ctx.setCarCount(this.state.carCount);
     const vw = this.ctx.voxelWorld;
     if (vw && vw._currentSeason !== this.state.season) this._applySeason();
     else this._applyWeather();
@@ -977,19 +1043,19 @@ export class GraphicsSettings {
     const s = this.state;
     const pill = p.querySelector('#cpm-preset-pill');
     pill.textContent = PRESET_NAMES[s.preset] || 'ÖZEL';
-    pill.classList.toggle('ultra', s.preset === 'ultra');
+    pill.classList.toggle('ultra', s.preset === 'veryHigh');
     p.querySelector('#cpm-preset-val').textContent = PRESET_NAMES[s.preset] || 'ÖZEL';
     p.querySelectorAll('[data-preset]').forEach(b => {
       const act = b.dataset.preset === s.preset;
-      b.classList.toggle('active', act && s.preset !== 'ultra');
-      b.classList.toggle('active-gold', act && s.preset === 'ultra');
+      b.classList.toggle('active', act && s.preset !== 'veryHigh');
+      b.classList.toggle('active-gold', act && s.preset === 'veryHigh');
     });
 
     p.querySelectorAll('.cpm-opt-btn[data-key]').forEach(b => {
       const key = b.dataset.key;
       let act = String(s[key]) === b.dataset.val;
       if (key === 'timeMode' && s.autoCycle) act = false;
-      const gold = act && b.dataset.val === 'ultra';
+      const gold = act && b.dataset.val === 'veryHigh';
       b.classList.toggle('active', act && !gold);
       b.classList.toggle('active-gold', gold);
     });
@@ -1011,6 +1077,14 @@ export class GraphicsSettings {
     if (distInp) distInp.value = String(s.drawDistance);
     const distVal = p.querySelector('#cpm-val-drawDistance');
     if (distVal) distVal.textContent = `${s.drawDistance} m`;
+    const npcInp = p.querySelector('input[data-key="npcCount"]');
+    if (npcInp) npcInp.value = String(s.npcCount);
+    const npcVal = p.querySelector('#cpm-val-npcCount');
+    if (npcVal) npcVal.textContent = `${Math.round(s.npcCount)}`;
+    const carInp = p.querySelector('input[data-key="carCount"]');
+    if (carInp) carInp.value = String(s.carCount);
+    const carVal = p.querySelector('#cpm-val-carCount');
+    if (carVal) carVal.textContent = `${Math.round(s.carCount)}`;
     const fovInp = p.querySelector('input[data-key="fov"]');
     if (fovInp) fovInp.value = String(s.fov);
     p.querySelector('#cpm-val-fov').textContent = `${s.fov}°`;

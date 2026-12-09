@@ -1108,5 +1108,9 @@ export class VoxelWorld {
     this.parkedCars = [];
     this.marketCats = [];
     this.dogs = [];
+    this.policeActors = [];
+    this.robberyZones = [];
+    this.bankCurbs = [];
+    this.showcaseNPCs = [];
   }
 }

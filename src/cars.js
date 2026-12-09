@@ -11,7 +11,7 @@ const BRIDGE_Y = 0.5; // köprü tabliyesi artık zeminle aynı hizada (üst yü
 // ya da sağa/sola yuvarlak bir yayla dönerler; yolun ucunda U dönüşü yaparlar. Dokuz tür (bkz. carmodels.js).
 // İçlerinde sürücü görünür. Hasar bölgeseldir (ön/arka/sol/sağ); ön bölge parçalanınca araç durup dumanlanır.
 // ─────────────────────────────────────────────────────────────────────────────
-const CAR_COUNT = 20;
+const CAR_COUNT = 6;
 const U = 0.75;                      // eski birim -> metre
 const TURN_R = 4.2;                  // dönüş yarıçapı (m)
 const COLORS = [0xdc2626, 0xf59e0b, 0xfacc15, 0x2563eb, 0x16a34a, 0xf3f4f6, 0x111827, 0x9333ea, 0xf97316, 0x06b6d4, 0xe11d48, 0x84cc16];
@@ -32,11 +32,34 @@ export class CarManager {
     this.cars = []; this.nodes = new Map(); this.edges = []; this.respawn = [];
     this.player = new THREE.Vector3(); this.hitCooldown = 0;
     this.driven = null;
+    this.maxCars = CAR_COUNT;
+    this.frozen = false;
+  }
+
+  setMaxCars(n) {
+    this.maxCars = Math.max(1, Math.min(30, Math.round(n)));
+    if (this.frozen || !this.edges || this.edges.length === 0) return;
+    const isAI = c => c !== this.driven && !c.permanent && (c.state === 'drive' || c.state === 'bank_park');
+    let ai = this.cars.filter(isAI);
+    while (ai.length > this.maxCars) {
+      const rem = ai.pop();
+      this.scene.remove(rem.g);
+      const idx = this.cars.indexOf(rem);
+      if (idx >= 0) this.cars.splice(idx, 1);
+    }
+    let guard = 0;
+    while (this.cars.filter(isAI).length < this.maxCars && guard++ < 40) {
+      if (!this._spawn()) break;
+    }
   }
 
   // ── Yol ağı ──
   build() {
     this.clear();
+    if (this.frozen) {
+      for (const p of this.vw.parkedCars || []) this._addParked(p);
+      return;
+    }
     // Yollar cityplan.js'ten gelir (asfalt boyama ile aynı tanım): her yolun iki ucu başka bir yola ya da göbeğe bağlanır
     this.roads = graphRoads().map((r, i) => ({ id: i, name: r.name, a: r.a, b: r.b, lanes: r.lanes, off: r.off, noMerge: r.noMerge }));
 
@@ -77,7 +100,7 @@ export class CarManager {
     });
     // Trafik ışıklı kavşaklar: düğüme sinyal bağlanır (traffic.js). Işıklı yere yaklaşan araç kırmızıda/sarıda durma çizgisinde bekler.
     for (const sg of this.vw.signals || []) { const n = this.nodes.get(key(sg.x * U, sg.z * U)); if (n) n.signal = sg; }
-    while (this.cars.length < CAR_COUNT) if (!this._spawn()) break;
+    while (this.cars.length < this.maxCars) if (!this._spawn()) break;
     for (const p of this.vw.parkedCars || []) this._addParked(p);   // seviyenin sabit park etmiş arabaları (ör. villanın kırmızı spor arabası)
   }
 
@@ -106,6 +129,7 @@ export class CarManager {
       car.target = rnd(car.T.speed[0], car.T.speed[1]);
       car.state = 'drive';
       car.permanent = false;
+      this._chooseNext(car);
       car.g.traverse(o => { if (o.userData && o.userData.person) o.visible = true; });
     }
   }
@@ -203,6 +227,8 @@ export class CarManager {
   }
 
   _beginTurn(car) {
+    if (!car.next) this._chooseNext(car);
+    if (!car.next) return;
     const e = car.edge, nx = car.next, n = e.to;
     const P0 = this._lanePoint(e, e.len - TURN_R, car.lane);
     const P2 = this._lanePoint(nx, Math.min(TURN_R, nx.len * 0.45), car.nextLane);
@@ -327,7 +353,6 @@ export class CarManager {
       cx += wp.x; cy += wp.y; cz += wp.z; n++;
     }
     if (n && this.ps.createSpark) this.ps.createSpark(new THREE.Vector3(cx / n, cy / n, cz / n));
-    sound.playBlockHit();
   }
 
   _ironDamage(car, name, amt) {
@@ -360,7 +385,6 @@ export class CarManager {
 
   _disable(car) {
     car.state = 'stopped'; car.life = 0; car.speed = 0;
-    sound.playBlockHit();
     if (this.onScore) this.onScore(150, '+150 ARABA DURDURULDU!');
   }
 
@@ -395,7 +419,7 @@ export class CarManager {
 
   // ── Güncelleme ──
   update(dt, playerPos) {
-    if (this.cars.length === 0 && !this.driven) return;
+    if (this.frozen || (this.cars.length === 0 && !this.driven)) return;
     if (!this.driven && playerPos) this.player.copy(playerPos);
     this.blinkT = (this.blinkT || 0) + dt;
     const phase = Math.floor(this.blinkT * 5) % 2 === 0;
@@ -405,7 +429,14 @@ export class CarManager {
     }
     this._collide(dt);
     this.hitCooldown -= dt;
-    for (let i = this.respawn.length - 1; i >= 0; i--) { this.respawn[i] -= dt; if (this.respawn[i] <= 0) { this.respawn.splice(i, 1); this._spawn(); } }
+    for (let i = this.respawn.length - 1; i >= 0; i--) {
+      this.respawn[i] -= dt;
+      if (this.respawn[i] <= 0) {
+        this.respawn.splice(i, 1);
+        const aiCount = this.cars.filter(c => c !== this.driven && !c.permanent && (c.state === 'drive' || c.state === 'bank_park')).length;
+        if (aiCount < this.maxCars) this._spawn();
+      }
+    }
 
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const car = this.cars[i];
@@ -432,6 +463,9 @@ export class CarManager {
         // Kilitlenme çözücü: kavşakta birbirini bekleyen araçlar 15 sn'den uzun kıpırdamazsa kaldırılır ve yeniden doğar
         car.stuckT = car.speed < 0.3 && !this._personAhead(car) && !car.atSignal ? (car.stuckT || 0) + dt : 0;
         if (car.stuckT > 15) { this.scene.remove(car.g); this.cars.splice(i, 1); this.respawn.push(1); continue; }
+      }
+      else if (car.state === 'bank_park') {
+        this._updateBankPark(car, dt);
       }
       else if (car.state === 'parked') { car.life += dt; if (car.life > 150 && !car.permanent) { this.scene.remove(car.g); this.cars.splice(i, 1); this.respawn.push(3); continue; } }
       else {
@@ -582,6 +616,91 @@ export class CarManager {
 
     // Yükseklik ve eğim: yol yüzeyi (köprüde tabliye, rampada eğim)
     this._place(car, dt, -Math.atan2(car.fwd.z, car.fwd.x));
+
+    // Banka kenarı durağı kontrolü: kenar şeride yanaşır (yolu kapatmaz), kapıyı açıp müşteri indirir
+    if (car.bankCooldown > 0) car.bankCooldown -= dt;
+    else if (!car.turn && !car.edge.road.ring && this.vw.bankCurbs && this.vw.bankCurbs.length) {
+      car.bankCheckT = (car.bankCheckT || 0) - dt;
+      if (car.bankCheckT <= 0) {
+        car.bankCheckT = 2.5;
+        for (const curb of this.vw.bankCurbs) {
+          if (this.cars.some(o => o.state === 'bank_park' && o.bankPark && o.bankPark.curb === curb)) continue;
+          const dx = curb.x - car.pos.x, dz = curb.z - car.pos.z;
+          const dist = Math.hypot(dx, dz);
+          const ahead = dx * car.fwd.x + dz * car.fwd.z;
+          if (dist < 14 && ahead > 2 && Math.random() < 0.45) {
+            // Banka kapısına yakın olan sağ veya sol kapıyı seç
+            const right = [-car.fwd.z, car.fwd.x];
+            const toBank = (curb.entryX - curb.x) * right[0] + (curb.entryZ - curb.z) * right[1];
+            const useRight = toBank >= 0;
+            car.state = 'bank_park';
+            car.bankPark = {
+              curb,
+              phase: 'approach',
+              t: 0,
+              startPos: car.pos.clone(),
+              parkPos: new THREE.Vector3(curb.x, car.pos.y, curb.z),
+              useRight,
+              doorPivot: useRight ? car.g.userData.rightDoorPivot : car.g.userData.leftDoorPivot,
+              savedHeading: Math.atan2(car.fwd.z, car.fwd.x)
+            };
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  _updateBankPark(car, dt) {
+    const bp = car.bankPark;
+    if (!bp) { car.state = 'drive'; return; }
+    bp.t += dt;
+    const sign = bp.useRight ? 1 : -1;
+    if (bp.phase === 'approach') {
+      const u = Math.min(1, bp.t / 1.4);
+      const s = u * u * (3 - 2 * u);
+      car.pos.lerpVectors(bp.startPos, bp.parkPos, s);
+      car.speed = (1 - u) * 5;
+      this._place(car, dt, -bp.savedHeading);
+      if (u >= 1) { bp.phase = 'open'; bp.t = 0; car.speed = 0; }
+    } else if (bp.phase === 'open') {
+      const u = Math.min(1, bp.t / 0.75);
+      if (bp.doorPivot) bp.doorPivot.rotation.y = sign * (u * 1.05);
+      this._place(car, dt, -bp.savedHeading);
+      if (u >= 1) {
+        bp.phase = 'exit_npc';
+        bp.t = 0;
+        if (this.vw.npcs && this.vw.npcs.spawnBankVisitor) {
+          const right = [-car.fwd.z, car.fwd.x];
+          const sideSign = bp.useRight ? 1 : -1;
+          const px = car.pos.x + right[0] * (car.T.wid * 0.5 + 0.65) * sideSign;
+          const pz = car.pos.z + right[1] * (car.T.wid * 0.5 + 0.65) * sideSign;
+          this.vw.npcs.spawnBankVisitor({ x: px, y: car.pos.y, z: pz }, { x: bp.curb.entryX, z: bp.curb.entryZ });
+        }
+      }
+    } else if (bp.phase === 'exit_npc') {
+      this._place(car, dt, -bp.savedHeading);
+      if (bp.t >= 0.85) { bp.phase = 'close'; bp.t = 0; }
+    } else if (bp.phase === 'close') {
+      const u = Math.min(1, bp.t / 0.7);
+      if (bp.doorPivot) bp.doorPivot.rotation.y = sign * ((1 - u) * 1.05);
+      this._place(car, dt, -bp.savedHeading);
+      if (u >= 1) {
+        if (bp.doorPivot) bp.doorPivot.rotation.y = 0;
+        bp.phase = 'rejoin'; bp.t = 0;
+      }
+    } else if (bp.phase === 'rejoin') {
+      const u = Math.min(1, bp.t / 1.1);
+      const s = u * u * (3 - 2 * u);
+      car.pos.lerpVectors(bp.parkPos, bp.startPos, s);
+      car.speed = u * 6;
+      this._place(car, dt, -bp.savedHeading);
+      if (u >= 1) {
+        car.bankCooldown = 45;
+        car.bankPark = null;
+        car.state = 'drive';
+      }
+    }
   }
 
   // ── ARAÇ-ARAÇ ÇARPIŞMASI ──
@@ -613,7 +732,6 @@ export class CarManager {
         });
         const mid = new THREE.Vector3((a.pos.x + b.pos.x) / 2, Math.max(a.pos.y, b.pos.y) + 0.7, (a.pos.z + b.pos.z) / 2);
         if (this.ps.createSpark) { this.ps.createSpark(mid); this.ps.createSpark(mid); }
-        sound.playBlockHit();
       }
     }
   }
@@ -622,7 +740,7 @@ export class CarManager {
   nearestEnterable(pos, maxDist = 4.5) {
     let best = null, bd = maxDist;
     for (const c of this.cars) {
-      if (c.state !== 'drive' && c.state !== 'parked') continue;
+      if (c.state !== 'drive' && c.state !== 'parked' && c.state !== 'bank_park') continue;
       const d = Math.hypot(c.pos.x - pos.x, c.pos.z - pos.z);
       if (d < bd && Math.abs(c.pos.y - pos.y) < 3) { bd = d; best = c; }
     }
@@ -631,10 +749,11 @@ export class CarManager {
 
   enter(car) {
     this.driven = car;
+    if (car.bankPark && car.bankPark.doorPivot) car.bankPark.doorPivot.rotation.y = 0;
+    car.bankPark = null;
     car.state = 'driven'; car.turn = null; car.speed = Math.max(0, Math.min(car.speed, 6));
     car.heading = Math.atan2(car.fwd.z, car.fwd.x);
-    car.g.traverse(o => { if (o.userData.person) o.visible = false; });   // sürücü inerken kaybolur
-    sound.playBlockHit();
+    car.g.traverse(o => { if (o.userData.person) o.visible = false; });
   }
 
   // Oyuncuyu arabanın soluna indirir; araba park halinde kalır
@@ -662,8 +781,20 @@ export class CarManager {
 
     const steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     const sa = 0.62 / (1 + Math.abs(car.speed) / 11);
+    const prevHeading = car.heading;
     car.heading += steer * car.speed * Math.tan(sa) / (T.len * 0.62) * dt;
+    car.lastHeadingDelta = car.heading - prevHeading;
     car.fwd.set(Math.cos(car.heading), 0, Math.sin(car.heading));
+
+    // İç kabin animasyonu: direksiyon simidi ve el freni kolu
+    if (car.g.userData.steeringWheel) {
+      const targetSW = -steer * 0.72;
+      car.g.userData.steeringWheel.rotation.z += (targetSW - car.g.userData.steeringWheel.rotation.z) * Math.min(1, dt * 12);
+    }
+    if (car.g.userData.handbrake) {
+      const targetHB = input.jump ? 0.58 : 0.22;
+      car.g.userData.handbrake.rotation.z += (targetHB - car.g.userData.handbrake.rotation.z) * Math.min(1, dt * 14);
+    }
 
     // Çarpışma: ön/arka köşeler binaya, kara dışına ya da dik yamaca çarparsa durur
     const dir = Math.sign(car.speed) || 1, half = T.len / 2 + 0.25;

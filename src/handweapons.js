@@ -25,7 +25,7 @@ const GUNS = {
 };
 // Şarjör kapasitesi ve şarjör değiştirme süresi (sn). Minigun ve diğer silahlar sınırsızdır.
 const MAG_SIZE = { pistol: 12, shotgun: 6, ak47: 30, sniper: 5 };
-const RELOAD_TIME = { pistol: 1.4, shotgun: 2.4, ak47: 1.9, sniper: 2.2 };
+const RELOAD_TIME = { pistol: 2.2, shotgun: 2.4, ak47: 2.5, sniper: 2.2 };
 const WEAPON_KIND = { 1: 'minigun', 5: 'pistol', 6: 'shotgun', 7: 'ak47', 8: 'sniper' };
 const SABER_SWING_TIME = 0.42;
 const SABER_REACH = 3.2;       // metre: kılıç etkisi
@@ -224,10 +224,31 @@ export class HandWeapons {
     flash.position.z = -0.98;
     flash.visible = false;
 
-    g.add(barrels, shroud, flash);
-    g.position.set(0.28, -0.3, -0.7);
+    // Aşağı sarkan 8 halkalı fiziksel pirinç mermi şeridi (1. şahıs kamerada net görünür, sağ-sol ve yürümede sallanır)
+    const beltRoot = new THREE.Group();
+    beltRoot.position.set(-0.14, -0.04, -0.10);
+    const beltLinks = [];
+    let beltParent = beltRoot;
+    const shellGeo = new THREE.CylinderGeometry(0.015, 0.016, 0.068, 7);
+    const clipGeo = new THREE.BoxGeometry(0.032, 0.022, 0.022);
+    for (let li = 0; li < 8; li++) {
+      const link = new THREE.Group();
+      link.position.set(0, li === 0 ? 0 : -0.036, 0);
+      const shell = new THREE.Mesh(shellGeo, brass);
+      shell.rotation.z = Math.PI / 2;
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.016, 0.016), steel);
+      tip.position.set(0.038, 0, 0);
+      const clip = new THREE.Mesh(clipGeo, dark);
+      link.add(shell, tip, clip);
+      beltParent.add(link);
+      beltLinks.push({ group: link, ax: 0, vx: 0, az: 0, vz: 0 });
+      beltParent = link;
+    }
+
+    g.add(barrels, shroud, flash, beltRoot);
+    g.position.set(0.28, -0.23, -0.7);
     this.root.add(g);
-    return { g, barrels, flash };
+    return { g, barrels, flash, beltLinks };
   }
 
   // Elde görünen modeller: yalnız seçili silah
@@ -246,11 +267,11 @@ export class HandWeapons {
   // Sağ el minigunu (tekli minigun ve çift minigunun sağ eli) + sol el minigunu (yalnız çift minigunda; sağın aynası)
   _buildMinigun() {
     const r = this._makeMinigun();
-    this.minigunModel = r.g; this.barrels = r.barrels; this.minigunFlash = r.flash;
+    this.minigunModel = r.g; this.barrels = r.barrels; this.minigunFlash = r.flash; this.minigunBelt1 = r.beltLinks;
     const l = this._makeMinigun();
     l.g.scale.x = -1;                       // ayna: iki silah simetrik durur
     l.g.visible = false;
-    this.minigunModel2 = l.g; this.barrels2 = l.barrels; this.minigunFlash2 = l.flash;
+    this.minigunModel2 = l.g; this.barrels2 = l.barrels; this.minigunFlash2 = l.flash; this.minigunBelt2 = l.beltLinks;
   }
 
   _buildSaber() {
@@ -344,9 +365,8 @@ export class HandWeapons {
         B(0.06, 0.06, 0.26, dark, 0, -0.01, -0.04),
         B(0.035, 0.08, 0.10, dark, 0, -0.07, -0.02), // Korkuluk
         B(0.018, 0.05, 0.02, steel, 0, -0.06, -0.01), // Tetik
-        // Ergonomik polimer kabza ve şarjör taban pedi
-        B(0.062, 0.20, 0.10, blackPoly, 0, -0.14, 0.06),
-        B(0.066, 0.03, 0.11, dark, 0, -0.24, 0.07)
+        // Ergonomik polimer kabza ve çıkarılabilir tabanca şarjörü
+        B(0.062, 0.20, 0.10, blackPoly, 0, -0.14, 0.06)
       ], [0.26, -0.22, -0.5]),
 
       // 6: POMPALI TÜFEK / SHOTGUN (Çift namlu/şarjör tüpü, ahşap kurma kolu, ahşap kundak, tetik grubu)
@@ -389,9 +409,6 @@ export class HandWeapons {
         B(0.025, 0.08, 0.04, dark, 0, 0.08, -0.84),
         // Ahşap el kundağı (Üst ve alt koruma)
         B(0.075, 0.09, 0.32, walnut, 0, 0.045, -0.42),
-        // Kavisli 30 mermilik çelik şarjör (Curved banana magazine)
-        B(0.065, 0.24, 0.14, steel, 0, -0.16, -0.10),
-        B(0.063, 0.08, 0.08, dark, 0, -0.26, -0.06),
         // Eğimli polimer tabanca kabzası
         B(0.06, 0.18, 0.09, blackPoly, 0, -0.14, 0.08),
         // Tetik grubu
@@ -420,14 +437,64 @@ export class HandWeapons {
         // Dürbün ayar taretleri (Windage & Elevation knobs)
         B(0.095, 0.035, 0.035, steel, 0, 0.14, -0.12),
         B(0.035, 0.095, 0.035, steel, 0, 0.14, -0.12),
-        // Kurma kolu (Bolt handle)
-        B(0.12, 0.03, 0.03, steel, 0.06, 0.05, 0.02),
         // Yanak dayamalı ceviz ahşap / taktik dipçik
         B(0.065, 0.14, 0.38, walnut, 0, -0.05, 0.42),
         B(0.07, 0.06, 0.22, dark, 0, 0.04, 0.38), // Yanak yastığı
         B(0.07, 0.15, 0.04, blackPoly, 0, -0.05, 0.61) // Kauçuk dipçik pedi
       ], [0.25, -0.24, -0.5])
     };
+
+    // Tabanca ayrılabilir şarjör grubu (tutma yerinin altında hizalı)
+    const mkPistolMag = () => {
+      const mg = new THREE.Group();
+      mg.add(B(0.044, 0.16, 0.076, steel, 0, 0.08, 0));
+      mg.add(B(0.066, 0.032, 0.11, dark, 0, -0.006, 0.004));
+      mg.add(B(0.032, 0.016, 0.05, gold, 0, 0.165, -0.005));
+      mg.position.set(0, -0.24, 0.066);
+      return mg;
+    };
+    this.pistolMag = mkPistolMag();
+    this.pistolMagFresh = mkPistolMag();
+    this.pistolMagFresh.visible = false;
+    this.gunModels[5].add(this.pistolMag, this.pistolMagFresh);
+
+    // AK-47 ayrılabilir kavisli şarjör grubu (gövdenin hemen altında, kütle merkezi (0,0,0) civarında)
+    const mkAkMag = () => {
+      const mg = new THREE.Group();
+      mg.add(B(0.065, 0.24, 0.14, steel, 0, 0, 0));
+      mg.add(B(0.063, 0.08, 0.08, dark, 0, -0.10, 0.04));
+      mg.add(B(0.04, 0.02, 0.09, gold, 0, 0.125, 0));
+      mg.position.set(0, -0.16, -0.10);
+      return mg;
+    };
+    this.akMag = mkAkMag();
+    this.akMagFresh = mkAkMag();
+    this.akMagFresh.visible = false;
+    this.gunModels[7].add(this.akMag, this.akMagFresh);
+
+    // Sniper hareketli kurma kolu + fırlayan pirinç kovan
+    const boltPivot = new THREE.Group();
+    boltPivot.position.set(0.04, 0.05, 0.02);
+    boltPivot.add(B(0.11, 0.028, 0.028, steel, 0.04, 0, 0));
+    boltPivot.add(B(0.038, 0.038, 0.038, dark, 0.095, 0, 0));
+    this.gunModels[8].add(boltPivot);
+    this.sniperBolt = boltPivot;
+    this.sniperBoltT = 0;
+    this.sniperShell = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.065, 8), gold);
+    this.sniperShell.visible = false;
+    this.root.add(this.sniperShell);
+
+    // Şarjör değiştirme animasyonu için sol el (el + ceket kolu)
+    const handG = new THREE.Group();
+    const skinMat = pbrMat(0xf1c27d, 0.65, 0.05);
+    const sleeveMat = pbrMat(0x1f2937, 0.72, 0.05);
+    handG.add(new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.085, 0.11), skinMat));
+    const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.095, 0.24), sleeveMat);
+    cuff.position.set(-0.02, -0.04, 0.17);
+    handG.add(cuff);
+    handG.visible = false;
+    this.root.add(handG);
+    this.reloadHand = handG;
   }
 
   setBombModel(i) {
@@ -548,6 +615,7 @@ export class HandWeapons {
       if (this.reloading.t >= this.reloading.dur) {
         this.mag[this.reloading.kind] = MAG_SIZE[this.reloading.kind];
         this.reloading = null;
+        this._resetMagVisuals();
         this._ammoChanged();
       }
     }
@@ -573,8 +641,12 @@ export class HandWeapons {
     if (this.gunModels[this.current]) {
       const g = this.gunModels[this.current];
       g.position.set(0.26 + swayX, -0.23 - swayY - drop, -0.52 + this.kick * 0.1);
-      g.rotation.x = this.kick * 0.08;
+      g.rotation.set(this.kick * 0.08, 0, 0);
+      this._updateGunReloadAnim(g);
+    } else if (this.reloadHand) {
+      this.reloadHand.visible = false;
     }
+    this._updateSniperBoltAndShell(dt);
     if (this.current === 7 && this.fireHeld) this.fireGun('ak47');
 
     // Minigun (1) ve çift minigun (9): basılı tutunca namlular dönmeye başlar, hızlanınca ateş eder.
@@ -587,10 +659,14 @@ export class HandWeapons {
     this.barrels.rotation.z = this.barrelAngle;
     this.barrels2.rotation.z = this.barrelAngle;
     const mgX = dual ? 0.36 : 0.28;
-    this.minigunModel.position.set(mgX + swayX, -0.3 - swayY - drop, -0.7 + this.kick * 0.05);
-    this.minigunModel2.position.set(-mgX + swayX, -0.3 - swayY - drop, -0.7 + this.kick * 0.05);
+    this.minigunModel.position.set(mgX + swayX, -0.23 - swayY - drop, -0.7 + this.kick * 0.05);
+    this.minigunModel2.position.set(-mgX + swayX, -0.23 - swayY - drop, -0.7 + this.kick * 0.05);
     this.minigunModel.rotation.z = (Math.random() - 0.5) * 0.01 * this.spin;
     this.minigunModel2.rotation.z = (Math.random() - 0.5) * 0.01 * this.spin;
+    if (mgOn) {
+      this._updateBeltPhysics(this.minigunBelt1, swayX, swayY, dt, 1);
+      if (dual) this._updateBeltPhysics(this.minigunBelt2, swayX, swayY, dt, -1);
+    }
     this.minigunFlash.visible = this.flashTimer > 0;
     this.minigunFlash2.visible = dual && this.flashTimer > 0;
     if (mgOn && this.fireHeld && this.spin > 0.85) {
@@ -870,6 +946,194 @@ export class HandWeapons {
     if (o.sound === 'every' || (this._soundSkip = !this._soundSkip)) sound.playGunShot(o.kind);
   }
 
+  _resetMagVisuals() {
+    if (this.pistolMag) {
+      this.pistolMag.position.set(0, -0.24, 0.066);
+      this.pistolMag.rotation.set(0, 0, 0);
+      this.pistolMag.visible = true;
+    }
+    if (this.pistolMagFresh) {
+      this.pistolMagFresh.position.set(0, -0.24, 0.066);
+      this.pistolMagFresh.rotation.set(0, 0, 0);
+      this.pistolMagFresh.visible = false;
+    }
+    if (this.akMag) {
+      this.akMag.position.set(0, -0.16, -0.10);
+      this.akMag.rotation.set(0, 0, 0);
+      this.akMag.visible = true;
+    }
+    if (this.akMagFresh) {
+      this.akMagFresh.position.set(0, -0.16, -0.10);
+      this.akMagFresh.rotation.set(0, 0, 0);
+      this.akMagFresh.visible = false;
+    }
+    if (this.reloadHand) this.reloadHand.visible = false;
+  }
+
+  _updateGunReloadAnim(g) {
+    if (!this.reloading || (this.reloading.kind !== 'pistol' && this.reloading.kind !== 'ak47')) {
+      this._resetMagVisuals();
+      return;
+    }
+    const kind = this.reloading.kind;
+    const u = Math.max(0, Math.min(1, this.reloading.t / this.reloading.dur));
+    g.rotation.z += Math.sin(u * Math.PI) * 0.34;
+    g.rotation.x += Math.sin(u * Math.PI) * 0.14;
+    this.reloadHand.visible = true;
+
+    let hx = -0.26, hy = -0.40, hz = 0.08;
+    if (kind === 'pistol') {
+      const seatY = -0.24, seatZ = 0.066;
+      if (u < 0.14) {
+        const v = u / 0.14;
+        hx = lerp(-0.24, 0, v); hy = lerp(-0.42, seatY, v); hz = lerp(0.14, seatZ, v);
+        this.pistolMag.position.set(0, seatY, seatZ);
+        this.pistolMag.rotation.set(0, 0, 0);
+        this.pistolMag.visible = true; this.pistolMagFresh.visible = false;
+      } else if (u < 0.28) {
+        const v = (u - 0.14) / 0.14;
+        const py = seatY - 0.14 * v;
+        this.pistolMag.position.set(0, py, seatZ);
+        this.pistolMag.rotation.set(0, 0, 0);
+        hx = 0; hy = py; hz = seatZ;
+      } else if (u < 0.62) {
+        const v = (u - 0.28) / 0.34;
+        // Kameranın görüş açısında kalarak havaya minik dönen atış
+        const tossX = -0.15 * Math.sin(v * Math.PI);
+        const tossY = (seatY - 0.12) + Math.sin(v * Math.PI) * 0.45;
+        this.pistolMag.position.set(tossX, tossY, -0.02);
+        this.pistolMag.rotation.set(v * Math.PI * 3.0, 0, v * Math.PI * 0.5);
+        hx = -0.11; hy = seatY - 0.12; hz = 0.04;
+      } else if (u < 0.74) {
+        const v = (u - 0.62) / 0.12;
+        if (v < 0.75) {
+          this.pistolMag.visible = true; this.pistolMagFresh.visible = false;
+          const cy = lerp(seatY - 0.12, -0.44, v / 0.75);
+          const cx = lerp(-0.07, -0.26, v / 0.75);
+          this.pistolMag.position.set(cx, cy, lerp(0.04, 0.14, v / 0.75));
+          hx = cx; hy = cy; hz = 0.10;
+        } else {
+          this.pistolMag.visible = false; this.pistolMagFresh.visible = true;
+          this.pistolMagFresh.position.set(-0.26, -0.44, 0.14);
+          hx = -0.26; hy = -0.44; hz = 0.14;
+        }
+      } else if (u < 0.88) {
+        const v = (u - 0.74) / 0.14;
+        this.pistolMag.visible = false; this.pistolMagFresh.visible = true;
+        hx = lerp(-0.26, 0, v); hy = lerp(-0.44, seatY - 0.14, v); hz = lerp(0.14, seatZ, v);
+        this.pistolMagFresh.position.set(hx, hy, hz);
+        this.pistolMagFresh.rotation.set(0, 0, 0);
+      } else {
+        const v = (u - 0.88) / 0.12;
+        this.pistolMag.visible = false; this.pistolMagFresh.visible = true;
+        const insY = lerp(seatY - 0.14, seatY, Math.min(1, v * 1.4));
+        this.pistolMagFresh.position.set(0, insY, seatZ);
+        if (v < 0.7) { hx = 0; hy = insY; hz = seatZ; }
+        else { const d = (v - 0.7) / 0.3; hx = lerp(0, -0.24, d); hy = lerp(insY, -0.42, d); hz = lerp(seatZ, 0.14, d); }
+      }
+    } else {
+      const seatY = -0.16, seatZ = -0.10;
+      const grabX = 0, grabY = -0.22, grabZ = -0.08;
+      if (u < 0.14) {
+        const v = u / 0.14;
+        hx = lerp(-0.26, grabX, v); hy = lerp(-0.40, grabY, v); hz = lerp(0.10, grabZ, v);
+        this.akMag.position.set(0, seatY, seatZ); this.akMag.rotation.set(0, 0, 0);
+        this.akMag.visible = true; this.akMagFresh.visible = false;
+      } else if (u < 0.28) {
+        const v = (u - 0.14) / 0.14;
+        this.akMag.position.set(0, seatY - 0.15 * v, seatZ - 0.03 * v);
+        this.akMag.rotation.set(-0.25 * v, 0, 0);
+        hx = 0; hy = grabY - 0.15 * v; hz = grabZ - 0.03 * v;
+      } else if (u < 0.62) {
+        const v = (u - 0.28) / 0.34;
+        const arc = Math.sin(v * Math.PI);
+        const mx = -0.15 * arc, my = (seatY - 0.14) + arc * 0.42, mz = seatZ - 0.05;
+        this.akMag.position.set(mx, my, mz);
+        this.akMag.rotation.set(v * Math.PI * 3.0, 0, v * Math.PI * 0.45);
+        hx = -0.12; hy = grabY - 0.13; hz = grabZ - 0.02;
+      } else if (u < 0.74) {
+        const v = (u - 0.62) / 0.12;
+        if (v < 0.75) {
+          this.akMag.visible = true; this.akMagFresh.visible = false;
+          const k = v / 0.75;
+          this.akMag.position.set(lerp(-0.08, -0.24, k), lerp(seatY - 0.15, -0.44, k), lerp(seatZ - 0.03, 0.04, k));
+          hx = lerp(-0.08, -0.26, k); hy = lerp(grabY - 0.13, -0.44, k); hz = lerp(grabZ, 0.12, k);
+        } else {
+          this.akMag.visible = false; this.akMagFresh.visible = true;
+          this.akMagFresh.position.set(-0.24, -0.44, 0.04);
+          hx = -0.26; hy = -0.44; hz = 0.12;
+        }
+      } else if (u < 0.88) {
+        const v = (u - 0.74) / 0.14;
+        this.akMag.visible = false; this.akMagFresh.visible = true;
+        this.akMagFresh.position.set(lerp(-0.24, 0, v), lerp(-0.44, seatY - 0.15, v), lerp(0.04, seatZ - 0.03, v));
+        this.akMagFresh.rotation.set(0, 0, 0);
+        hx = lerp(-0.26, grabX, v); hy = lerp(-0.44, grabY - 0.15, v); hz = lerp(0.12, grabZ - 0.03, v);
+      } else {
+        const v = (u - 0.88) / 0.12;
+        this.akMag.visible = false; this.akMagFresh.visible = true;
+        const p = Math.min(1, v * 1.4);
+        this.akMagFresh.position.set(0, lerp(seatY - 0.15, seatY, p), lerp(seatZ - 0.03, seatZ, p));
+        this.akMagFresh.rotation.set(lerp(-0.25, 0, p), 0, 0);
+        if (v < 0.7) { hx = grabX; hy = lerp(grabY - 0.15, grabY, p); hz = lerp(grabZ - 0.03, grabZ, p); }
+        else { const d = (v - 0.7) / 0.3; hx = lerp(grabX, -0.26, d); hy = lerp(grabY, -0.42, d); hz = lerp(grabZ, 0.12, d); }
+      }
+    }
+
+    this.reloadHand.position.set(hx, hy, hz).applyQuaternion(g.quaternion).add(g.position);
+    this.reloadHand.rotation.set(0.15, 0.35, -0.2);
+  }
+
+  _updateSniperBoltAndShell(dt) {
+    if (!this.sniperBolt || !this.sniperShell) return;
+    if (this.sniperBoltT <= 0 || this.current !== 8) {
+      this.sniperBolt.position.z = 0.02;
+      this.sniperBolt.rotation.z = 0;
+      this.sniperShell.visible = false;
+      return;
+    }
+    this.sniperBoltT += dt / 0.72;
+    const u = this.sniperBoltT;
+    if (u >= 1) {
+      this.sniperBoltT = 0;
+      this.sniperBolt.position.z = 0.02;
+      this.sniperBolt.rotation.z = 0;
+      this.sniperShell.visible = false;
+      return;
+    }
+    const pull = u < 0.45 ? u / 0.45 : (1 - (u - 0.45) / 0.55);
+    this.sniperBolt.position.z = 0.02 + pull * 0.10;
+    this.sniperBolt.rotation.z = pull > 0.1 ? 0.55 : 0;
+    if (u > 0.12 && u < 0.96) {
+      const sv = (u - 0.12) / 0.84;
+      this.sniperShell.visible = true;
+      this.sniperShell.position.set(0.28 + sv * 0.35, -0.20 + sv * 0.24 - sv * sv * 0.48, -0.48 + sv * 0.18);
+      this.sniperShell.rotation.set(sv * 14, sv * 8, sv * 12);
+    } else {
+      this.sniperShell.visible = false;
+    }
+  }
+
+  _updateBeltPhysics(links, swayX, swayY, dt, sign = 1) {
+    if (!links || !links.length) return;
+    const dts = Math.min(dt, 0.04);
+    const fxZ = ((-this.mx * 0.028) - swayX * 16 + (this.spin * (Math.random() - 0.5) * 0.18)) * sign;
+    const fxX = (this.my * 0.020) - swayY * 12 + this.spin * 0.08;
+    for (let i = 0; i < links.length; i++) {
+      const L = links[i];
+      const w = 1 + i * 0.15;
+      const azT = fxZ * w, axT = fxX * w;
+      L.vz += (azT - 26 * L.az) * dts;
+      L.vx += (axT - 26 * L.ax) * dts;
+      L.vz *= Math.exp(-5.5 * dts);
+      L.vx *= Math.exp(-5.5 * dts);
+      L.az = THREE.MathUtils.clamp(L.az + L.vz * dts, -0.42, 0.42);
+      L.ax = THREE.MathUtils.clamp(L.ax + L.vx * dts, -0.38, 0.38);
+      L.group.rotation.z = L.az;
+      L.group.rotation.x = L.ax;
+    }
+  }
+
   // Tek atış silahlar (tabanca, pompalı, sniper) ve otomatik AK-47 buradan ateşler
   fireGun(kind) {
     const o = GUNS[kind];
@@ -881,7 +1145,7 @@ export class HandWeapons {
     for (let i = 0; i < pellets; i++) this._fireMinigunBullet(null, i === 0 ? o : { ...o, sound: 'none' });
     this.kick = Math.min(1, (o.kick || 0.5));
     this.flashTimer = 0.05;
-    if (kind === 'sniper' && this.scoped === false) { /* kalkandan atış: geniş saçılma */ }
+    if (kind === 'sniper') this.sniperBoltT = 0.001;
     this.mag[kind]--;
     if (this.mag[kind] <= 0) this.reload();                       // şarjör boşaldı: otomatik değiştir
     else if (kind === 'shotgun') sound.playPump(0.4);             // pompalıda her atıştan sonra sürgü
@@ -902,9 +1166,10 @@ export class HandWeapons {
   }
 
   _cancelReload() {
-    if (!this.reloading) return;
+    if (!this.reloading) { this._resetMagVisuals(); return; }
     if (this.reloading.audio) this.reloading.audio.cancel();
     this.reloading = null;
+    this._resetMagVisuals();
   }
 
   resetAmmo() {

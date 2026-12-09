@@ -26,7 +26,7 @@ export class DayNight {
     this.season = 'summer';      // 'summer' | 'autumn' | 'winter'
     this.weather = 'clear';      // 'clear' | 'snow' | 'rain' | 'fog'
     this.flareEnabled = false;   // BAŞLANGIÇTA KAPALI: parlama/lens flare yok (ayarlardan açılır)
-    this.lightingTier = 'classic'; // 'classic' | 'medium' | 'high' | 'ultra'
+    this.lightingTier = 'classic'; // 'classic' | 'ideal' | 'high' | 'veryHigh'
     this.drawDistance = 180;
     this.dayCol = new THREE.Color(0x78a7ff); this.duskCol = new THREE.Color(0xff9a5c); this.nightCol = new THREE.Color(0x050a1c);
     this.autumnDayCol = new THREE.Color(0xb8c4d4); this.winterDayCol = new THREE.Color(0xc9dcf0);
@@ -208,11 +208,11 @@ export class DayNight {
       }
     }
 
-    // Işıklandırma seviyesi: Klasik (düz, hafif gölge) -> Ultra (gerçekçi yüksek kontrast + gökyüzü/yer yansıması)
+    // Işıklandırma seviyesi: Normal/Kapalı -> Çok Yüksek
     const tier = this.lightingTier || 'classic';
-    const isUltra = tier === 'ultra';
+    const isUltra = tier === 'veryHigh' || tier === 'ultra';
     const isHigh = tier === 'high';
-    const isMed = tier === 'medium';
+    const isMed = tier === 'ideal' || tier === 'medium';
     const weatherDim = this.weather === 'rain' ? 0.68 : (this.weather === 'fog' ? 0.78 : (this.weather === 'snow' ? 0.88 : 1.0));
 
     if (this.ambient) {

@@ -963,7 +963,6 @@ export class PropManager {
         p.wz += (Math.random() - 0.5) * hit * 1.4;
         p.spin += (Math.random() - 0.5) * hit * 0.9;
       }
-      if (sound.playWoodHit) sound.playWoodHit();
       if (hit > 5.5 && this.vw.particleSystem && this.vw.particleSystem.createDust) {
         this.vw.particleSystem.createDust(p.pos.clone());
       }

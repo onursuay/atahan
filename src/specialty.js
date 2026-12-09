@@ -13,15 +13,15 @@ const bX = (u) => Math.round(1.5 * (u - 0.5)), bZ = bX;      // eski birim hücr
 export const SPECIAL_LOTS = [
   { id: 'bank-mavi', x: [-161, -137], z: [168, 191], kind: 'bank', theme: 'mavi' },
   { id: 'kule-nova', x: [-161, -137], z: [209, 231], kind: 'kule', theme: 'nova' },
-  { id: 'kule-apex', x: [-119, -97], z: [209, 231], kind: 'kule', theme: 'apex' },
-  { id: 'kule-vortex', x: [-79, -57], z: [209, 231], kind: 'kule', theme: 'vortex' },
+  { id: 'kule-apex', x: [-202, -180], z: [209, 231], kind: 'kule', theme: 'apex' },
+  { id: 'kule-vortex', x: [-60, -38], z: [209, 231], kind: 'kule', theme: 'vortex' },
   { id: 'burger', x: [-161, -137], z: [235, 257], kind: 'restoran', theme: 'burger' },
   { id: 'bank-turuncu', x: [-119, -97], z: [235, 257], kind: 'bank', theme: 'turuncu' },
   { id: 'pizza', x: [-79, -57], z: [235, 257], kind: 'restoran', theme: 'pizza' },
   { id: 'bank-yesil', x: [-161, -137], z: [-191, -168], kind: 'bank', theme: 'yesil' },
   { id: 'kule-atlas', x: [-161, -137], z: [-231, -209], kind: 'kule', theme: 'atlas' },
-  { id: 'kule-zenith', x: [-119, -97], z: [-231, -209], kind: 'kule', theme: 'zenith' },
-  { id: 'kule-cyber', x: [-79, -57], z: [-231, -209], kind: 'kule', theme: 'cyber' },
+  { id: 'kule-zenith', x: [-202, -180], z: [-231, -209], kind: 'kule', theme: 'zenith' },
+  { id: 'kule-cyber', x: [-60, -38], z: [-231, -209], kind: 'kule', theme: 'cyber' },
   { id: 'tavuk', x: [-161, -137], z: [-257, -235], kind: 'restoran', theme: 'tavuk' },
   { id: 'kebap', x: [-119, -97], z: [-257, -235], kind: 'restoran', theme: 'kebap' },
   { id: 'kahve', x: [-79, -57], z: [-257, -235], kind: 'restoran', theme: 'kahve' }
@@ -122,6 +122,27 @@ function bank(f, theme) {
   for (let u = u0 + 3; u < u1 - 2; u += 6) for (let d = d0 + 5; d < d1 - 3; d += 7) f.b(u, u, d, d, H, H, P.LAMP);                           // tavan lambaları
   // Çalışanlar: gişelerin arkasında iki memur ayakta; bir yönetici
   f.worker(u0 + 6, gy + 3, 2, f.yawOut(), 'stand', 'bank'); f.worker(u0 + 18, gy + 3, 2, f.yawOut(), 'stand', 'bank');
+  // Soygun bölgesi ve banka önü kenar park yeri
+  const world = f.world, gb = f.box;
+  world.robberyZones = world.robberyZones || [];
+  world.robberyZones.push({
+    kind: 'bank',
+    name: T.name,
+    bounds: { minX: gb.X0 * 0.5, maxX: gb.X1 * 0.5, minZ: gb.Z0 * 0.5, maxZ: gb.Z1 * 0.5 },
+    dropPos: { x: f.wx(mid, gy - 1), y: 1.6, z: f.wz(mid, gy - 1) },
+    reward: 25000,
+    robbed: false,
+    timer: 0
+  });
+  world.bankCurbs = world.bankCurbs || [];
+  world.bankCurbs.push({
+    x: f.wx(mid, 0) + f.out[0] * 4.2,
+    z: f.wz(mid, 0) + f.out[1] * 4.2,
+    entryX: f.wx(mid, 0),
+    entryZ: f.wz(mid, 0),
+    heading: Math.abs(f.out[1]) > 0.5 ? 0 : Math.PI / 2,
+    name: T.name
+  });
 }
 
 // ═══════════════════════════════ FAST-FOOD RESTORAN ═══════════════════════════════
