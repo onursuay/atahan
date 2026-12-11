@@ -33,6 +33,7 @@ export class MapSystem {
     this.panStart = { x: 0, z: 0 };
 
     this.activeWaypoint = null;
+    this.gpsPath = null; // [{x, z}, ...] Telefondan "Konum Bildir" ile çizilen kırmızı yol güzergahı
 
     this._createDOM();
     this._bindEvents();
@@ -892,53 +893,71 @@ export class MapSystem {
     }
 
     // ══════════════════════════════════════════════════════════
-    // 10. HARİTA ETİKETLERİ & NİRENGİ YAZILARI
+    // 10. HARİTA SİMGELERİ (Yazı karmaşası yok: net & şık ikonlar!)
     // ══════════════════════════════════════════════════════════
-    if (!isMini || zoom > 2.8) {
-      ctx.font = `bold ${Math.max(9, Math.round(11 * zoom))}px sans-serif`;
+    const drawIconBadge = (ico, wx, wz, bg = '#0f172a', border = '#38bdf8', r = 10) => {
+      const [ix, iz] = pt(wx, wz);
+      const rad = Math.max(7, Math.min(13, r * Math.max(0.75, zoom)));
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(ix, iz, rad, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = border; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.font = `${Math.round(rad * 1.15)}px sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(ico, ix, iz + 0.5);
+    };
 
-      const drawLabel = (text, wx, wz, col = '#ffffff', bg = 'rgba(15,23,42,0.88)') => {
-        const [lx, lz] = pt(wx, wz);
-        const tw = ctx.measureText(text).width;
-        ctx.fillStyle = bg;
-        ctx.fillRect(lx - tw / 2 - 4, lz - 8, tw + 8, 16);
-        ctx.strokeStyle = col; ctx.lineWidth = 1;
-        ctx.strokeRect(lx - tw / 2 - 4, lz - 8, tw + 8, 16);
-        ctx.fillStyle = col;
-        ctx.fillText(text, lx, lz);
-      };
-
-      drawLabel('🏙️ KÖRFEZKENT (BATI ŞEHİR)', -180, -36, '#38bdf8');
-      drawLabel('🌆 BOĞAZYAKA (DOĞU ŞEHİR)', 320, -180, '#facc15');
-      drawLabel('🕰️ KÖRFEZKENT SAAT KULESİ', -656, 386, '#fde047');
-      drawLabel('🚨 BOĞAZYAKA DENİZ FENERİ', 491, -322, '#ef4444');
-      drawLabel('🏘️ KRİSTAL VADİ SİTESİ (5 BLOK)', -378, 368, '#4ade80');
-      drawLabel('🏚️ GİZEMLİ KULÜBE', -466, 305, '#f87171');
-      drawLabel('✈️ ULUSLARARASI HAVALİMANI', -640, -420, '#c084fc');
-      drawLabel('🏠 BİZİM EVİMİZ & GARAJ', -110, 20, '#38bdf8');
-      drawLabel('🏙️ METROPOL ŞEHİR MERKEZİ', -180, 0, '#38bdf8');
-      drawLabel('🍔 RESTORANLAR & KEBAPÇI', -110, -180, '#f97316');
-      drawLabel('💻 TEKNO MARKET', -30, 30, '#38bdf8');
-      drawLabel('🏫 ŞEHİR OKULU & KOLEJ', 295, 205, '#facc15');
-      drawLabel('🏥 TIP MERKEZİ & HASTANE', 343, 86, '#38bdf8');
-      drawLabel('🌳 MERKEZ PARK', 419, 100, '#4ade80');
-      drawLabel('🏰 DAVID STERLING VİLLASI', 400, -100, '#fde047');
-      drawLabel('🏬 BÜYÜK AVM', 256, -66, '#fb7185');
-      drawLabel('🏢 SİLİNDİR KULELER', -81, 165, '#38bdf8');
-      drawLabel('🌉 ASMA BOĞAZ KÖPRÜSÜ', 92, 0, '#94a3b8');
-      drawLabel('🚕 TAKSİ DURAĞI', -82, 40, '#facc15');
-      drawLabel('🏖️ SAHİL VİLLALARI', -4, 210, '#38bdf8');
-      drawLabel('🏮 BALIKESİR SAHİL ÇARŞISI', 233, 336, '#fb7185');
-      drawLabel('🔫 SİLAHÇI (BATI 1)', -256, -183, '#ef4444');
-      drawLabel('🔫 SİLAHÇI (BATI 2)', -323, 213, '#ef4444');
-      drawLabel('🔫 SİLAHÇI (DOĞU 1)', 289, -306, '#ef4444');
-      drawLabel('🔫 SİLAHÇI (DOĞU 2)', 401, -306, '#ef4444');
-      drawLabel('☕ STARBEANS COFFEE', -177, 20, '#f59e0b');
-      drawLabel('☕ STARBEANS (DOĞU)', 295, 122, '#f59e0b');
-      if (!isMini) {
-        drawLabel('🏖️ BATI SAHİL KORDONU', -390, 0, '#fef08a');
+    // Kristal Vadi Sitesi: yan yana dizilmiş 3 bina simgesi
+    {
+      const [sx, sz] = pt(-456, 355);
+      const bw = Math.max(4, 6 * zoom), bh = Math.max(7, 10 * zoom);
+      ctx.fillStyle = '#4ade80';
+      for (let bi = -1; bi <= 1; bi++) {
+        ctx.fillRect(sx + bi * (bw + 2) - bw / 2, sz - bh / 2, bw, bh);
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1;
+        ctx.strokeRect(sx + bi * (bw + 2) - bw / 2, sz - bh / 2, bw, bh);
       }
+    }
+
+    const MAP_ICONS = [
+      ['✈️', -640, -420, '#3b0764', '#c084fc'],
+      ['🏠', -110, 20, '#082f49', '#38bdf8'],
+      ['📜', -107, 114, '#422006', '#facc15'], // Tapu Dairesi Batı
+      ['📜', 288, -116, '#422006', '#facc15'], // Tapu Dairesi Doğu
+      ['☕', -177, 20, '#064e3b', '#4ade80'],
+      ['☕', 295, 122, '#064e3b', '#4ade80'],
+      ['🌯', 233, 336, '#7f1d1d', '#f97316'],  // Dürüm / Et Dönerci & Çarşı
+      ['🌯', -110, -180, '#7f1d1d', '#f97316'],
+      ['🏦', -47, -13, '#1e3a8a', '#facc15'],
+      ['🏦', -176, 69, '#1e3a8a', '#facc15'],
+      ['🏦', 255, -164, '#1e3a8a', '#facc15'],
+      ['🛒', -43, 75, '#14532d', '#4ade80'],   // Mega Gross Market
+      ['🏬', 256, -66, '#4c0519', '#fb7185'],
+      ['🏥', 343, 86, '#7f1d1d', '#f87171'],
+      ['🏫', 295, 205, '#422006', '#facc15'],
+      ['🚕', -82, 40, '#422006', '#facc15'],
+      ['🔫', -256, -183, '#450a0a', '#ef4444'],
+      ['🔫', -323, 213, '#450a0a', '#ef4444'],
+      ['🔫', 289, -306, '#450a0a', '#ef4444'],
+      ['🏰', 400, -100, '#422006', '#fde047'],
+      ['🏖️', -4, 210, '#083344', '#22d3ee'],
+      ['🌉', 92, 0, '#1e293b', '#94a3b8'],
+      ['🛣️', -265, -570, '#0f172a', '#facc15']  // Havada 8 Şerit Otoyol
+    ];
+    for (const [ico, ix, iz, bg, bd] of MAP_ICONS) {
+      drawIconBadge(ico, ix, iz, bg, bd, isMini ? 7.5 : 10);
+    }
+
+    // 10b. TELEFONDAN SEÇİLEN KIRMIZI YOL ROTASI (GPS)
+    if (this.gpsPath && this.gpsPath.length >= 2) {
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = Math.max(2.5, 4 * zoom);
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      this.gpsPath.forEach((wp, i) => {
+        const [gx, gz] = pt(wp.x, wp.z);
+        if (i === 0) ctx.moveTo(gx, gz); else ctx.lineTo(gx, gz);
+      });
+      ctx.stroke();
     }
 
     // ══════════════════════════════════════════════════════════

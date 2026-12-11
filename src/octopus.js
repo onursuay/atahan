@@ -548,8 +548,8 @@ export class OctopusSystem {
     if (this.hudEl) this.hudEl.classList.toggle('on', want);
 
     if (character) {
-      character.leftArm.visible = !want;
-      character.rightArm.visible = !want;
+      character.leftArm.visible = !want && !character.firstPerson;
+      character.rightArm.visible = !want && !character.firstPerson;
     }
 
     if (want && !wasActive) {

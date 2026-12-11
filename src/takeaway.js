@@ -193,6 +193,7 @@ export class TakeawayManager {
             </div>
             <button id="tw-close" type="button" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer;">✖ Kapat</button>
           </div>
+          <div id="tw-err" style="display:none;padding:7px 16px;background:#7f1d1d;color:#fecaca;font-size:12px;font-weight:700;text-align:center;"></div>
           <div id="tw-grid" style="padding:14px 18px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:10px;"></div>
           <div style="padding:12px 18px;background:#1e293b;border-top:1px solid #334155;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
             <div id="tw-cart-info" style="font-size:13px;color:#cbd5e1;">Sepet boş (En fazla 6 paket + 4 kahve)</div>
@@ -275,7 +276,7 @@ export class TakeawayManager {
 
   _getNearestReadyOrder(playerPos) {
     if (!playerPos || !this.counterOrders.length) return null;
-    let best = null, bd = 4.5;
+    let best = null, bd = 6.2;
     for (const o of this.counterOrders) {
       const d = Math.hypot(playerPos.x - o.pos.x, playerPos.z - o.pos.z);
       if (d < bd) { bd = d; best = o; }
@@ -388,9 +389,17 @@ export class TakeawayManager {
   }
 
   _submitOrder() {
-    if (!this.cart.length || !this._menuVenue) return;
+    const errEl = this._menuEl ? this._menuEl.querySelector('#tw-err') : null;
+    if (errEl) errEl.style.display = 'none';
+    if (!this.cart.length) {
+      if (errEl) { errEl.style.display = 'block'; errEl.textContent = '⚠️ Sepetin boş! Önce en az bir ürünün "+ Ekle" butonuna bas.'; }
+      this.ctx.notify?.('⚠️ Önce en az bir tatlı veya kahve ekle!');
+      return;
+    }
+    if (!this._menuVenue) return;
     const total = this.cart.reduce((s, it) => s + it.price, 0);
     if (!this.ctx.spendMoney(total)) {
+      if (errEl) { errEl.style.display = 'block'; errEl.textContent = `❌ Yetersiz Börü! (${total} BR gerekli)`; }
       this.ctx.notify?.(`❌ Yetersiz Börü! (${total} BR gerekli)`);
       return;
     }

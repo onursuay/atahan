@@ -100,12 +100,22 @@ function bank(f, theme) {
   const T = BANKS[theme], u0 = 2, u1 = f.W - 3, d0 = 4, d1 = f.D - 2, H = 14;
   const mid = Math.floor((u0 + u1) / 2);
   f.b(0, f.W - 1, 0, f.D - 1, 1, 1, P.CONCRETE);                       // meydan zemini
-  // Gövde (daha geniş & derin kasa odalı banka)
+  // Gövde (GTA tarzı bembeyaz ferah iç mekân, ışıklı, yüksek/düşük güvenlikli & demir kasalı banka)
   f.b(u0, u1, d0, d1, 1, H, T.wall);
   f.clr(u0 + 1, u1 - 1, d0 + 1, d1 - 1, 1, H - 1);
+  // İç duvarlar bembeyaz kaplanır
+  f.b(u0 + 1, u1 - 1, d0 + 1, d0 + 1, 1, H - 1, P.WHITE);
+  f.b(u0 + 1, u1 - 1, d1 - 1, d1 - 1, 1, H - 1, P.WHITE);
+  f.b(u0 + 1, u0 + 1, d0 + 1, d1 - 1, 1, H - 1, P.WHITE);
+  f.b(u1 - 1, u1 - 1, d0 + 1, d1 - 1, 1, H - 1, P.WHITE);
+  f.b(u0 + 1, u1 - 1, d0 + 1, d1 - 1, 0, 0, P.WHITE); // bembeyaz zemin
   f.b(u0, u1, d0, d1, H + 1, H + 1, P.WHITE);                           // çatı döşemesi
   f.b(u0, u1, d0, d1, H + 2, H + 2, T.trim);                            // korkuluk halkası
   f.clr(u0 + 1, u1 - 1, d0 + 1, d1 - 1, H + 2, H + 2);
+  // İç mekan parlak beyaz banka ışığı
+  const bankLight = new THREE.PointLight(0xffffff, 1.9, 20);
+  bankLight.position.set(f.wx(mid, Math.floor((d0 + d1) / 2)), 4.6, f.wz(mid, Math.floor((d0 + d1) / 2)));
+  f.world.scene.add(bankLight); f.world.decor.push(bankLight);
   // Cephe: beyaz sütunlar arası cam; portik + insan boyutlu kapı
   f.clr(u0 + 1, u1 - 1, d0, d0, 1, H - 1);
   f.b(u0 + 1, u1 - 1, d0, d0, 1, 9, P.GLASS);
@@ -122,8 +132,16 @@ function bank(f, theme) {
   // İç: halı, ince gişe tezgahı, şirket ofis PC'leri (kasasız), şifreli duvar kasası, torba askısı
   const world = f.world, gb = f.box;
   f.b(mid - 2, mid + 1, d0 + 1, d1 - 10, 1, 1, P.ROOF);
+  // Gişe bankosu + yan GTA güvenlik kapısı
   const gy = d1 - 12;
-  f.b(u0 + 2, u1 - 2, gy, gy, 1, 2, P.BLACK); f.b(u0 + 2, u1 - 2, gy, gy, 3, 3, P.WHITE);
+  f.b(u0 + 2, u1 - 4, gy, gy, 1, 2, P.WHITE); f.b(u0 + 2, u1 - 4, gy, gy, 3, 3, P.WHITE);
+  const gDoor = f.map(u1 - 3, gy);
+  const gStep = f.map(u1 - 2, gy);
+  world.doors.addHinged({
+    hx: 0.5 * gDoor[0], hz: 0.5 * gDoor[1],
+    ax: Math.sign(gStep[0] - gDoor[0]) || 0, az: Math.sign(gStep[1] - gDoor[1]) || 0,
+    width: 1.4, height: 2.3, y: 0.5, color: 0x334155
+  });
   for (let u = u0 + 4; u < u1 - 3; u += 6) {
     f.b(u, u + 2, gy, gy, 4, 6, P.GLASS);
     f.prop('office_pc', u + 1, gy + 1, 4, { yaw: f.yawOut() });
@@ -170,14 +188,14 @@ function bank(f, theme) {
     [mid - 1.2, vd1 - 1.2, 1.52], [mid + 1.2, vd1 - 1.2, 1.52]
   ];
   for (const [bu, bd, by] of bagSpots) {
-    world.lootSpawns.push({ kind: 'money_bag', x: f.wx(bu, bd), y: by, z: f.wz(bu, bd), value: 450 });
+    world.lootSpawns.push({ kind: 'money_bag', x: f.wx(bu, bd), y: by, z: f.wz(bu, bd), value: 160 });
   }
   // Ekstra altın külçeleri, elmaslar ve Börü desteleri
   for (let i = 0; i < 6; i++) {
     const lu = u0 + 8 + i * 2.8;
-    world.lootSpawns.push({ kind: 'gold_bar', x: f.wx(lu, vd0 + 4.2), y: 0.55, z: f.wz(lu, vd0 + 4.2), value: 350 });
-    world.lootSpawns.push({ kind: 'diamond', x: f.wx(lu + 0.8, vd0 + 2.6), y: 0.55, z: f.wz(lu + 0.8, vd0 + 2.6), value: 350 });
-    world.lootSpawns.push({ kind: 'cash_stack', x: f.wx(lu + 0.3, vd0 + 1.6), y: 0.55, z: f.wz(lu + 0.3, vd0 + 1.6), value: [200, 250, 350][i % 3] });
+    world.lootSpawns.push({ kind: 'gold_bar', x: f.wx(lu, vd0 + 4.2), y: 0.55, z: f.wz(lu, vd0 + 4.2), value: 180 });
+    world.lootSpawns.push({ kind: 'diamond', x: f.wx(lu + 0.8, vd0 + 2.6), y: 0.55, z: f.wz(lu + 0.8, vd0 + 2.6), value: 180 });
+    world.lootSpawns.push({ kind: 'cash_stack', x: f.wx(lu + 0.3, vd0 + 1.6), y: 0.55, z: f.wz(lu + 0.3, vd0 + 1.6), value: [80, 110, 150][i % 3] });
   }
 
   // Bekleme sırası (oturaklar) ve sırada oturan vatandaş müşteriler
@@ -191,9 +209,16 @@ function bank(f, theme) {
   f.prop('plant', u0 + 2, d0 + 3, 2); f.prop('plant', u1 - 2, d0 + 3, 2);
   for (let u = u0 + 3; u < u1 - 2; u += 6) for (let d = d0 + 5; d < gy - 2; d += 7) f.b(u, u, d, d, H, H, P.LAMP);
 
-  // Gişe arkasında çalışan veznedarlar
+  // Gişe arkasında çalışan veznedarlar & banka güvenlik görevlileri (yüksek güvenlik = 3, düşük = 1)
   f.worker(u0 + 7, gy + 2.2, 1, f.yawOut(), 'stand', 'bank');
   f.worker(u1 - 7, gy + 2.2, 1, f.yawOut(), 'stand', 'bank');
+  const guardCount = theme === 'yesil' ? 1 : 3;
+  world.guards = world.guards || [];
+  for (let gi = 0; gi < guardCount; gi++) {
+    const gu = gi === 0 ? u0 + 3 : (gi === 1 ? u1 - 3 : mid);
+    const gd = gi === 2 ? gy + 2.5 : d0 + 3.5;
+    world.guards.push({ x: f.wx(gu, gd), y: 0.5, z: f.wz(gu, gd), yaw: f.yawOut(), pose: 'stand', style: 'guard', guard: true });
+  }
 
   // Soygun bölgesi: az paralı / çok paralı (para çantası doldurma) çeşitliliği
   world.robberyZones = world.robberyZones || [];
@@ -207,7 +232,7 @@ function bank(f, theme) {
     safePos: { x: f.wx(safeU, rearD - 1.2), y: 0.5, z: f.wz(safeU, rearD - 1.2) },
     bagRackPos: { x: f.wx(bagU, rearD - 1.2), y: 0.5, z: f.wz(bagU, rearD - 1.2) },
     throwDir: { x: f.out[0], z: f.out[1] },
-    reward: theme === 'yesil' ? 850 : 1850,
+    reward: theme === 'yesil' ? 550 : 1250,
     robbed: false,
     timer: 0
   });

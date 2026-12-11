@@ -592,8 +592,16 @@ export class VoxelWorld {
     }
   }
 
-  // Şirket binası hasar aldığında yalnız o binanın içindeki çalışanları tahliyeye başlatır
+  // Şirket binası veya site binası hasar aldığında tahliye ve devrilme sayacını artırır
   notifyBuildingDamage(x, z, amount = 1) {
+    if (this.siteBuildings) {
+      for (let i = 0; i < this.siteBuildings.length; i++) {
+        const sb = this.siteBuildings[i];
+        if (!sb.collapsed && x >= sb.minX && x <= sb.maxX && z >= sb.minZ && z <= sb.maxZ) {
+          sb.damage += amount;
+        }
+      }
+    }
     if (!this.officeBuildings) return;
     for (let i = 0; i < this.officeBuildings.length; i++) {
       const b = this.officeBuildings[i];
@@ -684,6 +692,7 @@ export class VoxelWorld {
     if (this.props) this.props.impulse(blastPos, blastRadius, force);   // yakındaki eşyalar savrulur
     if (this.bridge) this.bridge.hitSphere(blastPos, blastRadius);   // köprü iplerini koparır
     if (this.megaHighway) this.megaHighway.damageAt(blastPos, blastRadius, force);
+    if (this.siteManager?.damageLightAt) this.siteManager.damageLightAt(blastPos, blastRadius);
 
     // Zemin üst katmanını kır (taban kayası etkilenmez)
     const groundBroken = this.breakGround(blastPos, blastRadius, force);
@@ -890,6 +899,7 @@ export class VoxelWorld {
   // TABANCA VURUŞU (1 tuşu) — Tahtayı rahatça kırar, demiri biraz kırar
   gunHit(hitPoint, gunPower = 1.0, radius = 1.25) {
     if (this.megaHighway) this.megaHighway.damageAt(hitPoint, radius + 0.5, 45 * gunPower);
+    if (this.siteManager?.damageLightAt) this.siteManager.damageLightAt(hitPoint, radius + 0.6);
     const dummy = new THREE.Object3D();
     dummy.scale.set(0, 0, 0);
     dummy.updateMatrix();

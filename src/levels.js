@@ -17,6 +17,8 @@ import { buildGunShops } from './gunshop.js';
 import { buildCoffeehouses } from './coffeehouse.js';
 import { buildResidentialSite } from './site.js';
 import { MegaHighwaySystem } from './megahighway.js';
+import { buildDeedOfficesAndEmptyHomes } from './realestate.js';
+import { spawnSupermarketFurniture } from './furniture.js';
 import {
   createLuxuryBedMesh,
   createArtPaintingMesh,
@@ -401,6 +403,9 @@ export class LevelManager {
     this.buildTower(-202, 1, -40, -182, 14, -8, { ...GR, side: 'x2' });
     this.buildTower(-202, 1, 74, -182, 14, 110, { ...BR, side: 'x2' });
     this.buildTower(-202, 1, -110, -182, 14, -74, { ...CR, side: 'x2' });
+    // Ekstra yüksek ve düşük güvenlikli şehir bankaları
+    this.buildCityBank(-252, 1, 74, -218, 20, 110, { highSec: true, bankName: 'MERKEZ KASA BANKASI' });
+    this.buildCityBank(-302, 1, -120, -268, 16, -74, { highSec: false, bankName: 'HALK KREDİ ŞUBESİ' });
 
     // ── ŞEHİRDEKİ EVİMİZ & GARAJIMIZ ──
     this.buildHome(-150, 1, 8, -134, 13, 40);
@@ -479,6 +484,7 @@ export class LevelManager {
     buildCoffeehouses(this);
     buildGrandBazaar(this);
     buildResidentialSite(this);
+    buildDeedOfficesAndEmptyHomes(this);
     this.buildTwoCityLandmarksAndCoasts();
 
     // Prosedürel mahalleler en son doldurulur (hiçbir özel bina / yol / site ile çakışmaz!)
@@ -2062,6 +2068,7 @@ export class LevelManager {
       checkoutPos: { x: (checkoutX) * 0.75, y: 0.5, z: (z1 + 18) * 0.75 },
       exitPos: { x: (x1 - 2) * 0.75, y: 0.5, z: (z1 + 14) * 0.75 }
     });
+    spawnSupermarketFurniture(vw);
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -4765,11 +4772,14 @@ export class LevelManager {
     );
   }
 
-  // BİNA 2: ŞEHİR BANKASI (bekleme sırası, çalışanlar, kasa şifresi & altın/elmas dolu büyük arka hazine kasası)
-  buildCityBank(x1, y1, z1, x2, y2, z2) {
+  // BİNA 2: ŞEHİR BANKASI (bembeyaz parlak iç mekan, GTA kapılı vezne, güvenlik görevlileri & altın/elmas dolu demir hazine kasası)
+  buildCityBank(x1, y1, z1, x2, y2, z2, opts = {}) {
     const w = this.b, vw = this.world;
+    const highSec = opts.highSec !== undefined ? !!opts.highSec : (Math.abs(Math.round(x1 + z1)) % 2 === 0);
+    const bankName = opts.bankName || (highSec ? 'ZENGİN KASA BANKASI' : 'ŞEHİR BANKASI');
     w.beginBuilding();
-    w.fillHollowBox(x1, y1, z1, x2, y2, z2, PALETTE.CONCRETE, PALETTE.CONCRETE);
+    w.fillHollowBox(x1, y1, z1, x2, y2, z2, PALETTE.WHITE, PALETTE.WHITE);
+    w.fillBox(x1 + 1, 0, z1 + 1, x2 - 1, 0, z2 - 1, PALETTE.WHITE);
 
     const doorX = Math.round((x1 + x2) / 2);
     w.clearBox(doorX - 2, y1, z2, doorX + 2, y1 + 4, z2);
@@ -4777,14 +4787,23 @@ export class LevelManager {
     w.fillBox(doorX + 3, y1, z2, doorX + 3, y1 + 5, z2, PALETTE.IRON);
 
     this.addWindowBands(x1, y1, z1, x2, y2, z2, 'z2');
-    this.addFloors(x1, y1, z1, x2, y2, z2, PALETTE.WOOD);
+    this.addFloors(x1, y1, z1, x2, y2, z2, PALETTE.WHITE);
     w.fillBox(doorX - 4, y1 + 6, z2, doorX + 4, y1 + 7, z2, PALETTE.GOLD);   // BANKA tabelası
+    const bKit = new Kit(vw);
+    bKit.sign(bankName, { bg: highSec ? 0x0f172a : 0x15803d, fg: 0xffffff, w: 6.2, h: 1.0 }, doorX * 0.75, 4.2, z2 * 0.75 + 0.3, 0);
     w.fillBox(x2 + 1, y1, z2 - 6, x2 + 1, y1 + 2, z2 - 5, PALETTE.IRON);     // dış ATM
 
+    // Parlak beyaz iç tavan aydınlatmaları
+    const bLight = new THREE.PointLight(0xffffff, 1.85, 18);
+    bLight.position.set(doorX * 0.75, 3.8, ((z1 + z2) * 0.5) * 0.75);
+    vw.scene.add(bLight); vw.decor.push(bLight);
+    w.fillBox(doorX - 1, y1 + 5, Math.round((z1 + z2) / 2), doorX + 1, y1 + 5, Math.round((z1 + z2) / 2), PALETTE.LAMP);
+
     this.addStairs(x1, y1, z1, x2, y2, z2);
-    // İnce vezne bankosu (ön-orta kısım), şifreli küçük kasa, para torbası askısı & ofis PC'si (kasasız)
+    // İnce vezne bankosu + GTA tarzı menteşeli personel kapısı
     const counterZ = Math.max(z1 + 9, z2 - 6);
-    w.fillBox(x1 + 3, y1, counterZ, x2 - 3, y1 + 1, counterZ, PALETTE.WOOD);
+    w.fillBox(x1 + 3, y1, counterZ, x2 - 5, y1 + 1, counterZ, PALETTE.WHITE);
+    vw.doors.addHinged({ hx: (x2 - 4.5) * 0.75, hz: counterZ * 0.75, ax: 1, az: 0, width: 1.4, height: 2.3, y: 0.5, color: 0x334155 });
     vw.propSpawns.push({ kind: 'office_pc', x: (doorX - 1.5) * 0.75, y: 1.55, z: counterZ * 0.75, yaw: 0 });
     w.fillBox(x2 - 4, y1, counterZ - 2, x2 - 3, y1 + 3, counterZ - 2, PALETTE.IRON);
     w.fillBox(x2 - 4, y1 + 2, counterZ - 2, x2 - 4, y1 + 2, counterZ - 2, PALETTE.LAMP_BLUE);
@@ -4799,18 +4818,28 @@ export class LevelManager {
 
     vw.workers.push({ x: (doorX - 2) * 0.75, y: 0.5, z: (counterZ - 1.5) * 0.75, yaw: 0, pose: 'stand', style: 'bank' });
     vw.workers.push({ x: (doorX + 2) * 0.75, y: 0.5, z: (counterZ - 1.5) * 0.75, yaw: 0, pose: 'stand', style: 'bank' });
+
+    // Güvenlik görevlileri (yüksek güvenlikli bankada 3, düşük güvenliklide 1)
+    vw.guards = vw.guards || [];
+    const gCount = highSec ? 3 : 1;
+    for (let gi = 0; gi < gCount; gi++) {
+      const gx = gi === 0 ? x1 + 2.5 : (gi === 1 ? x2 - 2.5 : doorX);
+      const gz = gi === 2 ? counterZ - 2.0 : z2 - 2.2;
+      vw.guards.push({ x: gx * 0.75, y: 0.5, z: gz * 0.75, yaw: 0, pose: 'stand', style: 'guard', guard: true });
+    }
+
     vw.robberyZones = vw.robberyZones || [];
     vw.robberyZones.push({
       kind: 'bank',
-      name: 'ŞEHİR BANKASI',
-      rich: Math.abs(Math.round(x1 + z1)) % 2 === 0,
+      name: bankName,
+      rich: highSec,
       bounds: { minX: x1 * 0.75, maxX: x2 * 0.75, minZ: z1 * 0.75, maxZ: z2 * 0.75 },
       dropPos: { x: doorX * 0.75, y: 1.55, z: (counterZ + 1.1) * 0.75 },
       counterPos: { x: doorX * 0.75, y: 1.55, z: (counterZ + 0.5) * 0.75 },
       safePos: { x: (x2 - 4) * 0.75, y: 0.5, z: (counterZ - 1.2) * 0.75 },
       bagRackPos: { x: (x1 + 4) * 0.75, y: 0.5, z: (counterZ - 1.2) * 0.75 },
       throwDir: { x: 0, z: 1 },
-      reward: Math.abs(Math.round(x1 + z1)) % 2 === 0 ? 1550 : 750,
+      reward: highSec ? 1350 : 650,
       robbed: false,
       timer: 0
     });
@@ -4821,7 +4850,7 @@ export class LevelManager {
       entryX: doorX * 0.75,
       entryZ: (z2 + 0.5) * 0.75,
       heading: 0,
-      name: 'ŞEHİR BANKASI'
+      name: bankName
     });
 
     // Büyük Arka Kasa Odası (Vault): demir duvarlar, bomba/lazerle kırılan çelik kasa kapısı & 15+ para çantası, altın, elmas ve deste
@@ -4856,13 +4885,13 @@ export class LevelManager {
         const bz = THREE.MathUtils.lerp(cz0, cz1, row / 2);
         const onGold = row === 0 && (col === 0 || col === 4);
         const by = onGold ? 2.02 : (i >= 10 ? 1.15 : 0.52);
-        vw.lootSpawns.push({ kind: 'money_bag', x: bx * 0.75, y: by, z: bz * 0.75, value: 450 });
+        vw.lootSpawns.push({ kind: 'money_bag', x: bx * 0.75, y: by, z: bz * 0.75, value: 150 });
       }
       for (let i = 0; i < 6; i++) {
         const lx = THREE.MathUtils.lerp(cx0 + 0.8, cx1 - 0.8, i / 5);
-        vw.lootSpawns.push({ kind: 'gold_bar', x: lx * 0.75, y: 0.55, z: (cz0 + 0.9) * 0.75, value: 350 });
-        vw.lootSpawns.push({ kind: 'diamond', x: lx * 0.75, y: 0.55, z: (cz0 + 1.8) * 0.75, value: 350 });
-        vw.lootSpawns.push({ kind: 'cash_stack', x: lx * 0.75, y: 0.55, z: (cz0 + 2.6) * 0.75, value: [200, 250, 350][i % 3] });
+        vw.lootSpawns.push({ kind: 'gold_bar', x: lx * 0.75, y: 0.55, z: (cz0 + 0.9) * 0.75, value: 160 });
+        vw.lootSpawns.push({ kind: 'diamond', x: lx * 0.75, y: 0.55, z: (cz0 + 1.8) * 0.75, value: 160 });
+        vw.lootSpawns.push({ kind: 'cash_stack', x: lx * 0.75, y: 0.55, z: (cz0 + 2.6) * 0.75, value: [75, 100, 140][i % 3] });
       }
     }
   }

@@ -120,6 +120,78 @@ export class GunShopManager {
     return null;
   }
 
+  // Silahçı dükkanı içinde satıcıya silah çekilirse soygun engellenir: satıcı kollarını kavuşturur, "Beni soyamazsın." der ve pompalıyla vurur
+  isInsideShop(pos) {
+    const shops = this.ctx.voxelWorld?.gunShops;
+    if (!shops || !pos) return null;
+    for (const s of shops) {
+      if (s.bounds && pos.x >= s.bounds.minX && pos.x <= s.bounds.maxX && pos.z >= s.bounds.minZ && pos.z <= s.bounds.maxZ && Math.abs(pos.y - 0.5) < 4) {
+        return s;
+      }
+    }
+    return null;
+  }
+
+  checkRobberyAttempt(dt, playerPos, armedWeaponIdx, triedFire, npcs, killPlayerFn) {
+    const shop = this.isInsideShop(playerPos);
+    if (!shop) {
+      this._robGuard = null;
+      return false;
+    }
+    const aggressiveWeapon = [1, 5, 6, 7, 8, 9, 17].includes(armedWeaponIdx);
+    const threat = triedFire || (aggressiveWeapon && !this.isOpen());
+    if (!threat) {
+      this._robGuard = null;
+      return false;
+    }
+    // Mafya satıcıyı bul, kollarını göğsünde kavuştur, "Beni soyamazsın." de ve pompalıyla vur
+    let clerk = null;
+    if (npcs && npcs.npcs) {
+      let bd = 10;
+      for (const n of npcs.npcs) {
+        if (n.dead || !n.mafia) continue;
+        const d = Math.hypot(n.x - shop.sellerX, n.z - shop.sellerZ);
+        if (d < bd) { bd = d; clerk = n; }
+      }
+    }
+    if (!this._robGuard || this._robGuard.shop !== shop) {
+      this._robGuard = { shop, t: 0, warned: false, fired: false };
+    }
+    const rg = this._robGuard;
+    rg.t += dt;
+    if (clerk) {
+      clerk.robberyTeller = true;
+      clerk.heading = Math.atan2(playerPos.x - clerk.x, playerPos.z - clerk.z);
+      clerk.group.rotation.y = clerk.heading;
+      if (rg.t < 0.65) {
+        clerk.lArm.rotation.set(-0.95, 0, 0.72);
+        clerk.rArm.rotation.set(-0.95, 0, -0.72);
+      } else {
+        clerk.rArm.rotation.set(-1.55, 0, 0);
+        clerk.lArm.rotation.set(-1.35, 0, 0.2);
+      }
+    }
+    if (!rg.warned) {
+      rg.warned = true;
+      if (this.ctx.notify) this.ctx.notify('🤵 Silahçı: "Beni soyamazsın."');
+      try {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+          const u = new SpeechSynthesisUtterance('Beni soyamazsın');
+          u.lang = 'tr-TR'; u.rate = 1.05;
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(u);
+        }
+      } catch (_) {}
+    }
+    if (rg.t >= 0.72 && !rg.fired) {
+      rg.fired = true;
+      if (sound.playShotgun) sound.playShotgun();
+      if (killPlayerFn) killPlayerFn();
+      this._robGuard = null;
+    }
+    return true;
+  }
+
   open() {
     const el = document.getElementById('gunshop-ui');
     if (!el) return;
@@ -498,7 +570,13 @@ export function buildGunShops(lm) {
     vw.gunShops.push({
       name: s.name,
       counterX: midX * 0.75,
-      counterZ: playerStandZWorld
+      counterZ: playerStandZWorld,
+      sellerX: midX * 0.75,
+      sellerZ: sellerZWorld,
+      bounds: {
+        minX: s.x0 * 0.75 - 0.5, maxX: s.x1 * 0.75 + 0.5,
+        minZ: s.z0 * 0.75 - 0.5, maxZ: s.z1 * 0.75 + 0.5
+      }
     });
   }
 }

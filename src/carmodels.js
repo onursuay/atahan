@@ -757,6 +757,34 @@ export function buildCar(kind, color, livery = null) {
   g.userData.rpmNeedle = rpmNeedle;
   g.userData.leftDoorPivot = leftDoorPivot;
   g.userData.rightDoorPivot = rightDoorPivot;
+
+  // Menteşeli Arka Bagaj Kapağı & İçi Boş Bagaj Haznesi ([R] ile açılır/kapanır)
+  const trunkW = Math.min(1.42, T.wid * 0.72);
+  const trunkD = Math.min(0.88, T.len * 0.22);
+  const trunkPivot = new THREE.Group();
+  const hingeX = -T.len / 2 + trunkD + 0.08;
+  const lidY = Math.max(0.86, T.seatY + 0.34);
+  trunkPivot.position.set(hingeX, lidY, 0);
+  const trunkLid = new THREE.Mesh(box(trunkD, 0.06, trunkW), body);
+  trunkLid.position.set(-trunkD * 0.5, 0, 0);
+  const trunkHandle = new THREE.Mesh(box(0.05, 0.03, 0.24), trimDark);
+  trunkHandle.position.set(-trunkD + 0.03, 0.03, 0);
+  trunkPivot.add(trunkLid, trunkHandle);
+  g.add(trunkPivot);
+
+  // Koyu renk boş bagaj havuzu & içine sığan kutuların render grubu
+  const trunkWell = new THREE.Mesh(box(trunkD * 0.88, 0.05, trunkW * 0.88), trimDark);
+  trunkWell.position.set(hingeX - trunkD * 0.48, 0.48, 0);
+  g.add(trunkWell);
+  const trunkItemsGroup = new THREE.Group();
+  trunkItemsGroup.position.set(hingeX - trunkD * 0.48, 0.52, 0);
+  g.add(trunkItemsGroup);
+
+  g.userData.trunkPivot = trunkPivot;
+  g.userData.trunkItemsGroup = trunkItemsGroup;
+  g.userData.trunkOpen = false;
+  g.userData.trunkBackX = -T.len / 2;
+
   g.userData.driverColors = driverColors;
   g.userData.cabin = {
     ...CABIN,

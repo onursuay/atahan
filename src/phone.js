@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
+import { graphRoads } from './cityplan.js';
+import { PAINT_SWATCHES } from './painters.js';
 
 const FOOD_MENU = [
   { id: 'doner', name: '🌯 Et Döner Menü', price: 120, props: ['wrap', 'ayran'], heal: 30 },
@@ -11,11 +13,18 @@ const FOOD_MENU = [
 
 export class PhoneSystem {
   constructor(ctx) {
-    this.ctx = ctx; // { scene, voxelWorld, cars, props, character, getMoney, spendMoney, healPlayer, notify, enterCar, exitCar }
+    this.ctx = ctx; // { scene, voxelWorld, cars, props, character, getMoney, spendMoney, healPlayer, notify, enterCar, exitCar, mapSystem, realEstateManager, painterCrewManager }
     this.isOpen = false;
-    this.activeApp = 'home'; // 'home' | 'taxi' | 'food'
+    this.activeApp = 'home'; // 'home' | 'taxi' | 'food' | 'gps' | 'paint'
     this.taxiJob = null;     // { state: 'walk_to_cab'|'coming'|'waiting'|'driving'|'arrived'|'leaving', cab, driverMesh, dest, fare, startPos }
     this.inTaxi = false;
+    this.gpsTarget = null;   // { x, z, label }
+    this.gpsPath = [];       // [{ x, z }, ...]
+    this.hoveredSpot = null;
+    this._gpsSpots = [];
+    this._gps3dGroup = null;
+    this._gpsLastDraw = 0;
+    this.paintDraft = { propId: null, step: 0, colors: {} };
     this._createDOM();
   }
 
@@ -142,6 +151,14 @@ export class PhoneSystem {
     const b = this.bodyEl;
     b.innerHTML = '';
 
+    if (this.activeApp === 'gps') {
+      this._renderGpsApp(b);
+      return;
+    }
+    if (this.activeApp === 'paint') {
+      this._renderPaintApp(b);
+      return;
+    }
     if (this.activeApp === 'home') {
       const grid = document.createElement('div');
       grid.className = 'gp-app-grid';
@@ -156,7 +173,21 @@ export class PhoneSystem {
       fTile.innerHTML = `<span class="gp-app-ico">🍔</span><span class="gp-app-lbl">Yemek Siparişi</span>`;
       fTile.onclick = () => this.setApp('food');
 
-      grid.append(tTile, fTile);
+      const gTile = document.createElement('button');
+      gTile.type = 'button';
+      gTile.className = tTile.className;
+      gTile.style.background = 'linear-gradient(135deg,#0284c7,#1d4ed8)';
+      gTile.innerHTML = '<div style="font-size:26px;">📍</div><div>Konum Bildir</div><div style="font-size:10px;opacity:.85;">Yol GPS Rotası</div>';
+      gTile.onclick = () => this.setApp('gps');
+
+      const pTile = document.createElement('button');
+      pTile.type = 'button';
+      pTile.className = tTile.className;
+      pTile.style.background = 'linear-gradient(135deg,#db2777,#9333ea)';
+      pTile.innerHTML = '<div style="font-size:26px;">🎨</div><div>Evi Boya</div><div style="font-size:10px;opacity:.85;">Oda Boya Ekibi</div>';
+      pTile.onclick = () => this.setApp('paint');
+
+      grid.append(tTile, fTile, gTile, pTile);
       b.appendChild(grid);
 
       const hint = document.createElement('div');
@@ -501,5 +532,583 @@ export class PhoneSystem {
       const c = document.getElementById('gp-taxi-map');
       if (c) this._drawTaxiMap(c);
     }
+
+    // Konum Bildir (GPS) varış kontrolü & canlı harita güncelleme
+    if (this.gpsTarget && this.ctx.character) {
+      const p = this.ctx.character.mesh.position;
+      const dist = Math.hypot(p.x - this.gpsTarget.x, p.z - this.gpsTarget.z);
+      if (dist < 14) {
+        const lbl = this.gpsTarget.label || 'Hedef';
+        this.clearGps();
+        this.ctx.notify?.(`📍 "${lbl}" noktasına ulaştın! Rota otomatik kapatıldı.`);
+        if (this.isOpen && this.activeApp === 'gps') this._render();
+      }
+    }
+    if (this.isOpen && this.activeApp === 'gps') {
+      this._gpsLastDraw += dt;
+      if (this._gpsLastDraw >= 0.08) {
+        this._gpsLastDraw = 0;
+        const gc = document.getElementById('gp-gps-canvas');
+        if (gc) this._drawGpsCanvas(gc);
+      }
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // KONUM BİLDİR (YOL AĞI DIJKSTRA GPS & SİTE KAPISI YÖNLENDİRME)
+  // ═══════════════════════════════════════════════════════════════════════════
+  _collectGpsSpots() {
+    const vw = this.ctx.voxelWorld;
+    const spots = [];
+    if (!vw) return spots;
+
+    // 1. Sahip olunan ev(ler)
+    const deeds = this.ctx.realEstateManager?.deeds || [];
+    for (const d of deeds) {
+      const p = d.prop;
+      spots.push({
+        id: 'owned_' + p.id, icon: '🏠', name: p.title,
+        x: p.spawnEntry.x, z: p.spawnEntry.z,
+        viaGate: !!p.isSite,
+        col: '#22c55e'
+      });
+    }
+
+    // 2. Tapu Daireleri
+    for (const o of (vw.deedOffices || [])) {
+      spots.push({ id: 'deed_' + spots.length, icon: '📜', name: o.name || o.label || 'Tapu Dairesi', x: o.counterX ?? o.x ?? 0, z: o.counterZ ?? o.z ?? 0, col: '#facc15' });
+    }
+
+    // 3. Kafeler
+    for (const cf of (vw.coffeehouses || [])) {
+      const p = cf.counterPos || cf.pos;
+      if (p) spots.push({ id: 'cf_' + spots.length, icon: '☕', name: cf.name || 'Kahve Dünyası', x: p.x, z: p.z, col: '#fb923c' });
+    }
+
+    // 4. Bankalar & Marketler & Dönerciler
+    for (const z of (vw.robberyZones || [])) {
+      const p = z.counterPos || z.dropPos;
+      if (!p) continue;
+      if (z.isBank) {
+        spots.push({ id: 'bnk_' + spots.length, icon: '🏦', name: z.name || 'Banka', x: p.x, z: p.z, col: '#38bdf8' });
+      } else if (z.kind === 'market') {
+        spots.push({ id: 'mkt_' + spots.length, icon: '🛒', name: z.name || 'Mega Süpermarket', x: p.x, z: p.z, col: '#4ade80' });
+      } else {
+        spots.push({ id: 'food_' + spots.length, icon: '🌯', name: z.name || 'Restoran / Döner', x: p.x, z: p.z, col: '#f87171' });
+      }
+    }
+
+    // 5. Et Dönerci / Çorbacı / Wafflecı
+    for (const dv of (vw.diningVenues || [])) {
+      const p = dv.counterPos || dv.pos;
+      if (!p) continue;
+      const ico = dv.kind === 'waffle' ? '🧇' : (dv.kind === 'soup' ? '🍲' : '🥙');
+      spots.push({ id: 'dv_' + spots.length, icon: ico, name: dv.name || 'Çarşı Mekanı', x: p.x, z: p.z, col: '#f472b6' });
+    }
+
+    // 6. Silahçılar
+    for (const gs of (vw.gunShops || [])) {
+      spots.push({ id: 'gun_' + spots.length, icon: '🔫', name: gs.name || 'Silah Dünyası', x: gs.sellerX ?? 0, z: gs.sellerZ ?? 0, col: '#94a3b8' });
+    }
+
+    // 7. Kristal Vadi Site Ana Giriş Kapısı
+    if (vw.siteManager) {
+      spots.push({ id: 'site_gate', icon: '🏘️', name: 'Kristal Vadi Sitesi', x: -423.75, z: 291, col: '#a78bfa' });
+    }
+
+    // 8. Taksi Durağı
+    if (vw.taxiDepot?.officePos) {
+      spots.push({ id: 'taxi', icon: '🚕', name: 'Taksi Durağı', x: vw.taxiDepot.officePos.x, z: vw.taxiDepot.officePos.z, col: '#fde047' });
+    }
+    return spots;
+  }
+
+  _computeRoadPath(startX, startZ, target) {
+    const rawSegs = graphRoads();
+    // Site ana girişinden site içi caddeye bağlantı segmentleri
+    const segs = rawSegs.map(r => ({ ax: r.a[0], az: r.a[1], bx: r.b[0], bz: r.b[1] }));
+    // Kristal Vadi site girişi (-423.75, 291) -> çevre yolu (-423.75, 195) ve site içi bloklar (-423.75, 360)
+    segs.push({ ax: -423.75, az: 185, bx: -423.75, bz: 291 });
+    segs.push({ ax: -423.75, az: 291, bx: -423.75, bz: 375 });
+    segs.push({ ax: -465, az: 335, bx: -380, bz: 335 });
+
+    // Tüm yatay & dikey kesişimlerden yol ağı düğümleri oluştur
+    const nodes = [];
+    const edges = new Map();
+    const keyOf = (x, z) => `${Math.round(x * 2) / 2},${Math.round(z * 2) / 2}`;
+    const addNode = (x, z) => {
+      const k = keyOf(x, z);
+      let idx = nodes.findIndex(n => n.k === k);
+      if (idx === -1) {
+        idx = nodes.length;
+        nodes.push({ id: idx, k, x, z });
+        edges.set(idx, []);
+      }
+      return idx;
+    };
+    const link = (a, b) => {
+      if (a === b) return;
+      const d = Math.hypot(nodes[a].x - nodes[b].x, nodes[a].z - nodes[b].z);
+      edges.get(a).push({ to: b, w: d });
+      edges.get(b).push({ to: a, w: d });
+    };
+
+    const segPoints = segs.map(s => [
+      { x: s.ax, z: s.az, t: 0 },
+      { x: s.bx, z: s.bz, t: 1 }
+    ]);
+
+    for (let i = 0; i < segs.length; i++) {
+      const s1 = segs[i];
+      for (let j = i + 1; j < segs.length; j++) {
+        const s2 = segs[j];
+        const den = (s1.bx - s1.ax) * (s2.bz - s2.az) - (s1.bz - s1.az) * (s2.bx - s2.ax);
+        if (Math.abs(den) < 1e-4) continue;
+        const t = ((s2.ax - s1.ax) * (s2.bz - s2.az) - (s2.az - s1.az) * (s2.bx - s2.ax)) / den;
+        const u = ((s2.ax - s1.ax) * (s1.bz - s1.az) - (s2.az - s1.az) * (s1.bx - s1.ax)) / den;
+        if (t >= -0.02 && t <= 1.02 && u >= -0.02 && u <= 1.02) {
+          const ix = s1.ax + t * (s1.bx - s1.ax);
+          const iz = s1.az + t * (s1.bz - s1.az);
+          segPoints[i].push({ x: ix, z: iz, t: Math.max(0, Math.min(1, t)) });
+          segPoints[j].push({ x: ix, z: iz, t: Math.max(0, Math.min(1, u)) });
+        }
+      }
+    }
+
+    // Başlangıç ve hedefi en yakın yol segmentine dik indir
+    const projectPoint = (px, pz) => {
+      let best = { segIdx: 0, t: 0, x: px, z: pz, d: Infinity };
+      for (let i = 0; i < segs.length; i++) {
+        const s = segs[i];
+        const dx = s.bx - s.ax, dz = s.bz - s.az;
+        const len2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((px - s.ax) * dx + (pz - s.az) * dz) / len2));
+        const x = s.ax + t * dx, z = s.az + t * dz;
+        const d = Math.hypot(px - x, pz - z);
+        if (d < best.d) best = { segIdx: i, t, x, z, d };
+      }
+      return best;
+    };
+
+    const destX = target.viaGate ? -423.75 : target.x;
+    const destZ = target.viaGate ? 291 : target.z;
+    const startProj = projectPoint(startX, startZ);
+    const endProj = projectPoint(destX, destZ);
+    segPoints[startProj.segIdx].push({ x: startProj.x, z: startProj.z, t: startProj.t });
+    segPoints[endProj.segIdx].push({ x: endProj.x, z: endProj.z, t: endProj.t });
+
+    for (let i = 0; i < segPoints.length; i++) {
+      const pts = segPoints[i].sort((a, b) => a.t - b.t);
+      for (let k = 0; k < pts.length - 1; k++) {
+        const na = addNode(pts[k].x, pts[k].z);
+        const nb = addNode(pts[k + 1].x, pts[k + 1].z);
+        link(na, nb);
+      }
+    }
+
+    const startId = addNode(startProj.x, startProj.z);
+    const goalId = addNode(endProj.x, endProj.z);
+
+    // Dijkstra en kısa yol
+    const dist = new Array(nodes.length).fill(Infinity);
+    const prev = new Array(nodes.length).fill(-1);
+    const vis = new Array(nodes.length).fill(false);
+    dist[startId] = 0;
+
+    for (let step = 0; step < nodes.length; step++) {
+      let u = -1;
+      for (let i = 0; i < nodes.length; i++) {
+        if (!vis[i] && (u === -1 || dist[i] < dist[u])) u = i;
+      }
+      if (u === -1 || dist[u] === Infinity || u === goalId) break;
+      vis[u] = true;
+      for (const e of edges.get(u)) {
+        const nd = dist[u] + e.w;
+        if (nd < dist[e.to]) {
+          dist[e.to] = nd;
+          prev[e.to] = u;
+        }
+      }
+    }
+
+    const roadNodes = [];
+    let cur = goalId;
+    if (prev[cur] !== -1 || cur === startId) {
+      while (cur !== -1) {
+        roadNodes.push({ x: nodes[cur].x, z: nodes[cur].z });
+        cur = prev[cur];
+      }
+      roadNodes.reverse();
+    }
+
+    const out = [{ x: startX, z: startZ }, ...roadNodes];
+    if (target.viaGate) {
+      out.push({ x: -423.75, z: 291 });
+    }
+    out.push({ x: target.x, z: target.z });
+    return out;
+  }
+
+  _syncGps3D() {
+    if (!this.ctx.scene) return;
+    if (this._gps3dGroup) {
+      this.ctx.scene.remove(this._gps3dGroup);
+      this._gps3dGroup = null;
+    }
+    if (!this.gpsPath || this.gpsPath.length < 2) return;
+    const g = new THREE.Group();
+    const redMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.78 });
+    for (let i = 0; i < this.gpsPath.length - 1; i++) {
+      const a = this.gpsPath[i], b = this.gpsPath[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.8) continue;
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.06, len), redMat);
+      strip.position.set((a.x + b.x) * 0.5, 0.56, (a.z + b.z) * 0.5);
+      strip.rotation.y = Math.atan2(dx, dz);
+      g.add(strip);
+    }
+    const end = this.gpsPath[this.gpsPath.length - 1];
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 18, 12), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.38 }));
+    beacon.position.set(end.x, 9.5, end.z);
+    g.add(beacon);
+    this.ctx.scene.add(g);
+    this._gps3dGroup = g;
+  }
+
+  routeToPos(target) {
+    if (!target || !this.ctx.character) return;
+    const p = this.ctx.character.mesh.position;
+    const path = this._computeRoadPath(p.x, p.z, target);
+    this.gpsTarget = { x: target.x, z: target.z, label: target.name || target.label || 'Hedef' };
+    this.gpsPath = path;
+    if (this.ctx.mapSystem) this.ctx.mapSystem.gpsPath = path;
+    this._syncGps3D();
+    sound.playPickup && sound.playPickup();
+    this.ctx.notify?.(`📍 GPS Rota Çizildi: ${this.gpsTarget.label} (Kırmızı çizgiyi takip et!)`);
+    if (this.isOpen && this.activeApp === 'gps') this._render();
+  }
+
+  clearGps() {
+    this.gpsTarget = null;
+    this.gpsPath = [];
+    if (this.ctx.mapSystem) this.ctx.mapSystem.gpsPath = [];
+    this._syncGps3D();
+  }
+
+  _drawGpsCanvas(canvas) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const W = canvas.width, H = canvas.height;
+    ctx.fillStyle = '#0b1322';
+    ctx.fillRect(0, 0, W, H);
+
+    const minX = -520, maxX = 480, minZ = -420, maxZ = 460;
+    const toPx = (wx, wz) => [((wx - minX) / (maxX - minX)) * W, ((wz - minZ) / (maxZ - minZ)) * H];
+    const toWorld = (px, pz) => [minX + (px / W) * (maxX - minX), minZ + (pz / H) * (maxZ - minZ)];
+    canvas._toWorld = toWorld;
+
+    // Yolları çiz
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 4;
+    for (const r of graphRoads()) {
+      const [x1, z1] = toPx(r.a[0], r.a[1]);
+      const [x2, z2] = toPx(r.b[0], r.b[1]);
+      ctx.beginPath(); ctx.moveTo(x1, z1); ctx.lineTo(x2, z2); ctx.stroke();
+    }
+
+    // Kristal Vadi site alanı
+    const [sx1, sz1] = toPx(-485, 290);
+    const [sx2, sz2] = toPx(-355, 420);
+    ctx.fillStyle = 'rgba(139,92,246,0.16)';
+    ctx.fillRect(sx1, sz1, sx2 - sx1, sz2 - sz1);
+    ctx.strokeStyle = '#8b5cf6'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(sx1, sz1, sx2 - sx1, sz2 - sz1);
+
+    // Kırmızı GPS Rota çizgisi
+    if (this.gpsPath && this.gpsPath.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 3;
+      ctx.shadowColor = '#ef4444';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      this.gpsPath.forEach((pt, idx) => {
+        const [px, pz] = toPx(pt.x, pt.z);
+        if (idx === 0) ctx.moveTo(px, pz);
+        else ctx.lineTo(px, pz);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Sembolleri çiz (Hover edilince parlar ve büyür!)
+    this._gpsSpots = this._collectGpsSpots();
+    for (const sp of this._gpsSpots) {
+      const [px, pz] = toPx(sp.x, sp.z);
+      const isHov = this.hoveredSpot && this.hoveredSpot.id === sp.id;
+      sp._px = px; sp._pz = pz;
+      ctx.save();
+      if (isHov) {
+        ctx.shadowColor = sp.col || '#facc15';
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.beginPath(); ctx.arc(px, pz, 14, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(15,23,42,0.85)';
+        ctx.beginPath(); ctx.arc(px, pz, 9, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = isHov ? '#fde047' : (sp.col || '#94a3b8');
+      ctx.lineWidth = isHov ? 2.5 : 1.2;
+      ctx.stroke();
+      ctx.font = isHov ? '16px sans-serif' : '11px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(sp.icon, px, pz + 1);
+      ctx.restore();
+    }
+
+    // Oyuncu noktası
+    if (this.ctx.character) {
+      const p = this.ctx.character.mesh.position;
+      const [px, pz] = toPx(p.x, p.z);
+      ctx.fillStyle = '#22d3ee';
+      ctx.beginPath(); ctx.arc(px, pz, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+
+    // Hover etiketi
+    if (this.hoveredSpot) {
+      ctx.fillStyle = 'rgba(2,6,23,0.88)';
+      ctx.fillRect(6, H - 24, W - 12, 18);
+      ctx.fillStyle = '#fde047'; ctx.font = 'bold 11px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(`${this.hoveredSpot.icon} ${this.hoveredSpot.name} — Rota için tıkla`, W / 2, H - 15);
+    }
+  }
+
+  _renderGpsApp(b) {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:8px;color:#f8fafc;';
+    const top = document.createElement('div');
+    top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
+    top.innerHTML = '<div style="font-weight:800;font-size:13px;color:#38bdf8;">📍 Konum Bildir (Yol GPS)</div>';
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.textContent = '← Ana Ekran';
+    back.style.cssText = 'background:#334155;color:#fff;border:none;border-radius:6px;padding:4px 8px;font-size:11px;cursor:pointer;';
+    back.onclick = () => this.setApp('home');
+    top.appendChild(back);
+    wrap.appendChild(top);
+
+    const canvas = document.createElement('canvas');
+    canvas.id = 'gp-gps-canvas';
+    canvas.width = 290;
+    canvas.height = 260;
+    canvas.style.cssText = 'width:100%;border-radius:10px;border:1.5px solid #38bdf8;cursor:pointer;';
+    canvas.onmousemove = (e) => {
+      const r = canvas.getBoundingClientRect();
+      const mx = (e.clientX - r.left) * (canvas.width / r.width);
+      const my = (e.clientY - r.top) * (canvas.height / r.height);
+      let best = null, bestD = 16;
+      for (const sp of (this._gpsSpots || [])) {
+        const d = Math.hypot(mx - (sp._px ?? -999), my - (sp._pz ?? -999));
+        if (d < bestD) { bestD = d; best = sp; }
+      }
+      if (this.hoveredSpot?.id !== best?.id) {
+        this.hoveredSpot = best;
+        this._drawGpsCanvas(canvas);
+      }
+    };
+    canvas.onmouseleave = () => {
+      this.hoveredSpot = null;
+      this._drawGpsCanvas(canvas);
+    };
+    canvas.onclick = (e) => {
+      const r = canvas.getBoundingClientRect();
+      const mx = (e.clientX - r.left) * (canvas.width / r.width);
+      const my = (e.clientY - r.top) * (canvas.height / r.height);
+      let pick = null, bestD = 18;
+      for (const sp of (this._gpsSpots || [])) {
+        const d = Math.hypot(mx - (sp._px ?? -999), my - (sp._pz ?? -999));
+        if (d < bestD) { bestD = d; pick = sp; }
+      }
+      if (pick) {
+        this.routeToPos(pick);
+      } else if (canvas._toWorld) {
+        const [wx, wz] = canvas._toWorld(mx, my);
+        this.routeToPos({ x: wx, z: wz, name: 'Seçilen Nokta' });
+      }
+    };
+    wrap.appendChild(canvas);
+
+    const status = document.createElement('div');
+    status.style.cssText = 'font-size:11px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,0.06);display:flex;justify-content:space-between;align-items:center;';
+    if (this.gpsTarget) {
+      status.innerHTML = `<span style="color:#fca5a5;">🔴 Rota: <b>${this.gpsTarget.label}</b></span>`;
+      const cancel = document.createElement('button');
+      cancel.type = 'button'; cancel.textContent = 'İptal';
+      cancel.style.cssText = 'background:#7f1d1d;color:#fff;border:none;border-radius:6px;padding:3px 8px;font-size:10px;cursor:pointer;';
+      cancel.onclick = () => { this.clearGps(); this._render(); };
+      status.appendChild(cancel);
+    } else {
+      status.innerHTML = '<span style="color:#94a3b8;">Haritada bir sembolün üzerine gelip tıkla (yollardan en kısa kırmızı rota çizilir).</span>';
+    }
+    wrap.appendChild(status);
+    b.appendChild(wrap);
+    this._drawGpsCanvas(canvas);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // EVİ BOYA (ODA ODA RENK SEÇİMİ + 1.850 BR BOYACI EKİBİ ÇAĞIRMA)
+  // ═══════════════════════════════════════════════════════════════════════════
+  _renderPaintApp(b) {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:10px;color:#f8fafc;';
+    const top = document.createElement('div');
+    top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
+    top.innerHTML = '<div style="font-weight:800;font-size:13px;color:#f472b6;">🎨 Evi Boya Ekibi</div>';
+    const back = document.createElement('button');
+    back.type = 'button'; back.textContent = '← Ana Ekran';
+    back.style.cssText = 'background:#334155;color:#fff;border:none;border-radius:6px;padding:4px 8px;font-size:11px;cursor:pointer;';
+    back.onclick = () => this.setApp('home');
+    top.appendChild(back);
+    wrap.appendChild(top);
+
+    const home = this.ctx.realEstateManager?.getOwnedHome?.();
+    if (!home) {
+      wrap.innerHTML += `
+        <div style="padding:14px;border-radius:10px;background:rgba(255,255,255,0.05);font-size:12px;color:#cbd5e1;line-height:1.5;">
+          Henüz satın alınmış bir evin yok!<br><br>
+          Önce <b>📜 Tapu Dairesi</b>'nden daire veya villa satın al, ardından boyacı ekibini çağırabilirsin.
+        </div>
+      `;
+      const goDeed = document.createElement('button');
+      goDeed.type = 'button';
+      goDeed.textContent = '📍 En Yakın Tapu Dairesine Rota Çiz';
+      goDeed.style.cssText = 'padding:10px;border:none;border-radius:10px;background:#0284c7;color:#fff;font-weight:800;cursor:pointer;';
+      goDeed.onclick = () => {
+        const off = this.ctx.voxelWorld?.deedOffices?.[0];
+        if (off) {
+          this.setApp('gps');
+          this.routeToPos({ x: off.counterX ?? off.x, z: off.counterZ ?? off.z, name: off.name || off.label || 'Tapu Dairesi' });
+        }
+      };
+      wrap.appendChild(goDeed);
+      b.appendChild(wrap);
+      return;
+    }
+
+    const pcm = this.ctx.painterCrewManager;
+    if (pcm && pcm.job) {
+      const stages = {
+        bus_drive: '🚌 Boyacılar beyaz otobüsle site otoparkına geliyor...',
+        approach_door: '🛗 Ekip asansörle dairene çıkıyor...',
+        knock: '✊ Kapını çalıyorlar (Tak tak tak!)...',
+        paint: '🖌️ Odaların seçtiğin renklere boyanıyor...',
+        leave: '✨ Boyama bitti! Ekip ayrılıyor...'
+      };
+      wrap.innerHTML += `
+        <div style="padding:14px;border-radius:10px;background:#1e293b;border:1.5px solid #f472b6;font-size:12px;line-height:1.6;">
+          <div style="font-weight:800;color:#fbcfe8;margin-bottom:6px;">Aktif Görev: ${home.title}</div>
+          <div>${stages[pcm.job.stage] || 'Çalışıyor...'}</div>
+        </div>
+      `;
+      b.appendChild(wrap);
+      return;
+    }
+
+    const rooms = (home.rooms && home.rooms.length)
+      ? home.rooms
+      : [{ id: 'main', label: 'Tüm İç Mekan' }];
+    if (this.paintDraft.propId !== home.id) {
+      this.paintDraft = { propId: home.id, step: 0, colors: {} };
+      for (const r of rooms) this.paintDraft.colors[r.id] = PAINT_SWATCHES[0].num;
+    }
+
+    const isSummary = this.paintDraft.step >= rooms.length;
+    if (!isSummary) {
+      const r = rooms[this.paintDraft.step];
+      const curNum = this.paintDraft.colors[r.id];
+      const hdr = document.createElement('div');
+      hdr.style.cssText = 'font-size:12px;font-weight:800;color:#fde047;';
+      hdr.textContent = `Oda ${this.paintDraft.step + 1} / ${rooms.length}: ${r.label || r.id}`;
+      wrap.appendChild(hdr);
+
+      const grid = document.createElement('div');
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;';
+      for (const sw of PAINT_SWATCHES) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const sel = curNum === sw.num;
+        btn.style.cssText = `padding:7px 4px;border-radius:8px;border:2px solid ${sel ? '#fde047' : '#334155'};background:#1e293b;color:#f8fafc;font-size:10px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;`;
+        btn.innerHTML = `<span style="width:26px;height:18px;border-radius:4px;background:${sw.hex};border:1px solid rgba(0,0,0,0.35);"></span><span>${sw.name}</span>`;
+        btn.onclick = () => {
+          this.paintDraft.colors[r.id] = sw.num;
+          this._render();
+        };
+        grid.appendChild(btn);
+      }
+      wrap.appendChild(grid);
+
+      const nav = document.createElement('div');
+      nav.style.cssText = 'display:flex;gap:6px;margin-top:4px;';
+      if (this.paintDraft.step > 0) {
+        const prevBtn = document.createElement('button');
+        prevBtn.type = 'button'; prevBtn.textContent = '< Önceki';
+        prevBtn.style.cssText = 'flex:1;padding:8px;border:none;border-radius:8px;background:#334155;color:#fff;font-weight:700;cursor:pointer;font-size:12px;';
+        prevBtn.onclick = () => { this.paintDraft.step--; this._render(); };
+        nav.appendChild(prevBtn);
+      }
+      const nextBtn = document.createElement('button');
+      nextBtn.type = 'button';
+      nextBtn.textContent = this.paintDraft.step === rooms.length - 1 ? 'Özeti Gör →' : 'Sonraki Oda →';
+      nextBtn.style.cssText = 'flex:2;padding:8px;border:none;border-radius:8px;background:#0284c7;color:#fff;font-weight:800;cursor:pointer;font-size:12px;';
+      nextBtn.onclick = () => { this.paintDraft.step++; this._render(); };
+      nav.appendChild(nextBtn);
+      wrap.appendChild(nav);
+    } else {
+      const COST = 1850;
+      const sumBox = document.createElement('div');
+      sumBox.style.cssText = 'display:flex;flex-direction:column;gap:5px;padding:10px;border-radius:10px;background:rgba(255,255,255,0.05);font-size:11px;';
+      sumBox.innerHTML = `<div style="font-weight:800;color:#fde047;margin-bottom:4px;">🏠 ${home.title} — Seçilen Oda Renkleri</div>`;
+      for (const r of rooms) {
+        const sw = PAINT_SWATCHES.find(s => s.num === this.paintDraft.colors[r.id]) || PAINT_SWATCHES[0];
+        sumBox.innerHTML += `<div style="display:flex;justify-content:space-between;align-items:center;"><span>${r.label || r.id}</span><span style="display:flex;align-items:center;gap:6px;"><span style="width:14px;height:14px;border-radius:3px;background:${sw.hex};display:inline-block;"></span>${sw.name}</span></div>`;
+      }
+      wrap.appendChild(sumBox);
+
+      const errEl = document.createElement('div');
+      errEl.style.cssText = 'display:none;color:#fca5a5;font-size:11px;font-weight:700;text-align:center;';
+      wrap.appendChild(errEl);
+
+      const act = document.createElement('div');
+      act.style.cssText = 'display:flex;gap:6px;';
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button'; editBtn.textContent = '← Düzenle';
+      editBtn.style.cssText = 'flex:1;padding:9px;border:none;border-radius:8px;background:#334155;color:#fff;font-weight:700;cursor:pointer;font-size:12px;';
+      editBtn.onclick = () => { this.paintDraft.step = 0; this._render(); };
+
+      const okBtn = document.createElement('button');
+      okBtn.type = 'button'; okBtn.textContent = `✅ Tamam (${COST} BR)`;
+      okBtn.style.cssText = 'flex:2;padding:9px;border:none;border-radius:8px;background:#16a34a;color:#fff;font-weight:900;cursor:pointer;font-size:12px;';
+      okBtn.onclick = () => {
+        if (!this.ctx.spendMoney || !this.ctx.spendMoney(COST)) {
+          errEl.textContent = `❌ Yetersiz Börü! (${COST} BR gerekli)`;
+          errEl.style.display = 'block';
+          return;
+        }
+        sound.playMoneySpend && sound.playMoneySpend();
+        this._updateBalance && this._updateBalance();
+        if (this.ctx.painterCrewManager) {
+          this.ctx.painterCrewManager.dispatch(home, { ...this.paintDraft.colors }, COST);
+        }
+        this.ctx.notify?.('🎨 Boyacılar yola koyuldu! Ödeme yapıldı (-1.850 BR).');
+        this._render();
+      };
+      act.append(editBtn, okBtn);
+      wrap.appendChild(act);
+    }
+
+    b.appendChild(wrap);
   }
 }

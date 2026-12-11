@@ -12,14 +12,14 @@ import { VOXEL_SIZE } from './teardown.js';
 //  4) Suya düşen parça yavaşça batar ve yok olur.
 // ─────────────────────────────────────────────────────────────────────────────
 const S = VOXEL_SIZE;
-const MAX_COMPONENT = 220000;  // devasa gökdelenler ve site blokları dahil yapısal bağlantı sınırı
+const MAX_COMPONENT = 350000;  // devasa gökdelenler ve site blokları dahil yapısal bağlantı sınırı
 const BUDGET_MS = 12.0;        // bağlantısı kopan parçaların anında tespit edilip yıkılması için bütçe
 const MAX_CHUNKS = 12;
 const GRAVITY = 19.6;
 const TIP_G = 9.2;             // Teardown tarzı doğal devrilme ivmesi
 const WATER_Y = -0.15;         // deniz yüzeyi (main.js waterMesh.position.y ile aynı)
 const SINK_SPEED = 4.5;        // suya düşen binalar hızla batar (ağır nesne)
-const STAB_CAP = 220000;       // devrilme kontrolünde gezilecek en çok küp
+const STAB_CAP = 350000;       // devrilme kontrolünde gezilecek en çok küp
 const TIP_RELEASE = 0.95;      // menteşe parçası bu açıya (rad) gelince kopar
 const key = (x, y, z) => `${x},${y},${z}`;
 const DIRS = [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]]; // önce aşağı
@@ -110,8 +110,7 @@ export class CollapseSystem {
       if (cut > 0) this.recentBreaks.splice(0, cut);
     }
     this._processSeeds();
-    // NOT: Kullanıcı isteği - Köşeye vurulduğunda binanın yapay olarak devrilmesi kaldırıldı!
-    // this._stabilityTick();
+    this._checkTallBuildingCollapse();
     for (let i = this.chunks.length - 1; i >= 0; i--) {
       if (this._stepChunk(this.chunks[i], dt)) this.chunks.splice(i, 1);
     }
@@ -162,6 +161,69 @@ export class CollapseSystem {
       asymDir,
       creak: 0 // Teardown tarzı: bağlantısı kopan parça beklemeden anında aşağı çöker
     });
+  }
+
+  // Şirket binaları, gökdelenler ve site binaları tabanından ağır hasar aldığında devrilerek düşer
+  _checkTallBuildingCollapse() {
+    if (this.chunks.length >= MAX_CHUNKS) return;
+    const list = [
+      ...(this.vw.officeBuildings || []),
+      ...(this.vw.siteBuildings || [])
+    ];
+    if (!list.length) return;
+    const vox = this.vw.voxels;
+    const dummy = new THREE.Object3D();
+    dummy.scale.set(0, 0, 0); dummy.updateMatrix();
+
+    for (const b of list) {
+      if (b.collapsed || (b.damage || 0) < 220) continue;
+      b.collapsed = true;
+      const minIx = Math.floor(b.minX / S), maxIx = Math.ceil(b.maxX / S);
+      const minIz = Math.floor(b.minZ / S), maxIz = Math.ceil(b.maxZ / S);
+      const cutIyMin = 4, cutIyMax = 6; // zemin üstü ~2.0–3.0m taşıyıcı kesiti ayır
+      const topVoxels = [];
+      let sx = 0, sz = 0;
+      const maxIy = Math.ceil((b.maxY || 80) / S);
+      for (let ix = minIx; ix <= maxIx; ix++) {
+        for (let iz = minIz; iz <= maxIz; iz++) {
+          for (let iy = cutIyMin; iy <= maxIy; iy++) {
+            const k = key(ix, iy, iz);
+            const v = vox.get(k);
+            if (!v || !v.active || v.groundCell !== undefined) continue;
+            if (iy <= cutIyMax) {
+              v.active = false;
+              this.vw.destroyedVoxels++;
+              if (v.instanceIdx !== -1 && v.mesh) {
+                v.mesh.setMatrixAt(v.instanceIdx, dummy.matrix);
+                v.mesh.instanceMatrix.needsUpdate = true;
+              }
+            } else {
+              topVoxels.push(v);
+              sx += v.x; sz += v.z;
+            }
+          }
+        }
+      }
+      if (topVoxels.length >= 80) {
+        const cx = sx / topVoxels.length, cz = sz / topVoxels.length;
+        // Son darbenin geldiği yöne doğru gerçekçi devrilme
+        let dx = 1, dz = 0.25;
+        if (this.recentBreaks.length) {
+          let bx = 0, bz = 0, cnt = 0;
+          for (let i = this.recentBreaks.length - 1; i >= 0 && cnt < 40; i--) {
+            const rb = this.recentBreaks[i];
+            if (rb.x >= b.minX - 2 && rb.x <= b.maxX + 2 && rb.z >= b.minZ - 2 && rb.z <= b.maxZ + 2) {
+              bx += rb.x - cx; bz += rb.z - cz; cnt++;
+            }
+          }
+          if (cnt > 0 && Math.hypot(bx, bz) > 0.2) { dx = bx; dz = bz; }
+        }
+        const dl = Math.hypot(dx, dz) || 1;
+        this.spawnChunk(topVoxels, { asymDir: { dx: dx / dl, dz: dz / dl, strength: 1.0 }, creak: 0.2 });
+        if (this.onShake) this.onShake(0.65);
+        break;
+      }
+    }
   }
 
   // Binanın alt kısmının bir yarısı çok fazla parçalanıp diğer yarısı az parçalandıysa, çok parçalanan yönü döndürür

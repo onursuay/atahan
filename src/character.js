@@ -861,6 +861,7 @@ export class Character {
       const t = this.voxelWorld.terrain;
       if (t.solidAt(x, feetY, z, HALF_W)) return true;
       if (this.voxelWorld.megaHighway && this.voxelWorld.megaHighway.solidAt(x, feetY, z, HALF_W)) return true;
+      if (this.voxelWorld.siteManager && this.voxelWorld.siteManager.solidAt(x, feetY, z, HALF_W)) return true;
       if (this.voxelWorld.doors && this.voxelWorld.doors.blocks(x, feetY, z, HALF_W, BODY_H)) return true;   // kapalı/aralık kapı
     }
     const minIx = Math.floor((x - HALF_W + EPS) / S + 0.5);

@@ -951,6 +951,16 @@ class SoundEngine {
       osc.start(now + dt0); osc.stop(now + dt0 + dur + 0.02);
     }
   }
+
+  // Kapı çalma ("Tak tak tak!") sesi
+  playKnock() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    for (const dt0 of [0, 0.22, 0.44]) {
+      this._thump(now + dt0, 0.08, 0.45, 195, 75, 'triangle');
+      this._burst(now + dt0, 0.03, 0.32, 'bandpass', 950, 480, 1.8);
+    }
+  }
 }
 
 export const sound = new SoundEngine();

@@ -1,6 +1,38 @@
 import * as THREE from 'three';
 import { VOXEL_SIZE } from './config.js';
 import { sound } from './audio.js';
+import { Kit } from './kit.js';
+
+function _makeFacadeTex(bg, winCol, stripeCol, awningCol = null) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  if (!c || !c.getContext) return null;
+  c.width = 128; c.height = 256;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, 128, 256);
+  for (let y = 16; y < 210; y += 22) {
+    ctx.fillStyle = stripeCol;
+    ctx.fillRect(0, y - 4, 128, 4);
+    for (let x = 10; x < 116; x += 22) {
+      ctx.fillStyle = winCol;
+      ctx.fillRect(x, y, 14, 14);
+    }
+  }
+  if (awningCol) {
+    ctx.fillStyle = awningCol;
+    ctx.fillRect(0, 214, 128, 12);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(8, 226, 112, 30);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(16, 232, 38, 20);
+    ctx.fillRect(74, 232, 38, 20);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 100× DEV METROPOL GENİŞLEMESİ & HAVADAKİ 8 ŞERİTLİ OTOYOL SİSTEMİ
@@ -149,13 +181,21 @@ export class MegaHighwaySystem {
       }
     }
 
-    const byKind = { tower: [], bank: [], corp: [], apt: [] };
-    for (const p of placements) byKind[p.kind].push(p);
+    const byKind = { tower: [], bank: [], corp: [], apt: [], cafe: [], doner: [], waffle: [], market: [] };
+    for (let pi = 0; pi < placements.length; pi++) {
+      const p = placements[pi];
+      if (p.kind === 'apt' && pi % 7 === 0) byKind.cafe.push(p);
+      else if (p.kind === 'apt' && pi % 7 === 1) byKind.doner.push(p);
+      else if (p.kind === 'apt' && pi % 7 === 2) byKind.waffle.push(p);
+      else if (p.kind === 'apt' && pi % 7 === 3) byKind.market.push(p);
+      else byKind[p.kind].push(p);
+    }
 
-    const buildInst = (list, color, roofTrimColor) => {
+    const buildInst = (list, color, roofTrimColor, facadeArgs) => {
       if (!list.length) return;
       const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
-      const bodyMat = new THREE.MeshLambertMaterial({ color });
+      const tex = _makeFacadeTex(...facadeArgs);
+      const bodyMat = new THREE.MeshLambertMaterial({ color: tex ? 0xffffff : color, map: tex || null });
       const im = new THREE.InstancedMesh(bodyGeo, bodyMat, list.length);
       im.receiveShadow = true;
 
@@ -171,7 +211,7 @@ export class MegaHighwaySystem {
         im.setMatrixAt(i, dummy.matrix);
 
         dummy.position.set(b.x, GROUND_OUTER_Y + b.h + 0.6, b.z);
-        dummy.scale.set(b.w, 12, b.d);
+        dummy.scale.set(b.w, 1.4, b.d);
         dummy.updateMatrix();
         tm.setMatrixAt(i, dummy.matrix);
       });
@@ -181,10 +221,101 @@ export class MegaHighwaySystem {
       this._instancedMeshes.push(im, tm);
     };
 
-    buildInst(byKind.tower, 0x1e3a5f, 0x38bdf8); // Cam gökdelenler
-    buildInst(byKind.corp,  0x334155, 0xe2e8f0); // Şirket binaları
-    buildInst(byKind.bank,  0xd6d3d1, 0xfacc15); // Altın taçlı mermer bankalar
-    buildInst(byKind.apt,   0x9a8c7a, 0x475569); // Apartman blokları
+    buildInst(byKind.tower,  0x1e3a5f, 0x38bdf8, ['#1e3a5f', '#7dd3fc', '#334155', null]);      // Cam gökdelenler
+    buildInst(byKind.corp,   0x334155, 0xe2e8f0, ['#475569', '#bae6fd', '#1e293b', null]);      // Şirket kuleleri
+    buildInst(byKind.bank,   0xf8fafc, 0xfacc15, ['#f1f5f9', '#fef08a', '#ca8a04', '#eab308']); // Bankalar
+    buildInst(byKind.apt,    0x9a8c7a, 0x475569, ['#d6c7b2', '#93c5fd', '#78716c', null]);      // Konut apartmanları
+    buildInst(byKind.cafe,   0x14532d, 0x22c55e, ['#3f2a1d', '#fde68a', '#166534', '#16a34a']); // Dış Kafeler
+    buildInst(byKind.doner,  0xb91c1c, 0xf97316, ['#fef3c7', '#fecaca', '#dc2626', '#ef4444']); // Dış Et Dönerciler
+    buildInst(byKind.waffle, 0xec4899, 0xf472b6, ['#fdf2f8', '#fbcfe8', '#db2777', '#ec4899']); // Dış Wafflecılar
+    buildInst(byKind.market, 0x2563eb, 0x38bdf8, ['#e2e8f0', '#bfdbfe', '#1d4ed8', '#2563eb']); // Dış Süpermarketler
+
+    // Dış Bulvar Ağaçları (InstancedMesh — hafif & canlı yeşil bulvarlar)
+    const treePositions = [];
+    for (let tx = -2200; tx <= 2600; tx += 220) {
+      if (tx > -720 && tx < 620) continue;
+      for (let tz = -1540; tz <= 1540; tz += 140) {
+        if (Math.abs(tz - HWY_Z) < 60) continue;
+        treePositions.push([tx + 12, tz], [tx - 12, tz]);
+      }
+    }
+    if (treePositions.length) {
+      const trunkIm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.35, 3.2, 6), new THREE.MeshLambertMaterial({ color: 0x78350f }), treePositions.length);
+      const crownIm = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(2.1, 0), new THREE.MeshLambertMaterial({ color: 0x15803d }), treePositions.length);
+      const d = new THREE.Object3D();
+      treePositions.forEach(([x, z], i) => {
+        d.position.set(x, GROUND_OUTER_Y + 1.6, z); d.scale.set(1, 1, 1); d.updateMatrix(); trunkIm.setMatrixAt(i, d.matrix);
+        d.position.set(x, GROUND_OUTER_Y + 4.1, z); d.updateMatrix(); crownIm.setMatrixAt(i, d.matrix);
+      });
+      trunkIm.instanceMatrix.needsUpdate = true; crownIm.instanceMatrix.needsUpdate = true;
+      this.group.add(trunkIm, crownIm);
+      this._instancedMeshes.push(trunkIm, crownIm);
+    }
+
+    // Dış Metropol Etkileşimli Hizmet Meydanları (Gerçek Banka, Starbeans Kafe, Et Dönerci, Wafflecı, Market!)
+    this._buildOuterInteractivePlazas();
+  }
+
+  _buildOuterInteractivePlazas() {
+    const vw = this.vw;
+    if (!vw) return;
+    const kit = new Kit(vw);
+    vw.coffeehouses = vw.coffeehouses || [];
+    vw.diningVenues = vw.diningVenues || [];
+    vw.robberyZones = vw.robberyZones || [];
+    vw.bankCurbs = vw.bankCurbs || [];
+    vw.parkedCars = vw.parkedCars || [];
+
+    const PLAZAS = [
+      { x: -940, z: -425, city: 'BATI KÖRFEZKENT' },
+      { x: -940, z: -725, city: 'KUZEY BATI BULVARI' },
+      { x: 1010, z: -425, city: 'DOĞU BOĞAZYAKA' },
+      { x: 960,  z: -725, city: 'KUZEY LİMAN BÖLGESİ' }
+    ];
+
+    const M = (c) => new THREE.MeshLambertMaterial({ color: c });
+    for (const pl of PLAZAS) {
+      const specs = [
+        { dx: -36, title: `${pl.city} BANKASI`, col: 0xf8fafc, trim: 0xfacc15, kind: 'bank' },
+        { dx: -18, title: 'STARBEANS KAFE', col: 0x1e293b, trim: 0x00704a, kind: 'cafe' },
+        { dx: 0,   title: 'ET DÖNERCİ', col: 0xfef3c7, trim: 0xdc2626, kind: 'doner' },
+        { dx: 18,  title: 'WAFFLE DÜNYASI', col: 0xfdf2f8, trim: 0xec4899, kind: 'waffle' },
+        { dx: 36,  title: 'DIŞ SÜPERMARKET', col: 0xe2e8f0, trim: 0x2563eb, kind: 'market' }
+      ];
+      for (const sp of specs) {
+        const bx = pl.x + sp.dx, bz = pl.z;
+        const bldg = new THREE.Mesh(new THREE.BoxGeometry(12, 6.5, 10), M(sp.col));
+        bldg.position.set(bx, GROUND_OUTER_Y + 3.25, bz);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.5, 10.6), M(sp.trim));
+        roof.position.set(bx, GROUND_OUTER_Y + 6.75, bz);
+        const cnt = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.0, 0.9), M(sp.trim));
+        cnt.position.set(bx, GROUND_OUTER_Y + 0.5, bz + 5.6);
+        this.group.add(bldg, roof, cnt);
+        kit.sign(sp.title, { neon: true, color: sp.trim, fg: 0xffffff, w: 5.2, h: 0.9 }, bx, 4.6, bz + 5.2, 0);
+
+        const cPos = { x: bx, y: GROUND_OUTER_Y, z: bz + 6.8 };
+        if (sp.kind === 'cafe') {
+          vw.coffeehouses.push({ name: sp.title, counterX: cPos.x, counterZ: cPos.z, seats: [] });
+        } else if (sp.kind === 'doner' || sp.kind === 'waffle') {
+          vw.diningVenues.push({ id: `outer-${bx}-${bz}`, type: sp.kind === 'doner' ? 'et_doner' : 'waffle', name: sp.title, counterPos: cPos, tables: [] });
+        } else if (sp.kind === 'market') {
+          vw.robberyZones.push({
+            kind: 'market', name: sp.title,
+            bounds: { minX: bx - 6, maxX: bx + 6, minZ: bz - 5, maxZ: bz + 7 },
+            dropPos: cPos, counterPos: cPos, reward: 420, robbed: false, timer: 0
+          });
+        } else if (sp.kind === 'bank') {
+          vw.robberyZones.push({
+            kind: 'bank', name: sp.title, rich: true,
+            bounds: { minX: bx - 6, maxX: bx + 6, minZ: bz - 5, maxZ: bz + 7 },
+            dropPos: cPos, counterPos: cPos, reward: 1200, robbed: false, timer: 0
+          });
+          vw.bankCurbs.push({ x: bx, z: bz + 9.5, entryX: bx, entryZ: bz + 5.5, heading: 0, name: sp.title });
+        }
+      }
+      vw.parkedCars.push({ kind: 'sedan', color: 0x3b82f6, x: pl.x - 10, y: GROUND_OUTER_Y, z: pl.z + 11, heading: 0 });
+      vw.parkedCars.push({ kind: 'sport', color: 0xfacc15, x: pl.x + 12, y: GROUND_OUTER_Y, z: pl.z + 11, heading: Math.PI });
+    }
   }
 
   // ── 2. UZUN HAVADA 8 ŞERİTLİ OTOYOL (4 Sağ + Orta Bariyer + 4 Sol) ──
@@ -336,6 +467,13 @@ export class MegaHighwaySystem {
       }
       this.ramps.push({ segs });
     };
+
+    // A0. Başlangıç Şehri (KÖRFEZKENT Kuzey Bulvarı x=-337.5, z=-280..-360) -> Otoyola Kesintisiz Bağlantı Caddesi!
+    const conn = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.08, 86), roadMat);
+    conn.position.set(-337.5, GROUND_OUTER_Y + 0.01, -318);
+    const connLine = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 82), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+    connLine.position.set(-337.5, GROUND_OUTER_Y + 0.02, -318);
+    this.group.add(conn, connLine);
 
     // A. Başlangıç Şehri (KÖRFEZKENT Kuzeyi x=-337.5, z=-360) -> Havadaki Otoyola Tırmanış Rampası!
     addSegRamp([

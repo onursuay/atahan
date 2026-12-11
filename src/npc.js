@@ -570,7 +570,8 @@ export class NPCManager {
     this.scene.add(body.g);
     const rec = {
       ...body, group: body.g, x: spec.x, y: spec.y, z: spec.z, vy: 0, heading: spec.yaw, turnTimer: 0, pause: 0, cycle: Math.random() * 6, grounded: true,
-      worker: true, sit, drop, k, eat: !!spec.eat, cook: !!spec.cook, watchTV: !!spec.watchTV, cycleOff: Math.random() * 6,
+      worker: true, guard: spec.style === 'guard' || !!spec.guard, mafia: spec.style === 'mafia',
+      sit, drop, k, eat: !!spec.eat, cook: !!spec.cook, watchTV: !!spec.watchTV, cycleOff: Math.random() * 6,
       buildingId: spec.buildingId || null,
       doorPos: spec.doorPos || null,
       exitPath: spec.exitPath ? spec.exitPath.map(p => ({ ...p })) : null,
@@ -880,7 +881,33 @@ export class NPCManager {
     }
   }
 
-  /** Silah ateşi duyulduğunda bina/soygun bölgesindeki çalışanları çök-kapan-tutun pozisyonuna (üst üste binmeden), müşterileri eve kaçışa geçirir. */
+  /** NPC'nin oyuncuyu veya tehdidi görüş açısı ve duvar arkası açısından görebilip görmediği (arkadan gizlice yaklaşınca korkmaz!) */
+  _canNpcSee(n, targetPos, checkFacing = true) {
+    if (!n || !targetPos) return false;
+    const dx = targetPos.x - n.x, dz = targetPos.z - n.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 28 || Math.abs((targetPos.y ?? 1) - n.y) > 4.2) return false;
+    if (checkFacing && dist > 1.6) {
+      const fx = Math.sin(n.heading || 0), fz = Math.cos(n.heading || 0);
+      const dot = (dx * fx + dz * fz) / dist;
+      if (dot < -0.10) return false; // arkasındaki oyuncuyu görmez!
+    }
+    // Duvar arkası kontrolü (voxel raymarch)
+    const steps = Math.min(18, Math.max(2, Math.floor(dist / 0.65)));
+    const vox = this.voxelWorld?.voxels;
+    if (vox) {
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const px = n.x + dx * t, py = n.y + 1.35, pz = n.z + dz * t;
+        const k = `${Math.round(px / VOXEL_SIZE)},${Math.round(py / VOXEL_SIZE)},${Math.round(pz / VOXEL_SIZE)}`;
+        const v = vox.get(k);
+        if (v && v.active && !v.type?.isGlass) return false;
+      }
+    }
+    return true;
+  }
+
+  /** Silah ateşi duyulduğunda çalışanları yerinde korkudan titremeye geçirir (duvar/zeminden geçmez!); müşteriler kaçar. */
   notifyShotNear(pos) {
     if (!pos) return;
     const zones = this.voxelWorld.robberyZones || [];
@@ -892,37 +919,20 @@ export class NPCManager {
         break;
       }
     }
-    const crouchSpots = [];
-    for (const o of this.npcs) {
-      if (o.crouchCover) crouchSpots.push({ x: o.x, z: o.z });
-    }
     for (const n of this.npcs) {
       if (n.frozenShowcase || n.dead || n.grabbed) continue;
       const d = Math.hypot(n.x - pos.x, n.z - pos.z);
       const inHitZone = hitZone && n.x >= hitZone.bounds.minX && n.x <= hitZone.bounds.maxX && n.z >= hitZone.bounds.minZ && n.z <= hitZone.bounds.maxZ;
-      if (!inHitZone && d > 28) continue;
+      if (!inHitZone && d > 24) continue;
+      // Arka odadan / kasa arkasından görüş açısı olmadan ateş/giriş yapıldığında görmezden gel
+      if (!this._canNpcSee(n, pos, d > 4.5)) continue;
 
-      if (inHitZone && n.worker) {
-        if (!n.crouchCover) {
-          // Eşyaların ve diğer çalışanların üstüne geçmemesi için boş zemin noktası seç
-          let cx = n.x, cz = n.z;
-          findSpot: for (let r = 0; r <= 2.4; r += 0.55) {
-            const steps = r === 0 ? 1 : 12;
-            for (let a = 0; a < steps; a++) {
-              const ang = (a / steps) * Math.PI * 2;
-              const tx = n.x + Math.cos(ang) * r, tz = n.z + Math.sin(ang) * r;
-              if (tx < hitZone.bounds.minX + 0.6 || tx > hitZone.bounds.maxX - 0.6 || tz < hitZone.bounds.minZ + 0.6 || tz > hitZone.bounds.maxZ - 0.6) continue;
-              if (this._solid(tx, n.y + 0.35, tz, 0.7)) continue;
-              const tooClose = crouchSpots.some(s => Math.hypot(s.x - tx, s.z - tz) < 1.05);
-              if (!tooClose) { cx = tx; cz = tz; break findSpot; }
-            }
-          }
-          crouchSpots.push({ x: cx, z: cz });
-          n.x = cx; n.z = cz;
-        }
+      if (inHitZone && n.worker && !n.guard) {
         n.frozenRobbery = false;
         n.robberyTeller = false;
-        n.crouchCover = true;
+        n.crouchCover = false;
+        n.trembleFear = true;
+        n.trembleT = 18.0;
         n.cook = false;
         if (n.cookState && n.cookState.root) n.cookState.root.visible = false;
         if (n.cookState && n.cookState.knife) n.cookState.knife.visible = false;
@@ -2474,24 +2484,29 @@ export class NPCManager {
       }
       return;
     }
-    if (n.crouchCover) {
-      // Çök kapan tutun: yere uzanıp elleriyle başını korur
-      n.cycle += dt * 4;
-      n.lLeg.rotation.x = -0.85; n.rLeg.rotation.x = -0.85;
-      n.lArm.rotation.x = -2.65; n.rArm.rotation.x = -2.65;
-      n.lArm.rotation.z = -0.35; n.rArm.rotation.z = 0.35;
-      n.head.rotation.set(0.35, 0, 0);
-      n.group.rotation.set(Math.PI / 2 - 0.14, n.heading, 0, 'YXZ');
-      n.group.position.set(n.x, n.y + 0.22, n.z);
+    if (n.trembleFear) {
+      // Silah ateşlenince yere eğilip duvarlara girmeden olduğu yerde korkuyla titrer!
+      n.trembleT = (n.trembleT || 0) - dt;
+      if (n.trembleT <= 0) { n.trembleFear = false; return; }
+      const t = performance.now() * 0.042;
+      const shX = Math.sin(t * 1.7 + n.x) * 0.035;
+      const shZ = Math.cos(t * 2.1 + n.z) * 0.035;
+      n.lLeg.rotation.x = 0; n.rLeg.rotation.x = 0;
+      n.lArm.rotation.x = -2.15 + Math.sin(t * 2.3) * 0.14;
+      n.rArm.rotation.x = -2.15 - Math.sin(t * 2.5) * 0.14;
+      n.lArm.rotation.z = -0.22; n.rArm.rotation.z = 0.22;
+      if (n.head) n.head.rotation.set(0.18, Math.sin(t * 1.4) * 0.22, Math.sin(t * 3.1) * 0.08);
+      n.group.rotation.set(0.05, n.heading + Math.sin(t * 1.9) * 0.04, Math.sin(t * 2.8) * 0.05);
+      n.group.position.set(n.x + shX, n.y - (n.drop || 0), n.z + shZ);
       return;
     }
     if (n.frozenRobbery) {
-      // Silah çekilince herkes donakalır ve ellerini kaldırır
-      n.cycle += dt * 5;
-      n.group.rotation.set(0, n.heading, 0);
-      n.group.position.set(n.x, n.y - (n.drop || 0), n.z);
-      n.lArm.rotation.x = -2.68 + Math.sin(n.cycle) * 0.05;
-      n.rArm.rotation.x = -2.68 - Math.sin(n.cycle) * 0.05;
+      // Silah görülünce ellerini kaldırıp hafif titreyerek donakalır
+      n.cycle += dt * 16;
+      n.group.rotation.set(0, n.heading, Math.sin(n.cycle * 1.8) * 0.025);
+      n.group.position.set(n.x + Math.sin(n.cycle * 2.2) * 0.014, n.y - (n.drop || 0), n.z);
+      n.lArm.rotation.x = -2.68 + Math.sin(n.cycle) * 0.06;
+      n.rArm.rotation.x = -2.68 - Math.sin(n.cycle) * 0.06;
       n.lArm.rotation.z = -0.18; n.rArm.rotation.z = 0.18;
       if (n.head) n.head.rotation.set(0, Math.sin(n.cycle * 0.5) * 0.12, 0);
       return;
@@ -3210,8 +3225,19 @@ export class NPCManager {
       }
     }
 
-    // Aktif soygun bölgesindeki veznedar / çalışan animasyonları (şifre girme, desteyi tezgâha uzatma veya torba doldurma)
-    if (armed && activeZone && !activeZone.robbed) {
+    // Bankalarda canlı güvenlik varsa önce güvenlikler etkisiz hale getirilmelidir
+    let guardsAlive = false;
+    if (armed && activeZone && !activeZone.robbed && activeZone.kind === 'bank') {
+      const b = activeZone.bounds;
+      guardsAlive = this.npcs.some(n => !n.dead && n.guard && n.x >= b.minX - 2 && n.x <= b.maxX + 2 && n.z >= b.minZ - 2 && n.z <= b.maxZ + 2);
+      if (guardsAlive && hudEl) {
+        hudEl.textContent = '🛡️ Soygun için önce banka güvenliklerini etkisiz hale getir!';
+        hudEl.classList.add('show');
+      }
+    }
+
+    // Aktif soygun bölgesindeki veznedar / çalışan animasyonları (güvenlik yoksa ve görüş açısındaysa!)
+    if (armed && activeZone && !activeZone.robbed && !guardsAlive) {
       if (!activeZone.robState) {
         let bestTeller = null, bd = 999;
         for (const n of this.npcs) {
@@ -3333,13 +3359,13 @@ export class NPCManager {
       activeZone.robState = null;
     }
 
-    // Silahla girildiğinde içerideki tüm NPC'ler ellerini kaldırıp donakalır; ateş edilince çök-kapan/kaçış başlar
+    // Silahla girildiğinde YALNIZCA görüş açısında olan NPC'ler ellerini kaldırıp korkar; arka odada fark etmezler!
     for (const n of this.npcs) {
-      if (n.frozenShowcase || n.evacPhase || n.grabbed || n.thrownVel || n.robberyTeller || n.crouchCover) continue;
+      if (n.frozenShowcase || n.evacPhase || n.grabbed || n.thrownVel || n.robberyTeller || n.trembleFear || n.guard || n.mafia) continue;
       let scared = false;
       if (armed && activeZone && !activeZone.robbed) {
         const b = activeZone.bounds;
-        if (n.x >= b.minX && n.x <= b.maxX && n.z >= b.minZ && n.z <= b.maxZ) {
+        if (n.x >= b.minX && n.x <= b.maxX && n.z >= b.minZ && n.z <= b.maxZ && this._canNpcSee(n, playerPos, true)) {
           scared = true;
         }
       }

@@ -119,10 +119,10 @@ export class CoffeehouseManager {
     if (!list || !list.length) return '';
     for (const ch of list) {
       const dc = Math.hypot(playerPos.x - ch.counterX, playerPos.z - ch.counterZ);
-      if (dc < 3.2) return '[E] STARBEANS Kasası — Tatlı & Kahve Siparişi Ver';
+      if (dc < 5.0) return '[E] STARBEANS Kasası — Tatlı & Kahve Siparişi Ver';
       for (const st of ch.seats || []) {
         const ds = Math.hypot(playerPos.x - st.x, playerPos.z - st.z);
-        if (ds < 2.2) return `[E] ${st.tall ? 'Bar Taburesine Otur' : 'Koltukta Otur'} — STARBEANS`;
+        if (ds < 2.4) return `[E] ${st.tall ? 'Bar Taburesine Otur' : 'Koltukta Otur'} — STARBEANS`;
       }
     }
     return '';
@@ -164,12 +164,12 @@ export class CoffeehouseManager {
     const list = this.ctx.voxelWorld?.coffeehouses;
     if (!list || !list.length) return false;
     for (const ch of list) {
-      if (Math.hypot(playerPos.x - ch.counterX, playerPos.z - ch.counterZ) < 3.2) {
+      if (Math.hypot(playerPos.x - ch.counterX, playerPos.z - ch.counterZ) < 5.0) {
         this._openWizard();
         return true;
       }
       for (const st of ch.seats || []) {
-        if (Math.hypot(playerPos.x - st.x, playerPos.z - st.z) < 2.2) {
+        if (Math.hypot(playerPos.x - st.x, playerPos.z - st.z) < 2.4) {
           this._sitAtSeat(ch, st, camYaw);
           return true;
         }
@@ -273,6 +273,7 @@ export class CoffeehouseManager {
           <div class="cf-title">☕ STARBEANS COFFEE — Adım 2/2: Kahve & İçecek Seçimi</div>
           <div class="cf-sub">Bakiye: ${bal.toLocaleString()} BR | Toplam: ${total} BR (En fazla 3 içecek)</div>
         </div>
+        <div id="cf-msg" style="display:none;padding:6px 14px;background:#7f1d1d;color:#fecaca;font-size:12px;font-weight:700;text-align:center;"></div>
         <div class="cf-body">
           ${COFFEE_DRINKS.map(d => {
             const qty = w.drinks[d.id] || 0;
@@ -308,11 +309,14 @@ export class CoffeehouseManager {
       });
       el.querySelector('#cf-back').onclick = () => { w.step = 1; this._renderWizard(); };
       el.querySelector('#cf-confirm').onclick = () => {
+        const msgEl = el.querySelector('#cf-msg');
         if (total <= 0) {
+          if (msgEl) { msgEl.style.display = 'block'; msgEl.textContent = '⚠️ En az 1 tatlı veya kahve seçmelisin (+ butonuna tıkla)!'; }
           if (this.ctx.notify) this.ctx.notify('En az 1 tatlı veya kahve seçmelisin!');
           return;
         }
         if (bal < total) {
+          if (msgEl) { msgEl.style.display = 'block'; msgEl.textContent = `❌ Yetersiz Börü! (${total} BR gerekli, bakiye: ${bal} BR)`; }
           if (this.ctx.notify) this.ctx.notify(`❌ Yetersiz Börü! (${total} BR gerekli)`);
           return;
         }

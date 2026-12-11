@@ -1,0 +1,704 @@
+import * as THREE from 'three';
+import { PALETTE } from './teardown.js';
+import { Kit } from './kit.js';
+import { sound } from './audio.js';
+
+export const PLAYER_FULL_NAME = 'Atahan Yılmaz';
+
+export const ACHIEVEMENT_DEFS = [
+  { id: 'first_home', title: '🏠 İlk Evim!', desc: 'Tapu Dairesinden ilk mülkünü ve anahtarını aldın.' },
+  { id: 'first_takeaway', title: '🛍️ İlk Paket Servis', desc: 'Restoran veya kafeden paket servis siparişi aldın.' },
+  { id: 'painter_done', title: '🎨 Boya Ustası', desc: 'Evi Boya ekibiyle dairenin odalarını boyattın.' },
+  { id: 'interior_designer', title: '🛋️ İç Mimar', desc: 'Alet çantası ile evine mobilya ve TV yerleştirdin.' },
+  { id: 'bank_heist', title: '💰 Kasa Ustası', desc: 'Bir banka kasasını başarıyla açtın.' }
+];
+
+// Oda fotoğrafları için prosedürel mimari görsel üretici
+function _renderPropertyPhoto(prop, photoIdx) {
+  if (typeof document === 'undefined') return '';
+  const c = document.createElement('canvas');
+  c.width = 480; c.height = 270;
+  const ctx = c.getContext('2d');
+  if (!ctx) return '';
+
+  const ROOM_TITLES = [
+    'DIŞ CEPHE & SİTE GÖRÜNÜMÜ',
+    'SALON (BOŞ & BOYASIZ TESLİM)',
+    'MUTFAK ALANI',
+    'EBEVEYN YATAK ODASI',
+    'ÇOCUK ODASI',
+    'BANYO / TUVALET',
+    'GENİŞ BALKON & MANZARA'
+  ];
+  const label = ROOM_TITLES[photoIdx % ROOM_TITLES.length];
+
+  if (photoIdx === 0) {
+    // Dış görünüm
+    const grad = ctx.createLinearGradient(0, 0, 0, 270);
+    grad.addColorStop(0, '#0284c7'); grad.addColorStop(1, '#bae6fd');
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, 480, 270);
+    ctx.fillStyle = '#15803d'; ctx.fillRect(0, 210, 480, 60);
+    ctx.fillStyle = prop.isVilla ? '#1e293b' : '#64748b';
+    ctx.fillRect(prop.isVilla ? 110 : 155, prop.isVilla ? 115 : 42, prop.isVilla ? 260 : 170, prop.isVilla ? 105 : 175);
+    ctx.fillStyle = '#93c5fd';
+    for (let y = (prop.isVilla ? 130 : 56); y < 200; y += 26) {
+      for (let x = (prop.isVilla ? 130 : 172); x < (prop.isVilla ? 350 : 308); x += 28) {
+        ctx.fillRect(x, y, 16, 16);
+      }
+    }
+  } else {
+    // İç oda perspektif çizimi (tamamen boş ham beton duvar & zemin!)
+    ctx.fillStyle = '#d4d4d8'; ctx.fillRect(0, 0, 480, 270);
+    ctx.fillStyle = '#a1a1aa'; // Sol & sağ perspektif duvarlar
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(100, 55); ctx.lineTo(100, 210); ctx.lineTo(0, 270); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(480, 0); ctx.lineTo(380, 55); ctx.lineTo(380, 210); ctx.lineTo(480, 270); ctx.fill();
+    ctx.fillStyle = '#94a3b8'; // Ham şap beton zemin
+    ctx.beginPath(); ctx.moveTo(0, 270); ctx.lineTo(100, 210); ctx.lineTo(380, 210); ctx.lineTo(480, 270); ctx.fill();
+    ctx.fillStyle = '#e4e4e7'; // Tavan
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(100, 55); ctx.lineTo(380, 55); ctx.lineTo(480, 0); ctx.fill();
+    // Arka pencere / balkon kapısı
+    ctx.fillStyle = photoIdx === 6 ? '#38bdf8' : '#7dd3fc';
+    ctx.fillRect(185, 76, 110, photoIdx === 6 ? 128 : 74);
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 4;
+    ctx.strokeRect(185, 76, 110, photoIdx === 6 ? 128 : 74);
+    // Boş oda teslim ibaresi
+    ctx.fillStyle = 'rgba(15,23,42,0.55)';
+    ctx.fillRect(145, 220, 190, 22);
+    ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('BOŞ & BOYASIZ HAM BETON TESLİM', 240, 235);
+  }
+
+  ctx.fillStyle = 'rgba(15,23,42,0.82)';
+  ctx.fillRect(0, 0, 480, 32);
+  ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(`${prop.title} • ${label}`, 12, 21);
+  return c.toDataURL ? c.toDataURL() : '';
+}
+
+export class RealEstateManager {
+  constructor(ctx) {
+    this.ctx = ctx; // { scene, camera, voxelWorld, character, handWeapons, weaponSystem, selectWeapon, takeawayManager, getMoney, spendMoney, notify, lockPointer, getOwnedFurniture, openHomeDesign }
+    this.deeds = [];            // Sahip olunan tapular & anahtarlar [{ prop, acquiredAt }]
+    this.pendingPickup = null;  // Memurun tezgaha koyduğu tapu + anahtar { office, prop, group }
+    this.achievements = new Set();
+    this.activeProp = null;
+    this.photoIdx = 0;
+    this.cinematic = null;      // Evin kapısını ilk kez açınca oynayan 1. şahıs sinematiği
+    this._clerkSeq = null;      // Memurun arkadan tapu + anahtar getirme animasyonu
+    this.invOpen = false;
+    this.invTab = 'takeaway';   // 'takeaway' | 'weapons' | 'deeds' | 'furniture' | 'ach'
+
+    this._createDOM();
+  }
+
+  _createDOM() {
+    if (typeof document === 'undefined') return;
+
+    // 1. Sağ Üst Çapraz Birleşik Envanter Butonu & Başarım Toastları
+    if (!document.getElementById('inventory-hud-btn')) {
+      const btn = document.createElement('button');
+      btn.id = 'inventory-hud-btn';
+      btn.type = 'button';
+      btn.style.cssText = [
+        'position:fixed', 'top:58px', 'right:180px', 'z-index:9993',
+        'padding:6px 12px', 'border-radius:10px',
+        'background:rgba(15,23,42,0.9)', 'border:1.5px solid #38bdf8',
+        'color:#f8fafc', 'font:800 12px system-ui,sans-serif',
+        'cursor:pointer', 'box-shadow:0 4px 16px rgba(0,0,0,0.5)',
+        'pointer-events:auto'
+      ].join(';');
+      btn.textContent = '🎒 Envanter [I]';
+      btn.onclick = (e) => { e.stopPropagation(); this.toggleInventory(); };
+      document.body.appendChild(btn);
+      this._invBtn = btn;
+    }
+
+    if (!document.getElementById('ach-toast')) {
+      const toast = document.createElement('div');
+      toast.id = 'ach-toast';
+      toast.style.cssText = [
+        'position:fixed', 'top:96px', 'left:50%', 'transform:translateX(-50%)',
+        'z-index:100060', 'padding:10px 18px', 'border-radius:12px',
+        'background:linear-gradient(135deg,#064e3b,#0f172a)', 'border:2px solid #facc15',
+        'color:#fef08a', 'font:800 13px system-ui,sans-serif',
+        'pointer-events:none', 'opacity:0', 'transition:opacity .3s',
+        'box-shadow:0 12px 32px rgba(0,0,0,0.65)'
+      ].join(';');
+      document.body.appendChild(toast);
+      this._achToast = toast;
+    }
+
+    // 2. Tapu Dairesi Satın Alma & [A]/[D] Fotoğraf İnceleme Arayüzü
+    if (!document.getElementById('deed-office-ui')) {
+      const d = document.createElement('div');
+      d.id = 'deed-office-ui';
+      d.style.cssText = 'position:fixed;inset:0;z-index:100035;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,0.78);backdrop-filter:blur(5px);';
+      d.innerHTML = `
+        <div style="width:min(820px,95vw);max-height:88vh;display:flex;flex-direction:column;background:#0f172a;border:2px solid #facc15;border-radius:16px;overflow:hidden;color:#f8fafc;font-family:system-ui,sans-serif;box-shadow:0 24px 64px rgba(0,0,0,0.85);">
+          <div style="padding:14px 18px;background:#1e293b;border-bottom:1px solid #334155;display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <div style="font-size:17px;font-weight:900;color:#fde047;">📜 TAPU DAİRESİ & EMLAK MÜDÜRLÜĞÜ</div>
+              <div style="font-size:12px;color:#94a3b8;">Boş & boyasız daireleri ve villayı incele • Fotoğraflar arası geçiş için [A] / [D]</div>
+            </div>
+            <button id="deed-close" type="button" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer;">✖ Kapat [ESC]</button>
+          </div>
+          <div id="deed-body" style="padding:14px 18px;overflow-y:auto;flex:1;"></div>
+        </div>
+      `;
+      document.body.appendChild(d);
+      this._deedEl = d;
+      d.querySelector('#deed-close').onclick = () => this.closeDeedOffice();
+      d.addEventListener('click', (e) => { if (e.target === d) this.closeDeedOffice(); });
+    }
+
+    // 3. Birleşik Envanter & Tapu Senedi Penceresi
+    if (!document.getElementById('inventory-ui')) {
+      const inv = document.createElement('div');
+      inv.id = 'inventory-ui';
+      inv.style.cssText = 'position:fixed;inset:0;z-index:100038;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,0.75);backdrop-filter:blur(4px);';
+      inv.innerHTML = `
+        <div style="width:min(760px,94vw);max-height:86vh;display:flex;flex-direction:column;background:#0f172a;border:2px solid #38bdf8;border-radius:16px;overflow:hidden;color:#f8fafc;font-family:system-ui,sans-serif;box-shadow:0 24px 64px rgba(0,0,0,0.85);">
+          <div style="padding:12px 18px;background:#1e293b;border-bottom:1px solid #334155;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:16px;font-weight:900;color:#38bdf8;">🎒 ENVANTER & BAŞARIMLAR (${PLAYER_FULL_NAME})</div>
+            <button id="inv-close" type="button" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer;">✖ Kapat [I / ESC]</button>
+          </div>
+          <div id="inv-tabs" style="display:flex;gap:6px;padding:10px 16px;background:rgba(255,255,255,0.03);flex-wrap:wrap;"></div>
+          <div id="inv-body" style="padding:14px 18px;overflow-y:auto;flex:1;"></div>
+        </div>
+      `;
+      document.body.appendChild(inv);
+      this._invEl = inv;
+      inv.querySelector('#inv-close').onclick = () => this.toggleInventory(false);
+      inv.addEventListener('click', (e) => { if (e.target === inv) this.toggleInventory(false); });
+    }
+  }
+
+  unlockAchievement(id) {
+    if (this.achievements.has(id)) return;
+    this.achievements.add(id);
+    const def = ACHIEVEMENT_DEFS.find(a => a.id === id);
+    if (!def || !this._achToast) return;
+    this._achToast.textContent = `🏆 BAŞARIM KAZANILDI: ${def.title} — ${def.desc}`;
+    this._achToast.style.opacity = '1';
+    sound.playLevelWin && sound.playLevelWin();
+    clearTimeout(this._achTimer);
+    this._achTimer = setTimeout(() => { if (this._achToast) this._achToast.style.opacity = '0'; }, 3800);
+  }
+
+  isOpen() {
+    const a = this._deedEl && this._deedEl.style.display === 'flex';
+    return !!(a || this.invOpen);
+  }
+
+  getOwnedHome() {
+    return this.deeds.length ? this.deeds[this.deeds.length - 1].prop : null;
+  }
+
+  getPrompt(playerPos) {
+    if (!playerPos || !this.ctx?.voxelWorld) return '';
+    if (this.cinematic) return '🏠 Evin İlk Kez İnceleniyor...';
+    if (this.pendingPickup) {
+      const pp = this.pendingPickup;
+      if (Math.hypot(playerPos.x - pp.x, playerPos.z - pp.z) < 4.5) {
+        return `[E] Tapu ve Anahtarı Cebine Koy (${pp.prop.title})`;
+      }
+    }
+    for (const off of this.ctx.voxelWorld.deedOffices || []) {
+      if (Math.hypot(playerPos.x - off.counterX, playerPos.z - off.counterZ) < 4.5 && Math.abs(playerPos.y - 0.5) < 3.5) {
+        return '[E] Tapu Dairesi — Satılık Ev & Villa Listesi';
+      }
+    }
+    for (const d of this.deeds) {
+      const p = d.prop;
+      if (p.door && !p.inspected) {
+        const dx = p.door.hx - playerPos.x, dz = p.door.hz - playerPos.z;
+        if (Math.hypot(dx, dz) < 3.2 && Math.abs(playerPos.y - p.door.y) < 2.5) {
+          return `[E] Evine İlk Kez Gir (${p.title})`;
+        }
+      }
+    }
+    return '';
+  }
+
+  tryInteract(playerPos) {
+    if (!playerPos || !this.ctx?.voxelWorld) return false;
+    if (this.pendingPickup) {
+      const pp = this.pendingPickup;
+      if (Math.hypot(playerPos.x - pp.x, playerPos.z - pp.z) < 4.5) {
+        this._collectDeedAndKey();
+        return true;
+      }
+    }
+    for (const off of this.ctx.voxelWorld.deedOffices || []) {
+      if (Math.hypot(playerPos.x - off.counterX, playerPos.z - off.counterZ) < 4.5 && Math.abs(playerPos.y - 0.5) < 3.5) {
+        this.openDeedOffice(off);
+        return true;
+      }
+    }
+    for (const d of this.deeds) {
+      const p = d.prop;
+      if (p.door && !p.inspected) {
+        const dx = p.door.hx - playerPos.x, dz = p.door.hz - playerPos.z;
+        if (Math.hypot(dx, dz) < 3.2 && Math.abs(playerPos.y - p.door.y) < 2.5) {
+          this._startFirstEntryCinematic(p);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  openDeedOffice(office) {
+    this._currentOffice = office;
+    this.activeProp = null;
+    this.photoIdx = 0;
+    if (this._deedEl) {
+      this._deedEl.style.display = 'flex';
+      this._renderDeedList();
+    }
+    if (typeof document !== 'undefined' && document.pointerLockElement) {
+      try { document.exitPointerLock(); } catch (_) {}
+    }
+  }
+
+  closeDeedOffice() {
+    if (this._deedEl) this._deedEl.style.display = 'none';
+    this.activeProp = null;
+    this.ctx.lockPointer?.();
+  }
+
+  stepPhoto(delta) {
+    if (!this.activeProp) return;
+    this.photoIdx = (this.photoIdx + delta + 7) % 7;
+    this._renderPropDetail(this.activeProp);
+  }
+
+  _renderDeedList() {
+    const body = this._deedEl?.querySelector('#deed-body');
+    if (!body) return;
+    const props = this.ctx.voxelWorld?.buyableProperties || [];
+    const bal = this.ctx.getMoney ? this.ctx.getMoney() : 0;
+    body.innerHTML = `
+      <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:13px;color:#cbd5e1;">Bakiye: <strong style="color:#4ade80;">${bal.toLocaleString()} BR</strong> • En uygun mülk 24.000 BR'den başlar</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;">
+        ${props.map((p, idx) => `
+          <div style="background:#1e293b;border:1px solid ${p.owned ? '#22c55e' : '#334155'};border-radius:12px;overflow:hidden;display:flex;flex-direction:column;">
+            <img src="${_renderPropertyPhoto(p, 0)}" style="width:100%;height:110px;object-fit:cover;display:block;"/>
+            <div style="padding:10px;flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:6px;">
+              <div>
+                <div style="font-weight:800;font-size:13px;color:#f8fafc;">${p.title}</div>
+                <div style="font-size:11px;color:#94a3b8;">${p.roomsLabel}</div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
+                <span style="font-weight:900;color:#fde047;">${p.price.toLocaleString()} BR</span>
+                <button type="button" class="dp-view" data-idx="${idx}" style="background:${p.owned ? '#15803d' : '#0284c7'};color:#fff;border:none;border-radius:7px;padding:5px 10px;font-weight:700;cursor:pointer;font-size:11.5px;">${p.owned ? '✅ Tapu Var' : '📷 İncele'}</button>
+              </div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+    body.querySelectorAll('.dp-view').forEach(btn => {
+      btn.onclick = () => {
+        const p = props[Number(btn.dataset.idx)];
+        if (p) { this.activeProp = p; this.photoIdx = 0; this._renderPropDetail(p); }
+      };
+    });
+  }
+
+  _renderPropDetail(prop) {
+    const body = this._deedEl?.querySelector('#deed-body');
+    if (!body) return;
+    const bal = this.ctx.getMoney ? this.ctx.getMoney() : 0;
+    const imgUrl = _renderPropertyPhoto(prop, this.photoIdx);
+    body.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <button id="dp-back" type="button" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer;">← Tüm İlanlar</button>
+          <strong style="color:#fde047;">${prop.title} — ${prop.price.toLocaleString()} BR</strong>
+        </div>
+        <div style="position:relative;border-radius:12px;overflow:hidden;border:2px solid #475569;">
+          <img src="${imgUrl}" style="width:100%;max-height:280px;object-fit:cover;display:block;"/>
+          <div style="position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;gap:10px;background:rgba(15,23,42,0.86);padding:6px 12px;border-radius:10px;">
+            <button id="dp-prev" type="button" style="background:#334155;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-weight:800;cursor:pointer;">◀ Önceki [A]</button>
+            <span style="font-size:12px;font-weight:800;align-self:center;">Foto ${this.photoIdx + 1} / 7</span>
+            <button id="dp-next" type="button" style="background:#334155;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-weight:800;cursor:pointer;">Sonraki [D] ▶</button>
+          </div>
+        </div>
+        <div id="dp-err" style="display:none;padding:7px 12px;background:#7f1d1d;color:#fecaca;border-radius:8px;font-size:12px;font-weight:700;"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;background:#1e293b;padding:12px;border-radius:10px;">
+          <div>
+            <div style="font-weight:800;font-size:13px;">${prop.roomsLabel}</div>
+            <div style="font-size:11.5px;color:#94a3b8;">Teslim: Tamamen boş, boyasız ham beton (Süpermarketten dekorasyon + telefondan boyacı ekibi ile dizayn edilir)</div>
+          </div>
+          ${prop.owned
+            ? '<span style="color:#4ade80;font-weight:900;">✅ SATIN ALINDI</span>'
+            : `<button id="dp-buy" type="button" style="background:#16a34a;color:#fff;border:none;border-radius:9px;padding:9px 18px;font-weight:900;cursor:pointer;">🏠 Satın Al (${prop.price.toLocaleString()} BR)</button>`}
+        </div>
+      </div>
+    `;
+    body.querySelector('#dp-back').onclick = () => { this.activeProp = null; this._renderDeedList(); };
+    body.querySelector('#dp-prev').onclick = () => this.stepPhoto(-1);
+    body.querySelector('#dp-next').onclick = () => this.stepPhoto(1);
+    const buyBtn = body.querySelector('#dp-buy');
+    if (buyBtn) {
+      buyBtn.onclick = () => {
+        if (bal < prop.price || !this.ctx.spendMoney(prop.price)) {
+          const e = body.querySelector('#dp-err');
+          if (e) { e.style.display = 'block'; e.textContent = `❌ Yetersiz Börü! (${prop.price.toLocaleString()} BR gerekli, Bakiye: ${bal.toLocaleString()} BR)`; }
+          return;
+        }
+        sound.playMoneySpend && sound.playMoneySpend();
+        prop.owned = true;
+        this._spawnDeedAndKeyOrder(prop);
+        this.closeDeedOffice();
+        this.ctx.notify?.('📜 Memur arkadaki dolaptan Tapu ve Anahtarını hazırlıyor...');
+      };
+    }
+  }
+
+  _spawnDeedAndKeyOrder(prop) {
+    const off = this._currentOffice;
+    if (!off) return;
+    // Memurun arkaya dönüp tapu + anahtarı alıp masaya koyması animasyonu
+    this._clerkSeq = { t: 0, office: off, prop, placed: false };
+  }
+
+  _placeDeedOnCounter(office, prop) {
+    const grp = new THREE.Group();
+    const scroll = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.34, 10), new THREE.MeshLambertMaterial({ color: 0xfef3c7 }));
+    scroll.rotation.z = Math.PI / 2;
+    const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 10), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
+    ribbon.rotation.z = Math.PI / 2;
+    const keyHead = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 6, 12), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+    keyHead.rotation.x = Math.PI / 2;
+    keyHead.position.set(0.22, 0.02, 0.08);
+    const keyBlade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.016, 0.024), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+    keyBlade.position.set(0.31, 0.02, 0.08);
+    grp.add(scroll, ribbon, keyHead, keyBlade);
+    grp.position.set(office.deskX, 1.52, office.deskZ);
+    this.ctx.scene.add(grp);
+    this.pendingPickup = { office, prop, group: grp, x: office.counterX, z: office.counterZ };
+  }
+
+  _collectDeedAndKey() {
+    const pp = this.pendingPickup;
+    if (!pp) return;
+    this.ctx.scene.remove(pp.group);
+    this.pendingPickup = null;
+    if (pp.prop.door) {
+      pp.prop.door.locked = false;
+      pp.prop.door.vel = 0.8;
+    }
+    this.deeds.push({ prop: pp.prop, acquiredAt: new Date().toLocaleTimeString() });
+    sound.playPaperRustle && sound.playPaperRustle();
+    this.unlockAchievement('first_home');
+    this.ctx.notify?.(`🔑 Tapu ve Anahtar envantere alındı! Dairen: ${pp.prop.title}`);
+  }
+
+  // ── EVİMİZE İLK KEZ GİRİŞ SİNEMATİĞİ (1. ŞAHIS, KAPI YAVAŞÇA AÇILIR, KOL KAVUŞTURUP ETRAFA BAKAR & BAŞ SALLAR) ──
+  _startFirstEntryCinematic(prop) {
+    prop.inspected = true;
+    if (prop.door) prop.door.locked = false;
+    this.cinematic = {
+      prop,
+      t: 0,
+      dur: 4.5,
+      baseYaw: Math.atan2(-(prop.spawnEntry.x - prop.door.hx), -(prop.spawnEntry.z - prop.door.hz))
+    };
+    this.ctx.notify?.('🏠 Yeni evine ilk kez adım atıyorsun...');
+  }
+
+  // ── BİRLEŞİK ENVANTER [I] ──
+  toggleInventory(force = null) {
+    this.invOpen = force !== null ? !!force : !this.invOpen;
+    if (this._invEl) {
+      this._invEl.style.display = this.invOpen ? 'flex' : 'none';
+      if (this.invOpen) {
+        if (typeof document !== 'undefined' && document.pointerLockElement) {
+          try { document.exitPointerLock(); } catch (_) {}
+        }
+        this._renderInventory();
+      } else {
+        this.ctx.lockPointer?.();
+      }
+    }
+  }
+
+  _renderInventory() {
+    if (!this._invEl) return;
+    const tabsEl = this._invEl.querySelector('#inv-tabs');
+    const bodyEl = this._invEl.querySelector('#inv-body');
+    const TABS = [
+      ['takeaway', '☕ Paket & Kahve'],
+      ['weapons', '🔫 Silahlar'],
+      ['deeds', '📜 Tapu & Anahtar'],
+      ['furniture', '🛋️ Mobilya & Aletler'],
+      ['ach', '🏆 Başarımlar']
+    ];
+    tabsEl.innerHTML = TABS.map(([id, lbl]) => `
+      <button type="button" data-tab="${id}" style="padding:7px 12px;border-radius:8px;border:1px solid ${this.invTab === id ? '#38bdf8' : '#334155'};background:${this.invTab === id ? '#0284c7' : '#1e293b'};color:#fff;font-weight:800;font-size:12px;cursor:pointer;">${lbl}</button>
+    `).join('');
+    tabsEl.querySelectorAll('button').forEach(b => {
+      b.onclick = () => { this.invTab = b.dataset.tab; this._renderInventory(); };
+    });
+
+    if (this.invTab === 'takeaway') {
+      const tw = this.ctx.takeawayManager;
+      const bags = tw ? tw.bags : [];
+      const cofs = tw ? tw.coffees : [];
+      bodyEl.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div style="background:#1e293b;padding:12px;border-radius:10px;">
+            <div style="font-weight:800;color:#fbbf24;margin-bottom:8px;">🛍️ Tatlı & Yemek Paketleri (${bags.length})</div>
+            ${bags.length ? bags.map(b => `<div style="padding:6px;border-bottom:1px solid #334155;font-size:12px;">${b.icon} ${b.name} (${b.bitesLeft} ısırık)</div>`).join('') : '<div style="color:#94a3b8;font-size:12px;">Boş</div>'}
+            <button id="inv-pull-bag" type="button" style="margin-top:10px;width:100%;background:#b45309;color:#fff;border:none;border-radius:8px;padding:8px;font-weight:800;cursor:pointer;">Paketten Çıkar</button>
+          </div>
+          <div style="background:#1e293b;padding:12px;border-radius:10px;">
+            <div style="font-weight:800;color:#4ade80;margin-bottom:8px;">☕ Kahve & İçecekler (${cofs.length})</div>
+            ${cofs.length ? cofs.map(c => `<div style="padding:6px;border-bottom:1px solid #334155;font-size:12px;">${c.icon} ${c.name} (${c.sipsLeft} yudum)</div>`).join('') : '<div style="color:#94a3b8;font-size:12px;">Boş</div>'}
+            <button id="inv-pull-cof" type="button" style="margin-top:10px;width:100%;background:#065f46;color:#fff;border:none;border-radius:8px;padding:8px;font-weight:800;cursor:pointer;">Kahveyi Çıkar</button>
+          </div>
+        </div>
+      `;
+      bodyEl.querySelector('#inv-pull-bag').onclick = () => { this.toggleInventory(false); tw?.onBagIconClick(); };
+      bodyEl.querySelector('#inv-pull-cof').onclick = () => { this.toggleInventory(false); tw?.onCoffeeIconClick(); };
+    } else if (this.invTab === 'weapons') {
+      const ws = this.ctx.weaponSystem;
+      const list = ws?.weapons || [];
+      bodyEl.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;">
+        ${list.map((w, idx) => `
+          <button type="button" data-w="${idx}" style="padding:9px;border-radius:9px;border:1px solid ${ws.currentWeapon === idx ? '#22c55e' : '#334155'};background:${ws.currentWeapon === idx ? '#14532d' : '#1e293b'};color:#fff;font-weight:700;font-size:12px;cursor:pointer;text-align:left;">${w.name || `Silah ${idx}`}</button>
+        `).join('')}
+      </div>`;
+      bodyEl.querySelectorAll('button[data-w]').forEach(b => {
+        b.onclick = () => { this.ctx.selectWeapon?.(Number(b.dataset.w)); this.toggleInventory(false); };
+      });
+    } else if (this.invTab === 'deeds') {
+      if (!this.deeds.length) {
+        bodyEl.innerHTML = '<div style="color:#94a3b8;padding:24px;text-align:center;">Henüz satın alınmış tapun yok. Haritadaki 🏛️ Tapu Dairesine uğrayabilirsin!</div>';
+      } else {
+        bodyEl.innerHTML = this.deeds.map((d, i) => `
+          <div style="background:linear-gradient(135deg,#fef3c7,#fde68a);color:#1e293b;padding:16px;border-radius:12px;border:3px solid #92400e;margin-bottom:12px;">
+            <div style="font-weight:900;font-size:16px;text-align:center;border-bottom:2px solid #92400e;padding-bottom:6px;margin-bottom:10px;">🇹🇷 RESMİ TAPU SENEDİ & ANAHTAR (#${i + 1})</div>
+            <div style="font-size:13px;line-height:1.6;">
+              <strong>Sayın:</strong> ${PLAYER_FULL_NAME}<br/>
+              <strong>Mülk / Blok:</strong> ${d.prop.block} — Kat ${d.prop.floor ?? 'Villa'} / Daire No: ${d.prop.aptNo ?? '1'}<br/>
+              <strong>Oda Düzeni:</strong> ${d.prop.roomsLabel}<br/>
+              <strong>Durum:</strong> Size tahsis edilmiştir. Anahtar envanterinizde kayıtlıdır.
+            </div>
+            <button type="button" data-go="${i}" style="margin-top:10px;background:#b91c1c;color:#fff;border:none;border-radius:8px;padding:7px 14px;font-weight:800;cursor:pointer;">📍 Telefonda Konumunu Göster</button>
+          </div>
+        `).join('');
+        bodyEl.querySelectorAll('button[data-go]').forEach(b => {
+          b.onclick = () => {
+            const prop = this.deeds[Number(b.dataset.go)].prop;
+            this.toggleInventory(false);
+            this.ctx.routeToPos?.({ x: prop.spawnEntry.x, z: prop.spawnEntry.z, label: prop.title });
+          };
+        });
+      }
+    } else if (this.invTab === 'furniture') {
+      const fd = this.ctx.furnitureManager;
+      const items = fd ? fd.ownedItems : [];
+      const hasTools = fd ? fd.hasToolbox : false;
+      bodyEl.innerHTML = `
+        <div style="margin-bottom:10px;padding:10px;border-radius:10px;background:${hasTools ? '#14532d' : '#7f1d1d'};font-weight:800;font-size:13px;">
+          🧰 Alet Çantası: ${hasTools ? '✅ MEVCUT (Duvara TV & Dolap montajı açık!)' : '❌ YOK — Süpermarketten Alet Çantası satın almalısın'}
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;">
+          ${items.length ? items.map(it => `<div style="background:#1e293b;padding:9px;border-radius:9px;font-size:12px;">📦 ${it.name} ${it.placed ? '✅ Yerleştirildi' : '(Kutuda)'}</div>`).join('') : '<div style="color:#94a3b8;">Henüz eşya satın almadın.</div>'}
+        </div>
+      `;
+    } else if (this.invTab === 'ach') {
+      bodyEl.innerHTML = ACHIEVEMENT_DEFS.map(a => {
+        const done = this.achievements.has(a.id);
+        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px;margin-bottom:8px;border-radius:10px;background:${done ? 'rgba(22,163,74,0.2)' : '#1e293b'};border:1px solid ${done ? '#22c55e' : '#334155'};">
+          <div><div style="font-weight:800;font-size:13px;">${a.title}</div><div style="font-size:11.5px;color:#94a3b8;">${a.desc}</div></div>
+          <span style="font-weight:900;color:${done ? '#4ade80' : '#64748b'};">${done ? '✅ AÇILDI' : '🔒 KİLİTLİ'}</span>
+        </div>`;
+      }).join('');
+    }
+  }
+
+  update(dt, npcs) {
+    // 1. Tapu memuru arkaya dönüp tapu & anahtar getirme sekansı
+    if (this._clerkSeq) {
+      const seq = this._clerkSeq;
+      seq.t += dt;
+      let clerk = null;
+      if (npcs && npcs.npcs) {
+        clerk = npcs.npcs.find(n => !n.dead && Math.hypot(n.x - seq.office.clerkX, n.z - seq.office.clerkZ) < 4);
+      }
+      if (clerk) {
+        clerk.robberyTeller = true;
+        if (seq.t < 0.7) {
+          clerk.group.rotation.y = seq.office.baseYaw + Math.PI; // arkaya döner
+          clerk.rArm.rotation.x = -1.3;
+        } else {
+          clerk.group.rotation.y = seq.office.baseYaw;
+          clerk.rArm.rotation.x = -0.9;
+        }
+      }
+      if (seq.t >= 1.15 && !seq.placed) {
+        seq.placed = true;
+        this._placeDeedOnCounter(seq.office, seq.prop);
+        this.ctx.notify?.('📜 Memur Tapu ve Anahtarını tezgâha koydu! [E] ile al.');
+      }
+      if (seq.t >= 1.6) {
+        if (clerk) clerk.robberyTeller = false;
+        this._clerkSeq = null;
+      }
+    }
+
+    // 2. Ev ilk giriş sinematiği (kamera kapıyı açar, içeri adım atar, etrafa bakıp başını sallar!)
+    if (this.cinematic) {
+      const cm = this.cinematic;
+      cm.t += dt;
+      const u = Math.min(1, cm.t / cm.dur);
+      const cam = this.ctx.camera;
+      if (cm.prop.door) {
+        cm.prop.door.angle = THREE.MathUtils.lerp(0, -1.45, Math.min(1, u * 3.5));
+        this.ctx.voxelWorld?.doors?._pose?.(cm.prop.door);
+      }
+      const dx = cm.prop.spawnEntry.x - cm.prop.door.hx;
+      const dz = cm.prop.spawnEntry.z - cm.prop.door.hz;
+      const walkU = Math.min(1, u * 2.2);
+      const px = THREE.MathUtils.lerp(cm.prop.door.hx - dx * 0.4, cm.prop.spawnEntry.x + dx * 0.7, walkU);
+      const pz = THREE.MathUtils.lerp(cm.prop.door.hz - dz * 0.4, cm.prop.spawnEntry.z + dz * 0.7, walkU);
+      const py = cm.prop.spawnEntry.y + 1.65;
+      if (cam) {
+        cam.position.set(px, py + (u > 0.72 ? Math.sin((u - 0.72) * 28) * 0.05 : 0), pz); // onaylayan baş sallama
+        const pan = Math.sin(Math.max(0, u - 0.35) * 4.8) * 0.85;
+        const nodPitch = u > 0.72 ? Math.sin((u - 0.72) * 22) * 0.14 : 0;
+        const yaw = cm.baseYaw + pan;
+        cam.lookAt(px - Math.sin(yaw) * 4, py + nodPitch, pz - Math.cos(yaw) * 4);
+      }
+      if (u >= 1) {
+        this.ctx.character?.resetPosition?.(cm.prop.spawnEntry.x + dx * 0.6, cm.prop.spawnEntry.y + 1.25, cm.prop.spawnEntry.z + dz * 0.6);
+        this.cinematic = null;
+        this.ctx.notify?.('✨ Evin boş! Telefondan boyacı çağırabilir veya süpermarketten eşya alabilirsin.');
+      }
+    }
+  }
+
+  reset() {
+    this.deeds = [];
+    if (this.pendingPickup) this.ctx.scene.remove(this.pendingPickup.group);
+    this.pendingPickup = null;
+    this.cinematic = null;
+    this._clerkSeq = null;
+    this.toggleInventory(false);
+  }
+}
+
+// ── TAPU DAİRELERİ, SATILIK BOŞ LÜKS VİLLA & BOŞ ŞEHİR DAİRELERİ ──
+export function buildDeedOfficesAndEmptyHomes(lm) {
+  const vw = lm.world, w = lm.b;
+  const kit = new Kit(vw);
+  const U = 0.75;
+  vw.deedOffices = [];
+  vw.buyableProperties = vw.buyableProperties || [];
+
+  const OFFICES = [
+    { x0: -152, z0: 142, x1: -134, z1: 164, side: 'z1', name: 'KÖRFEZKENT TAPU DAİRESİ' },
+    { x0: 374, z0: -166, x1: 394, z1: -144, side: 'x1', name: 'BOĞAZYAKA TAPU DAİRESİ' }
+  ];
+  for (const ofCfg of OFFICES) {
+    const { x0, z0, x1, z1, side } = ofCfg;
+    w.beginBuilding();
+    w.footprints.push({ minX: x0 - 1, maxX: x1 + 1, minZ: z0 - 1, maxZ: z1 + 1 });
+    w.fillHollowBox(x0, 1, z0, x1, 8, z1, PALETTE.WHITE, PALETTE.CONCRETE);
+    w.fillBox(x0, 9, z0, x1, 9, z1, PALETTE.SLATE);
+    const mx = Math.round((x0 + x1) / 2), mz = Math.round((z0 + z1) / 2);
+    const fx = side === 'x1' ? x0 : mx, fz = side === 'z1' ? z0 : mz;
+    if (side === 'z1') w.rawClear(3 * mx - 4, 2, 3 * z0 - 1, 3 * mx + 4, 13, 3 * z0 + 1);
+    else w.rawClear(3 * x0 - 1, 2, 3 * mz - 4, 3 * x0 + 1, 13, 3 * mz + 4);
+    vw.doors.addSliding({
+      sx: fx * U, sz: fz * U, ax: side === 'z1' ? 1 : 0, az: side === 'z1' ? 0 : 1, width: 3.0, height: 2.8, y: 0.5
+    });
+    kit.sign('📜 TAPU DAİRESİ', { neon: true, color: 0x0f172a, fg: 0xfde047, w: 6.2, h: 1.1 },
+      fx * U + (side === 'x1' ? -0.35 : 0), 4.0, fz * U + (side === 'z1' ? -0.35 : 0),
+      side === 'z1' ? Math.PI : -Math.PI / 2);
+
+    // Mermer masa + memur + arka dosya dolapları
+    const deskU = mx * U, deskZ = mz * U;
+    w.fillBox(mx - 3, 1, mz - 1, mx + 3, 2, mz, PALETTE.WHITE);
+    w.fillBox(mx - 4, 1, mz + 3, mx + 4, 5, mz + 4, PALETTE.WOOD); // Arka tapu arşiv dolabı
+    vw.workers.push({ x: deskU, y: 0.5, z: deskZ + 1.2, yaw: Math.PI, pose: 'stand', style: 'office' });
+    vw.deedOffices.push({
+      name: ofCfg.name,
+      counterX: deskU, counterZ: deskZ - 1.4,
+      deskX: deskU, deskZ: deskZ,
+      clerkX: deskU, clerkZ: deskZ + 1.2,
+      baseYaw: Math.PI
+    });
+  }
+
+  // En Ucuz Satılık Boş 2+1 & 3+1 Şehir Daireleri (24.000 BR & 31.000 BR)
+  const CHEAP_HOMES = [
+    { x0: -252, z0: 142, x1: -234, z1: 164, title: 'KÖRFEZKENT 2+1 DAİRE #1', roomsLabel: '2+1 (Salon, Mutfak, Yatak, Banyo — Boş)', price: 24000 },
+    { x0: -252, z0: -190, x1: -230, z1: -162, title: 'KÖRFEZKENT 3+1 DAİRE #2', roomsLabel: '3+1 (Salon, Mutfak, 2 Yatak, Banyo — Boş)', price: 31000 }
+  ];
+  for (const ch of CHEAP_HOMES) {
+    w.beginBuilding();
+    w.footprints.push({ minX: ch.x0 - 1, maxX: ch.x1 + 1, minZ: ch.z0 - 1, maxZ: ch.z1 + 1 });
+    w.fillHollowBox(ch.x0, 1, ch.z0, ch.x1, 8, ch.z1, PALETTE.CONCRETE, PALETTE.CONCRETE);
+    w.fillBox(ch.x0, 9, ch.z0, ch.x1, 9, ch.z1, PALETTE.SLATE);
+    const mx = Math.round((ch.x0 + ch.x1) / 2);
+    // Tamamen boş & boyasız iç bölme duvarları
+    w.fillBox(mx, 1, ch.z0 + 1, mx, 7, ch.z1 - 1, PALETTE.CONCRETE);
+    w.clearBox(mx, 1, ch.z0 + 4, mx, 5, ch.z0 + 6);
+    w.rawClear(3 * mx - 3, 2, 3 * ch.z1 - 1, 3 * mx + 3, 12, 3 * ch.z1 + 1);
+    const door = vw.doors.addApartmentDoor({
+      hx: (mx - 1) * U, hz: ch.z1 * U, ax: 1, az: 0, width: 1.5, height: 2.5, y: 0.5, number: 1, locked: true
+    });
+    const b = { minX: (ch.x0 + 1) * U, maxX: (ch.x1 - 1) * U, minY: 0.5, maxY: 4.3, minZ: (ch.z0 + 1) * U, maxZ: (ch.z1 - 1) * U };
+    vw.buyableProperties.push({
+      id: ch.title, title: ch.title, block: 'ŞEHİR BLOK', floor: 1, aptNo: 1,
+      roomsLabel: ch.roomsLabel, price: ch.price, door, bounds: b,
+      spawnEntry: { x: mx * U, y: 0.6, z: (ch.z1 - 2) * U },
+      rooms: [
+        { id: 'salon', name: 'Salon', minX: b.minX, maxX: mx * U, minZ: b.minZ, maxZ: b.maxZ },
+        { id: 'mutfak', name: 'Mutfak & Oda', minX: mx * U, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ }
+      ],
+      owned: false, paintedColors: null, inspected: false
+    });
+  }
+
+  // Satılık Boş Lüks Villa (BOĞAZYAKA — 120.000 BR)
+  {
+    const vx0 = 374, vz0 = 134, vx1 = 406, vz1 = 166;
+    w.beginBuilding();
+    w.footprints.push({ minX: vx0 - 1, maxX: vx1 + 1, minZ: vz0 - 1, maxZ: vz1 + 1 });
+    w.fillHollowBox(vx0, 1, vz0, vx1, 10, vz1, PALETTE.CONCRETE, PALETTE.CONCRETE);
+    w.fillBox(vx0, 11, vz0, vx1, 11, vz1, PALETTE.SLATE);
+    const mx = Math.round((vx0 + vx1) / 2), mz = Math.round((vz0 + vz1) / 2);
+    w.fillBox(mx, 1, vz0 + 1, mx, 9, vz1 - 1, PALETTE.CONCRETE);
+    w.clearBox(mx, 1, mz - 2, mx, 5, mz + 1);
+    w.fillBox(vx0 + 1, 1, mz, vx1 - 1, 9, mz, PALETTE.CONCRETE);
+    w.clearBox(vx0 + 4, 1, mz, vx0 + 6, 5, mz);
+    w.clearBox(vx1 - 6, 1, mz, vx1 - 4, 5, mz);
+    w.rawClear(3 * vx0 - 1, 2, 3 * mz - 3, 3 * vx0 + 1, 12, 3 * mz + 3);
+    const vDoor = vw.doors.addApartmentDoor({
+      hx: vx0 * U, hz: (mz - 1) * U, ax: 0, az: 1, width: 1.5, height: 2.5, y: 0.5, number: 77, locked: true
+    });
+    kit.sign('SATILIK LÜKS VİLLA', { neon: true, color: 0x0f172a, fg: 0xfacc15, w: 6.2, h: 1.0 }, vx0 * U - 0.35, 4.5, mz * U, -Math.PI / 2);
+    const vb = { minX: (vx0 + 1) * U, maxX: (vx1 - 1) * U, minY: 0.5, maxY: 5.2, minZ: (vz0 + 1) * U, maxZ: (vz1 - 1) * U };
+    vw.buyableProperties.push({
+      id: 'LUX-VILLA-1', title: 'BOĞAZYAKA LÜKS BOŞ VİLLA', block: 'VİLLA #1', floor: 0, aptNo: 77,
+      roomsLabel: 'Özel Villa (5+2 — Tamamen Boş & Boyasız)', price: 120000, isVilla: true,
+      door: vDoor, bounds: vb,
+      spawnEntry: { x: (vx0 + 3) * U, y: 0.6, z: mz * U },
+      rooms: [
+        { id: 'salon', name: 'Büyük Salon', minX: vb.minX, maxX: mx * U, minZ: vb.minZ, maxZ: mz * U },
+        { id: 'mutfak', name: 'Mutfak', minX: mx * U, maxX: vb.maxX, minZ: vb.minZ, maxZ: mz * U },
+        { id: 'ebeveyn', name: 'Suit Yatak Odası', minX: vb.minX, maxX: mx * U, minZ: mz * U, maxZ: vb.maxZ },
+        { id: 'cocuk', name: 'Misafir & Çalışma', minX: mx * U, maxX: vb.maxX, minZ: mz * U, maxZ: vb.maxZ }
+      ],
+      owned: false, paintedColors: null, inspected: false
+    });
+  }
+}

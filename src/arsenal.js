@@ -786,7 +786,8 @@ export class Arsenal {
     if (hw.particleSystem.createSpark) hw.particleSystem.createSpark(hitP);
     if (hw.cars) hw.cars.bladeHit(hitP, 1.6);
     if (hw.npcs && tr.type === 'npc') hw.npcs.killNpc(tr.obj, hitP);
-    if (vw.doors) vw.doors.hitSphere(hitP, 1.6, 22, 'laser');
+    // Kasa kapısına lazer uzun süre (yaklaşık 2.2 sn) tutulursa ısınarak patlayıp kırılır
+    if (vw.doors) vw.doors.hitSphere(hitP, 1.6, 46 * dt, 'laser');
     if (window._storyManager) { window._storyManager.checkBulletHit(m, dir, dist); window._storyManager.checkSphereHit(hitP, 2.4); }
     this._shake(0.04);
     if (Math.random() < 0.2) sound.playLaserShot && sound.playLaserShot();
