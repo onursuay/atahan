@@ -15,6 +15,7 @@ import { buildWarMap } from './war.js';
 import { buildBazaar as buildGrandBazaar } from './bazaar.js';
 import { buildGunShops } from './gunshop.js';
 import { buildCoffeehouses } from './coffeehouse.js';
+import { buildResidentialSite } from './site.js';
 import {
   createLuxuryBedMesh,
   createArtPaintingMesh,
@@ -420,7 +421,8 @@ export class LevelManager {
     buildTraffic(this);
     buildVilla(this.world);
     buildCentralPark(this);
-    this.buildSite(-81, -124, -53, -74);
+    // Küçük şehir içi yeşil cep parkı (eski küçük site yerine; asıl devasa site KRİSTAL VADİ aşağıda kurulur)
+    this.buildPocketParkPlaza(-81, -124, -53, -74);
 
     // ==========================================
     // 4. DOĞU ADA: HASTANE, AVM, İTFAİYE, POLİS, OKUL, APARTMANLAR
@@ -470,13 +472,15 @@ export class LevelManager {
     this.buildTower(62 + ISL, 1, -30, 69 + ISL, 26, -18, { wall: PALETTE.CONCRETE, floor: PALETTE.WOOD, side: 'x1' });
     for (let z = -60; z <= 60; z += 20) { this.tree(419, z, 7); this.lamp(387, z + 4, 0, 0); }
 
-    // Taksi Durağı, Silahçılar, Starbeans Coffee & Sahil Açık Çarşısı (prosedürel mahallelerden önce)
+    // Taksi Durağı, Silahçılar, Starbeans Coffee, Sahil Açık Çarşısı, Dev Kristal Vadi Sitesi & İki Şehrin Özel Simgeleri
     this.buildTaxiDepot();
     buildGunShops(this);
     buildCoffeehouses(this);
     buildGrandBazaar(this);
+    buildResidentialSite(this);
+    this.buildTwoCityLandmarksAndCoasts();
 
-    // Prosedürel mahalleler en son doldurulur (hiçbir özel bina / yol ile çakışmaz!)
+    // Prosedürel mahalleler en son doldurulur (hiçbir özel bina / yol / site ile çakışmaz!)
     this.buildNewDistricts();
 
     // ==========================================
@@ -722,13 +726,16 @@ export class LevelManager {
       return false;
     };
 
-    // Bina mutlaka asfalt/beton ada zemini üzerinde olmalıdır (okyanusa veya sahile asla taşmaz)
-    const ptOnCityConcrete = (px, pz) => (
-      (px >= -758 && px <= -530 && pz >= -134 && pz <= 610) ||
-      (px >= -530 && px <= 12 && pz >= -476 && pz <= 610) ||
-      (px >= 242 && px <= 424 && pz >= -534 && pz <= 356) ||
-      (px >= 424 && px <= 592 && pz >= -534 && pz <= -346)
-    );
+    // Bina mutlaka asfalt/beton ada zemini üzerinde olmalıdır (okyanusa, sahile veya dev Kristal Vadi Sitesi içine taşmaz)
+    const ptOnCityConcrete = (px, pz) => {
+      if (px >= -648 && px <= -362 && pz >= 382 && pz <= 598) return false;
+      return (
+        (px >= -758 && px <= -530 && pz >= -134 && pz <= 610) ||
+        (px >= -530 && px <= 12 && pz >= -476 && pz <= 610) ||
+        (px >= 242 && px <= 424 && pz >= -534 && pz <= 356) ||
+        (px >= 424 && px <= 592 && pz >= -534 && pz <= -346)
+      );
+    };
     const lotOnConcrete = (a, b, c, d) =>
       ptOnCityConcrete(a, c) && ptOnCityConcrete(b, c) && ptOnCityConcrete(a, d) && ptOnCityConcrete(b, d);
 
@@ -740,10 +747,10 @@ export class LevelManager {
       let minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
       let minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
       if (outerDistrict) {
-        // Arka ve dış mahallelerde parseli taşmadan dengeli boyutta (18..26 birim) tutarak hem tamamen doldurur hem performansı korur
+        // Arka ve dış mahallelerde parseli taşmadan dengeli boyutta (16..20 birim) tutarak hem tamamen doldurur hem belleği korur
         const cw = maxX - minX, cd = maxZ - minZ;
-        if (cw > 26) { const mx = Math.round((minX + maxX) / 2); minX = mx - 12; maxX = mx + 12; }
-        if (cd > 26) { const mz = Math.round((minZ + maxZ) / 2); minZ = mz - 12; maxZ = mz + 12; }
+        if (cw > 20) { const mx = Math.round((minX + maxX) / 2); minX = mx - 10; maxX = mx + 10; }
+        if (cd > 20) { const mz = Math.round((minZ + maxZ) / 2); minZ = mz - 10; maxZ = mz + 10; }
       }
       if (maxX - minX < 8 || maxZ - minZ < 8) return false;
       if (!lotOnConcrete(minX, maxX, minZ, maxZ)) return false;
@@ -772,10 +779,10 @@ export class LevelManager {
         } else if (bType === 1 && maxX - minX >= 14 && maxZ - minZ >= 14) {
           this.buildBakkal(minX, 1, minZ, maxX, 8, maxZ);
         } else if (bType === 2) {
-          const h = 14 + Math.floor(rnd() * 6);
+          const h = 11 + Math.floor(rnd() * 5);
           this.buildCityApartment(minX, 1, minZ, maxX, h, maxZ, st.wall, doorSide);
         } else {
-          const h = 12 + Math.floor(rnd() * 7);
+          const h = 10 + Math.floor(rnd() * 5);
           this.buildBalconyResidence(minX, 1, minZ, maxX, h, maxZ, st.wall, doorSide);
         }
         return true;
@@ -848,10 +855,17 @@ export class LevelManager {
 
         if (inAirport(bx0, bx1, bz0, bz1)) continue;
         const isOuter = rx0 < -260 || rz0 < -266 || rz1 > 266;
+        if (isOuter && (rx0 < -360 || rz0 < -320 || rz1 > 320) && ((i + j) % 2 === 1)) {
+          const mx = Math.round((bx0 + bx1) / 2), mz = Math.round((bz0 + bz1) / 2);
+          if (lotOnConcrete(mx - 6, mx + 6, mz - 6, mz + 6) && !this.b.blocked(mx, mz, 3)) {
+            this.tree(mx - 4, mz, 6); this.tree(mx + 4, mz, 7);
+          }
+          continue;
+        }
 
-        // Arka & dış bloklarda dengeli 1 veya 2 balkonlu yaşam binası; merkezde tam parsel dağılımı
-        const cols = isOuter ? (bW >= 62 ? 2 : 1) : (bW >= 34 ? 2 : 1);
-        const rows = isOuter ? (bD >= 56 ? 2 : 1) : (bD >= 34 ? 2 : 1);
+        // Dış mahallelerde parsel başına tek bina (performans & akıcı GPU yükü); merkezde tam parsel dağılımı
+        const cols = isOuter ? 1 : (bW >= 34 ? 2 : 1);
+        const rows = isOuter ? 1 : (bD >= 34 ? 2 : 1);
         const colW = Math.floor((bW - (cols - 1) * 4) / cols);
         const rowD = Math.floor((bD - (rows - 1) * 4) / rows);
 
@@ -895,7 +909,14 @@ export class LevelManager {
         if (bD < 10) continue;
 
         const eastOuter = bx0 >= 425 || rz0 < -350;
-        const rows = bD >= 36 ? 2 : 1;
+        if (eastOuter && (j % 2 === 1 && bx0 >= 430)) {
+          const mx = Math.round((bx0 + bx1) / 2), mz = Math.round((bz0 + bz1) / 2);
+          if (lotOnConcrete(mx - 5, mx + 5, mz - 5, mz + 5) && !this.b.blocked(mx, mz, 3)) {
+            this.tree(mx, mz, 6);
+          }
+          continue;
+        }
+        const rows = eastOuter ? 1 : (bD >= 36 ? 2 : 1);
         const rowD = Math.floor((bD - (rows - 1) * 3) / rows);
 
         for (let ri = 0; ri < rows; ri++) {
@@ -913,6 +934,7 @@ export class LevelManager {
 
   // Sadece kara üzerindeki koordinatları doğrula (okyanusta ağaç veya lamba oluşmasın)
   _isOnLand(x, z) {
+    if (x >= -648 && x <= -362 && z >= 382 && z <= 598) return true;  // KRİSTAL VADİ SİTESİ
     if (x >= -770 && x <= -530 && z >= -675 && z <= 615) return true; // Havalimanı + güneybatı şehir
     if (x >= -530 && x <= 20 && z >= -475 && z <= 615) return true;    // Batı şehir adası + güney büyüme
     if (x >= 240 && x <= 428 && z >= -535 && z <= 375) return true;    // Doğu ada ana şerit
@@ -1110,7 +1132,185 @@ export class LevelManager {
     for (let z = z1 + 8; z < z2 - 4; z += 14) { this.lamp(cx - 2, z, 0, 0); this.lamp(cx + 1, z + 7, 0, 0); }
   }
 
-  // Çitli, kapılı konut sitesi
+  // Şehir merkezi cep parkı (eski küçük site alanı)
+  buildPocketParkPlaza(x1, z1, x2, z2) {
+    const w = this.b;
+    w.beginBuilding();
+    w.footprints.push({ minX: Math.min(x1, x2), maxX: Math.max(x1, x2), minZ: Math.min(z1, z2), maxZ: Math.max(z1, z2) });
+    w.fillBox(x1, 0, z1, x2, 0, z2, PALETTE.GRASS);
+    const cx = Math.round((x1 + x2) / 2), cz = Math.round((z1 + z2) / 2);
+    w.fillBox(cx - 4, 0, cz - 4, cx + 4, 0, cz + 4, PALETTE.STONE);
+    this.fountain(cx, cz);
+    this.tree(x1 + 5, z1 + 6, 7); this.tree(x2 - 5, z1 + 6, 7);
+    this.tree(x1 + 5, z2 - 6, 7); this.tree(x2 - 5, z2 - 6, 7);
+    this.bench(cx - 5, cz, 'x'); this.bench(cx + 5, cz, 'x');
+  }
+
+  // İKİ ŞEHİR İSMİ (KÖRFEZKENT & BOĞAZYAKA), HER ŞEHİRDE 1 BENZERSİZ SİMGE (SAAT KULESİ & DENİZ FENERİ),
+  // DAĞINIK AHTAPOT KOLU YARIMADALAR VE YOL KENARI KALDIRIMLAR
+  buildTwoCityLandmarksAndCoasts() {
+    const w = this.b, vw = this.world;
+    const kit = new Kit(vw);
+    const U = 0.75;
+
+    // 1. İki Şehrin İsim Tabelaları (Asma Köprünün iki yakasında görkemli karşılama kemerleri)
+    kit.sign('KÖRFEZKENT', { neon: true, color: 0x0f172a, fg: 0x38bdf8, w: 11.5, h: 1.9 }, -12 * U, 7.5, -13 * U, 0);
+    kit.sign('KÖRFEZKENT', { neon: true, color: 0x0f172a, fg: 0x38bdf8, w: 11.5, h: 1.9 }, -12 * U, 7.5, 13 * U, Math.PI);
+    kit.sign('BOĞAZYAKA', { neon: true, color: 0x0f172a, fg: 0xfacc15, w: 11.5, h: 1.9 }, 260 * U, 7.5, -13 * U, 0);
+    kit.sign('BOĞAZYAKA', { neon: true, color: 0x0f172a, fg: 0xfacc15, w: 11.5, h: 1.9 }, 260 * U, 7.5, 13 * U, Math.PI);
+
+    // 2. KÖRFEZKENT ÖZEL SİMGESİ (1. Şehirdeki Tek Yapı): DEV TAŞ SAAT KULESİ & YARIMADASI (x=-875, z=515)
+    {
+      const cx = -875, cz = 515;
+      w.footprints.push({ minX: -905, maxX: -758, minZ: 492, maxZ: 532 });
+      // Karadan okyanusa uzanan kordon ve yarımada meydanı
+      w.fillBox(-896, 0, 500, -758, 0, 528, PALETTE.STONE);
+      w.fillBox(cx - 22, 0, cz - 22, cx + 22, 0, cz + 22, PALETTE.CONCRETE);
+      w.fillBox(cx - 6, 1, cz - 6, cx + 6, 3, cz + 6, PALETTE.STONE);
+      w.fillBox(cx - 4, 4, cz - 4, cx + 4, 28, cz + 4, PALETTE.BEIGE);
+      w.clearBox(cx - 3, 4, cz - 3, cx + 3, 26, cz + 3);
+      w.fillBox(cx - 5, 29, cz - 5, cx + 5, 36, cz + 5, PALETTE.SLATE);
+      w.fillBox(cx - 2, 37, cz - 2, cx + 2, 42, cz + 2, PALETTE.GOLD);
+      // 4 yönde ışıklı saat kadranları
+      for (const [dx, dz, rot] of [[0, -5.4, Math.PI], [0, 5.4, 0], [-5.4, 0, -Math.PI / 2], [5.4, 0, Math.PI / 2]]) {
+        const dial = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 0.14, 16), new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
+        dial.position.set((cx + dx) * U, 16.5, (cz + dz) * U);
+        dial.rotation.x = Math.PI / 2;
+        if (Math.abs(dx) > 1) dial.rotation.z = Math.PI / 2;
+        vw.scene.add(dial); vw.decor.push(dial);
+      }
+      kit.sign('KÖRFEZKENT SAAT KULESİ', { neon: true, color: 0x1e293b, fg: 0xfde047, w: 8.5, h: 1.3 }, cx * U, 5.5, (cz + 7) * U, 0);
+      this.tree(cx - 14, cz - 14, 7); this.tree(cx + 14, cz + 14, 7);
+    }
+
+    // 3. BOĞAZYAKA ÖZEL SİMGESİ (2. Şehirdeki Tek Yapı): KIRMIZI-BEYAZ DENİZ FENERİ & FALEZ BURNU (x=655, z=-430)
+    {
+      const lx = 655, lz = -430;
+      w.footprints.push({ minX: 586, maxX: 682, minZ: -454, maxZ: -406 });
+      w.fillBox(586, 0, -440, 678, 0, -420, PALETTE.STONE);
+      w.fillBox(lx - 18, 0, lz - 18, lx + 18, 0, lz + 18, PALETTE.GRASS);
+      w.fillBox(lx - 8, 1, lz - 8, lx + 8, 2, lz + 8, PALETTE.STONE);
+      for (let band = 0; band < 6; band++) {
+        const y0 = 3 + band * 5;
+        const r = Math.max(2, 5 - Math.floor(band / 2));
+        w.fillBox(lx - r, y0, lz - r, lx + r, y0 + 4, lz + r, band % 2 === 0 ? PALETTE.BRICK : PALETTE.WHITE);
+      }
+      w.fillBox(lx - 3, 33, lz - 3, lx + 3, 37, lz + 3, PALETTE.LAMP);
+      w.fillBox(lx - 4, 38, lz - 4, lx + 4, 39, lz + 4, PALETTE.BLACK);
+      const beacon = new THREE.PointLight(0xfef08a, 3.0, 48);
+      beacon.position.set(lx * U, 19.5, lz * U);
+      vw.scene.add(beacon); vw.decor.push(beacon);
+      kit.sign('BOĞAZYAKA DENİZ FENERİ', { neon: true, color: 0x991b1b, fg: 0xffffff, w: 8.5, h: 1.3 }, lx * U, 4.5, (lz + 9) * U, 0);
+      this.tree(lx - 12, lz + 10, 6); this.tree(lx + 10, lz - 12, 6);
+    }
+
+    // 4. DAĞINIK AHTAPOT KOLU KIYILAR + KÖŞE OYMA + YOL KENARI KALDIRIMLAR
+    const SIDEWALK_MAT = { id: 99, name: 'Kaldırım', color: 0xd6d2c9 };
+    const CAPE_SAND_MAT = { id: 98, name: 'Yarımada Kıyı', color: 0xdac79c };
+    const roadSegs = [];
+    for (const r of ROADS) for (const sg of paintSegments(r)) roadSegs.push(sg);
+
+    // Ahtapot kolu yarımadalar (karadan okyanusa kıvrılarak uzanan kayalık/çimenlik burunlar)
+    const arms = [
+      { ax: -750, az: -560, bx: -855, bz: -510, bend: 35, r0: 18, r1: 8, mat: PALETTE.GRASS },
+      { ax: -758, az: 515,  bx: -890, bz: 515,  bend: 10, r0: 14, r1: 22, mat: PALETTE.STONE },
+      { ax: -115, az: 604,  bx: -55,  bz: 682,  bend: -24, r0: 18, r1: 9, mat: PALETTE.GRASS },
+      { ax: 14,   az: -230, bx: 72,   bz: -195, bend: 18, r0: 16, r1: 8, mat: CAPE_SAND_MAT },
+      { ax: 586,  az: -430, bx: 672,  bz: -430, bend: -12, r0: 14, r1: 20, mat: PALETTE.STONE },
+      { ax: 465,  az: -535, bx: 515,  bz: -612, bend: 22, r0: 18, r1: 9, mat: PALETTE.GRASS }
+    ];
+
+    vw.terrain.addPainter((api) => {
+      // A) Ahtapot kolu kıyıları boya
+      for (const ar of arms) {
+        for (let s = 0; s <= 40; s++) {
+          const t = s / 40;
+          const cxU = ar.ax + (ar.bx - ar.ax) * t + Math.sin(t * Math.PI) * ar.bend;
+          const czU = ar.az + (ar.bz - ar.az) * t + Math.cos(t * Math.PI * 0.5) * (ar.bend * 0.4);
+          const radU = ar.r0 + (ar.r1 - ar.r0) * t;
+          const radM = radU * U, cxM = cxU * U, czM = czU * U;
+          for (let dx = -radM; dx <= radM; dx += 0.25) {
+            for (let dz = -radM; dz <= radM; dz += 0.25) {
+              if (dx * dx + dz * dz <= radM * radM) {
+                const px = cxM + dx, pz = czM + dz;
+                const idx = api.idx(px, pz);
+                if (idx >= 0) {
+                  const m = api.matAtIdx(idx);
+                  if (!m || (!m.name.startsWith('Asfalt') && m !== PALETTE.CONCRETE)) {
+                    api.setIdx(idx, (dx * dx + dz * dz > radM * radM * 0.72) ? CAPE_SAND_MAT : ar.mat);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // B) Kutu köşelerini kırp (doğal yuvarlatılmış, dağınık kıyı silüeti; yol/bina dışındaki çıkıntıları oyar)
+      const carveCircle = (cu, cz, rU) => {
+        const cmx = cu * U, cmz = cz * U, rm = rU * U;
+        for (let dx = -rm; dx <= rm; dx += 0.25) {
+          for (let dz = -rm; dz <= rm; dz += 0.25) {
+            if (dx * dx + dz * dz <= rm * rm) {
+              const px = cmx + dx, pz = cmz + dz;
+              const ux = px / U, uz = pz / U;
+              if (onRoadFast(ux, uz, 3.0) || w.blocked(ux, uz, 2.5)) continue;
+              const idx = api.idx(px, pz);
+              if (idx >= 0) api.clearIdx(idx);
+            }
+          }
+        }
+      };
+      // Kullanılmayan sert köşe kütlerini oyarak adalara dağınık doğal kıyı ver
+      carveCircle(-525, -495, 22);
+      carveCircle(18, -482, 24);
+      carveCircle(24, 616, 26);
+      carveCircle(244, -536, 22);
+      carveCircle(606, -540, 26);
+      carveCircle(424, -380, 18);
+
+      // C) Bütün şehir yollarının iki kenarına temiz kaldırım ekle (bina & yol içine girmez)
+      const localBlocked = (list, x, z, m) => list.some(r => x >= r.minX - m && x <= r.maxX + m && z >= r.minZ - m && z <= r.maxZ + m);
+      for (const sg of roadSegs) {
+        const x0 = sg.x0 - 2.2, x1 = sg.x1 + 2.2, z0 = sg.z0 - 2.2, z1 = sg.z1 + 2.2;
+        const localFp = w.footprints.filter(r => r.maxX >= x0 - 1 && r.minX <= x1 + 1 && r.maxZ >= z0 - 1 && r.minZ <= z1 + 1);
+        const alongX = (sg.x1 - sg.x0) >= (sg.z1 - sg.z0);
+        if (alongX) {
+          for (const sideZ of [[z0, sg.z0 - 0.5], [sg.z1 + 0.5, z1]]) {
+            for (let mx = x0 * U; mx <= x1 * U; mx += 0.25) {
+              for (let mz = sideZ[0] * U; mz <= sideZ[1] * U; mz += 0.25) {
+                const ux = mx / U, uz = mz / U;
+                if (ux >= -645 && ux <= -365 && uz >= 385 && uz <= 595) continue;
+                if (onRoadFast(ux, uz, 0.05) || localBlocked(localFp, ux, uz, 0.25)) continue;
+                const idx = api.idx(mx, mz);
+                if (idx >= 0 && api.landAt(mx, mz)) {
+                  const cur = api.matAtIdx(idx);
+                  if (cur && !cur.name.startsWith('Asfalt') && cur !== PALETTE.WOOD) api.setIdx(idx, SIDEWALK_MAT);
+                }
+              }
+            }
+          }
+        } else {
+          for (const sideX of [[x0, sg.x0 - 0.5], [sg.x1 + 0.5, x1]]) {
+            for (let mz = z0 * U; mz <= z1 * U; mz += 0.25) {
+              for (let mx = sideX[0] * U; mx <= sideX[1] * U; mx += 0.25) {
+                const ux = mx / U, uz = mz / U;
+                if (ux >= -645 && ux <= -365 && uz >= 385 && uz <= 595) continue;
+                if (onRoadFast(ux, uz, 0.05) || localBlocked(localFp, ux, uz, 0.25)) continue;
+                const idx = api.idx(mx, mz);
+                if (idx >= 0 && api.landAt(mx, mz)) {
+                  const cur = api.matAtIdx(idx);
+                  if (cur && !cur.name.startsWith('Asfalt') && cur !== PALETTE.WOOD) api.setIdx(idx, SIDEWALK_MAT);
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  // Çitli, kapılı konut sitesi (eski sürüm yedek)
   buildSite(x1, z1, x2, z2) {
     const w = this.b;
     w.beginBuilding();

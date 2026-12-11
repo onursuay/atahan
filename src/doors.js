@@ -71,7 +71,93 @@ export class DoorSystem {
     }
     root.position.set(hx, y, hz);
     this.group.add(root);
-    const d = { kind: 'hinged', cabinet, autoClose: !!autoClose, root, hx, hz, ax, az, width, height, y, thick: th, minAngle, maxAngle, color: color || 0x8a5a2b, angle: 0, vel: 0, hp: cabinet ? 8 : DOOR_HP, broken: false };
+    const d = { kind: 'hinged', cabinet, autoClose: !!autoClose, locked: false, root, hx, hz, ax, az, width, height, y, thick: th, minAngle, maxAngle, color: color || 0x8a5a2b, angle: 0, vel: 0, hp: cabinet ? 8 : DOOR_HP, broken: false };
+    this._pose(d);
+    this.doors.push(d);
+    return d;
+  }
+
+  // Site bina girişi için tek kanatlı, normal insandan biraz uzun demir çerçeveli cam kapı
+  addSingleGlassIronDoor({ hx, hz, ax, az, width = 1.65, height = 2.75, y = 0.5, locked = true, autoClose = false }) {
+    const root = new THREE.Group();
+    const th = 0.08;
+    const fMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const hMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+    const gMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.36, roughness: 0.08, metalness: 0.18 });
+
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(width - 0.14, height - 0.18, 0.035), gMat);
+    pane.position.set(width / 2, height / 2, 0);
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(width, 0.10, th), fMat);
+    topBar.position.set(width / 2, height - 0.05, 0);
+    const botBar = new THREE.Mesh(new THREE.BoxGeometry(width, 0.14, th), fMat);
+    botBar.position.set(width / 2, 0.07, 0);
+    const stileL = new THREE.Mesh(new THREE.BoxGeometry(0.08, height, th), fMat);
+    stileL.position.set(0.04, height / 2, 0);
+    const stileR = new THREE.Mesh(new THREE.BoxGeometry(0.08, height, th), fMat);
+    stileR.position.set(width - 0.04, height / 2, 0);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.55, 0.16), hMat);
+    handle.position.set(width - 0.18, height * 0.46, 0);
+    root.add(pane, topBar, botBar, stileL, stileR, handle);
+    root.position.set(hx, y, hz);
+    this.group.add(root);
+    const d = { kind: 'hinged', cabinet: false, autoClose: !!autoClose, locked: !!locked, root, hx, hz, ax, az, width, height, y, thick: th, minAngle: -ANGLE_LIMIT, maxAngle: ANGLE_LIMIT, color: 0x334155, angle: 0, vel: 0, hp: DOOR_HP * 1.4, broken: false };
+    this._pose(d);
+    this.doors.push(d);
+    return d;
+  }
+
+  // Site daire kapısı: düz kahverengi gövde, tek kare kabartma çerçeve, kapı kolu ve daire numarası plakası (kilitli, kırılabilir)
+  addApartmentDoor({ hx, hz, ax, az, width = 1.35, height = 2.45, y = 0.5, number = 1, locked = true }) {
+    const root = new THREE.Group();
+    const th = 0.09;
+    const bodyMat = new THREE.MeshLambertMaterial({ color: 0x6b3e26 });
+    const frameMat = new THREE.MeshLambertMaterial({ color: 0x4b2918 });
+    const handleMat = new THREE.MeshLambertMaterial({ color: 0xd4d4d8 });
+
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(width, height, th), bodyMat);
+    panel.position.set(width / 2, height / 2, 0);
+    panel.castShadow = true;
+
+    // Tek büyük kare çerçeve deseni (çift yüzlü)
+    const sqW = width * 0.72, sqH = height * 0.68, bw = 0.055;
+    const cy = height * 0.52;
+    const mkBar = (w, h, x, yy) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, th + 0.02), frameMat);
+      m.position.set(x, yy, 0);
+      root.add(m);
+    };
+    mkBar(sqW, bw, width / 2, cy + sqH / 2);
+    mkBar(sqW, bw, width / 2, cy - sqH / 2);
+    mkBar(bw, sqH, width / 2 - sqW / 2, cy);
+    mkBar(bw, sqH, width / 2 + sqW / 2, cy);
+
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, th + 0.10), handleMat);
+    handle.position.set(width - 0.16, height * 0.46, 0);
+    root.add(panel, handle);
+
+    // Daire numarası plakası (ör. NO: 12)
+    if (typeof document !== 'undefined') {
+      const cv = document.createElement('canvas');
+      cv.width = 96; cv.height = 48;
+      const c = cv.getContext('2d');
+      c.fillStyle = '#d4af37'; c.fillRect(0, 0, 96, 48);
+      c.fillStyle = '#1c1917'; c.fillRect(4, 4, 88, 40);
+      c.fillStyle = '#fef3c7'; c.font = 'bold 24px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(`${number}`, 48, 25);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const pMat = new THREE.MeshBasicMaterial({ map: tex });
+      for (const sz of [-1, 1]) {
+        const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.12), pMat);
+        plaque.position.set(width / 2, height * 0.76, sz * (th / 2 + 0.014));
+        if (sz < 0) plaque.rotation.y = Math.PI;
+        root.add(plaque);
+      }
+    }
+
+    root.position.set(hx, y, hz);
+    this.group.add(root);
+    const d = { kind: 'hinged', cabinet: false, autoClose: false, locked: !!locked, root, hx, hz, ax, az, width, height, y, thick: th, minAngle: -ANGLE_LIMIT, maxAngle: ANGLE_LIMIT, color: 0x6b3e26, angle: 0, vel: 0, hp: DOOR_HP * 0.95, broken: false };
     this._pose(d);
     this.doors.push(d);
     return d;
@@ -549,6 +635,10 @@ export class DoorSystem {
     const hit = this.pick(camera);
     if (!hit) return false;
     const d = hit.door;
+    if (d.locked) {
+      sound.playIronHit && sound.playIronHit();
+      return false;
+    }
     if (d.kind === 'oven' || d.kind === 'drawer') {
       this.drag = { door: d, s: 0.45, lastT: performance.now(), awaySign: 1 };
       d.vel = 0;
@@ -614,6 +704,7 @@ export class DoorSystem {
     for (const d of this.doors) {
       if (d.broken || d.kind === 'vault') continue;
       if (d.kind === 'hinged' || d.kind === 'oven') {
+        if (d.kind === 'hinged' && d.locked) { d.angle = 0; d.vel = 0; continue; }
         if (this.drag && this.drag.door === d) continue;                 // tutulurken fare belirler
         if (d.kind === 'hinged' && d.autoClose && (Math.abs(d.angle) > 0.015 || Math.abs(d.vel) > 0.03)) {
           d.vel += (-3.4 * d.angle - 2.6 * d.vel) * dt;

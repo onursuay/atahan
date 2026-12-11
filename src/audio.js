@@ -823,6 +823,63 @@ class SoundEngine {
       osc.stop(now + 1.02);
     }
   }
+
+  // Site diyafon kapı açma "dızırrt" sesi
+  playIntercomBuzz() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    for (const f of [112, 168]) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now);
+      g.gain.setValueAtTime(0.06, now);
+      g.gain.setValueAtTime(0.06, now + 0.28);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+      osc.connect(g); g.connect(this.ctx.destination);
+      osc.start(now); osc.stop(now + 0.38);
+    }
+  }
+
+  // Asansör kata varış "ding" zili
+  playElevatorDing() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    for (const [f, amp] of [[1046.5, 0.14], [2093.0, 0.05]]) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(amp, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + 0.85);
+      osc.connect(g); g.connect(this.ctx.destination);
+      osc.start(now); osc.stop(now + 0.88);
+    }
+  }
+
+  // Asansör içi sakin bekleme müziği
+  updateElevatorMusic(dt) {
+    if (this.muted || !this.ctx) return;
+    this._elevState = this._elevState || { idx: 0, timer: 0 };
+    const st = this._elevState;
+    st.timer -= dt;
+    if (st.timer > 0) return;
+    const notes = [329.6, 392.0, 493.9, 587.3, 493.9, 392.0, 440.0, 523.3];
+    const freq = notes[st.idx % notes.length];
+    st.idx++;
+    st.timer = 0.42;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.0005, now);
+    g.gain.linearRampToValueAtTime(0.032, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0004, now + 0.39);
+    osc.connect(g); g.connect(this.ctx.destination);
+    osc.start(now); osc.stop(now + 0.41);
+  }
 }
 
 export const sound = new SoundEngine();

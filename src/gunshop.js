@@ -268,7 +268,7 @@ export class GunShopManager {
  */
 function buildGunShopInterior(scene, decor, side) {
   const g = new THREE.Group();
-  const M = (col, rough = 0.65, metal = 0.15) => new THREE.MeshStandardMaterial({ color: col, roughness, metalness: metal });
+  const M = (col, rough = 0.65, metal = 0.15) => new THREE.MeshStandardMaterial({ color: col, roughness: rough, metalness: metal });
   const addM = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, parent = g) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);

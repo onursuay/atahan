@@ -12,14 +12,14 @@ import { VOXEL_SIZE } from './teardown.js';
 //  4) Suya düşen parça yavaşça batar ve yok olur.
 // ─────────────────────────────────────────────────────────────────────────────
 const S = VOXEL_SIZE;
-const MAX_COMPONENT = 65000;   // şirket binaları dahil yapısal bağlantı sınırı
+const MAX_COMPONENT = 220000;  // devasa gökdelenler ve site blokları dahil yapısal bağlantı sınırı
 const BUDGET_MS = 12.0;        // bağlantısı kopan parçaların anında tespit edilip yıkılması için bütçe
 const MAX_CHUNKS = 12;
 const GRAVITY = 19.6;
 const TIP_G = 9.2;             // Teardown tarzı doğal devrilme ivmesi
 const WATER_Y = -0.15;         // deniz yüzeyi (main.js waterMesh.position.y ile aynı)
 const SINK_SPEED = 4.5;        // suya düşen binalar hızla batar (ağır nesne)
-const STAB_CAP = 75000;        // devrilme kontrolünde gezilecek en çok küp
+const STAB_CAP = 220000;       // devrilme kontrolünde gezilecek en çok küp
 const TIP_RELEASE = 0.95;      // menteşe parçası bu açıya (rad) gelince kopar
 const key = (x, y, z) => `${x},${y},${z}`;
 const DIRS = [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]]; // önce aşağı

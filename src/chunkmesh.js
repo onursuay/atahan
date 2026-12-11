@@ -139,7 +139,7 @@ export function buildGreedyGeometry(list, vw, S, glassId) {
         const ft = FACE_TINT[d];
         for (const pt of [c0, c1, c2, c3]) {
           const gAO = pt[1] < 1.6 ? (0.87 + 0.13 * Math.max(0, (pt[1] - 0.5) / 1.1)) : 1.0;
-          const tone = 1.0 + 0.032 * Math.sin(pt[0] * 0.19 + pt[2] * 0.17) * Math.cos(pt[1] * 0.23 + pt[0] * 0.11);
+          const tone = 1.0 + 0.012 * Math.sin(pt[0] * 0.19 + pt[2] * 0.17) * Math.cos(pt[1] * 0.23 + pt[0] * 0.11);
           col.push(
             Math.min(1.08, ft[0] * gAO * tone),
             Math.min(1.08, ft[1] * gAO * tone),
@@ -239,7 +239,7 @@ export class ChunkGroup extends THREE.Group {
       }
       const n = Math.sin(v.ix * 12.9898 + v.iy * 78.233 + v.iz * 37.719) * 43758.5453;
       const frac = n - Math.floor(n);
-      const t = 0.94 + frac * 0.11;
+      const t = 0.98 + frac * 0.04;
       _tmpCol.setRGB(t, t, t);
       mesh.setColorAt(i, _tmpCol);
     }

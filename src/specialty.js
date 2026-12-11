@@ -358,10 +358,10 @@ const TOWERS = {
 };
 function tower(f, theme) {
   const T = TOWERS[theme] || TOWERS.nova, world = f.world, kit = f.kit;
-  // ~4x genişletilmiş kurumsal merkez binası (yuvarlatılmış dikdörtgen form, 7 kat = 28 m)
+  // Dev şirket kulesi (16 kat = ~64 m yükseklik, geniş ofis katları)
   const ru = Math.min(34, Math.floor((f.W - 8) / 2));
   const rd = Math.min(30, Math.floor((f.D - 10) / 2));
-  const F = 7;
+  const F = 16;
   const uc = Math.floor(f.W / 2), dc = Math.min(f.D - rd - 3, 4 + rd);
   const [cx, cz] = f.map(uc, dc);
   kit.put(f.box.X0, 1, f.box.Z0, f.box.X1, 1, f.box.Z1, P.CONCRETE);
@@ -379,11 +379,14 @@ function tower(f, theme) {
     }
   }
 
-  // Zemin içi temizle + kat döşemeleri (beyaz şirket zeminleri)
+  // Zemin içi temizle + kat döşemeleri (orta boş katlarda dönüşümlü döşeme ile bellek dostu)
   for (const [du, dd] of disc) {
     const [px, pz] = f.map(uc + du, dc + dd);
     kit.clr(px, 1, pz, px, 1, pz);
-    for (let k = 1; k <= F; k++) kit.put(px, 8 * k, pz, px, 8 * k, pz, k === F ? P.BLACK : P.WHITE);
+    for (let k = 1; k <= F; k++) {
+      if (k >= 4 && k < F - 1 && (k % 2 === 1)) continue;
+      kit.put(px, 8 * k, pz, px, 8 * k, pz, k === F ? P.BLACK : P.WHITE);
+    }
   }
   for (const [du, dd] of wall) {
     const [px, pz] = f.map(uc + du, dc + dd);
@@ -502,32 +505,32 @@ function tower(f, theme) {
       const doorU = side < 0 ? uB : uA;
       const wallBackU = side < 0 ? uA : uB;
       slices.forEach(([dOff0, dOff1], si) => {
-        const od0 = dc + dOff0, od1 = dc + dOff1;
-        const dMid = Math.floor((od0 + od1) / 2);
-        f.b(uA, uB, od0, od0, r, r + 6, P.WHITE);
-        f.b(uA, uB, od1, od1, r, r + 6, P.WHITE);
-        f.b(doorU, doorU, od0, od1, r, r + 6, P.WHITE);
-        f.b(wallBackU, wallBackU, od0, od1, r, r + 6, P.WHITE);
-        f.clr(doorU, doorU, dMid - 1, dMid + 1, r, r + 4);
+        if (k <= 3 || k === F - 1) {
+          const od0 = dc + dOff0, od1 = dc + dOff1;
+          const dMid = Math.floor((od0 + od1) / 2);
+          f.b(uA, uB, od0, od0, r, r + 6, P.WHITE);
+          f.b(uA, uB, od1, od1, r, r + 6, P.WHITE);
+          f.b(doorU, doorU, od0, od1, r, r + 6, P.WHITE);
+          f.b(wallBackU, wallBackU, od0, od1, r, r + 6, P.WHITE);
+          f.clr(doorU, doorU, dMid - 1, dMid + 1, r, r + 4);
 
-        const deskU = side < 0 ? wallBackU + 3 : wallBackU - 3;
-        const chairU = side < 0 ? deskU + 2.5 : deskU - 2.5;
-        const faceYaw = f.dirYaw(side < 0 ? -1 : 1, 0);
-        f.b(deskU - 1, deskU + 1, dMid - 2, dMid + 2, r, r, P.BLACK);
-        f.b(deskU - 1, deskU + 1, dMid - 2, dMid + 2, r + 1, r + 1, P.WHITE);
-        f.prop('office_pc', deskU, dMid, r + 2, { yaw: faceYaw });
-        f.prop('paperclip_cup', deskU, dMid + (side < 0 ? -1.1 : 1.1), r + 2);
-        f.prop('plant', deskU + (side < 0 ? 0.8 : -0.8), dMid + (side < 0 ? 1.8 : -1.8), r);
-        f.prop('chair', chairU, dMid, r, { yaw: faceYaw, color: 0x0f172a });
+          const deskU = side < 0 ? wallBackU + 3 : wallBackU - 3;
+          const chairU = side < 0 ? deskU + 2.5 : deskU - 2.5;
+          const faceYaw = f.dirYaw(side < 0 ? -1 : 1, 0);
+          f.b(deskU - 1, deskU + 1, dMid - 2, dMid + 2, r, r, P.BLACK);
+          f.b(deskU - 1, deskU + 1, dMid - 2, dMid + 2, r + 1, r + 1, P.WHITE);
+          f.prop('office_pc', deskU, dMid, r + 2, { yaw: faceYaw });
+          f.prop('paperclip_cup', deskU, dMid + (side < 0 ? -1.1 : 1.1), r + 2);
+          f.prop('plant', deskU + (side < 0 ? 0.8 : -0.8), dMid + (side < 0 ? 1.8 : -1.8), r);
+          f.prop('chair', chairU, dMid, r, { yaw: faceYaw, color: 0x0f172a });
 
-        addScreenAt(deskU, dMid, 0.5 * (r + 2), faceYaw, k + si + (side > 0 ? 1 : 0));
+          addScreenAt(deskU, dMid, 0.5 * (r + 2), faceYaw, k + si + (side > 0 ? 1 : 0));
 
-        const poster = createPosterMesh((k * 3 + si + (side > 0 ? 2 : 0)) % 4);
-        poster.position.set(f.wx(deskU, od0 + 0.72), 0.5 * (r + 3) + 0.2, f.wz(deskU, od0 + 0.72));
-        poster.rotation.y = f.dirYaw(0, 1);
-        world.scene.add(poster); world.decor.push(poster);
+          const poster = createPosterMesh((k * 3 + si + (side > 0 ? 2 : 0)) % 4);
+          poster.position.set(f.wx(deskU, od0 + 0.72), 0.5 * (r + 3) + 0.2, f.wz(deskU, od0 + 0.72));
+          poster.rotation.y = f.dirYaw(0, 1);
+          world.scene.add(poster); world.decor.push(poster);
 
-        if (k <= 4 || k === F - 1) {
           world.workers.push({
             x: f.wx(chairU, dMid), y: 0.5 * r, z: f.wz(chairU, dMid), yaw: faceYaw, pose: 'sit', style: 'office',
             buildingId: bldId, doorPos,

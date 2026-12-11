@@ -306,6 +306,7 @@ export class Terrain {
       idx: (x, z) => { const c = Math.floor((x - minX) / CELL), r = Math.floor((z - minZ) / CELL); return c < 0 || r < 0 || c >= cols || r >= rows ? -1 : r * cols + c; },
       set: (x, z, mat, mark = 0) => { const i = api.idx(x, z); if (i < 0) return; this.land[i] = 1; this.top[i] = 1; this.matIdx[i] = matId(mat); this.mark[i] = mark; },
       setIdx: (i, mat, mark = 0) => { this.land[i] = 1; this.top[i] = 1; this.matIdx[i] = matId(mat); this.mark[i] = mark; },
+      clearIdx: (i) => { this.land[i] = 0; this.top[i] = 0; this.mark[i] = 0; },
       mark: (x, z, m) => { const i = api.idx(x, z); if (i >= 0) this.mark[i] = m; },
       landAt: (x, z) => { const i = api.idx(x, z); return i >= 0 && this.land[i] === 1; },
       matAt: (x, z) => { const i = api.idx(x, z); return i >= 0 && this.land[i] === 1 ? this.matList[this.matIdx[i]] : null; },
@@ -373,7 +374,7 @@ export class Terrain {
     this.canvas = canvas; this.g = g;
     this._cellNoise = new Float32Array(cols * rows);
     for (let i = 0; i < cols * rows; i++) {
-      this._cellNoise[i] = 0.93 + Math.random() * 0.14;
+      this._cellNoise[i] = 0.985 + Math.random() * 0.03;
     }
 
     const tex = new THREE.CanvasTexture(canvas);

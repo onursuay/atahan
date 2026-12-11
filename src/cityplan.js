@@ -31,9 +31,10 @@ const RC = ROUNDABOUT.rMid;
 // Havalimanı pisti ve servis yolu (x: -750 .. -530) z: -680'e kadar uzanır (sahil sınırı x=-750 batısına taşmaz)
 add('bulvar-sahil-yeni', -750, -680, -750, 600, 11);                      // batı kıyı bulvarı (kumsal sınırı)
 add('bulvar-havalimani', -650, -134, -650, 600, 11);                       // havalimanı doğu bulvarı
-add('bulvar-bati-4', -530, -680, -530, 600, 11);                           // havalimanı terminaline bağlanan ana bulvar
-add('bulvar-bati-3', -450, -480, -450, 600, 11);
-add('bulvar-bati-2', -410, -480, -410, 600, 11);
+// Site alanı (x: -642..-368, z: 388..592) içine bulvar girmesin: z=380'de biter
+add('bulvar-bati-4', -530, -680, -530, 380, 11);                           // havalimanı terminaline bağlanan ana bulvar
+add('bulvar-bati-3', -450, -480, -450, 380, 11);
+add('bulvar-bati-2', -410, -480, -410, 380, 11);
 add('bulvar-sahil-3', -360, -480, -360, 600, 11);                         // eski batı sahil bulvarı
 add('bulvar-sahil-2', -310, -480, -310, 600, 11);
 add('bulvar-sahil-1', -260, -480, -260, 600, 11);
@@ -48,10 +49,13 @@ add('s6-guney', -87, RS.cz + RC, -87, 600, 9, { paint: [[RS.cz + 22, 600]] });  
 add('s8', -27, -480, -27, 600, 9);                                        // doğu sahil yolu
 add('cadde-0', -750, 0, 366, 0, 11, { noMerge: true, paint: [[-750, -12], [258, 366]] });         // ana omurga cadde: tüm batı ada + köprü + doğu ada
 
-// Doğu-Batı birbirine bağlı caddeler (Havalimanı bölgesi x:-750..-530, z:-650..-150 arasını açık bırakır)
-// Havalimanı dışındaki güney caddeleri tam uzanır (-750..-27)
-[66, 134, 266, 320, 380, 420, 480, 540, 600].forEach(z => {
+// Doğu-Batı birbirine bağlı caddeler (Site alanı z:388..592, x:-642..-368 kesintisiz bırakılır)
+[66, 134, 266, 320, 380, 600].forEach(z => {
   add(`cadde${z}`, -750, z, -27, z, 11);
+});
+[420, 480, 540].forEach(z => {
+  add(`cadde-bati${z}`, -750, z, -650, z, 11);
+  add(`cadde-dogu${z}`, -360, z, -27, z, 11);
 });
 // Havalimanı bölgesindeki caddeler: terminal önünden (-530'dan) -27'ye uzanır
 [-480, -420, -380, -320, -266, -134, -66].forEach(z => {

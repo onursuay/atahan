@@ -130,7 +130,6 @@ export function finishLoadingUI() {
 }
 
 function init() {
-  initSplashScreen(sound);
   setLoadingProgress(20, 'GRAFİK VE FİZİK MOTORU BAŞLATILIYOR...', 'Üç boyutlu dünya oluşturuluyor...');
   // 1. Sahne (Teardown Tarzı Aydınlık Gökyüzü - 5X Genişletilmiş Harita Görüşü)
   scene = new THREE.Scene();
@@ -663,7 +662,9 @@ function updateGame(dt) {
       character.body.position.set(cfg.spawn.x, cfg.spawn.y, cfg.spawn.z);
       character.vel.set(0, 0, 0);
       character.mesh.position.set(cfg.spawn.x, cfg.spawn.y - FOOT_OFFSET_Y, cfg.spawn.z);
-    } else if ((diningManager && diningManager.isSeated()) || (voxelWorld.coffeeManager && voxelWorld.coffeeManager.isSeated())) {
+    } else if ((diningManager && diningManager.isSeated()) ||
+               (voxelWorld.coffeeManager && voxelWorld.coffeeManager.isSeated()) ||
+               (voxelWorld.siteManager && voxelWorld.siteManager.activeRide)) {
       for (const k in inputState) inputState[k] = false;
     } else {
       character.update(dt, inputState, cameraYaw, cameraPitch);
@@ -783,6 +784,7 @@ function updateGame(dt) {
   if (phoneSystem) phoneSystem.update(dt);
   if (diningManager) diningManager.update(dt);
   if (voxelWorld && voxelWorld.coffeeManager) voxelWorld.coffeeManager.update(dt, character.mesh.position);
+  if (voxelWorld && voxelWorld.siteManager) voxelWorld.siteManager.update(dt, character.mesh.position);
   if (cars && cars.setNightBoost) cars.setNightBoost(dayNight ? dayNight.d < 0.45 : false);
   if (voxelWorld && voxelWorld.bazaarManager) {
     voxelWorld.bazaarManager.update(dt, character.mesh.position, dayNight ? dayNight.d : 1);
@@ -1239,6 +1241,15 @@ function loadLevel(index) {
       getMoney: () => currentMoney,
       spendMoney,
       healPlayer,
+      notify: showNotice,
+      lockPointer
+    });
+  }
+  if (voxelWorld.siteManager) {
+    Object.assign(voxelWorld.siteManager.ctx, {
+      npcs,
+      character,
+      camera,
       notify: showNotice,
       lockPointer
     });
@@ -1701,11 +1712,12 @@ function updateCrosshair() {
     document.body.appendChild(promptEl);
   }
   const taxiTxt = phoneSystem ? phoneSystem.getPromptText() : '';
+  const siteTxt = (!inCar && voxelWorld && voxelWorld.siteManager && character) ? voxelWorld.siteManager.getPrompt(character.mesh.position) : '';
   const coffeeTxt = (!inCar && voxelWorld && voxelWorld.coffeeManager && character) ? voxelWorld.coffeeManager.getPrompt(character.mesh.position, cameraYaw) : '';
   const gunHit = (!inCar && gunShopManager && character) ? gunShopManager.getPrompt(character.mesh.position) : null;
   const seatHit = (!inCar && diningManager && character) ? diningManager.getSeatPrompt(character.mesh.position) : null;
   const bzItem = (!inCar && voxelWorld && voxelWorld.bazaarManager && character) ? voxelWorld.bazaarManager.getPrompt(character.mesh.position) : null;
-  const promptTxt = taxiTxt || coffeeTxt || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '');
+  const promptTxt = taxiTxt || siteTxt || coffeeTxt || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '');
   promptEl.style.display = promptTxt ? 'block' : 'none';
   if (promptTxt) promptEl.innerText = promptTxt;
 
@@ -1876,6 +1888,10 @@ function setupEventListeners() {
       if (e.code === 'KeyO' && !e.repeat) { settingsManager.toggle(); return; }
       if (e.code === 'Escape' && settingsManager.isOpen) { settingsManager.close(false); return; }
     }
+    if (e.code === 'Escape' && voxelWorld && voxelWorld.siteManager && voxelWorld.siteManager.isUIOpen()) {
+      voxelWorld.siteManager.closeUI(true);
+      return;
+    }
     // Ana menü açıkken oyuncu arkada yürümesin / ateş etmesin
     const mmEl = document.getElementById('main-menu');
     if (!introWaiting && mmEl && mmEl.style.display !== 'none') return;
@@ -1952,6 +1968,7 @@ function setupEventListeners() {
     // E tuşu: Taksi, Starbeans Kahve, Silahçı, Restoran sandalyesi, Çarşı alışverişi, loot, araba veya çekiç
     if (key === 'e' || e.code === 'KeyE') {
       if (phoneSystem && phoneSystem.tryInteract()) return;
+      if (voxelWorld.siteManager && voxelWorld.siteManager.tryInteract(character.mesh.position)) return;
       if (voxelWorld.coffeeManager && voxelWorld.coffeeManager.tryInteract(character.mesh.position, cameraYaw)) return;
       if (diningManager && diningManager.isSeated()) { diningManager.standUp(); return; }
       if (busManager && busManager.passengerState && busManager.passengerState.inBus) {
@@ -2110,8 +2127,9 @@ function setupEventListeners() {
     if (introActive) { endIntro(); return; }
     if ((diningManager && diningManager.isOrderMenuOpen()) ||
         (gunShopManager && gunShopManager.isOpen()) ||
-        (voxelWorld.coffeeManager && voxelWorld.coffeeManager.isMenuOpen())) return;
-    if (e.target.closest && e.target.closest('.weapon-selector, #game-phone-shell, #game-phone-btn, #dining-order-ui, #gunshop-ui, #coffee-order-ui')) return;
+        (voxelWorld.coffeeManager && voxelWorld.coffeeManager.isMenuOpen()) ||
+        (voxelWorld.siteManager && voxelWorld.siteManager.isUIOpen())) return;
+    if (e.target.closest && e.target.closest('.weapon-selector, #game-phone-shell, #game-phone-btn, #dining-order-ui, #gunshop-ui, #coffee-order-ui, #site-intercom-ui, #site-elev-ui')) return;
     // Canlı ayarlar menüsü açıkken ateş etme — arka planda sürükleyerek kamerayı çevirip gölgeleri/havayı incele!
     if (settingsManager && settingsManager.isOpen) {
       if (e.button === 0 || e.button === 2) dragLookActive = true;
@@ -2308,15 +2326,17 @@ function buildLevelSelectButtons() {
   });
 }
 
-// Başlat: DOM hazırsa hemen çalıştır, değilse bekle
+// Başlat: Önce siyah ekranda 3D A Studios introsu görünür, ardından oyun dünyası yüklenir
 function safeInit() {
-  try {
-    init();
-  } catch (err) {
-    console.error('Kritik başlatma hatası yakalandı:', err);
-  } finally {
-    finishLoadingUI();
-  }
+  initSplashScreen(sound, () => {
+    try {
+      init();
+    } catch (err) {
+      console.error('Kritik başlatma hatası yakalandı:', err);
+    } finally {
+      finishLoadingUI();
+    }
+  });
 }
 
 if (document.readyState === 'loading') {

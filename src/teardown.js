@@ -70,31 +70,31 @@ function makeCubeTexture(def, colorOverride = null) {
           const sheen = Math.sin(((x + y) / N) * Math.PI * 2) * 0.04;
           m = sheen + (isFrosted ? vnoise(x / 6, y / 6, 21, 21, seed) * 0.09 : vnoise(x / 16, y / 16, 8, 8, seed) * 0.03);
         } else if (isWood) {
-          const fiber = vnoise(x / 24, y / 4, 5, 32, seed) * 0.14 + vnoise(x / 8, y / 2, 16, 64, seed + 13) * 0.06;
-          m = fiber; warm = fiber * 0.4;
+          const fiber = vnoise(x / 24, y / 4, 5, 32, seed) * 0.045 + vnoise(x / 8, y / 2, 16, 64, seed + 13) * 0.02;
+          m = fiber; warm = fiber * 0.3;
         } else if (isIron) {
-          m = vnoise(x / 32, y / 3, 4, 42, seed) * 0.08 + vnoise(x / 8, y / 8, 16, 16, seed + 5) * 0.04;
+          m = vnoise(x / 32, y / 3, 4, 42, seed) * 0.025 + vnoise(x / 8, y / 8, 16, 16, seed + 5) * 0.012;
         } else if (isAsphalt) {
-          const coarse = vnoise(x / 8, y / 8, 16, 16, seed) * 0.08;
-          const grit = (hash2(x, y, seed + 31) - 0.5) * 0.14;
+          const coarse = vnoise(x / 8, y / 8, 16, 16, seed) * 0.03;
+          const grit = (hash2(x, y, seed + 31) - 0.5) * 0.045;
           m = coarse + grit;
         } else if (isGrass) {
-          const patch = vnoise(x / 16, y / 16, 8, 8, seed) * 0.14;
-          const blade = vnoise(x / 3, y / 5, 42, 25, seed + 19) * 0.08;
-          m = patch + blade; warm = patch * 0.5;
+          const patch = vnoise(x / 16, y / 16, 8, 8, seed) * 0.04;
+          const blade = vnoise(x / 3, y / 5, 42, 25, seed + 19) * 0.025;
+          m = patch + blade; warm = patch * 0.35;
         } else if (isSand) {
-          const ripple = Math.sin((y / N) * Math.PI * 6 + vnoise(x / 16, y / 16, 8, 8, seed) * 2.5) * 0.04;
-          const speck = (hash2(x, y, seed + 41) - 0.5) * 0.06;
+          const ripple = Math.sin((y / N) * Math.PI * 6 + vnoise(x / 16, y / 16, 8, 8, seed) * 2.5) * 0.015;
+          const speck = (hash2(x, y, seed + 41) - 0.5) * 0.02;
           m = ripple + speck;
         } else if (isStone || isClay) {
-          const vein = vnoise(x / 20, y / 7, 6, 18, seed) * 0.12;
-          const fine = vnoise(x / 4, y / 4, 32, 32, seed + 23) * 0.05;
-          m = vein + fine; warm = vein * 0.35;
+          const vein = vnoise(x / 20, y / 7, 6, 18, seed) * 0.035;
+          const fine = vnoise(x / 4, y / 4, 32, 32, seed + 23) * 0.018;
+          m = vein + fine; warm = vein * 0.25;
         } else {
-          // Gerçekçi sıva / beton / cephe boyası mikro-pürüzü
-          const macro = vnoise(x / 16, y / 16, 8, 8, seed) * 0.10;
-          const micro = vnoise(x / 4, y / 4, 32, 32, seed + 11) * 0.045;
-          m = macro + micro; warm = macro * 0.25;
+          // Gerçekçi sıva / beton / cephe boyası (belirgin kare leke yapmadan çok hafif doku)
+          const macro = vnoise(x / 16, y / 16, 8, 8, seed) * 0.025;
+          const micro = vnoise(x / 4, y / 4, 32, 32, seed + 11) * 0.015;
+          m = macro + micro; warm = macro * 0.2;
         }
         const i = (y * N + x) * 4;
         d[i]     = Math.max(0, Math.min(255, Math.round(br * (1 + m + warm * 0.35))));
@@ -224,6 +224,7 @@ export class VoxelWorld {
     this.gunShops = [];
     this.coffeehouses = [];
     this.coffeeManager = null;
+    this.siteManager = null;
     this.warSoldiers = [];
     this.collapse = new CollapseSystem(this);
     this.props = null;                          // tutulabilir eşyalar (props.js): patlama onları savurur
@@ -1228,6 +1229,8 @@ export class VoxelWorld {
     this.gunShops = [];
     this.coffeehouses = [];
     this.coffeeManager = null;
+    if (this.siteManager && this.siteManager.reset) this.siteManager.reset();
+    this.siteManager = null;
     this.warSoldiers = [];
   }
 }

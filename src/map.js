@@ -590,10 +590,24 @@ export class MapSystem {
     ctx.strokeRect(Math.min(w0x, w1x), Math.min(w0z, w1z), Math.abs(w1x - w0x), Math.abs(w1z - w0z));
     ctx.setLineDash([]);
 
-    // 2. Batı Şehir Adası (Devasa Metropol & Sahil Kordonu)
-    rect(-420, -800, 20, 800, '#334155');  // Metropol taban alanı
-    rect(-435, -800, -420, 800, '#fef08a'); // Sahil kumsalı
-    rect(-426, -798, -420, 798, '#b45309'); // Ahşap kordon yürüme yolu
+    // 2. Batı Şehir Adası (KÖRFEZKENT — Dağınık ahtapot kolu yarımadalar & sahil kordonu)
+    rect(-420, -480, 15, 455, '#334155');
+    const drawArm = (ax, az, bx, bz, rad, fill) => {
+      const [x0, z0] = pt(ax, az), [x1, z1] = pt(bx, bz);
+      ctx.strokeStyle = fill;
+      ctx.lineWidth = Math.max(4, rad * zoom);
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x0, z0); ctx.lineTo(x1, z1); ctx.stroke();
+    };
+    drawArm(-560, -420, -640, -380, 18, '#15803d');
+    drawArm(-560,  386, -670,  386, 22, '#94a3b8'); // Saat Kulesi Yarımadası
+    drawArm(-86,   455, -41,   512, 18, '#15803d');
+    drawArm(435,  -322, 504,  -322, 20, '#94a3b8'); // Deniz Feneri Burnu
+    drawArm(348,  -400, 386,  -458, 18, '#15803d');
+    rect(-482, 291, -276, 444, '#14532d'); // KRİSTAL VADİ SİTESİ
+    rect(-472, 300, -460, 310, '#78350f'); // Gizemli Kulübe
+    rect(-435, -600, -420, 480, '#fef08a'); // Sahil kumsalı
+    rect(-426, -600, -420, 480, '#b45309'); // Ahşap kordon yürüme yolu
 
     // ══════════════════════════════════════════════════════════
     // 3. ULUSLARARASI HAVALİMANI (Pist, Taksi Yolları, Apron, Terminal, Kule)
@@ -860,6 +874,12 @@ export class MapSystem {
         ctx.fillText(text, lx, lz);
       };
 
+      drawLabel('🏙️ KÖRFEZKENT (BATI ŞEHİR)', -180, -36, '#38bdf8');
+      drawLabel('🌆 BOĞAZYAKA (DOĞU ŞEHİR)', 320, -180, '#facc15');
+      drawLabel('🕰️ KÖRFEZKENT SAAT KULESİ', -656, 386, '#fde047');
+      drawLabel('🚨 BOĞAZYAKA DENİZ FENERİ', 491, -322, '#ef4444');
+      drawLabel('🏘️ KRİSTAL VADİ SİTESİ (5 BLOK)', -378, 368, '#4ade80');
+      drawLabel('🏚️ GİZEMLİ KULÜBE', -466, 305, '#f87171');
       drawLabel('✈️ ULUSLARARASI HAVALİMANI', -640, -420, '#c084fc');
       drawLabel('🏠 BİZİM EVİMİZ & GARAJ', -110, 20, '#38bdf8');
       drawLabel('🏙️ METROPOL ŞEHİR MERKEZİ', -180, 0, '#38bdf8');
