@@ -29,7 +29,14 @@ export const SPECIAL_LOTS = [
   { id: 'kebap', x: [-119, -97], z: [-257, -235], kind: 'restoran', theme: 'kebap' },
   { id: 'kahve', x: [-79, -57], z: [-257, -235], kind: 'restoran', theme: 'kahve' }
 ];
-export const isSpecialLot = (x1, x2, z1, z2) => SPECIAL_LOTS.some(l => l.x[0] === x1 && l.x[1] === x2 && Math.min(l.z[0], l.z[1]) === Math.min(z1, z2));
+export const isSpecialLot = (x1, x2, z1, z2) => {
+  const minX = Math.min(x1, x2), maxX = Math.max(x1, x2), minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
+  return SPECIAL_LOTS.some(l => {
+    const lx0 = Math.min(l.x[0], l.x[1]), lx1 = Math.max(l.x[0], l.x[1]);
+    const lz0 = Math.min(l.z[0], l.z[1]), lz1 = Math.max(l.z[0], l.z[1]);
+    return Math.max(minX, lx0 - 1) <= Math.min(maxX, lx1 + 1) && Math.max(minZ, lz0 - 1) <= Math.min(maxZ, lz1 + 1);
+  });
+};
 
 // Bir parselin kapısı hangi yöne baksın: en yakın doğu-batı cadde (z = ±66, ±134, ±200, ±266)
 function frontOf(l) {

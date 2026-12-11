@@ -518,32 +518,34 @@ export function buildCoffeehouses(lm) {
   vw.coffeeManager = mgr;
 
   const BRANCHES = [
-    { x0: -162, z0: -124, x1: -130, z1: -92, name: 'STARBEANS COFFEE' },
-    { x0:  442, z0: -124, x1:  474, z1: -92, name: 'STARBEANS DOĞU' }
+    { x0: -250, z0: 14,  x1: -222, z1: 40,  name: 'STARBEANS COFFEE' },
+    { x0:  378, z0: 150, x1:  408, z1: 176, name: 'STARBEANS DOĞU' }
   ];
 
   for (const br of BRANCHES) {
     const { x0, z0, x1, z1 } = br;
     const midX = Math.round((x0 + x1) / 2);
-    // Özel müşteri otoparkı (güney yanı: z1+2 .. z1+18) + arabaya servis arkası
-    w.footprints.push({ minX: x0 - 4, maxX: x1 + 4, minZ: z0 - 8, maxZ: z1 + 18 });
-    w.fillBox(x0 - 4, 0, z0 - 8, x1 + 4, 0, z1 + 18, PALETTE.ASPHALT);
-    for (let px = x0 + 2; px <= x1 - 4; px += 9) {
-      w.fillBox(px, 0, z1 + 5, px, 0, z1 + 14, PALETTE.WHITE);
-      vw.parkedCars.push({ kind: Math.abs(px) % 2 === 0 ? 'sedan' : 'bvm', color: Math.abs(px) % 2 === 0 ? 0x1e293b : 0x2563eb, x: (px + 4) * 0.75, y: 0.5, z: (z1 + 10) * 0.75, heading: Math.PI / 2 });
+    // Özel müşteri otoparkı (güney yanı: z1+2 .. z1+16) + arabaya servis arkası (z0-6 .. z0-1)
+    w.beginBuilding();
+    w.footprints.push({ minX: x0 - 2, maxX: x1 + 2, minZ: z0 - 6, maxZ: z1 + 16 });
+    w.fillBox(x0 - 2, 0, z0 - 6, x1 + 2, 0, z1 + 16, PALETTE.ASPHALT);
+    for (let px = x0 + 2; px <= x1 - 5; px += 9) {
+      w.fillBox(px, 0, z1 + 4, px, 0, z1 + 13, PALETTE.WHITE);
+      vw.parkedCars.push({ kind: Math.abs(px) % 2 === 0 ? 'sedan' : 'bvm', color: Math.abs(px) % 2 === 0 ? 0x1e293b : 0x2563eb, x: (px + 4) * 0.75, y: 0.5, z: (z1 + 9) * 0.75, heading: Math.PI / 2 });
     }
 
     // Sofistike MAT SİYAH bina + Turuncu LED şeritler + İçeride loş akşam ortamı (gündüz güneşi içeri vurmaz)
-    w.fillBox(x0, 1, z0, x1, 9, z1, PALETTE.BLACK);
-    w.clearBox(x0 + 1, 1, z0 + 1, x1 - 1, 8, z1 - 1);
+    w.fillHollowBox(x0, 1, z0, x1, 9, z1, PALETTE.BLACK, PALETTE.CONCRETE);
     w.fillBox(x0, 10, z0, x1, 10, z1, PALETTE.BLACK); // tam kapalı çatı (güneşi engeller)
     w.fillBox(x0, 9, z1, x1, 9, z1, PALETTE.LAMP_ORANGE); // dış turuncu neon şerit
-    w.clearBox(x0 + 3, 2, z1, midX - 4, 6, z1); w.fillBox(x0 + 3, 2, z1, midX - 4, 6, z1, PALETTE.GLASS);
-    w.clearBox(midX + 4, 2, z1, x1 - 3, 6, z1); w.fillBox(midX + 4, 2, z1, x1 - 3, 6, z1, PALETTE.GLASS);
+    w.rawClear(3 * (x0 + 3) - 1, 5, 3 * z1 - 1, 3 * (midX - 4) + 1, 19, 3 * z1 + 1);
+    w.fillBox(x0 + 3, 2, z1, midX - 4, 6, z1, PALETTE.GLASS);
+    w.rawClear(3 * (midX + 4) - 1, 5, 3 * z1 - 1, 3 * (x1 - 3) + 1, 19, 3 * z1 + 1);
+    w.fillBox(midX + 4, 2, z1, x1 - 3, 6, z1, PALETTE.GLASS);
 
-    // Çift Kanatlı İnce Camlı Kapı
-    w.clearBox(midX - 2, 1, z1, midX + 2, 6, z1);
-    vw.doors.addGlassDoubleDoor({ cx: midX * 0.75, cz: z1 * 0.75, ax: 1, az: 0, totalWidth: 3.0, height: 2.55, y: 0.5, frameColor: 0x090d16 });
+    // Çift Kanatlı İnce Camlı Kapı (_doorway çakışması olmaması için rawClear kullanılır)
+    w.rawClear(3 * midX - 6, 2, 3 * z1 - 1, 3 * midX + 6, 13, 3 * z1 + 1);
+    vw.doors.addGlassDoubleDoor({ cx: midX * 0.75, cz: z1 * 0.75, ax: 1, az: 0, totalWidth: 3.4, height: 2.95, y: 0.5, frameColor: 0x090d16 });
     kit.sign(br.name, { neon: true, color: 0xea580c, fg: 0xfef3c7, w: 7.4, h: 1.15 }, midX * 0.75, 4.4, z1 * 0.75 + 0.3, 0);
 
     // İçeride tavanda asılı turuncu LED lambalar + loş turuncu atmosfer ışığı (PointLight)
@@ -559,7 +561,7 @@ export function buildCoffeehouses(lm) {
     vw.scene.add(loungeLight); vw.decor.push(loungeLight);
 
     // Kasa Tezgâhı + Çalışanın göğsüne kadar cam tatlı vitrini + Arka 4 Raf (tam dolu kahve, tabak, az eşya, markalı bardak)
-    const cntZ = (z0 + 8) * 0.75;
+    const cntZ = (z0 + 7.5) * 0.75;
     const cx = midX * 0.75;
     w.fillBox(midX - 7, 1, z0 + 7, midX + 7, 2, z0 + 8, PALETTE.WOOD);
     // Göğüs hizası cam vitrin + içinde büyük lezzetli tatlılar
@@ -650,8 +652,8 @@ export function buildCoffeehouses(lm) {
     const seats = [];
     // 2 Normal Kafe Masası (Batı tarafı) + monitörde ders çalışan öğrenciler & 2 sohbet eden kişi
     const lowTables = [
-      { tx: (x0 + 6) * 0.75, tz: (z1 - 8) * 0.75, study: true },
-      { tx: (x0 + 12) * 0.75, tz: (z1 - 8) * 0.75, chat: true }
+      { tx: (x0 + 5) * 0.75,  tz: (z1 - 7) * 0.75, study: true },
+      { tx: (x0 + 10) * 0.75, tz: (z1 - 7) * 0.75, chat: true }
     ];
     for (const lt of lowTables) {
       const tblM = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.85, 1.5), new THREE.MeshLambertMaterial({ color: 0x3f2a1d }));
@@ -672,8 +674,8 @@ export function buildCoffeehouses(lm) {
 
     // 2 Tane YÜKSEK Starbucks Tarzı Bar Masası (~1.65 m yükseklik) & Yüksek Tabureler (Doğu tarafı)
     const tallTables = [
-      { tx: (x1 - 11) * 0.75, tz: (z1 - 8) * 0.75 },
-      { tx: (x1 - 5) * 0.75,  tz: (z1 - 8) * 0.75 }
+      { tx: (x1 - 10) * 0.75, tz: (z1 - 7) * 0.75 },
+      { tx: (x1 - 5) * 0.75,  tz: (z1 - 7) * 0.75 }
     ];
     for (const tt of tallTables) {
       const topM = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.10, 1.4), new THREE.MeshLambertMaterial({ color: 0x29180d }));
@@ -686,7 +688,7 @@ export function buildCoffeehouses(lm) {
     }
 
     // Periyodik gelip çeyrek çeyrek tatlı yiyip kahve içen müşteri masası + çalışan baristanın tezgâh & arka lavabo alanı
-    const pTblX = (x0 + 6) * 0.75, pTblZ = (z1 - 16) * 0.75;
+    const pTblX = (x0 + 5.5) * 0.75, pTblZ = (z0 + 13) * 0.75;
     const pTbl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.85, 1.4), new THREE.MeshLambertMaterial({ color: 0x3f2a1d }));
     pTbl.position.set(pTblX, 0.92, pTblZ);
     vw.scene.add(pTbl); vw.decor.push(pTbl);
@@ -698,7 +700,7 @@ export function buildCoffeehouses(lm) {
     });
 
     // Arka Arabaya Servis Penceresi + Geçen Drive-Thru Arabası
-    w.clearBox(midX - 2, 3, z0, midX + 2, 5, z0);
+    w.rawClear(3 * (midX - 2) - 1, 8, 3 * z0 - 1, 3 * (midX + 2) + 1, 16, 3 * z0 + 1);
     w.fillBox(midX - 2, 3, z0, midX + 2, 5, z0, PALETTE.GLASS);
     kit.sign('ARABAYA SERVİS / DRIVE-THRU', { neon: true, color: 0x15803d, fg: 0xffffff, w: 5.5, h: 0.8 }, cx, 3.6, z0 * 0.75 - 0.3, Math.PI);
 
@@ -708,7 +710,7 @@ export function buildCoffeehouses(lm) {
     const dcRoof = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.55, 1.55), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
     dcRoof.position.set(-0.2, 1.5, 0);
     driveCar.add(dcBody, dcRoof);
-    driveCar.position.set((x0 - 4) * 0.75, 0.5, (z0 - 4) * 0.75);
+    driveCar.position.set((x0 - 1.5) * 0.75, 0.5, (z0 - 3.5) * 0.75);
     vw.scene.add(driveCar); vw.decor.push(driveCar);
 
     vw.coffeehouses.push({
@@ -731,8 +733,8 @@ export function buildCoffeehouses(lm) {
       sinkPos: { x: cx - 5.0, z: shelfZ + 0.8 },
       patronQuarters,
       driveCar,
-      driveStartX: (x0 - 4) * 0.75,
-      driveEndX: (x1 + 4) * 0.75
+      driveStartX: (x0 - 1.5) * 0.75,
+      driveEndX: (x1 + 1.5) * 0.75
     });
   }
 }

@@ -26,13 +26,10 @@ const add = (name, x0, z0, x1, z1, w, o = {}) => {
 };
 
 const RC = ROUNDABOUT.rMid;
-// ── BATI ADA (ARKAYA GENİŞLETİLMİŞ KARE DEVASA METROPOL ŞEHRİ: x = -750 .. -27, z = -750 .. 750) ──
-// Kuzey-Güney kesintisiz ana bulvarlar ve caddeler (Optimize edilmiş z: -480 .. 480 şehir sınırları)
-// Havalimanı pisti ve servis yolu (x: -750 .. -530) z: -680'e kadar uzanır (asla suda kalmaz)
-// Batı dış büyüme bulvarları (havalimanından bağımsız batı & güney mahalleleri)
-add('bulvar-bati-6', -910, -480, -910, 600, 11);
-add('bulvar-bati-5', -830, -480, -830, 600, 11);
-add('bulvar-sahil-yeni', -750, -680, -750, 600, 11);                      // en yeni batı kıyı bulvarı
+// ── BATI ADA (ARKAYA GENİŞLETİLMİŞ KARE DEVASA METROPOL ŞEHRİ) ──
+// Kuzey-Güney kesintisiz ana bulvarlar ve caddeler (z: -480 .. 600 şehir sınırları)
+// Havalimanı pisti ve servis yolu (x: -750 .. -530) z: -680'e kadar uzanır (sahil sınırı x=-750 batısına taşmaz)
+add('bulvar-sahil-yeni', -750, -680, -750, 600, 11);                      // batı kıyı bulvarı (kumsal sınırı)
 add('bulvar-havalimani', -650, -134, -650, 600, 11);                       // havalimanı doğu bulvarı
 add('bulvar-bati-4', -530, -680, -530, 600, 11);                           // havalimanı terminaline bağlanan ana bulvar
 add('bulvar-bati-3', -450, -480, -450, 600, 11);
@@ -49,17 +46,16 @@ add('s6-orta', -87, RN.cz + RC, -87, RS.cz - RC, 9, { paint: [[RN.cz + 22, RS.cz
 add('s6-guney', -87, RS.cz + RC, -87, 600, 9, { paint: [[RS.cz + 22, 600]] });                    // güney göbeğin güneyi
 // s7 ve site yolları binaların, otelin, süpermarketin ve evlerin içinden geçtiği için kaldırıldı; bloklar birleştirildi.
 add('s8', -27, -480, -27, 600, 9);                                        // doğu sahil yolu
-add('cadde-0', -910, 0, 366, 0, 11, { noMerge: true, paint: [[-910, -12], [258, 366]] });         // ana omurga cadde: tüm batı ada + köprü + doğu ada
+add('cadde-0', -750, 0, 366, 0, 11, { noMerge: true, paint: [[-750, -12], [258, 366]] });         // ana omurga cadde: tüm batı ada + köprü + doğu ada
 
 // Doğu-Batı birbirine bağlı caddeler (Havalimanı bölgesi x:-750..-530, z:-650..-150 arasını açık bırakır)
-// Havalimanı dışındaki güney ve kuzey caddeleri tam uzanır (-910..-27)
+// Havalimanı dışındaki güney caddeleri tam uzanır (-750..-27)
 [66, 134, 266, 320, 380, 420, 480, 540, 600].forEach(z => {
-  add(`cadde${z}`, -910, z, -27, z, 11);
+  add(`cadde${z}`, -750, z, -27, z, 11);
 });
-// Havalimanı bölgesindeki caddeler: batı yeni mahalleler (-910..-750) ve terminal önü (-530..-27)
+// Havalimanı bölgesindeki caddeler: terminal önünden (-530'dan) -27'ye uzanır
 [-480, -420, -380, -320, -266, -134, -66].forEach(z => {
   add(`cadde${z}`, -530, z, -27, z, 11);
-  add(`cadde-dis${z}`, -910, z, -750, z, 11);
 });
 // Havalimanı servis yolu (pist arkası sahil bağlantısı)
 add('havalimani-servis', -750, -134, -530, -134, 9);
@@ -70,18 +66,16 @@ for (const g of ROUNDABOUTS) {
 }
 // konut sitesi iç yolu evlerin içinden geçtiği için kaldırıldı
 
-// ── DOĞU ADA (ZENGİN & SAĞLIK & OKUL + DEVASA KUZEY & DOĞU ŞEHİR BÜYÜMESİ) ──
+// ── DOĞU ADA (ZENGİN & SAĞLIK & OKUL + KUZEY DOĞU ŞEHİR BÜYÜMESİ) ──
 add('otoyol-kuzey', 305, -520, 305, 134, 32, { lanes: 3, off: 1.75, cells: [290, 321] });
 add('otoyol-guney', 305, 270, 305, 350, 32, { lanes: 3, off: 1.75, cells: [290, 321] });
 add('ei-bati', 264, -520, 264, 350, 9);
 add('ei-dogu', 366, -520, 366, 350, 9);
-add('ei-dogu-2', 516, -520, 516, 350, 9); // Merkez Park (330..505) doğusundaki yeni büyük şehir bulvarı
-add('ei-dogu-3', 580, -520, 580, 350, 9);
-// Mevcut Doğu Ada caddeleri + kuzey ve doğu yeni mahalle caddeleri
-[-520, -430, -350, -250, -180].forEach(z => add(`ei-cadde${z}`, 264, z, 580, z, 11));
-[-134, -44, 44, 134].forEach(z => add(`ei-cadde${z}`, 264, z, 366, z, 11));
-[-134, -44, 44, 134].forEach(z => add(`ei-cadde-dis${z}`, 516, z, 580, z, 11));
-[270, 350].forEach(z => add(`ei-cadde${z}`, 264, z, 580, z, 11));
+// Kuzeydoğu dış bulvarlar sadece Villa Tepesi (-247) ve Merkez Park'ın (+18) kuzeyinde (z: -520..-350) kalır
+add('ei-dogu-2', 516, -520, 516, -350, 9);
+add('ei-dogu-3', 580, -520, 580, -350, 9);
+[-520, -430, -350].forEach(z => add(`ei-cadde${z}`, 264, z, 580, z, 11));
+[-250, -180, -134, -44, 44, 134, 270, 350].forEach(z => add(`ei-cadde${z}`, 264, z, 366, z, 11));
 [-88, 88].forEach(z => add(`ei-cadde${z}`, 264, z, 305, z, 11, { paint: [[264, 289]] }));
 
 // Rampalı üst geçit şeridi

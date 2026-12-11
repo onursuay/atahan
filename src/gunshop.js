@@ -262,67 +262,233 @@ export class GunShopManager {
 /**
  * Şehirlerin dört uzak köşesinde (Batı 1-2 & Doğu 1-2) detaylı Silahçı dükkânları kurar:
  *  • Çift kanatlı ince camlı giriş kapısı (normal kapı fiziğiyle)
- *  • Duvar silah rafları, mühimmat sandıkları & cam kasa tezgâhı
+ *  • Arka duvar 12 silahlı askı panosu (AWP, Minigun, Plazma, AK-47, M4A1, Pompalı, MP5)
+ *  • Işıklı ön cam vitrin tezgâhı, sol duvar zırh/kask/gözlük kaideleri, sağ duvar mühimmat/C4/dürbün rafları
  *  • Gözünde çizik yarası olan mafya babası görünümlü satıcı
  */
+function buildGunShopInterior(scene, decor, side) {
+  const g = new THREE.Group();
+  const M = (col, rough = 0.65, metal = 0.15) => new THREE.MeshStandardMaterial({ color: col, roughness, metalness: metal });
+  const addM = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, parent = g) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+    m.castShadow = true; m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+
+  // 1. Zemin taktik halı + 4 Endüstriyel tavan armatürü + sıcak nokta ışıkları
+  addM(new THREE.BoxGeometry(2.6, 0.03, 7.6), M(0x7f1d1d, 0.9, 0), 0, 0.015, 0.8);
+  for (const lx of [-2.8, 2.8]) {
+    for (const lz of [-2.6, 1.8]) {
+      addM(new THREE.BoxGeometry(2.2, 0.08, 0.5), M(0x1e293b, 0.5, 0.6), lx, 4.1, lz);
+      const glow = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.04, 0.36), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      glow.position.set(lx, 4.05, lz);
+      g.add(glow);
+    }
+  }
+  const pLight1 = new THREE.PointLight(0xffedd5, 2.2, 22);
+  pLight1.position.set(0, 3.6, -1.6);
+  const pLight2 = new THREE.PointLight(0xfca5a5, 1.4, 18);
+  pLight2.position.set(0, 3.6, 2.2);
+  g.add(pLight1, pLight2);
+
+  // 2. ARKA DUVAR SİLAH PANOSU (9.2m genişlik x 2.6m yükseklik — 12 silah sergisi)
+  const boardZ = -5.15;
+  addM(new THREE.BoxGeometry(9.4, 2.7, 0.12), M(0x111827, 0.85, 0.2), 0, 2.25, boardZ);
+  addM(new THREE.BoxGeometry(9.5, 0.10, 0.18), new THREE.MeshBasicMaterial({ color: 0xdc2626 }), 0, 3.62, boardZ + 0.03);
+  addM(new THREE.BoxGeometry(9.4, 0.72, 0.65), M(0x1f2937, 0.7, 0.3), 0, 0.36, boardZ + 0.30);
+
+  const mkWallGun = (kind, x, y) => {
+    const wg = new THREE.Group();
+    wg.position.set(x, y, boardZ + 0.14);
+    const steel = M(0x334155, 0.35, 0.8);
+    const dark = M(0x0f172a, 0.45, 0.7);
+    const wood = M(0x78350f, 0.8, 0.05);
+    if (kind === 'awp') {
+      addM(new THREE.BoxGeometry(1.55, 0.10, 0.08), M(0x14532d, 0.6, 0.2), 0, 0, 0, 0, 0, 0, wg);
+      addM(new THREE.BoxGeometry(0.95, 0.04, 0.04), steel, 0.62, 0.03, 0, 0, 0, 0, wg);
+      addM(new THREE.BoxGeometry(0.46, 0.07, 0.07), dark, -0.02, 0.11, 0, 0, 0, 0, wg); // dürbün
+    } else if (kind === 'minigun') {
+      addM(new THREE.BoxGeometry(0.55, 0.24, 0.20), dark, -0.35, 0, 0, 0, 0, 0, wg);
+      for (let bi = -1; bi <= 1; bi++) {
+        addM(new THREE.BoxGeometry(0.95, 0.04, 0.04), steel, 0.38, bi * 0.06, 0, 0, 0, 0, wg);
+      }
+      addM(new THREE.BoxGeometry(0.24, 0.28, 0.18), M(0xca8a04, 0.4, 0.7), -0.32, -0.22, 0, 0, 0, 0, wg);
+    } else if (kind === 'plasma') {
+      addM(new THREE.BoxGeometry(1.25, 0.20, 0.12), M(0xe2e8f0, 0.3, 0.7), 0, 0, 0, 0, 0, 0, wg);
+      addM(new THREE.BoxGeometry(0.85, 0.07, 0.13), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }), 0.15, 0.02, 0, 0, 0, 0, wg);
+    } else if (kind === 'ak47') {
+      addM(new THREE.BoxGeometry(0.75, 0.12, 0.08), dark, 0.05, 0, 0, 0, 0, 0, wg);
+      addM(new THREE.BoxGeometry(0.42, 0.12, 0.07), wood, -0.46, -0.02, 0, 0, 0, 0, wg);
+      addM(new THREE.BoxGeometry(0.50, 0.04, 0.04), steel, 0.55, 0.02, 0, 0, 0, 0, wg);
+      addM(new THREE.BoxGeometry(0.10, 0.24, 0.06), wood, 0.08, -0.15, 0, 0, 0, 0.25, wg);
+    } else if (kind === 'shotgun') {
+      addM(new THREE.BoxGeometry(0.70, 0.11, 0.08), wood, -0.25, -0.01, 0, 0, 0, 0, wg);
+      addM(new THREE.BoxGeometry(0.85, 0.05, 0.05), steel, 0.32, 0.03, 0, 0, 0, 0, wg);
+      addM(new THREE.BoxGeometry(0.30, 0.07, 0.07), wood, 0.18, -0.03, 0, 0, 0, 0, wg);
+    } else {
+      addM(new THREE.BoxGeometry(0.95, 0.14, 0.09), dark, 0, 0, 0, 0, 0, 0, wg);
+      addM(new THREE.BoxGeometry(0.08, 0.22, 0.06), steel, 0.05, -0.15, 0, 0, 0, 0.1, wg);
+      addM(new THREE.BoxGeometry(0.32, 0.06, 0.06), steel, -0.05, 0.10, 0, 0, 0, 0, wg);
+    }
+    g.add(wg);
+  };
+  const wallRows = [
+    [3.05, [['awp', -3.3], ['minigun', -1.1], ['plasma', 1.2], ['awp', 3.4]]],
+    [2.25, [['ak47', -3.3], ['m4', -1.1], ['ak47', 1.1], ['m4', 3.3]]],
+    [1.48, [['shotgun', -3.3], ['mp5', -1.1], ['shotgun', 1.1], ['mp5', 3.3]]]
+  ];
+  for (const [ry, items] of wallRows) {
+    for (const [k, rx] of items) mkWallGun(k, rx, ry);
+  }
+
+  // 3. IŞIKLI CAM KASA TEZGÂHI (6.8m) — İçinde tabancalar, C4 kalıpları ve el bombaları
+  const cntZ = -1.2;
+  addM(new THREE.BoxGeometry(6.8, 0.72, 1.05), M(0x0f172a, 0.6, 0.4), 0, 0.36, cntZ);
+  const vitGlassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.32, roughness: 0.08, metalness: 0.15 });
+  addM(new THREE.BoxGeometry(6.6, 0.46, 0.96), vitGlassMat, 0, 0.95, cntZ);
+  addM(new THREE.BoxGeometry(6.8, 0.06, 1.05), M(0x1e293b, 0.4, 0.5), 0, 1.21, cntZ);
+  // Vitrin içi sergilenen tabanca & patlayıcılar
+  for (let pi = -2; pi <= 2; pi++) {
+    addM(new THREE.BoxGeometry(0.28, 0.08, 0.05), M(0x334155, 0.3, 0.8), pi * 1.1, 0.84, cntZ);
+    addM(new THREE.BoxGeometry(0.08, 0.12, 0.05), M(0x111827, 0.6, 0.2), pi * 1.1 - 0.08, 0.76, cntZ);
+  }
+  for (const cx of [-2.8, 2.8]) {
+    addM(new THREE.BoxGeometry(0.28, 0.12, 0.18), M(0xcbd5e1, 0.4, 0.4), cx, 0.78, cntZ);
+    addM(new THREE.BoxGeometry(0.06, 0.04, 0.06), new THREE.MeshBasicMaterial({ color: 0xef4444 }), cx, 0.86, cntZ);
+  }
+
+  // 4. SOL DUVAR: TAKTİK ZIRH, KASK & PATLAMA GÖZLÜĞÜ KAİDELERİ + HEDEF TAHTASI POSTERİ
+  const leftX = -5.15;
+  [-1.8, 0.0, 1.8].forEach((pz, idx) => {
+    addM(new THREE.BoxGeometry(0.9, 0.95, 0.9), M(0x1e293b, 0.6, 0.3), leftX, 0.475, pz);
+    addM(new THREE.BoxGeometry(0.96, 0.06, 0.96), M(0x334155, 0.4, 0.5), leftX, 0.97, pz);
+    if (idx === 0) {
+      // Ağır Çelik Zırh Yelek mankeni
+      addM(new THREE.BoxGeometry(0.42, 0.62, 0.28), M(0x1e293b, 0.7, 0.3), leftX, 1.32, pz);
+      addM(new THREE.BoxGeometry(0.32, 0.44, 0.31), M(0x475569, 0.35, 0.7), leftX, 1.35, pz);
+      addM(new THREE.BoxGeometry(0.38, 0.08, 0.29), M(0x991b1b, 0.6, 0.2), leftX, 1.15, pz);
+    } else if (idx === 1) {
+      // Taktik Kevlar Kask
+      addM(new THREE.CylinderGeometry(0.08, 0.14, 0.28, 10), M(0x475569, 0.5, 0.4), leftX, 1.14, pz);
+      addM(new THREE.SphereGeometry(0.22, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), M(0x1e293b, 0.55, 0.35), leftX, 1.32, pz);
+    } else {
+      // Patlama Koruma Gözlüğü
+      addM(new THREE.BoxGeometry(0.30, 0.14, 0.16), M(0x0f172a, 0.4, 0.5), leftX, 1.16, pz);
+      addM(new THREE.BoxGeometry(0.28, 0.10, 0.05), new THREE.MeshBasicMaterial({ color: 0xf97316 }), leftX + 0.08, 1.16, pz);
+    }
+  });
+  // Atış poligonu hedef panosu (sol duvar)
+  const tgtCv = document.createElement('canvas');
+  tgtCv.width = 128; tgtCv.height = 128;
+  const tc = tgtCv.getContext('2d');
+  tc.fillStyle = '#f8fafc'; tc.fillRect(0, 0, 128, 128);
+  [54, 40, 26, 12].forEach((r, i) => {
+    tc.fillStyle = i % 2 === 0 ? '#0f172a' : '#dc2626';
+    tc.beginPath(); tc.arc(64, 64, r, 0, Math.PI * 2); tc.fill();
+  });
+  const tgtTex = new THREE.CanvasTexture(tgtCv);
+  tgtTex.colorSpace = THREE.SRGBColorSpace;
+  addM(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: tgtTex }), -5.65, 2.35, 0, 0, Math.PI / 2, 0);
+
+  // 5. SAĞ DUVAR: MÜHİMMAT, C4, EL BOMBASI VE DÜRBÜN RAF ÜNİTESİ + ASKERİ SANDIKLAR
+  const rightX = 5.10;
+  addM(new THREE.BoxGeometry(0.95, 2.75, 4.6), M(0x1f2937, 0.65, 0.5), rightX + 0.35, 1.38, 0);
+  for (let row = 0; row < 3; row++) {
+    const sy = 0.65 + row * 0.85;
+    addM(new THREE.BoxGeometry(0.90, 0.06, 4.5), M(0x475569, 0.4, 0.7), rightX + 0.25, sy, 0);
+    for (let slot = -1.7; slot <= 1.75; slot += 0.85) {
+      if (row === 0) {
+        addM(new THREE.BoxGeometry(0.46, 0.32, 0.52), M(0x365314, 0.75, 0.2), rightX + 0.18, sy + 0.19, slot);
+      } else if (row === 1) {
+        addM(new THREE.BoxGeometry(0.24, 0.22, 0.24), M(0x3f6212, 0.6, 0.3), rightX + 0.16, sy + 0.14, slot);
+        addM(new THREE.BoxGeometry(0.22, 0.14, 0.16), M(0xcbd5e1, 0.4, 0.4), rightX + 0.16, sy + 0.10, slot + 0.32);
+      } else {
+        addM(new THREE.CylinderGeometry(0.06, 0.06, 0.42, 8), M(0x0f172a, 0.3, 0.8), rightX + 0.18, sy + 0.12, slot, Math.PI / 2, 0, 0);
+        addM(new THREE.BoxGeometry(0.18, 0.24, 0.12), M(0xb91c1c, 0.6, 0.2), rightX + 0.18, sy + 0.15, slot + 0.32);
+      }
+    }
+  }
+  // Köşelerde istifli askeri sandıklar
+  [[-4.8, -4.1], [4.6, -4.1]].forEach(([cx, cz]) => {
+    addM(new THREE.BoxGeometry(1.15, 0.75, 1.15), M(0x78350f, 0.85, 0.05), cx, 0.375, cz);
+    addM(new THREE.BoxGeometry(0.85, 0.55, 0.85), M(0x3f6212, 0.8, 0.15), cx, 1.02, cz, 0, 0.25, 0);
+  });
+
+  if (side === 'north') g.rotation.y = Math.PI;
+  scene.add(g);
+  decor.push(g);
+  return g;
+}
+
 export function buildGunShops(lm) {
   const vw = lm.world, w = lm.b;
   const kit = new Kit(vw);
   vw.gunShops = vw.gunShops || [];
 
   const SITES = [
-    { x0: -254, z0: -236, x1: -234, z1: -216, side: 'south', name: 'BATI SİLAHÇI #1' },
-    { x0: -446, z0:  272, x1: -426, z1:  292, side: 'north', name: 'BATI SİLAHÇI #2' },
-    { x0:  374, z0: -246, x1:  394, z1: -226, side: 'south', name: 'DOĞU SİLAHÇI #1' },
-    { x0:  526, z0:  142, x1:  546, z1:  162, side: 'south', name: 'DOĞU SİLAHÇI #2' }
+    { x0: -350, z0: -252, x1: -332, z1: -236, side: 'north', name: 'BATI SİLAHÇI #1' },
+    { x0: -440, z0:  276, x1: -422, z1:  292, side: 'north', name: 'BATI SİLAHÇI #2' },
+    { x0:  376, z0: -416, x1:  394, z1: -400, side: 'north', name: 'DOĞU SİLAHÇI #1' },
+    { x0:  526, z0: -416, x1:  544, z1: -400, side: 'north', name: 'DOĞU SİLAHÇI #2' }
   ];
 
   for (const s of SITES) {
+    w.beginBuilding();
     w.footprints.push({ minX: s.x0 - 1, maxX: s.x1 + 1, minZ: s.z0 - 1, maxZ: s.z1 + 1 });
-    w.fillBox(s.x0, 1, s.z0, s.x1, 8, s.z1, PALETTE.SLATE);
-    w.clearBox(s.x0 + 1, 1, s.z0 + 1, s.x1 - 1, 7, s.z1 - 1);
+    w.fillHollowBox(s.x0, 1, s.z0, s.x1, 8, s.z1, PALETTE.SLATE, PALETTE.CONCRETE);
     w.fillBox(s.x0, 9, s.z0, s.x1, 9, s.z1, PALETTE.BLACK);
 
     const midX = Math.round((s.x0 + s.x1) / 2);
     const frontZ = s.side === 'south' ? s.z1 : s.z0;
     const dirZ = s.side === 'south' ? 1 : -1;
-    const backZ = s.side === 'south' ? s.z0 + 4 : s.z1 - 4;
+    const midZ = (s.z0 + s.z1) / 2;
 
-    // Geniş cam vitrin + ÇİFT KANATLI İNCE CAMLI KAPI
-    w.clearBox(s.x0 + 2, 1, frontZ, s.x1 - 2, 6, frontZ);
+    w.fillBox(s.x0, 8, frontZ, s.x1, 8, frontZ, PALETTE.BRICK);
+
+    // Geniş cam vitrin + ÇİFT KANATLI İNCE CAMLI KAPI (_doorway çakışması olmaması için rawClear kullanılır)
+    w.rawClear(3 * (s.x0 + 2) - 1, 5, 3 * frontZ - 1, 3 * (midX - 3) + 1, 16, 3 * frontZ + 1);
     w.fillBox(s.x0 + 2, 2, frontZ, midX - 3, 5, frontZ, PALETTE.GLASS);
+    w.rawClear(3 * (midX + 3) - 1, 5, 3 * frontZ - 1, 3 * (s.x1 - 2) + 1, 16, 3 * frontZ + 1);
     w.fillBox(midX + 3, 2, frontZ, s.x1 - 2, 5, frontZ, PALETTE.GLASS);
 
+    w.rawClear(3 * midX - 6, 2, 3 * frontZ - 1, 3 * midX + 6, 13, 3 * frontZ + 1);
     vw.doors.addGlassDoubleDoor({
       cx: midX * 0.75,
       cz: frontZ * 0.75,
       ax: 1, az: 0,
-      totalWidth: 3.0,
-      height: 2.55,
+      totalWidth: 3.4,
+      height: 2.95,
       y: 0.5,
       frameColor: 0x0f172a
     });
 
-    kit.sign('SİLAHÇI • ARMORY', { neon: true, color: 0xdc2626, fg: 0xffffff, w: 6.2, h: 1.05 }, midX * 0.75, 3.85, frontZ * 0.75 + dirZ * 0.25, s.side === 'south' ? 0 : Math.PI);
+    kit.sign('SİLAHÇI • ARMORY', { neon: true, color: 0xdc2626, fg: 0xffffff, w: 6.4, h: 1.1 }, midX * 0.75, 4.1, frontZ * 0.75 + dirZ * 0.35, s.side === 'south' ? 0 : Math.PI);
 
-    // İç cam kasa tezgâhı + silah ve mühimmat sergisi
-    const cntZ = backZ + dirZ * 3;
-    w.fillBox(s.x0 + 4, 1, cntZ, s.x1 - 4, 2, cntZ, PALETTE.BLACK);
-    w.fillBox(s.x0 + 4, 3, cntZ, s.x1 - 4, 3, cntZ, PALETTE.GLASS);
-    vw.propSpawns.push({ kind: 'bayonet_shotgun', x: (midX - 2) * 0.75, y: 1.5, z: cntZ * 0.75, yaw: Math.PI / 2 });
-    vw.propSpawns.push({ kind: 'ammo_box', x: (midX + 3) * 0.75, y: 0.9, z: (backZ + dirZ * 1) * 0.75 });
-    vw.propSpawns.push({ kind: 'frag_grenade', x: (midX + 1.5) * 0.75, y: 1.5, z: cntZ * 0.75 });
+    // Zengin 3B iç mekân (silah duvarı, ışıklı cam tezgâh, zırh/kask kaideleri, mühimmat & patlayıcı rafları)
+    const interior = buildGunShopInterior(vw.scene, vw.decor, s.side);
+    interior.position.set(midX * 0.75, 0.5, midZ * 0.75);
 
-    // İç tavan ışığı
-    const lM = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 0.6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-    lM.position.set(midX * 0.75, 3.4, ((s.z0 + s.z1) / 2) * 0.75);
-    vw.scene.add(lM); vw.decor.push(lM);
+    const sgn = s.side === 'south' ? 1 : -1;
+    const cntOldZ = Math.round(midZ - sgn * 1.6);
+    w.fillBox(s.x0 + 5, 1, cntOldZ, s.x1 - 5, 1, cntOldZ, PALETTE.BLACK); // tezgâh altı sağlam voxel çarpışma tabanı
+    const cntZWorld = midZ * 0.75 - sgn * 1.2;
+    const sellerZWorld = midZ * 0.75 - sgn * 2.4;
+    const playerStandZWorld = midZ * 0.75 + sgn * 0.5;
+
+    // Tezgâh üstü alınabilir silah, bomba, cephane & kasa objeleri
+    vw.propSpawns.push({ kind: 'bayonet_shotgun', x: (midX * 0.75) - 2.0, y: 1.72, z: cntZWorld, yaw: Math.PI / 2 });
+    vw.propSpawns.push({ kind: 'frag_grenade', x: (midX * 0.75) + 1.1, y: 1.72, z: cntZWorld });
+    vw.propSpawns.push({ kind: 'cash_register', x: (midX * 0.75) + 2.4, y: 1.72, z: cntZWorld, yaw: s.side === 'south' ? 0 : Math.PI });
+    vw.propSpawns.push({ kind: 'ammo_box', x: (midX * 0.75) - 2.4, y: 0.75, z: sellerZWorld });
 
     // Gözünde çizik yarası olan mafya babası görünümlü satıcı
     vw.workers.push({
       x: midX * 0.75,
       y: 0.5,
-      z: backZ * 0.75,
+      z: sellerZWorld,
       yaw: s.side === 'south' ? 0 : Math.PI,
       pose: 'stand',
       style: 'mafia',
@@ -332,7 +498,7 @@ export function buildGunShops(lm) {
     vw.gunShops.push({
       name: s.name,
       counterX: midX * 0.75,
-      counterZ: (cntZ + dirZ * 2.2) * 0.75
+      counterZ: playerStandZWorld
     });
   }
 }
