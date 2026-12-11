@@ -130,6 +130,10 @@ export class HandWeapons {
     this.elemental = new ElementalSystem(this); // Elemental Robot silahı (kimlik 20)
     this.gunCooldown = 0;
     this.scoped = false;
+    this.reloadSpeedMult = 1.0;
+    this.magCapMult = 1.0;
+    this.pistolOptic = false;
+    this.sniperZoom12x = false;
     this.mag = { ...MAG_SIZE };   // her silahın şarjöründeki mermi
     this.reloading = null;        // { kind, t, dur, audio } — şarjör değişiyorsa
     this.onAmmoChange = null;     // HUD güncellemesi için geri çağrı
@@ -479,13 +483,21 @@ export class HandWeapons {
 
   _buildBomb() {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.3), pbrMat(0x3a3f47, 0.42, 0.22));
-    this.bombLamp = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.09), new THREE.MeshBasicMaterial({ color: 0xff2222 }));
-    this.bombLamp.position.y = 0.13;
-    const wire = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.1, 0.02), pbrMat(0xd4a017, 0.30, 0.50));
-    wire.position.set(0.08, 0.15, 0);
-    g.add(body, this.bombLamp, wire);
-    g.position.set(0.3, -0.28, -0.55);
+    const olive = pbrMat(0x4d7c0f, 0.55, 0.12);
+    const dark = pbrMat(0x0f172a, 0.45, 0.25);
+    const copper = pbrMat(0xfacc15, 0.25, 0.85);
+    const B = (w, h, d, m, x, y, z) => { const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); mesh.position.set(x, y, z); return mesh; };
+    g.add(B(0.11, 0.11, 0.26, olive, -0.06, 0, 0), B(0.11, 0.11, 0.26, olive, 0.06, 0, 0));
+    g.add(B(0.26, 0.12, 0.03, dark, 0, 0, -0.07), B(0.26, 0.12, 0.03, dark, 0, 0, 0.07));
+    g.add(B(0.14, 0.04, 0.12, dark, 0, 0.07, 0.02));
+    g.add(B(0.02, 0.04, 0.02, copper, 0.06, 0.07, -0.07));
+    g.add(B(0.09, 0.015, 0.015, pbrMat(0xdc2626, 0.4, 0.1), 0.03, 0.075, -0.03));
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.12, 6), pbrMat(0x64748b, 0.3, 0.7));
+    ant.position.set(-0.06, 0.12, -0.08);
+    this.bombLamp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.025, 0.04), new THREE.MeshBasicMaterial({ color: 0xff2222 }));
+    this.bombLamp.position.set(0.05, 0.095, 0.05);
+    g.add(ant, this.bombLamp);
+    g.position.set(0.3, -0.26, -0.52);
     g.rotation.set(0.25, 0.4, 0);
     this.bombModel = g;
     this.root.add(g);
@@ -811,7 +823,7 @@ export class HandWeapons {
     if (this.reloading) {
       this.reloading.t += dt;
       if (this.reloading.t >= this.reloading.dur) {
-        this.mag[this.reloading.kind] = MAG_SIZE[this.reloading.kind];
+        this.mag[this.reloading.kind] = this._getMaxMag(this.reloading.kind);
         this.reloading = null;
         this._resetMagVisuals();
         this._ammoChanged();
@@ -1012,7 +1024,8 @@ export class HandWeapons {
     const cam = this.camera;
     const fwd = new THREE.Vector3(); cam.getWorldDirection(fwd);
     // Hafif saçılma
-    const spread = this.scoped && o.spread > 0 ? o.spread * 0.3 : o.spread;
+    let spread = this.scoped && o.spread > 0 ? o.spread * 0.3 : o.spread;
+    if (o.kind === 'pistol' && this.pistolOptic) spread *= 0.25;
     const dir = fwd.clone();
     const right = new THREE.Vector3().crossVectors(fwd, cam.up).normalize();
     const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
@@ -1606,12 +1619,41 @@ export class HandWeapons {
     return true;
   }
 
+  // Silah geliştirme modülleri (Silahçıdan satın alınan dürbün, hızlı şarjör, geniş şarjör)
+  _getMaxMag(kind) {
+    return MAG_SIZE[kind] ? Math.round(MAG_SIZE[kind] * (this.magCapMult || 1.0)) : 0;
+  }
+
+  applyUpgrades(u = {}) {
+    if (u.reloadSpeedMult) this.reloadSpeedMult = Math.max(this.reloadSpeedMult || 1, u.reloadSpeedMult);
+    if (u.magCapMult) {
+      this.magCapMult = Math.max(this.magCapMult || 1, u.magCapMult);
+      for (const k of Object.keys(MAG_SIZE)) this.mag[k] = this._getMaxMag(k);
+    }
+    if (u.pistolOptic && !this.pistolOptic) {
+      this.pistolOptic = true;
+      const pm = this.gunModels && this.gunModels[5];
+      if (pm) {
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.06), pbrMat(0x0f172a, 0.3, 0.6));
+        housing.position.set(0, 0.125, -0.02);
+        const dot = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.01), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+        dot.position.set(0, 0.128, -0.02);
+        const laserModule = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.022, 0.06), pbrMat(0x111827, 0.3, 0.7));
+        laserModule.position.set(0, -0.04, -0.18);
+        pm.add(housing, dot, laserModule);
+      }
+    }
+    if (u.sniperZoom12x) this.sniperZoom12x = true;
+    this._ammoChanged();
+  }
+
   // ───────────────────────── Şarjör ─────────────────────────
   // Elindeki silah şarjörlüyse ve tam dolu değilse şarjörü değiştirmeye başlar (R tuşu / otomatik).
   reload() {
     const kind = WEAPON_KIND[this.current];
-    if (!MAG_SIZE[kind] || this.reloading || this.mag[kind] >= MAG_SIZE[kind]) return false;
-    const dur = RELOAD_TIME[kind];
+    const cap = this._getMaxMag(kind);
+    if (!cap || this.reloading || this.mag[kind] >= cap) return false;
+    const dur = RELOAD_TIME[kind] / (this.reloadSpeedMult || 1.0);
     this.reloading = { kind, t: 0, dur, audio: sound.playReload(kind, dur) };
     this.fireHeld = false;
     this._ammoChanged();
@@ -1629,7 +1671,7 @@ export class HandWeapons {
     this._cancelReload();
     if (this.arsenal) this.arsenal.reset();
     if (this.octopus) this.octopus._resetTentacle();
-    this.mag = { ...MAG_SIZE };
+    for (const k of Object.keys(MAG_SIZE)) this.mag[k] = this._getMaxMag(k);
     this._ammoChanged();
   }
 
@@ -1637,7 +1679,7 @@ export class HandWeapons {
   ammoInfo() {
     const kind = WEAPON_KIND[this.current];
     if (!MAG_SIZE[kind]) return null;
-    return { mag: this.mag[kind], size: MAG_SIZE[kind], reloading: !!(this.reloading && this.reloading.kind === kind) };
+    return { mag: this.mag[kind], size: this._getMaxMag(kind), reloading: !!(this.reloading && this.reloading.kind === kind) };
   }
 
   _ammoChanged() { if (this.onAmmoChange) this.onAmmoChange(this.ammoInfo()); }

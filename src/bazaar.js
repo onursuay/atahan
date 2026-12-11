@@ -627,6 +627,9 @@ export function buildBazaar(lm) {
         buyKind: 'waffle_cup', price: 250, heal: 28
       });
     } else if (sh.kind === 'doner') {
+      // Bina ve üst kat konutları büyük kalır; zemin kat içindeki döner mutfağı ara bölme duvarla daha kompakt/düzenli küçültülür
+      w.fillBox(x0 + 1, 1, z0 + 1, x0 + 6, 6, z1 - 1, PALETTE.WHITE);
+      w.fillBox(x1 - 6, 1, z0 + 1, x1 - 1, 6, z1 - 1, PALETTE.WHITE);
       const cx = info.cx, cz = info.faceWorldZ;
       const spitGroup = new THREE.Group();
       const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.35, 8), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
@@ -763,6 +766,8 @@ export function buildBazaar(lm) {
     const info = mkJoinedBuilding(x0, z0, x1, z1, sh.name, sh.col, { faceSouth: true });
 
     if (sh.kind === 'doner') {
+      w.fillBox(x0 + 1, 1, z0 + 1, x0 + 5, 6, z1 - 1, PALETTE.WHITE);
+      w.fillBox(x1 - 5, 1, z0 + 1, x1 - 1, 6, z1 - 1, PALETTE.WHITE);
       const cx = info.cx, cz = info.faceWorldZ;
       const spitGroup = new THREE.Group();
       spitGroup.add(

@@ -30,6 +30,7 @@ import { updateLiveScreens } from './luxury.js';
 import { initSplashScreen } from './splash.js';
 import { PhoneSystem } from './phone.js';
 import { DiningManager } from './dining.js';
+import { GunShopManager } from './gunshop.js';
 
 let scene, camera, renderer;
 let physicsWorld;
@@ -38,7 +39,7 @@ let settingsManager = null, dragLookActive = false, lightPool = null, snapCamera
 let cars, hp = 100, lastHitT = 0, invulnUntil = 0;
 let waterMesh = null, fakeOceanMesh = null;
 let planes, bombs, npcs, handWeapons, character, weaponSystem, levelManager, particleSystem, voxelWorld;
-let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, _lastFootStepIdx = 0;
+let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, gunShopManager = null, _lastFootStepIdx = 0;
 
 let currentScore = 0;
 let currentMoney = 0;
@@ -149,18 +150,18 @@ function init() {
   renderer.autoClear = false; // silah modeli ikinci geçişte çizilir
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.BasicShadowMap;
-  renderer.toneMapping = THREE.NoToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
   canvasContainer.appendChild(renderer.domElement);
 
-  // 4. Işıklandırma ve Gölgeler (Başlangıçta düşük klasik gölge; ayarlardan Ultra'ya yükseltilebilir)
-  ambientLight = new THREE.AmbientLight(0xffffff, 0.70);
+  // 4. Işıklandırma ve Gölgeler (Gerçekçi gün ışığı + gökyüzü/zemin yansıma ışığı)
+  ambientLight = new THREE.AmbientLight(0xffffff, 0.44);
   scene.add(ambientLight);
 
-  hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x4b5539, 0); // Klasik başlangıçta kapalı; Yüksek/Ultra'da gerçekçi yansıma ışığı verir
+  hemiLight = new THREE.HemisphereLight(0x9ec5f8, 0x6b5d4d, 0.38);
   scene.add(hemiLight);
 
-  sunLight = new THREE.DirectionalLight(0xfffbe8, 1.05);
+  sunLight = new THREE.DirectionalLight(0xfff3d8, 1.18);
   sunLight.position.set(60, 95, 45);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.width = 512;
@@ -258,7 +259,7 @@ function init() {
     // Yakın patlamada hasar: merkezde ağır, uzaklaştıkça hafif
     const dmgReach = radius * 1.3;
     if (d < dmgReach) {
-      damagePlayer((1 - d / dmgReach) * (radius * 24 + 25));
+      damagePlayer((1 - d / dmgReach) * (radius * 24 + 25), true);
       if (damageFlashEl) {
         damageFlashEl.classList.add('show');
         clearTimeout(damageFlashEl._t);
@@ -295,6 +296,25 @@ function init() {
     notify: showNotice,
     lockPointer
   });
+  gunShopManager = new GunShopManager({
+    voxelWorld, weaponSystem, handWeapons, bombs, character,
+    selectWeapon,
+    getMoney: () => currentMoney,
+    spendMoney,
+    notify: showNotice,
+    lockPointer,
+    isFirstPerson: () => firstPerson && !inCar
+  });
+  if (typeof document !== 'undefined' && !document.getElementById('fp-armor-hud')) {
+    const hud = document.createElement('div');
+    hud.id = 'fp-armor-hud';
+    hud.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:9980;display:none;';
+    hud.innerHTML = `
+      <div class="fp-helmet" style="display:none;position:fixed;top:0;left:0;right:0;height:24px;background:linear-gradient(180deg,rgba(15,23,42,0.88),rgba(15,23,42,0));border-bottom:2px solid rgba(71,85,105,0.45);"></div>
+      <div class="fp-goggles" style="display:none;position:fixed;inset:0;border:8px solid rgba(15,23,42,0.58);box-shadow:inset 0 0 42px rgba(245,158,11,0.16);background:rgba(251,191,36,0.03);"></div>
+    `;
+    document.body.appendChild(hud);
+  }
 
   levelManager = new LevelManager(voxelWorld);
 
@@ -461,13 +481,20 @@ function createWorldArena() {
   }
 }
 
-function damagePlayer(amount) {
+function damagePlayer(amount, isBlast = false) {
   // "Uçtuğumuz zaman binalara çarptığımızda hasar almayalım. Kaç kere çarparsak çarpalım hasar almayalım."
   if (character && character.elementalFlight) return;
   if (performance.now() < invulnUntil || amount <= 0) return;
+  if (gunShopManager) {
+    let mult = 1.0;
+    if (gunShopManager.armor.helmet) mult -= 0.25;
+    if (gunShopManager.armor.vest) mult -= 0.35;
+    if (isBlast && gunShopManager.armor.goggles) mult -= 0.28;
+    amount *= Math.max(0.25, mult);
+  }
   hp -= amount;
   lastHitT = performance.now();
-  screenShake = Math.max(screenShake, Math.min(0.8, amount / 80));
+  screenShake = Math.max(screenShake, Math.min(0.8, amount / 80) * (isBlast && gunShopManager?.armor?.goggles ? 0.5 : 1));
   if (hp <= 0) respawnPlayer();
 }
 
@@ -636,7 +663,7 @@ function updateGame(dt) {
       character.body.position.set(cfg.spawn.x, cfg.spawn.y, cfg.spawn.z);
       character.vel.set(0, 0, 0);
       character.mesh.position.set(cfg.spawn.x, cfg.spawn.y - FOOT_OFFSET_Y, cfg.spawn.z);
-    } else if (diningManager && diningManager.isSeated()) {
+    } else if ((diningManager && diningManager.isSeated()) || (voxelWorld.coffeeManager && voxelWorld.coffeeManager.isSeated())) {
       for (const k in inputState) inputState[k] = false;
     } else {
       character.update(dt, inputState, cameraYaw, cameraPitch);
@@ -755,6 +782,7 @@ function updateGame(dt) {
   updateLiveScreens(dt);
   if (phoneSystem) phoneSystem.update(dt);
   if (diningManager) diningManager.update(dt);
+  if (voxelWorld && voxelWorld.coffeeManager) voxelWorld.coffeeManager.update(dt, character.mesh.position);
   if (cars && cars.setNightBoost) cars.setNightBoost(dayNight ? dayNight.d < 0.45 : false);
   if (voxelWorld && voxelWorld.bazaarManager) {
     voxelWorld.bazaarManager.update(dt, character.mesh.position, dayNight ? dayNight.d : 1);
@@ -802,7 +830,7 @@ function buildRemote() {
 function _beginCouchIntroPlayback() {
   const seat = voxelWorld.homeSeat;
   if (seat) {
-    try { character.resetPosition(seat.x, seat.y + 0.65, seat.z); } catch (e) {}
+    try { character.resetPosition(seat.x + 0.15, seat.y + 0.92, seat.z); } catch (e) {}
     if (character.vel) character.vel.set(0, 0, 0);
   }
   introPlayed = true;
@@ -1015,6 +1043,7 @@ function setFirstPerson(on) {
   if (handWeapons) handWeapons.setFirstPerson(on && !inCar);
   _syncCarOccupantVis();
   _syncCarCameraClip();
+  if (gunShopManager) gunShopManager._syncFPArmorHud();
   cameraPitch = on ? Math.min(cameraPitch, 1.40) : Math.max(-0.2, Math.min(0.9, cameraPitch));
   const btn = document.getElementById('btn-camera');
   if (btn) btn.classList.toggle('active', on);
@@ -1171,6 +1200,8 @@ function loadLevel(index) {
   carjack = null;
   if (phoneSystem) { phoneSystem.taxiJob = null; phoneSystem.inTaxi = false; }
   if (diningManager) diningManager.reset();
+  if (gunShopManager) gunShopManager.reset();
+  if (bombs) { bombs.fragAmmo = 0; bombs.c4Mk2 = false; }
   _lastFootStepIdx = 0;
   _syncCarCameraClip();
   if (cars && cars.driven) cars.driven = null;
@@ -1199,6 +1230,17 @@ function loadLevel(index) {
       spendMoney,
       healPlayer,
       notify: showNotice
+    });
+  }
+  if (voxelWorld.coffeeManager) {
+    Object.assign(voxelWorld.coffeeManager.ctx, {
+      npcs,
+      character,
+      getMoney: () => currentMoney,
+      spendMoney,
+      healPlayer,
+      notify: showNotice,
+      lockPointer
     });
   }
 
@@ -1606,7 +1648,7 @@ function toggleScope() {
   if (want && weaponSystem.currentWeapon !== 8) return;     // yalnız sniper elde iken
   scopeOn = want;
   handWeapons.setScoped(scopeOn);
-  targetFov = scopeOn ? 16 : baseFov;
+  targetFov = scopeOn ? (handWeapons && handWeapons.sniperZoom12x ? 9 : 16) : baseFov;
   document.getElementById('scope').classList.toggle('on', scopeOn);
 }
 
@@ -1659,9 +1701,11 @@ function updateCrosshair() {
     document.body.appendChild(promptEl);
   }
   const taxiTxt = phoneSystem ? phoneSystem.getPromptText() : '';
+  const coffeeTxt = (!inCar && voxelWorld && voxelWorld.coffeeManager && character) ? voxelWorld.coffeeManager.getPrompt(character.mesh.position, cameraYaw) : '';
+  const gunHit = (!inCar && gunShopManager && character) ? gunShopManager.getPrompt(character.mesh.position) : null;
   const seatHit = (!inCar && diningManager && character) ? diningManager.getSeatPrompt(character.mesh.position) : null;
   const bzItem = (!inCar && voxelWorld && voxelWorld.bazaarManager && character) ? voxelWorld.bazaarManager.getPrompt(character.mesh.position) : null;
-  const promptTxt = taxiTxt || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '');
+  const promptTxt = taxiTxt || coffeeTxt || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '');
   promptEl.style.display = promptTxt ? 'block' : 'none';
   if (promptTxt) promptEl.innerText = promptTxt;
 
@@ -1866,6 +1910,11 @@ function setupEventListeners() {
     if (key === 'a' || e.code === 'KeyA') inputState.left = true;
     if (key === 'd' || e.code === 'KeyD') inputState.right = true;
     if (e.code === 'Space') {
+      if (voxelWorld.coffeeManager && voxelWorld.coffeeManager.isSeated()) {
+        if (!e.repeat) voxelWorld.coffeeManager.standUp();
+        e.preventDefault();
+        return;
+      }
       if (diningManager && diningManager.isSeated()) {
         if (!e.repeat) diningManager.standUp();
         e.preventDefault();
@@ -1900,9 +1949,10 @@ function setupEventListeners() {
       e.preventDefault();
     }
 
-    // E tuşu: Taksi, Restoran sandalyesi, Çarşı alışverişi, yerden para/cüzdan/altın/elmas alma, araca binme/inme veya çekiç vuruşu
+    // E tuşu: Taksi, Starbeans Kahve, Silahçı, Restoran sandalyesi, Çarşı alışverişi, loot, araba veya çekiç
     if (key === 'e' || e.code === 'KeyE') {
       if (phoneSystem && phoneSystem.tryInteract()) return;
+      if (voxelWorld.coffeeManager && voxelWorld.coffeeManager.tryInteract(character.mesh.position, cameraYaw)) return;
       if (diningManager && diningManager.isSeated()) { diningManager.standUp(); return; }
       if (busManager && busManager.passengerState && busManager.passengerState.inBus) {
         busManager.exitBus();
@@ -1911,6 +1961,8 @@ function setupEventListeners() {
       if (busManager && busManager.handleUseKey()) return;
       if (inCar) exitCar();
       else {
+        const gHit = gunShopManager ? gunShopManager.getPrompt(character.mesh.position) : null;
+        if (gHit) { gunShopManager.open(); return; }
         if (diningManager && diningManager.trySit(character.mesh.position)) return;
         const bz = voxelWorld.bazaarManager ? voxelWorld.bazaarManager.getPrompt(character.mesh.position) : null;
         if (bz) {
@@ -1975,6 +2027,17 @@ function setupEventListeners() {
 
     // Z: testere diskinin yönünü değiştir (yatay kat keser / dikey dilim keser)
     if ((key === 'z' || e.code === 'KeyZ') && !inCar && weaponSystem.currentWeapon === 15) handWeapons.arsenal.toggleSawMode();
+
+    // G: Silahçıdan alınan El Bombasını fırlat
+    if ((key === 'g' || e.code === 'KeyG') && !e.repeat && !inCar && bombs) {
+      const fDir = new THREE.Vector3();
+      camera.getWorldDirection(fDir);
+      if (bombs.throwFragGrenade(camera.position, fDir)) {
+        showNotice(`💣 El Bombası atıldı! (Kalan: ${bombs.fragAmmo})`);
+      } else {
+        showNotice('❌ El bomban yok! Silahçıdan satın al.');
+      }
+    }
 
     if (key === 'v' || e.code === 'KeyV') setFirstPerson(!firstPerson);
 
@@ -2045,8 +2108,10 @@ function setupEventListeners() {
 
   canvasContainer.addEventListener('mousedown', (e) => {
     if (introActive) { endIntro(); return; }
-    if (diningManager && diningManager.isOrderMenuOpen()) return;
-    if (e.target.closest && e.target.closest('.weapon-selector, #game-phone-shell, #game-phone-btn, #dining-order-ui')) return; // menü/telefon/sipariş tıklaması ateş etmez
+    if ((diningManager && diningManager.isOrderMenuOpen()) ||
+        (gunShopManager && gunShopManager.isOpen()) ||
+        (voxelWorld.coffeeManager && voxelWorld.coffeeManager.isMenuOpen())) return;
+    if (e.target.closest && e.target.closest('.weapon-selector, #game-phone-shell, #game-phone-btn, #dining-order-ui, #gunshop-ui, #coffee-order-ui')) return;
     // Canlı ayarlar menüsü açıkken ateş etme — arka planda sürükleyerek kamerayı çevirip gölgeleri/havayı incele!
     if (settingsManager && settingsManager.isOpen) {
       if (e.button === 0 || e.button === 2) dragLookActive = true;

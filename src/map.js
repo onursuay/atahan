@@ -875,6 +875,12 @@ export class MapSystem {
       drawLabel('🚕 TAKSİ DURAĞI', -82, 40, '#facc15');
       drawLabel('🏖️ SAHİL VİLLALARI', -4, 210, '#38bdf8');
       drawLabel('🏮 BALIKESİR SAHİL ÇARŞISI', 233, 336, '#fb7185');
+      drawLabel('🔫 SİLAHÇI (BATI 1)', -184, -168, '#ef4444');
+      drawLabel('🔫 SİLAHÇI (BATI 2)', -328, 211, '#ef4444');
+      drawLabel('🔫 SİLAHÇI (DOĞU 1)', 286, -177, '#ef4444');
+      drawLabel('🔫 SİLAHÇI (DOĞU 2)', 385, 114, '#ef4444');
+      drawLabel('☕ STARBEANS COFFEE', -110, -81, '#f59e0b');
+      drawLabel('☕ STARBEANS (DOĞU)', 343, -81, '#f59e0b');
       if (!isMini) {
         drawLabel('🏖️ BATI SAHİL KORDONU', -390, 0, '#fef08a');
       }

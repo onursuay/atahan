@@ -36,7 +36,17 @@ function exposedFace(vw, v, dx, dy, dz, glassId) {
   return false;
 }
 
-// Yalnız görünen yüzleri içeren, açgözlü birleştirilmiş BufferGeometry üretir.
+const FACE_TINT = [
+  [1.01, 1.00, 0.98], // +X (sıcak güneş yanı)
+  [0.93, 0.95, 0.99], // -X (soğuk gökyüzü yanı)
+  [1.03, 1.02, 0.99], // +Y (üst yüzey)
+  [0.80, 0.82, 0.86], // -Y (alt gölge)
+  [0.98, 0.98, 0.99], // +Z
+  [0.92, 0.94, 0.98]  // -Z
+];
+const _tmpCol = new THREE.Color();
+
+// Yalnız görünen yüzleri içeren, açgözlü birleştirilmiş + tonlamalı BufferGeometry üretir.
 export function buildGreedyGeometry(list, vw, S, glassId) {
   const planes = new Map(); // key -> [u, v, u, v, ...]
   for (let i = 0; i < list.length; i++) {
@@ -57,9 +67,10 @@ export function buildGreedyGeometry(list, vw, S, glassId) {
   }
 
   // Dörtgen sayısını önceden bilmediğimiz için dinamik diziler
-  const pos = [], nrm = [], uv = [];
+  const pos = [], nrm = [], uv = [], col = [];
   let quads = 0;
   const half = S / 2;
+  const UV_SCALE = 0.25; // her dikişsiz doku 4x4 küp üzerine yayılır (daha ince detay)
 
   for (const [k, arr] of planes) {
     const d = Math.floor(k / 100000);
@@ -107,15 +118,34 @@ export function buildGreedyGeometry(list, vw, S, glassId) {
           ox = u0 * S - half; oy = w0 * S;
           ax = wd * S; by = ht * S;
         }
+        const c0 = [ox, oy, oz];
+        const c1 = [ox + ax, oy + ay, oz + az];
+        const c2 = [ox + ax + bx, oy + ay + by, oz + az + bz];
+        const c3 = [ox + bx, oy + by, oz + bz];
         // 4 köşe: O, O+A, O+A+B, O+B
         pos.push(
-          ox, oy, oz,
-          ox + ax, oy + ay, oz + az,
-          ox + ax + bx, oy + ay + by, oz + az + bz,
-          ox + bx, oy + by, oz + bz
+          c0[0], c0[1], c0[2],
+          c1[0], c1[1], c1[2],
+          c2[0], c2[1], c2[2],
+          c3[0], c3[1], c3[2]
         );
         for (let c = 0; c < 4; c++) nrm.push(n[0], n[1], n[2]);
-        uv.push(0, 0, wd, 0, wd, ht, 0, ht);
+        uv.push(
+          u0 * UV_SCALE, w0 * UV_SCALE,
+          (u0 + wd) * UV_SCALE, w0 * UV_SCALE,
+          (u0 + wd) * UV_SCALE, (w0 + ht) * UV_SCALE,
+          u0 * UV_SCALE, (w0 + ht) * UV_SCALE
+        );
+        const ft = FACE_TINT[d];
+        for (const pt of [c0, c1, c2, c3]) {
+          const gAO = pt[1] < 1.6 ? (0.87 + 0.13 * Math.max(0, (pt[1] - 0.5) / 1.1)) : 1.0;
+          const tone = 1.0 + 0.032 * Math.sin(pt[0] * 0.19 + pt[2] * 0.17) * Math.cos(pt[1] * 0.23 + pt[0] * 0.11);
+          col.push(
+            Math.min(1.08, ft[0] * gAO * tone),
+            Math.min(1.08, ft[1] * gAO * tone),
+            Math.min(1.08, ft[2] * gAO * tone)
+          );
+        }
         quads++;
       }
     }
@@ -136,6 +166,7 @@ export function buildGreedyGeometry(list, vw, S, glassId) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   geo.computeBoundingSphere();
   geo.computeBoundingBox();
@@ -206,8 +237,14 @@ export class ChunkGroup extends THREE.Group {
       } else {
         _zeroScale.toArray(arr, o);
       }
+      const n = Math.sin(v.ix * 12.9898 + v.iy * 78.233 + v.iz * 37.719) * 43758.5453;
+      const frac = n - Math.floor(n);
+      const t = 0.94 + frac * 0.11;
+      _tmpCol.setRGB(t, t, t);
+      mesh.setColorAt(i, _tmpCol);
     }
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
     this.instanced = mesh;
     this.add(mesh);

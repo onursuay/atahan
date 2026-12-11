@@ -9,19 +9,109 @@ import { buildGreedyGeometry, ChunkGroup } from './chunkmesh.js';
 import { VOXEL_SIZE, FINE } from './config.js';
 export { VOXEL_SIZE };
 
-// Her küp için pürüzsüz tek renk (çizgi, kare ve dörtgen desenleri kaldırıldı; orijinal rengi korunur)
+// Gerçekçi çizgisiz mikro-doku üreticisi (kare/ızgara çizgisi YOK; dikişsiz doğal malzeme dokusu ve renk tonlaması)
 function makeCubeTexture(def, colorOverride = null) {
-  const N = 16, c = document.createElement('canvas');
+  const N = 128, c = document.createElement('canvas');
   c.width = c.height = N;
   const g = c.getContext('2d');
   const base = colorOverride !== null ? colorOverride : def.color;
-  const r = (base >> 16) & 255, gr = (base >> 8) & 255, b = base & 255;
-  g.fillStyle = `rgb(${r},${gr},${b})`;
-  g.fillRect(0, 0, N, N);
+  const br = (base >> 16) & 255, bg = (base >> 8) & 255, bb = base & 255;
+
+  if (def.isLamp) {
+    const img = g.createImageData(N, N);
+    const d = img.data;
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const dx = (x / N - 0.5) * 2, dy = (y / N - 0.5) * 2;
+        const glow = Math.max(0.92, 1.04 - (dx * dx + dy * dy) * 0.08);
+        const i = (y * N + x) * 4;
+        d[i] = Math.min(255, br * glow);
+        d[i + 1] = Math.min(255, bg * glow);
+        d[i + 2] = Math.min(255, bb * glow);
+        d[i + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  } else {
+    const seed = (def.id + 1) * 977;
+    const hash2 = (ix, iy, s) => {
+      let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(s, 1442695041)) | 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+    };
+    const vnoise = (fx, fy, perX, perY, s) => {
+      const x0 = Math.floor(fx), y0 = Math.floor(fy);
+      const tx = fx - x0, ty = fy - y0;
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const ax = ((x0 % perX) + perX) % perX, bx = (ax + 1) % perX;
+      const ay = ((y0 % perY) + perY) % perY, by = (ay + 1) % perY;
+      const v00 = hash2(ax, ay, s), v10 = hash2(bx, ay, s);
+      const v01 = hash2(ax, by, s), v11 = hash2(bx, by, s);
+      const nx0 = v00 + (v10 - v00) * sx, nx1 = v01 + (v11 - v01) * sx;
+      return nx0 + (nx1 - nx0) * sy - 0.5;
+    };
+
+    const img = g.createImageData(N, N);
+    const d = img.data;
+    const isWood = !!def.isWood || def.id === 2;
+    const isIron = !!def.isIron || def.id === 3 || def.id === 7;
+    const isGlass = !!def.isGlass || def.id === 4 || def.id === 35;
+    const isFrosted = !!def.frosted || def.id === 35;
+    const isAsphalt = def.id === 9;
+    const isGrass = !!def.isGrass || def.id === 10 || def.id === 22 || def.id === 25;
+    const isSand = def.id === 8;
+    const isStone = def.id === 30 || def.id === 32;
+    const isClay = def.id === 1 || def.id === 31 || def.id === 5;
+
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        let m = 0, warm = 0;
+        if (isGlass) {
+          const sheen = Math.sin(((x + y) / N) * Math.PI * 2) * 0.04;
+          m = sheen + (isFrosted ? vnoise(x / 6, y / 6, 21, 21, seed) * 0.09 : vnoise(x / 16, y / 16, 8, 8, seed) * 0.03);
+        } else if (isWood) {
+          const fiber = vnoise(x / 24, y / 4, 5, 32, seed) * 0.14 + vnoise(x / 8, y / 2, 16, 64, seed + 13) * 0.06;
+          m = fiber; warm = fiber * 0.4;
+        } else if (isIron) {
+          m = vnoise(x / 32, y / 3, 4, 42, seed) * 0.08 + vnoise(x / 8, y / 8, 16, 16, seed + 5) * 0.04;
+        } else if (isAsphalt) {
+          const coarse = vnoise(x / 8, y / 8, 16, 16, seed) * 0.08;
+          const grit = (hash2(x, y, seed + 31) - 0.5) * 0.14;
+          m = coarse + grit;
+        } else if (isGrass) {
+          const patch = vnoise(x / 16, y / 16, 8, 8, seed) * 0.14;
+          const blade = vnoise(x / 3, y / 5, 42, 25, seed + 19) * 0.08;
+          m = patch + blade; warm = patch * 0.5;
+        } else if (isSand) {
+          const ripple = Math.sin((y / N) * Math.PI * 6 + vnoise(x / 16, y / 16, 8, 8, seed) * 2.5) * 0.04;
+          const speck = (hash2(x, y, seed + 41) - 0.5) * 0.06;
+          m = ripple + speck;
+        } else if (isStone || isClay) {
+          const vein = vnoise(x / 20, y / 7, 6, 18, seed) * 0.12;
+          const fine = vnoise(x / 4, y / 4, 32, 32, seed + 23) * 0.05;
+          m = vein + fine; warm = vein * 0.35;
+        } else {
+          // Gerçekçi sıva / beton / cephe boyası mikro-pürüzü
+          const macro = vnoise(x / 16, y / 16, 8, 8, seed) * 0.10;
+          const micro = vnoise(x / 4, y / 4, 32, 32, seed + 11) * 0.045;
+          m = macro + micro; warm = macro * 0.25;
+        }
+        const i = (y * N + x) * 4;
+        d[i]     = Math.max(0, Math.min(255, Math.round(br * (1 + m + warm * 0.35))));
+        d[i + 1] = Math.max(0, Math.min(255, Math.round(bg * (1 + m))));
+        d[i + 2] = Math.max(0, Math.min(255, Math.round(bb * (1 + m - warm * 0.40))));
+        d[i + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }
+
   const tex = new THREE.CanvasTexture(c);
-  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -30,46 +120,46 @@ const VOLUME_RATIO = Math.pow(0.5 / VOXEL_SIZE, 3); // 0.5 m küpte 1; küçüld
 const CHUNK_SIZE = 24; // metre: Çank boyutu 24m'ye küçültüldü (Kullanıcı İsteği: Daha küçük çanklar sayesinde binalar silinmeden GPU yükü azalır)
 const CHUNK_STREAM_DIST = 170; // metre: Optimize çank görüş mesafesi (GPU yükünü yarıya indirir, kasmayı önler)
 
-// Teardown Tarzı Mikro-Voxel Renk Paleti
+// Gerçek Dünya Mimari & Doğal Mikro-Voxel Renk Paleti (doygun plastik yerine doğal gerçekçi tonlar)
 export const PALETTE = {
-  CONCRETE: { id: 0, color: 0x94a3b8, name: 'Beton', canBreakWithHammer: true },
-  BRICK:    { id: 1, color: 0xb91c1c, name: 'Tuğla', canBreakWithHammer: true },
-  WOOD:     { id: 2, color: 0x854d0e, name: 'Tahta', canBreakWithHammer: true, isWood: true },
-  IRON:     { id: 3, color: 0x475569, name: 'Demir', canBreakWithHammer: false, isIron: true },
-  GLASS:    { id: 4, color: 0x38bdf8, name: 'Cam', canBreakWithHammer: true },
-  ROOF:     { id: 5, color: 0x7c2d12, name: 'Çatı', canBreakWithHammer: true },
-  TNT:      { id: 6, color: 0xef4444, name: 'TNT', isTNT: true, canBreakWithHammer: true },
-  GOLD:     { id: 7, color: 0xfacc15, name: 'Altın', canBreakWithHammer: true },
-  SAND:     { id: 8, color: 0xfde047, name: 'Kum (Sahil)', canBreakWithHammer: true },
-  ASPHALT:  { id: 9, color: 0x1e293b, name: 'Asfalt (Yol)', canBreakWithHammer: true },
-  WHITE:    { id: 11, color: 0xf2f2ef, name: 'Beyaz Duvar', canBreakWithHammer: true },
-  GRASS:    { id: 10, color: 0x4f8f3a, name: 'Çim (Tepe)', canBreakWithHammer: true, isGrass: true },
+  CONCRETE: { id: 0, color: 0x9e9b93, name: 'Beton', canBreakWithHammer: true },
+  BRICK:    { id: 1, color: 0x934234, name: 'Tuğla', canBreakWithHammer: true },
+  WOOD:     { id: 2, color: 0x8b623c, name: 'Tahta', canBreakWithHammer: true, isWood: true },
+  IRON:     { id: 3, color: 0x525c68, name: 'Demir', canBreakWithHammer: false, isIron: true },
+  GLASS:    { id: 4, color: 0x5c9ec4, name: 'Cam', canBreakWithHammer: true },
+  ROOF:     { id: 5, color: 0x7d3b26, name: 'Çatı', canBreakWithHammer: true },
+  TNT:      { id: 6, color: 0xc93b3b, name: 'TNT', isTNT: true, canBreakWithHammer: true },
+  GOLD:     { id: 7, color: 0xd9ab36, name: 'Altın', canBreakWithHammer: true },
+  SAND:     { id: 8, color: 0xdac79c, name: 'Kum (Sahil)', canBreakWithHammer: true },
+  ASPHALT:  { id: 9, color: 0x2e3136, name: 'Asfalt (Yol)', canBreakWithHammer: true },
+  WHITE:    { id: 11, color: 0xece8df, name: 'Beyaz Duvar', canBreakWithHammer: true },
+  GRASS:    { id: 10, color: 0x5a7f42, name: 'Çim (Tepe)', canBreakWithHammer: true, isGrass: true },
   LAMP:     { id: 12, color: 0xfff0a8, name: 'Lamba (Işık)', canBreakWithHammer: true, isLamp: true },   // lambalar ve iç aydınlatma: parlar (Altın'dan ayrı malzeme)
-  BLACK:    { id: 13, color: 0x16181d, name: 'Siyah', canBreakWithHammer: true },
+  BLACK:    { id: 13, color: 0x1d2025, name: 'Siyah', canBreakWithHammer: true },
   LAMP_BLUE:   { id: 14, color: 0x38bdf8, name: 'Mavi Işık', canBreakWithHammer: true, isLamp: true, emissive: 0x38bdf8 },
   LAMP_PINK:   { id: 15, color: 0xf472b6, name: 'Pembe Işık', canBreakWithHammer: true, isLamp: true, emissive: 0xf472b6 },
   LAMP_GREEN:  { id: 16, color: 0x4ade80, name: 'Yeşil Işık', canBreakWithHammer: true, isLamp: true, emissive: 0x4ade80 },
   LAMP_PURPLE: { id: 17, color: 0xa78bfa, name: 'Mor Işık', canBreakWithHammer: true, isLamp: true, emissive: 0xa78bfa },
   LAMP_ORANGE: { id: 18, color: 0xfb923c, name: 'Turuncu Işık', canBreakWithHammer: true, isLamp: true, emissive: 0xfb923c },
-  // Banka ve şirket binaları için düz (ışıksız) renkler
-  BLUE:     { id: 19, color: 0x2563eb, name: 'Mavi', canBreakWithHammer: true },
-  NAVY:     { id: 20, color: 0x1e3a8a, name: 'Lacivert', canBreakWithHammer: true },
-  ORANGE:   { id: 21, color: 0xf97316, name: 'Turuncu', canBreakWithHammer: true },
-  DGREEN:   { id: 22, color: 0x15803d, name: 'Koyu Yeşil', canBreakWithHammer: true },
-  RED:      { id: 23, color: 0xdc2626, name: 'Kırmızı', canBreakWithHammer: true },
-  YELLOW:   { id: 24, color: 0xfacc15, name: 'Sarı', canBreakWithHammer: true },
-  CACTUS_GREEN:  { id: 25, color: 0x16a34a, name: 'Yeşil Kaktüs', canBreakWithHammer: true },
-  CACTUS_PURPLE: { id: 26, color: 0xa855f7, name: 'Mor Kaktüs', canBreakWithHammer: true },
+  // Banka, şirket ve çarşı binaları için gerçekçi mimari renkler
+  BLUE:     { id: 19, color: 0x366494, name: 'Mavi', canBreakWithHammer: true },
+  NAVY:     { id: 20, color: 0x233b66, name: 'Lacivert', canBreakWithHammer: true },
+  ORANGE:   { id: 21, color: 0xc96c32, name: 'Turuncu', canBreakWithHammer: true },
+  DGREEN:   { id: 22, color: 0x2e5e3d, name: 'Koyu Yeşil', canBreakWithHammer: true },
+  RED:      { id: 23, color: 0xa83834, name: 'Kırmızı', canBreakWithHammer: true },
+  YELLOW:   { id: 24, color: 0xd8ad45, name: 'Sarı', canBreakWithHammer: true },
+  CACTUS_GREEN:  { id: 25, color: 0x3e7d47, name: 'Yeşil Kaktüs', canBreakWithHammer: true },
+  CACTUS_PURPLE: { id: 26, color: 0x8754a8, name: 'Mor Kaktüs', canBreakWithHammer: true },
   LAMP_RED:      { id: 27, color: 0xef4444, name: 'Kırmızı Işık', canBreakWithHammer: true, isLamp: true, emissive: 0xef4444 },
   // Gerçek dünya mimari ve bina cephesi renkleri (Ten rengi, bej, krem, doğal taş, terakota, antrasit)
-  BEIGE:         { id: 28, color: 0xd4b996, name: 'Ten Rengi / Bej Cephe', canBreakWithHammer: true },
-  CREAM:         { id: 29, color: 0xf5eedc, name: 'Krem / Fildişi Cephe', canBreakWithHammer: true },
-  STONE:         { id: 30, color: 0xbaa78c, name: 'Doğal Taş / Traverten', canBreakWithHammer: true },
-  TERRACOTTA:    { id: 31, color: 0x9f4a32, name: 'Terakota / Kiremit', canBreakWithHammer: true },
-  SLATE:         { id: 32, color: 0x475569, name: 'Antrasit Panel', canBreakWithHammer: true },
-  WARM_GRAY:     { id: 33, color: 0xa8a29e, name: 'Sıcak Mimari Gri', canBreakWithHammer: true },
-  PEACH:         { id: 34, color: 0xe8a588, name: 'Sıcak Somon / Pastel Ten', canBreakWithHammer: true },
-  FROSTED_GLASS: { id: 35, color: 0xc2e2f7, name: 'Buzlu Gökdelen Camı', canBreakWithHammer: true, isGlass: true, frosted: true }
+  BEIGE:         { id: 28, color: 0xcfb898, name: 'Ten Rengi / Bej Cephe', canBreakWithHammer: true },
+  CREAM:         { id: 29, color: 0xede5d3, name: 'Krem / Fildişi Cephe', canBreakWithHammer: true },
+  STONE:         { id: 30, color: 0xb4a48d, name: 'Doğal Taş / Traverten', canBreakWithHammer: true },
+  TERRACOTTA:    { id: 31, color: 0x9b503b, name: 'Terakota / Kiremit', canBreakWithHammer: true },
+  SLATE:         { id: 32, color: 0x45505e, name: 'Antrasit Panel', canBreakWithHammer: true },
+  WARM_GRAY:     { id: 33, color: 0x9c968e, name: 'Sıcak Mimari Gri', canBreakWithHammer: true },
+  PEACH:         { id: 34, color: 0xd99e84, name: 'Sıcak Somon / Pastel Ten', canBreakWithHammer: true },
+  FROSTED_GLASS: { id: 35, color: 0xb6d6eb, name: 'Buzlu Gökdelen Camı', canBreakWithHammer: true, isGlass: true, frosted: true }
 };
 PALETTE.STEEL = PALETTE.IRON; // Geriye dönük uyumluluk (Çelik = Demir)
 
@@ -131,6 +221,9 @@ export class VoxelWorld {
     this.taxiDepot = null;
     this.bazaarManager = null;
     this.diningVenues = [];
+    this.gunShops = [];
+    this.coffeehouses = [];
+    this.coffeeManager = null;
     this.warSoldiers = [];
     this.collapse = new CollapseSystem(this);
     this.props = null;                          // tutulabilir eşyalar (props.js): patlama onları savurur
@@ -142,8 +235,10 @@ export class VoxelWorld {
     this.debrisMaterials = {};
 
     this.cubeGeo = new THREE.BoxGeometry(VOXEL_SIZE, VOXEL_SIZE, VOXEL_SIZE);
+    this.cubeGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.cubeGeo.attributes.position.count * 3).fill(1), 3));
     this.cubeShape = new CANNON.Box(new CANNON.Vec3(VOXEL_SIZE / 2, VOXEL_SIZE / 2, VOXEL_SIZE / 2));
     this.debrisGeo = new THREE.BoxGeometry(VOXEL_SIZE, VOXEL_SIZE, VOXEL_SIZE); // Düşen parçalar bina küpleriyle birebir aynı boyutta (0.25 m)
+    this.debrisGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.debrisGeo.attributes.position.count * 3).fill(1), 3));
 
     this.initInstancedMeshes();
   }
@@ -187,14 +282,15 @@ export class VoxelWorld {
       const tex = makeCubeTexture(matDef);
       this._seasonTexCache.summer[matDef.id] = tex;
 
-      // Klasik başlangıç (düz, yansımasız, parlamasız)
+      // Gerçek dünya tonlamalı malzeme başlangıcı
       this.materials[matDef.id] = new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: tex,
-        roughness: isFrosted ? 0.94 : (isGlass ? 0.35 : 0.94),
-        metalness: isIron || isGold ? 0.12 : 0.0,
+        vertexColors: !matDef.isLamp,
+        roughness: isFrosted ? 0.94 : (isGlass ? 0.25 : 0.88),
+        metalness: isIron || isGold ? 0.22 : 0.0,
         transparent: isGlass,
-        opacity: isFrosted ? 0.94 : (isGlass ? 0.62 : 1.0),
+        opacity: isFrosted ? 0.94 : (isGlass ? 0.58 : 1.0),
         ...(matDef.isLamp ? { emissive: new THREE.Color(matDef.emissive || 0xffe4a0), emissiveIntensity: 0.9, roughness: 0.5 } : {})
       });
     });
@@ -1129,6 +1225,9 @@ export class VoxelWorld {
     this.taxiDepot = null;
     this.bazaarManager = null;
     this.diningVenues = [];
+    this.gunShops = [];
+    this.coffeehouses = [];
+    this.coffeeManager = null;
     this.warSoldiers = [];
   }
 }

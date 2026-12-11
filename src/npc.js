@@ -307,9 +307,9 @@ export class NPCManager {
       (o.female != null ? !!o.female : (style === 'secretary' || style === 'maid' || style === 'nurse' || style === 'elder_f' || isSwimFemale || Math.random() < 0.50));
 
     let skin = isOvertanned ? 0x6e2612 : rich ? 0xf1c27d : pick(SKINS);
-    let hair = o.hair != null ? o.hair : isElder ? 0xe2e8f0 : isOvertanned ? 0xd97706 : rich ? 0xd4d4d8 : pick(HAIRS);
-    let shirt = isBeach ? skin : (rich ? 0x0b0d12 : o.shirt != null ? o.shirt : style === 'soldier_ally' ? 0x3f6212 : style === 'soldier_enemy' ? 0x334155 : isElder ? pick([0x78350f, 0x475569, 0x1e3a8a, 0x6b7280]) : style === 'maid' ? 0x1f2937 : (style === 'guard' || style === 'cop') ? 0x1e3a8a : style === 'doctor' ? 0xf8fafc : style === 'nurse' ? 0x38bdf8 : style === 'child' ? pick([0xfacc15, 0xef4444, 0x3b82f6, 0xec4899, 0x10b981]) : style === 'secretary' ? pick([0xbe123c, 0x1e293b, 0x0f766e, 0x4338ca, 0xf8fafc]) : style === 'office' ? pick(isFemale ? FEM_OFFICE : OFFICE) : style === 'bank' ? 0x1d4ed8 : style === 'chef' ? 0xffffff : pick(isFemale ? FEM_SHIRTS : SHIRTS));
-    let pants = isOvertanned ? 0x84cc16 : isBeach ? (o.swimwear || pick(SWIM_COLORS)) : (rich ? 0x0b0d12 : style === 'soldier_ally' ? 0x365314 : style === 'soldier_enemy' ? 0x1e293b : isElder ? 0x1e293b : style === 'maid' ? 0x1f2937 : (style === 'guard' || style === 'cop') ? 0x0f172a : style === 'doctor' ? 0x0f766e : style === 'nurse' ? 0x0284c7 : style === 'secretary' ? 0x111827 : style === 'child' ? pick([0x1e3a8a, 0x1e293b, 0x334155]) : style ? pick(DARK) : pick(PANTS));
+    let hair = o.hair != null ? o.hair : isElder ? 0xe2e8f0 : isOvertanned ? 0xd97706 : (rich || style === 'mafia') ? 0x111827 : pick(HAIRS);
+    let shirt = isBeach ? skin : (rich || style === 'mafia') ? 0x0b0d12 : o.shirt != null ? o.shirt : style === 'soldier_ally' ? 0x3f6212 : style === 'soldier_enemy' ? 0x334155 : isElder ? pick([0x78350f, 0x475569, 0x1e3a8a, 0x6b7280]) : style === 'maid' ? 0x1f2937 : (style === 'guard' || style === 'cop') ? 0x1e3a8a : style === 'doctor' ? 0xf8fafc : style === 'nurse' ? 0x38bdf8 : style === 'child' ? pick([0xfacc15, 0xef4444, 0x3b82f6, 0xec4899, 0x10b981]) : style === 'secretary' ? pick([0xbe123c, 0x1e293b, 0x0f766e, 0x4338ca, 0xf8fafc]) : style === 'office' ? pick(isFemale ? FEM_OFFICE : OFFICE) : style === 'bank' ? 0x1d4ed8 : style === 'chef' ? 0xffffff : pick(isFemale ? FEM_SHIRTS : SHIRTS);
+    let pants = isOvertanned ? 0x84cc16 : isBeach ? (o.swimwear || pick(SWIM_COLORS)) : (rich || style === 'mafia') ? 0x0b0d12 : style === 'soldier_ally' ? 0x365314 : style === 'soldier_enemy' ? 0x1e293b : isElder ? 0x1e293b : style === 'maid' ? 0x1f2937 : (style === 'guard' || style === 'cop') ? 0x0f172a : style === 'doctor' ? 0x0f766e : style === 'nurse' ? 0x0284c7 : style === 'secretary' ? 0x111827 : style === 'child' ? pick([0x1e3a8a, 0x1e293b, 0x334155]) : style ? pick(DARK) : pick(PANTS);
 
     const head = new THREE.Mesh(GEO.head, mat(skin)); head.position.y = 1.38;
     const hairM = new THREE.Mesh(GEO.hair, mat(hair)); hairM.position.y = 1.58;
@@ -386,6 +386,12 @@ export class NPCManager {
     const earR = new THREE.Mesh(GEO.ear, mat(skin)); earR.position.set(0.176, 0.01, 0);
 
     faceGroup.add(eyeWL, eyeWR, eyePL, eyePR, browL, browR, nose, mouth, earL, earR);
+    if (o.eyeScar || style === 'mafia') {
+      const scar = new THREE.Mesh(boxGeo(0.022, 0.16, 0.018), mat(0x991b1b));
+      scar.position.set(0.082, 0.025, 0.180);
+      scar.rotation.z = -0.32;
+      faceGroup.add(scar);
+    }
     g.add(faceGroup);
 
     // Ayakkabılar ve Kemer (Sahildekiler hariç)
@@ -416,6 +422,11 @@ export class NPCManager {
       const shades = new THREE.Mesh(boxGeo(0.3, 0.07, 0.02), mat(0x050505));
       shades.position.set(0, 1.4, 0.175);
       g.add(shades);
+    }
+    if (style === 'mafia') {
+      const shirtFront = new THREE.Mesh(boxGeo(0.14, 0.40, 0.02), mat(0xf8fafc)); shirtFront.position.set(0, 0.96, 0.125);
+      const tie = new THREE.Mesh(boxGeo(0.05, 0.30, 0.02), mat(0xdc2626)); tie.position.set(0, 0.94, 0.138);
+      g.add(shirtFront, tie);
     }
     if (rich || o.fat) {
       // Şişman patron göbeği & lüks takım elbise detayları

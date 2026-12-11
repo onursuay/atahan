@@ -257,6 +257,21 @@ export class Character {
     this._torsoDetails = [teeFront, collar, belt, buckle];
     this.mesh.add(this.torso);
 
+    // 1. Şahıs Zırh Yeleği (sadece 1. şahısta aşağı bakınca görünür, 3. şahısta tamamen gizlidir!)
+    this.armorState = { goggles: false, helmet: false, vest: false };
+    this.fpVestGroup = new THREE.Group();
+    this.fpVestGroup.position.set(0, 1.04, 0.14);
+    const vMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const kevlar = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const vPlate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.14), vMat);
+    const vPouch1 = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, 0.06), kevlar);
+    vPouch1.position.set(-0.11, -0.06, 0.08);
+    const vPouch2 = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, 0.06), kevlar);
+    vPouch2.position.set(0.11, -0.06, 0.08);
+    this.fpVestGroup.add(vPlate, vPouch1, vPouch2);
+    this.fpVestGroup.visible = false;
+    this.mesh.add(this.fpVestGroup);
+
     // ── SOL KOL + ÇEKİÇ ──
     this.leftArm = new THREE.Group();
     this.leftArm.position.set(-0.295, 1.29, 0);
@@ -694,17 +709,25 @@ export class Character {
   }
 
   // Birinci kişi kamerada yüz ve beden gizlenir; yalnız kollar (ve elindeki silah/çekiç) kadraja girebilir
+  setArmorVisuals(st = {}) {
+    this.armorState = { ...this.armorState, ...st };
+    if (this.fpVestGroup) this.fpVestGroup.visible = !!(this.firstPerson && this.armorState.vest);
+  }
+
   setFirstPerson(on) {
     this.firstPerson = on;
     this.head.visible = !on;
     this.torso.visible = !on;
     this.leftLeg.visible = !on;
     this.rightLeg.visible = !on;
+    if (this.leftArm) this.leftArm.visible = !on;
+    if (this.rightArm) this.rightArm.visible = !on;
+    if (this.fpVestGroup) this.fpVestGroup.visible = !!(on && this.armorState && this.armorState.vest);
     this._leftEye.visible = !on && this.currentMode === 'cyborg';
     this._rightEye.visible = !on && this.currentMode === 'cyborg';
     // Yüz detayları 3. şahısta görünür, 1. şahısta kadraja girmez
     if (this.faceDetails) this.faceDetails.forEach(m => m.visible = !on && this.currentMode !== 'cyborg');
-    // Kollar omuz hizasından biraz içeri ve öne alınır: aşağı bakınca ve çekiç savururken kadraja girer.
+    // Kollar 3. şahıs omuz konumu
     this.leftArm.position.set(on ? -0.42 : -0.295, on ? 1.24 : 1.29, on ? 0.1 : 0);
     this.rightArm.position.set(on ? 0.42 : 0.295, on ? 1.24 : 1.29, on ? 0.1 : 0);
     if (this.heldWeaponGroup) this.heldWeaponGroup.visible = !on && this.currentMode !== 'cyborg';

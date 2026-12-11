@@ -34,9 +34,16 @@ const KINDS = {
   pants: { half: [0.22, 0.45, 0.07], tint: true, mass: 0.7, geo: () => parts([
     [0.2, 0.7, 0.09, -0.12, -0.12, 0, 0xffffff], [0.2, 0.7, 0.09, 0.12, -0.12, 0, 0xffffff], [0.44, 0.12, 0.1, 0, 0.26, 0, 0xffffff],
     [0.05, 0.12, 0.04, 0, 0.4, 0, 0x6b7280], [0.4, 0.025, 0.025, 0, 0.36, 0, 0x6b7280]]) },
-  chair: { half: [0.27, 0.46, 0.27], tint: true, mass: 3, geo: () => parts([
-    [0.5, 0.07, 0.5, 0, 0, 0, 0xffffff], [0.5, 0.5, 0.06, 0, 0.3, -0.22, 0xffffff],
-    ...[[-0.21, -0.21], [0.21, -0.21], [-0.21, 0.21], [0.21, 0.21]].map(([x, z]) => [0.06, 0.42, 0.06, x, -0.24, z, 0x3a3f47])]) },
+  chair: { half: [0.30, 0.56, 0.30], tint: true, mass: 3.5, geo: () => parts([
+    [0.54, 0.08, 0.54, 0, -0.02, 0, 0xffffff], [0.54, 0.56, 0.07, 0, 0.29, -0.24, 0xffffff],
+    ...[[-0.23, -0.23], [0.23, -0.23], [-0.23, 0.23], [0.23, 0.23]].map(([x, z]) => [0.07, 0.52, 0.07, x, -0.30, z, 0x3a3f47])]) },
+  bar_stool: { half: [0.24, 0.68, 0.24], tint: true, mass: 3.8, geo: () => parts([
+    [0.44, 0.08, 0.44, 0, 0.36, 0, 0xffffff],
+    [0.44, 0.28, 0.06, 0, 0.54, -0.19, 0xffffff],
+    [0.08, 0.96, 0.08, 0, -0.16, 0, 0x1e293b],
+    [0.38, 0.04, 0.38, 0, -0.66, 0, 0x111827],
+    [0.32, 0.04, 0.32, 0, -0.22, 0, 0x475569]
+  ]) },
   box: { half: [0.27, 0.22, 0.27], tint: false, mass: 2, geo: () => parts([[0.54, 0.44, 0.54, 0, 0, 0, 0xb08b5a], [0.56, 0.04, 0.12, 0, 0.23, 0, 0xd6b98a], [0.55, 0.03, 0.55, 0, -0.2, 0, 0x8a6a3e]]) },
   bottle: { half: [0.07, 0.22, 0.07], tint: true, mass: 0.4, geo: () => parts([[0.13, 0.28, 0.13, 0, -0.07, 0, 0xffffff], [0.06, 0.16, 0.06, 0, 0.15, 0, 0xffffff], [0.07, 0.04, 0.07, 0, 0.25, 0, 0x2a2a30]]) },
   cushion: { half: [0.26, 0.09, 0.26], tint: true, mass: 0.5, geo: () => parts([[0.5, 0.15, 0.5, 0, 0, 0, 0xffffff], [0.2, 0.17, 0.2, 0, 0, 0, 0xe5e7eb]]) },
@@ -690,6 +697,74 @@ const KINDS = {
     [0.10, 0.04, 0.18, 0, -0.005, 0, 0x111827],
     [0.08, 0.015, 0.07, 0, 0.018, -0.04, 0x38bdf8],
     [0.08, 0.012, 0.07, 0, 0.016, 0.04, 0x475569]
+  ]) },
+
+  // STARBEANS COFFEE Tatlıları (gerçekçi büyük boyut, iştah açıcı detaylı modeller) & İçecekler
+  brownie_slice: { half: [0.16, 0.08, 0.16], tint: false, mass: 0.4, shatterColor: 0x4a2511, geo: () => parts([
+    [0.28, 0.10, 0.28, 0, -0.02, 0, 0x3b1c0a],
+    [0.26, 0.03, 0.26, 0, 0.045, 0, 0x7c2d12],
+    [0.07, 0.025, 0.07, -0.06, 0.065, -0.06, 0xfef3c7],
+    [0.06, 0.025, 0.06, 0.06, 0.065, 0.05, 0xfef3c7],
+    [0.06, 0.025, 0.06, -0.04, 0.065, 0.06, 0x92400e],
+    [0.06, 0.025, 0.06, 0.05, 0.065, -0.05, 0xf8fafc]
+  ]) },
+
+  cheesecake: { half: [0.17, 0.09, 0.17], tint: false, mass: 0.45, shatterColor: 0xfef3c7, geo: () => parts([
+    [0.30, 0.03, 0.30, 0, -0.065, 0, 0xb45309],
+    [0.29, 0.10, 0.29, 0, 0.0, 0, 0xfef3c7],
+    [0.28, 0.035, 0.28, 0, 0.065, 0, 0x451a03],
+    [0.08, 0.03, 0.08, 0.04, 0.088, 0.02, 0xdc2626]
+  ]) },
+
+  croissant: { half: [0.16, 0.075, 0.11], tint: false, mass: 0.3, shatterColor: 0xd97706, geo: () => parts([
+    [0.26, 0.10, 0.16, 0, -0.01, 0, 0xd97706],
+    [0.14, 0.11, 0.18, 0, 0.01, 0, 0xf59e0b],
+    [0.22, 0.02, 0.12, 0, 0.055, 0, 0x451a03]
+  ]) },
+
+  tiramisu: { half: [0.16, 0.09, 0.16], tint: false, mass: 0.4, shatterColor: 0xfef3c7, geo: () => parts([
+    [0.28, 0.04, 0.28, 0, -0.05, 0, 0x3b1c0a],
+    [0.28, 0.06, 0.28, 0, 0.0, 0, 0xfef3c7],
+    [0.28, 0.035, 0.28, 0, 0.05, 0, 0x78350f],
+    [0.26, 0.015, 0.26, 0, 0.072, 0, 0x291105]
+  ]) },
+
+  cookie_big: { half: [0.15, 0.04, 0.15], tint: false, mass: 0.25, shatterColor: 0xd97706, geo: () => parts([
+    [0.26, 0.05, 0.26, 0, -0.01, 0, 0xc2813e],
+    [0.05, 0.02, 0.05, -0.06, 0.02, -0.05, 0x451a03],
+    [0.05, 0.02, 0.05, 0.06, 0.02, 0.04, 0x451a03],
+    [0.04, 0.02, 0.04, 0.03, 0.02, -0.06, 0xfef3c7]
+  ]) },
+
+  starbeans_cup: { half: [0.08, 0.13, 0.08], tint: false, mass: 0.25, shatterColor: 0xf8fafc, geo: () => parts([
+    [0.12, 0.20, 0.12, 0, -0.02, 0, 0xf8fafc],
+    [0.13, 0.07, 0.13, 0, -0.02, 0, 0x15803d],
+    [0.14, 0.03, 0.14, 0, 0.095, 0, 0x111827]
+  ]) },
+
+  turkish_coffee_cup: { half: [0.09, 0.08, 0.09], tint: false, mass: 0.28, shatterColor: 0xfef3c7, geo: () => parts([
+    [0.16, 0.02, 0.16, 0, -0.065, 0, 0xf8fafc],
+    [0.10, 0.09, 0.10, 0, -0.01, 0, 0xe2e8f0],
+    [0.08, 0.02, 0.08, 0, 0.038, 0, 0x3b1c0a],
+    [0.025, 0.05, 0.04, 0.06, -0.01, 0, 0xe2e8f0]
+  ]) },
+
+  tea_glass: { half: [0.06, 0.09, 0.06], tint: false, mass: 0.2, shatterColor: 0x991b1b, geo: () => parts([
+    [0.11, 0.02, 0.11, 0, -0.075, 0, 0xf1f5f9],
+    [0.075, 0.13, 0.075, 0, 0.0, 0, 0x991b1b],
+    [0.078, 0.025, 0.078, 0, 0.06, 0, 0xe0f2fe]
+  ]) },
+
+  hot_cocoa_mug: { half: [0.09, 0.10, 0.09], tint: false, mass: 0.3, shatterColor: 0xf8fafc, geo: () => parts([
+    [0.14, 0.15, 0.14, 0, -0.02, 0, 0x7c2d12],
+    [0.12, 0.03, 0.12, 0, 0.06, 0, 0xfef3c7],
+    [0.03, 0.08, 0.04, 0.08, -0.02, 0, 0x7c2d12]
+  ]) },
+
+  frag_grenade: { half: [0.08, 0.10, 0.08], tint: false, mass: 0.45, shatterColor: 0x3f6212, geo: () => parts([
+    [0.12, 0.14, 0.12, 0, -0.02, 0, 0x3f6212],
+    [0.05, 0.05, 0.05, 0, 0.06, 0, 0x94a3b8],
+    [0.02, 0.10, 0.04, 0.06, 0.03, 0, 0x475569]
   ]) }
 };
 // Dışarıdan eşya yerleştirirken zemine oturtmak için: türün yarı yüksekliği (m)
@@ -773,6 +848,12 @@ export class PropManager {
     }
     const k = this.kinds[kind];
     if (!k || k.mesh.count >= CAP) return null;
+    if (this.vw && this.vw.terrain && !opts.hung) {
+      const gy = this.vw.terrain.heightAt(x, z);
+      if (isFinite(gy) && y < gy + k.half.y + 0.01 && y > gy - 0.9) {
+        y = gy + k.half.y + 0.01;
+      }
+    }
     const colHex = k.tint ? (opts.color ?? PALETTE_TINT[Math.floor(Math.random() * PALETTE_TINT.length)]) : (opts.color ?? k.shatterColor);
     const p = {
       kind, k, idx: k.mesh.count++, pos: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(),

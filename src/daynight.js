@@ -219,7 +219,7 @@ export class DayNight {
       if (isUltra) this.ambient.intensity = (0.20 + 0.14 * d) * (0.9 + 0.1 * weatherDim);
       else if (isHigh) this.ambient.intensity = (0.24 + 0.18 * d) * (0.9 + 0.1 * weatherDim);
       else if (isMed) this.ambient.intensity = 0.28 + 0.24 * d;
-      else this.ambient.intensity = 0.36 + 0.34 * d; // Klasik: daha aydınlık/düz ortam, yumuşak düşük gölge
+      else this.ambient.intensity = 0.28 + 0.20 * d; // Gerçekçi doğal kontrastlı ortam ışığı
       if (this.ambient.color && this.ambient.color.copy) this.ambient.color.copy(this.ambNight).lerp(this.ambDay, d);
     }
 
@@ -235,7 +235,9 @@ export class DayNight {
       } else if (isMed) {
         this.hemi.intensity = 0.08 + 0.16 * d;
       } else {
-        this.hemi.intensity = 0; // Klasik başlangıçta kapalı
+        this.hemi.intensity = 0.14 + 0.28 * d;
+        this.hemi.color.setHex(this.season === 'winter' ? 0xdbeafe : 0xa5c8ff);
+        this.hemi.groundColor.setHex(0x63584b);
       }
       // Kapalıyken shader'dan tamamen çıkar (görünmez ışık piksel maliyeti yaratmaz)
       const hemiOn = this.hemi.intensity > 0;

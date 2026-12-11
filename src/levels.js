@@ -13,6 +13,8 @@ import { TYPES } from './carmodels.js';
 import { PROP_HALF } from './props.js';
 import { buildWarMap } from './war.js';
 import { buildBazaar as buildGrandBazaar } from './bazaar.js';
+import { buildGunShops } from './gunshop.js';
+import { buildCoffeehouses } from './coffeehouse.js';
 import {
   createLuxuryBedMesh,
   createArtPaintingMesh,
@@ -325,14 +327,14 @@ export class LevelManager {
     w.fillBox(428, 0, -300, 720, 0, 300, PALETTE.GRASS); // Tepe arazisi
     this._setHills();
 
-    // Batı Ada ve Havalimanı Zemin Betonu
-    w.fillBox(-770, 0, -680, -530, 0, 480, PALETTE.CONCRETE);
-    w.fillBox(-530, 0, -480, 20, 0, 480, PALETTE.CONCRETE);
+    // Batı Ada ve Havalimanı Zemin Betonu (10x büyütülmüş Batı & Doğu Şehirleri)
+    w.fillBox(-950, 0, -680, -530, 0, 620, PALETTE.CONCRETE);
+    w.fillBox(-530, 0, -480, 20, 0, 620, PALETTE.CONCRETE);
     this.buildOrganicBeach();
 
-    w.fillBox(240, 0, -380, 290, 0, 380, PALETTE.CONCRETE);
-    w.fillBox(321, 0, -380, 370, 0, 380, PALETTE.CONCRETE);
-    w.fillBox(370, 0, -380, 428, 0, 380, PALETTE.CONCRETE);
+    w.fillBox(240, 0, -540, 290, 0, 380, PALETTE.CONCRETE);
+    w.fillBox(321, 0, -540, 370, 0, 380, PALETTE.CONCRETE);
+    w.fillBox(370, 0, -540, 600, 0, 380, PALETTE.CONCRETE);
     w.fillBox(180, 0, 360, 444, 0, 536, PALETTE.CONCRETE);
 
     // Yollar: asfalt cityplan.js tanımından boyanır
@@ -467,8 +469,10 @@ export class LevelManager {
     this.buildTower(62 + ISL, 1, -30, 69 + ISL, 26, -18, { wall: PALETTE.CONCRETE, floor: PALETTE.WOOD, side: 'x1' });
     for (let z = -60; z <= 60; z += 20) { this.tree(419, z, 7); this.lamp(387, z + 4, 0, 0); }
 
-    // Taksi Durağı ve Güney Sahil Açık Çarşısı (prosedürel mahallelerden önce)
+    // Taksi Durağı, Silahçılar, Starbeans Coffee & Sahil Açık Çarşısı (prosedürel mahallelerden önce)
     this.buildTaxiDepot();
+    buildGunShops(this);
+    buildCoffeehouses(this);
     buildGrandBazaar(this);
 
     // Prosedürel mahalleler en son doldurulur (hiçbir özel bina / yol ile çakışmaz!)
@@ -815,8 +819,8 @@ export class LevelManager {
     // ══════════════════════════════════════════════════════════
     // 1. BATI ADASI: ÖN + ARKA TÜM ŞEHİR BLOKLARI (havalimanı hariç her blok dolu)
     // ══════════════════════════════════════════════════════════
-    const X_ROADS = [-750, -650, -530, -450, -410, -360, -310, -260, -210, -170, -127, -87, -27];
-    const Z_ROADS = [-480, -420, -380, -320, -266, -200, -134, -66, 0, 66, 134, 200, 266, 320, 380, 420, 480];
+    const X_ROADS = [-910, -830, -750, -650, -530, -450, -410, -360, -310, -260, -210, -170, -127, -87, -27];
+    const Z_ROADS = [-480, -420, -380, -320, -266, -200, -134, -66, 0, 66, 134, 200, 266, 320, 380, 420, 480, 540, 600];
 
     for (let i = 0; i < X_ROADS.length - 1; i++) {
       const rx0 = X_ROADS[i], rx1 = X_ROADS[i + 1];
@@ -863,9 +867,12 @@ export class LevelManager {
       [242, 258],  // Batı kıyı parseli
       [270, 288],  // ei-bati ile otoyol arası
       [324, 360],  // otoyol ile ei-dogu arası
-      [374, 418]   // ei-dogu doğusu (villa ve tepe parseli)
+      [374, 418],  // ei-dogu doğusu
+      [440, 492],  // yeni kuzey/güney doğu şehir parseli
+      [524, 572],  // ei-dogu-2 ile ei-dogu-3 arası
+      [588, 622]   // doğu şehir dış cephe
     ];
-    const EAST_Z_ROADS = [-350, -250, -180, -134, -88, -44, 0, 44, 88, 134, 270, 350];
+    const EAST_Z_ROADS = [-520, -430, -350, -250, -180, -134, -88, -44, 0, 44, 88, 134, 270, 350];
 
     for (const [bx0, bx1] of EAST_X_COLS) {
       const bW = bx1 - bx0;
@@ -893,9 +900,10 @@ export class LevelManager {
 
   // Sadece kara üzerindeki koordinatları doğrula (okyanusta ağaç veya lamba oluşmasın)
   _isOnLand(x, z) {
-    if (x >= -765 && x <= -530 && z >= -675 && z <= 475) return true; // Havalimanı ve güneyindeki yeni batı mahalleleri
-    if (x >= -530 && x <= 20 && z >= -475 && z <= 475) return true;    // Batı şehir adası
-    if (x >= 240 && x <= 455 && z >= -370 && z <= 370) return true;    // Doğu adası
+    if (x >= -950 && x <= -530 && z >= -675 && z <= 615) return true; // Batı dış şehir + havalimanı
+    if (x >= -530 && x <= 20 && z >= -475 && z <= 615) return true;    // Batı şehir adası + güney büyüme
+    if (x >= 240 && x <= 610 && z >= -535 && z <= 375) return true;    // Doğu adası + kuzey/doğu büyüme
+    if (x >= 184 && x <= 440 && z >= 360 && z <= 536) return true;     // Balıkesir sahil çarşısı
     return false;
   }
 
@@ -3465,13 +3473,8 @@ export class LevelManager {
     const upIy = 11;                                                         // 2. katın ilk voxel satırı (zemin üst yüzü 5.5 m)
 
     // ── ÜST KAT (2. KAT): TELEVİZYON ODASI (KOLTUK + TV + KUMANDA) & YATAK ──
-    // Koltuk altı döşemesi garanti sağlam zemin (alt kata düşmeyi kesinlikle engeller)
+    // Koltuk altı döşemesi garanti sağlam zemin; koltuğun kendisi detaylı peluş kanepe modeliyle yapılır (oyuncu içine gömülmez)
     vput(wv + 2, upIy - 1, zr0 - 1, wv + 8, upIy - 1, zr1 + 1, PALETTE.WOOD);
-    // Koltuk (doğuya, TV'ye bakar): sırtlık batıda, oturma yeri ve iki kol
-    vput(wv + 3, upIy, zr0 + 1, wv + 3, upIy + 1, zr1 - 1, PALETTE.BRICK);             // sırtlık
-    vput(wv + 4, upIy, zr0 + 1, wv + 5, upIy, zr1 - 1, PALETTE.BRICK);                 // oturma yeri
-    vput(wv + 3, upIy, zr0, wv + 5, upIy, zr0, PALETTE.BRICK); vput(wv + 3, upIy + 1, zr0, wv + 3, upIy + 1, zr0, PALETTE.BRICK);   // kol (kuzey)
-    vput(wv + 3, upIy, zr1, wv + 5, upIy, zr1, PALETTE.BRICK); vput(wv + 3, upIy + 1, zr1, wv + 3, upIy + 1, zr1, PALETTE.BRICK);   // kol (güney)
     // Sehpa
     vput(wv + 9, upIy, zr0 + 2, wv + 10, upIy, zr1 - 2, PALETTE.WOOD);
     // TV ünitesi (doğu duvarının önünde)
@@ -3521,12 +3524,37 @@ export class LevelManager {
     // Metre cinsinden konumlar (2. kat televizyon odasındaki koltuk ve TV)
     const seatX = 0.5 * (wv + 4 + wv + 5) / 2;
     const seatZ = 0.5 * (zr0 + 1 + zr1 - 1) / 2;
-    const seatTopY = 6.0;                                                    // 2. kat döşemesi 5.5 + 1 voxel (0.5 m)
+    const seatTopY = 5.5;                                                    // 2. kat döşeme üst yüzü (5.5 m)
     const standTopY = 6.0;
     const tvX = 0.5 * (ev - 1) + 0.05;
     const tvW = 4.0, tvH = 2.2, tvY = standTopY + tvH / 2 + 0.05;
 
     const grp = new THREE.Group();
+
+    // Detaylı 2. Kat TV Odası Koltuğu (oyuncu takılmaz, minder üstünde konforlu oturur)
+    {
+      const couchW = (zr1 - zr0) * 0.5 + 0.3;
+      const woodM = new THREE.MeshLambertMaterial({ color: 0x3f2a1d });
+      const fabricM = new THREE.MeshLambertMaterial({ color: 0x7c2d12 });
+      const cushM = new THREE.MeshLambertMaterial({ color: 0x9a3412 });
+      const pilM = new THREE.MeshLambertMaterial({ color: 0xfef3c7 });
+      const cx0 = seatX - 0.15;
+      const addPart = (w, h, d, m, x, y, z) => {
+        const ms = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+        ms.position.set(x, y, z); ms.castShadow = true; ms.receiveShadow = true;
+        grp.add(ms);
+      };
+      addPart(1.15, 0.14, couchW, woodM, cx0, seatTopY + 0.12, seatZ); // ahşap alt baza
+      for (const lx of [-0.45, 0.45]) for (const lz of [-couchW * 0.42, couchW * 0.42]) {
+        addPart(0.10, 0.10, 0.10, woodM, cx0 + lx, seatTopY + 0.05, seatZ + lz);
+      }
+      addPart(0.95, 0.24, couchW - 0.24, cushM, cx0 + 0.08, seatTopY + 0.30, seatZ); // oturma minderi
+      addPart(0.24, 0.72, couchW, fabricM, cx0 - 0.46, seatTopY + 0.54, seatZ); // sırtlık
+      for (const sz of [-1, 1]) {
+        addPart(1.08, 0.46, 0.22, fabricM, cx0, seatTopY + 0.42, seatZ + sz * (couchW * 0.5 - 0.11)); // kolçaklar
+        addPart(0.18, 0.32, 0.34, pilM, cx0 - 0.28, seatTopY + 0.56, seatZ + sz * (couchW * 0.30)); // yastıklar
+      }
+    }
 
     const midX = 0.5 * (wv + ev) / 2;
 

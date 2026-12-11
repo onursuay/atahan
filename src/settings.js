@@ -847,12 +847,9 @@ export class GraphicsSettings {
     if (this.state.cinematicTone) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = (this._getLightingTier() === 'veryHigh' ? 1.12 : 1.06) * bright;
-    } else if (Math.abs(bright - 1.0) > 0.01) {
-      renderer.toneMapping = THREE.LinearToneMapping;
-      renderer.toneMappingExposure = bright;
     } else {
-      renderer.toneMapping = THREE.NoToneMapping;
-      renderer.toneMappingExposure = 1.0;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.04 * bright;
     }
     if (prev !== renderer.toneMapping) this._recompileSceneMaterials();
   }

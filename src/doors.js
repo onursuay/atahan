@@ -184,6 +184,42 @@ export class DoorSystem {
     return d;
   }
 
+  // Market, Silahçı ve Kafe için çift kanatlı, ince camlı gerçekçi kapı (her iki kanat da normal kapı fiziğine sahiptir)
+  addGlassDoubleDoor({ cx, cz, ax, az, totalWidth = 2.6, height = 2.5, y = 0.5, frameColor = 0x1e293b }) {
+    const halfW = totalWidth / 2;
+    const th = 0.032; // çok ince cam panel
+    const fMat = new THREE.MeshLambertMaterial({ color: frameColor });
+    const hMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.36, roughness: 0.08, metalness: 0.15 });
+
+    const makeLeaf = (hx, hz, lax, laz) => {
+      const root = new THREE.Group();
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(halfW - 0.10, height - 0.14, th), glassMat);
+      pane.position.set(halfW / 2, height / 2, 0);
+      const topF = new THREE.Mesh(new THREE.BoxGeometry(halfW, 0.07, th + 0.025), fMat);
+      topF.position.set(halfW / 2, height - 0.035, 0);
+      const botF = new THREE.Mesh(new THREE.BoxGeometry(halfW, 0.10, th + 0.025), fMat);
+      botF.position.set(halfW / 2, 0.05, 0);
+      const sideHinge = new THREE.Mesh(new THREE.BoxGeometry(0.06, height, th + 0.025), fMat);
+      sideHinge.position.set(0.03, height / 2, 0);
+      const sideMeet = new THREE.Mesh(new THREE.BoxGeometry(0.05, height, th + 0.025), fMat);
+      sideMeet.position.set(halfW - 0.025, height / 2, 0);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.65, 0.14), hMat);
+      bar.position.set(halfW - 0.14, height * 0.48, 0);
+      root.add(pane, topF, botF, sideHinge, sideMeet, bar);
+      root.position.set(hx, y, hz);
+      this.group.add(root);
+      const d = { kind: 'hinged', cabinet: false, autoClose: true, root, hx, hz, ax: lax, az: laz, width: halfW, height, y, thick: th + 0.02, minAngle: -ANGLE_LIMIT, maxAngle: ANGLE_LIMIT, color: 0xbae6fd, angle: 0, vel: 0, hp: DOOR_HP, broken: false };
+      this._pose(d);
+      this.doors.push(d);
+      return d;
+    };
+
+    const leftLeaf = makeLeaf(cx - ax * halfW, cz - az * halfW, ax, az);
+    const rightLeaf = makeLeaf(cx + ax * halfW, cz + az * halfW, -ax, -az);
+    return [leftLeaf, rightLeaf];
+  }
+
   // Ağır Banka Kasa Kapısı: sadece bomba, roket veya lazer ile kırılır; mermi/top/çekiç çarpınca sarı kıvılcım çıkarır.
   addVaultDoor({ sx, sz, ax, az, width, height, y }) {
     const root = new THREE.Group();
