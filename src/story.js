@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
+import { FOOT_OFFSET_Y } from './character.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ATAHAN ŞEHİR HİKAYESİ & SİNEMATİK GÖREV YÖNETİCİSİ (STORY ENGINE V5)
@@ -991,7 +992,7 @@ export class StoryManager {
     if (this.character && this.character.body) {
       this.character.body.position.set(spawnPos.x, spawnPos.y, spawnPos.z);
       this.character.vel.set(0, 0, 0);
-      this.character.mesh.position.set(spawnPos.x, spawnPos.y - 0.525, spawnPos.z);
+      this.character.mesh.position.set(spawnPos.x, spawnPos.y - FOOT_OFFSET_Y, spawnPos.z);
     }
 
     // Tam yatay göz hizasında (pitch = 0), doğrudan doğudaki televizyona bakar (+x)

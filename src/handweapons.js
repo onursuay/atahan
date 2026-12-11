@@ -23,10 +23,10 @@ const GUNS = {
   ak47:    { kind: 'ak47', spread: 0.016, power: 0.6,  radius: 0.45, carDmg: 2, planeDmg: 2, range: 140, sound: 'every', kick: 0.45 },
   sniper:  { kind: 'sniper', iron: true, spread: 0.0,   power: 3.0,  radius: 0.7,  carDmg: 14, planeDmg: 25, range: 260, sound: 'every', kick: 1.0 }
 };
-// Şarjör kapasitesi ve şarjör değiştirme süresi (sn). Minigun ve diğer silahlar sınırsızdır.
-const MAG_SIZE = { pistol: 12, shotgun: 6, ak47: 30, sniper: 5 };
-const RELOAD_TIME = { pistol: 2.2, shotgun: 2.4, ak47: 2.5, sniper: 2.2 };
-const WEAPON_KIND = { 1: 'minigun', 5: 'pistol', 6: 'shotgun', 7: 'ak47', 8: 'sniper' };
+// Şarjör kapasitesi ve şarjör değiştirme süresi (sn). Diğer silahlar sınırsızdır.
+const MAG_SIZE = { minigun: 120, dualminigun: 240, pistol: 12, shotgun: 6, ak47: 30, sniper: 5 };
+const RELOAD_TIME = { minigun: 3.2, dualminigun: 3.4, pistol: 3.2, shotgun: 2.4, ak47: 3.5, sniper: 2.2 };
+const WEAPON_KIND = { 1: 'minigun', 5: 'pistol', 6: 'shotgun', 7: 'ak47', 8: 'sniper', 9: 'dualminigun' };
 const SABER_SWING_TIME = 0.42;
 const SABER_REACH = 3.2;       // metre: kılıç etkisi
 const SABER_RADIUS = 0.42;
@@ -118,12 +118,14 @@ export class HandWeapons {
     this.root = new THREE.Group();
     this.viewScene.add(this.root);
 
+    this._buildMinigunShellPool();
     this._buildRocket();
     this._buildMinigun();
     this._buildSaber();
     this._buildBomb();
     this._buildGuns();
-    this.arsenal = new Arsenal(this);   // 6 yeni silah (kimlik 10-15)
+    this._attachCoreWeaponArms();
+    this.arsenal = new Arsenal(this);   // 6 yeni silah (kimlik 10-15) + 17,18,19
     this.octopus = new OctopusSystem(this); // Ahtapot silahı ve dönüşümü (kimlik 16)
     this.elemental = new ElementalSystem(this); // Elemental Robot silahı (kimlik 20)
     this.gunCooldown = 0;
@@ -181,24 +183,127 @@ export class HandWeapons {
     this.root.add(g);
   }
 
-  // Tek minigun modeli: { g, barrels, flash }
-  _makeMinigun() {
+  // Paylaşılan gerçekçi 1. şahıs kol/el modeli (ceket kolu + gömlek manşeti + saat + doğal el & parmak)
+  makeArm(isLeft = true) {
+    const skinMat = pbrMat(0xdfb292, 0.56, 0.04);
+    const jacketMat = pbrMat(0x334155, 0.62, 0.08);
+    const cuffMat = pbrMat(0xf1f5f9, 0.72, 0.02);
+    const watchMat = pbrMat(0x0f172a, 0.3, 0.65);
+    const ag = new THREE.Group();
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.082, 0.115), skinMat);
+    const fingers = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.055, 0.055), skinMat);
+    fingers.position.set(isLeft ? 0.012 : -0.012, -0.015, -0.065);
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.036, 0.068), skinMat);
+    thumb.position.set(isLeft ? 0.042 : -0.042, 0.028, -0.022);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.054, 0.055, 10), cuffMat);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.set(0, -0.01, 0.08);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.076, 0.38, 10), jacketMat);
+    sleeve.rotation.x = Math.PI / 2;
+    sleeve.position.set(isLeft ? -0.04 : 0.04, -0.05, 0.28);
+    sleeve.rotation.z = isLeft ? -0.14 : 0.14;
+    ag.add(palm, fingers, thumb, cuff, sleeve);
+    if (isLeft) {
+      const watch = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.025, 10), watchMat);
+      watch.rotation.x = Math.PI / 2;
+      watch.position.set(0, -0.005, 0.06);
+      ag.add(watch);
+    }
+    return ag;
+  }
+
+  _buildMinigunShellPool() {
+    this.minigunShellPool = [];
+    this.minigunShellActive = [];
+    const shellGeo = new THREE.CylinderGeometry(0.006, 0.0065, 0.030, 6);
+    const brassMat = pbrMat(0xd4a536, 0.20, 0.78);
+    for (let i = 0; i < 36; i++) {
+      const m = new THREE.Mesh(shellGeo, brassMat);
+      m.visible = false;
+      this.root.add(m);
+      this.minigunShellPool.push(m);
+    }
+  }
+
+  _ejectMinigunShell(gunPos, mirror = false) {
+    if (!this.minigunShellPool || !this.minigunShellPool.length) return;
+    let m = this.minigunShellPool.pop();
+    if (!m && this.minigunShellActive.length) {
+      const old = this.minigunShellActive.shift();
+      m = old.mesh;
+    }
+    if (!m) return;
+    const side = mirror ? -1 : 1;
+    m.position.set(gunPos.x + side * 0.13, gunPos.y - 0.03, gunPos.z - 0.03);
+    m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    m.visible = true;
+    this.minigunShellActive.push({
+      mesh: m,
+      vx: side * (0.9 + Math.random() * 0.8),
+      vy: 0.45 + Math.random() * 0.45,
+      vz: 0.18 + (Math.random() - 0.5) * 0.35,
+      rx: (Math.random() - 0.5) * 26,
+      ry: (Math.random() - 0.5) * 24,
+      rz: (Math.random() - 0.5) * 28,
+      life: 0.55
+    });
+  }
+
+  _updateMinigunShells(dt) {
+    if (!this.minigunShellActive) return;
+    for (let i = this.minigunShellActive.length - 1; i >= 0; i--) {
+      const s = this.minigunShellActive[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        s.mesh.visible = false;
+        this.minigunShellPool.push(s.mesh);
+        this.minigunShellActive.splice(i, 1);
+        continue;
+      }
+      s.vy -= 6.8 * dt;
+      s.mesh.position.x += s.vx * dt;
+      s.mesh.position.y += s.vy * dt;
+      s.mesh.position.z += s.vz * dt;
+      s.mesh.rotation.x += s.rx * dt;
+      s.mesh.rotation.y += s.ry * dt;
+      s.mesh.rotation.z += s.rz * dt;
+    }
+  }
+
+  // Tek minigun modeli: { g, barrels, flash, beltLinks, ammoBox, feedCover, leftArm, ... }
+  _makeMinigun(mirror = false) {
     const g = new THREE.Group();
     const steel = pbrMat(0x626d7c, 0.22, 0.65);
     const dark = pbrMat(0x1c2128, 0.34, 0.38);
-    const brass = pbrMat(0xd4a536, 0.18, 0.75);
+    const oliveBox = pbrMat(0x2f3b2c, 0.45, 0.25);
+    const brass = pbrMat(0xd4a536, 0.18, 0.78);
+    const copper = pbrMat(0xb87333, 0.22, 0.82);
     const B = (w, h, d, m, x, y, z) => { const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); mesh.position.set(x, y, z); return mesh; };
 
     // Ağır gövde ve motor bloğu
     g.add(B(0.24, 0.26, 0.52, dark, 0, 0, 0.05));
+    // Menteşeli üst besleme kapağı (şarjör / şerit değiştirirken açılır)
+    const feedCover = new THREE.Group();
+    feedCover.position.set(0.11, 0.135, -0.02);
+    feedCover.add(B(0.22, 0.032, 0.24, steel, -0.11, 0, 0));
+    feedCover.add(B(0.12, 0.025, 0.06, dark, -0.11, 0.02, -0.06));
+    g.add(feedCover);
+
     // Üst taşıma kolu
     g.add(B(0.06, 0.12, 0.28, steel, 0, 0.18, 0.02));
     g.add(B(0.08, 0.05, 0.20, dark, 0, 0.24, 0.02));
     // Arka tetik kabzası
     g.add(B(0.08, 0.25, 0.10, steel, 0, -0.20, 0.16));
-    // Mermi besleme tamburu ve parlak pirinç kovan şeridi
-    g.add(B(0.18, 0.22, 0.30, brass, -0.20, -0.04, 0.10));
-    g.add(B(0.22, 0.05, 0.06, brass, -0.09, 0.0, 0.05));
+    // Sağ alt kovan atma oluğu
+    g.add(B(0.07, 0.06, 0.12, dark, 0.13, -0.04, -0.03));
+
+    // Kompakt alt-sol mühimmat kutusu (büyük sarı blok kaldırıldı)
+    const ammoBox = new THREE.Group();
+    ammoBox.position.set(-0.17, -0.20, 0.04);
+    ammoBox.add(B(0.13, 0.15, 0.22, oliveBox, 0, 0, 0));
+    ammoBox.add(B(0.14, 0.025, 0.23, dark, 0, 0.07, 0));
+    ammoBox.add(B(0.04, 0.08, 0.04, steel, 0, 0.02, -0.12));
+    g.add(ammoBox);
 
     // Dönen 6 çelik namlu tertibatı
     const barrels = new THREE.Group();
@@ -210,10 +315,9 @@ export class HandWeapons {
       const b = B(0.042, 0.042, 0.82, steel, bx, by, 0);
       barrels.add(b);
     }
-    // Namluları birbirine kilitleyen dairesel 3 çelik kılavuz disk
     barrels.add(B(0.21, 0.21, 0.04, dark, 0, 0, -0.25));
     barrels.add(B(0.21, 0.21, 0.04, dark, 0, 0, 0.05));
-    barrels.add(B(0.22, 0.22, 0.05, steel, 0, 0, -0.38)); // Namlu ucu bileziği
+    barrels.add(B(0.22, 0.22, 0.05, steel, 0, 0, -0.38));
 
     // Soğutma kalkanı
     const shroud = B(0.26, 0.26, 0.08, dark, 0, 0, -0.28);
@@ -224,31 +328,47 @@ export class HandWeapons {
     flash.position.z = -0.98;
     flash.visible = false;
 
-    // Aşağı sarkan 8 halkalı fiziksel pirinç mermi şeridi (1. şahıs kamerada net görünür, sağ-sol ve yürümede sallanır)
+    // İnce, uzun, küçük 16 halkalı fiziksel pirinç mermi şeridi (kutudan yukarı besleme yuvasına tırmanır ve ateş ettikçe yukarı akar)
     const beltRoot = new THREE.Group();
-    beltRoot.position.set(-0.14, -0.04, -0.10);
+    beltRoot.position.set(-0.12, 0.02, -0.02);
     const beltLinks = [];
     let beltParent = beltRoot;
-    const shellGeo = new THREE.CylinderGeometry(0.015, 0.016, 0.068, 7);
-    const clipGeo = new THREE.BoxGeometry(0.032, 0.022, 0.022);
-    for (let li = 0; li < 8; li++) {
+    const shellGeo = new THREE.CylinderGeometry(0.0065, 0.007, 0.036, 6);
+    const tipGeo = new THREE.ConeGeometry(0.0065, 0.014, 6);
+    const clipGeo = new THREE.BoxGeometry(0.015, 0.009, 0.009);
+    for (let li = 0; li < 16; li++) {
       const link = new THREE.Group();
-      link.position.set(0, li === 0 ? 0 : -0.036, 0);
+      link.position.set(li === 0 ? 0 : -0.003, li === 0 ? 0 : -0.015, 0);
       const shell = new THREE.Mesh(shellGeo, brass);
       shell.rotation.z = Math.PI / 2;
-      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.016, 0.016), steel);
-      tip.position.set(0.038, 0, 0);
+      const tip = new THREE.Mesh(tipGeo, copper);
+      tip.rotation.z = -Math.PI / 2;
+      tip.position.set(0.025, 0, 0);
       const clip = new THREE.Mesh(clipGeo, dark);
       link.add(shell, tip, clip);
       beltParent.add(link);
-      beltLinks.push({ group: link, ax: 0, vx: 0, az: 0, vz: 0 });
+      beltLinks.push({ group: link, ax: 0, vx: 0, az: 0, vz: 0, baseX: link.position.x, baseY: link.position.y });
       beltParent = link;
+    }
+
+    // Eller: sağ el arka kabzada, sol el üst taşıma kolunda (çift minigunda sol el kaldırılır)
+    const rArm = this.makeArm(false);
+    rArm.position.set(0.02, -0.18, 0.16);
+    rArm.rotation.set(0.18, -0.12, 0);
+    g.add(rArm);
+
+    let lArm = null;
+    if (!mirror) {
+      lArm = this.makeArm(true);
+      lArm.position.set(-0.04, 0.25, 0.02);
+      lArm.rotation.set(-0.15, 0.55, -0.35);
+      g.add(lArm);
     }
 
     g.add(barrels, shroud, flash, beltRoot);
     g.position.set(0.28, -0.23, -0.7);
     this.root.add(g);
-    return { g, barrels, flash, beltLinks };
+    return { g, barrels, flash, beltLinks, beltRoot, ammoBox, feedCover, lArm, rArm };
   }
 
   // Elde görünen modeller: yalnız seçili silah
@@ -266,12 +386,46 @@ export class HandWeapons {
 
   // Sağ el minigunu (tekli minigun ve çift minigunun sağ eli) + sol el minigunu (yalnız çift minigunda; sağın aynası)
   _buildMinigun() {
-    const r = this._makeMinigun();
+    const r = this._makeMinigun(false);
     this.minigunModel = r.g; this.barrels = r.barrels; this.minigunFlash = r.flash; this.minigunBelt1 = r.beltLinks;
-    const l = this._makeMinigun();
+    this.minigunBeltRoot1 = r.beltRoot; this.minigunBox1 = r.ammoBox; this.minigunCover1 = r.feedCover;
+    this.minigunLeftArm = r.lArm; this.minigunRightArm = r.rArm;
+    this.beltPhase1 = 0;
+
+    const l = this._makeMinigun(true);
     l.g.scale.x = -1;                       // ayna: iki silah simetrik durur
     l.g.visible = false;
     this.minigunModel2 = l.g; this.barrels2 = l.barrels; this.minigunFlash2 = l.flash; this.minigunBelt2 = l.beltLinks;
+    this.minigunBeltRoot2 = l.beltRoot; this.minigunBox2 = l.ammoBox; this.minigunCover2 = l.feedCover;
+    this.beltPhase2 = 0;
+  }
+
+  _attachCoreWeaponArms() {
+    // 0: Bazuka (Delici Roket) — İKİ EL
+    if (this.rocketModel) {
+      const rArm = this.makeArm(false);
+      rArm.position.set(0.015, -0.17, 0.04);
+      rArm.rotation.set(0.16, -0.14, 0);
+      const lArm = this.makeArm(true);
+      lArm.position.set(-0.02, -0.15, -0.32);
+      lArm.rotation.set(0.12, 0.44, -0.14);
+      this.rocketModel.add(rArm, lArm);
+    }
+    // 2: Işın Kılıcı — TEK EL (sağ el; kılıç dönerken gizlenir)
+    if (this.saberBody) {
+      const sArm = this.makeArm(false);
+      sArm.position.set(0.02, -0.02, 0.02);
+      sArm.rotation.set(1.25, -0.25, 0.2);
+      this.saberBody.add(sArm);
+      this.saberArm = sArm;
+    }
+    // 3 & 4: Bombalar — TEK EL (sağ el)
+    if (this.bombModel) {
+      const bArm = this.makeArm(false);
+      bArm.position.set(0.03, -0.08, 0.05);
+      bArm.rotation.set(0.22, -0.25, 0.1);
+      this.bombModel.add(bArm);
+    }
   }
 
   _buildSaber() {
@@ -482,46 +636,18 @@ export class HandWeapons {
     this.sniperShell.visible = false;
     this.root.add(this.sniperShell);
 
-    // Şarjör değiştirme animasyonu için tam kol (ceket kolu + gömlek manşeti + saat + doğal el & başparmak)
-    const skinMat = pbrMat(0xdfb292, 0.56, 0.04);
-    const jacketMat = pbrMat(0x334155, 0.62, 0.08);
-    const cuffMat = pbrMat(0xf1f5f9, 0.72, 0.02);
-    const watchMat = pbrMat(0x0f172a, 0.3, 0.65);
-    const makeArm = (isLeft = true) => {
-      const ag = new THREE.Group();
-      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.082, 0.115), skinMat);
-      const fingers = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.055, 0.055), skinMat);
-      fingers.position.set(isLeft ? 0.012 : -0.012, -0.015, -0.065);
-      const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.036, 0.068), skinMat);
-      thumb.position.set(isLeft ? 0.042 : -0.042, 0.028, -0.022);
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.054, 0.055, 10), cuffMat);
-      cuff.rotation.x = Math.PI / 2;
-      cuff.position.set(0, -0.01, 0.08);
-      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.076, 0.38, 10), jacketMat);
-      sleeve.rotation.x = Math.PI / 2;
-      sleeve.position.set(isLeft ? -0.04 : 0.04, -0.05, 0.28);
-      sleeve.rotation.z = isLeft ? -0.14 : 0.14;
-      ag.add(palm, fingers, thumb, cuff, sleeve);
-      if (isLeft) {
-        const watch = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.025, 10), watchMat);
-        watch.rotation.x = Math.PI / 2;
-        watch.position.set(0, -0.005, 0.06);
-        ag.add(watch);
-      }
-      return ag;
-    };
-
-    const handG = makeArm(true);
+    // Şarjör değiştirme animasyonu için tam kol
+    const handG = this.makeArm(true);
     handG.visible = false;
     this.root.add(handG);
     this.reloadHand = handG;
 
     // ── İKİ ELLİ TUTUŞ KOLLARI (Tabanca tek yerde birleşik çift el, Pompalı sürgü eli, AK-47 kundak eli) ──
     // Tabanca (5): sağ el kabzada, sol el parmakları sağ elin üstünü sıkıca sarar (ekranda belirgin iki elli tutuş)
-    const pRight = makeArm(false);
+    const pRight = this.makeArm(false);
     pRight.position.set(0.015, -0.055, 0.045);
     pRight.rotation.set(0.24, -0.24, 0);
-    const pLeftGrip = makeArm(true);
+    const pLeftGrip = this.makeArm(true);
     pLeftGrip.position.set(-0.025, -0.062, 0.032);
     pLeftGrip.rotation.set(0.26, 0.65, -0.14);
     this.gunModels[5].add(pRight, pLeftGrip);
@@ -530,10 +656,10 @@ export class HandWeapons {
     // Pompalı (6): hareketli kurma kolu + sağ dipçik eli + kurma koluna yapışık sol el + fırlayan büyük kırmızı kovan
     const pumpGroup = new THREE.Group();
     pumpGroup.add(B(0.088, 0.088, 0.28, walnut, 0, 0.01, -0.36));
-    const sRight = makeArm(false);
+    const sRight = this.makeArm(false);
     sRight.position.set(0.02, -0.06, 0.14);
     sRight.rotation.set(0.12, -0.14, 0);
-    const sLeft = makeArm(true);
+    const sLeft = this.makeArm(true);
     sLeft.position.set(-0.035, -0.02, -0.35);
     sLeft.rotation.set(0.10, 0.42, -0.15);
     pumpGroup.add(sLeft);
@@ -550,20 +676,20 @@ export class HandWeapons {
     this.root.add(this.shotgunShell);
 
     // AK-47 (7): sağ el kabzada + sol el ahşap el kundağında (şarjör değiştirirken sol el koluyla şarjörü söker)
-    const akRight = makeArm(false);
+    const akRight = this.makeArm(false);
     akRight.position.set(0.02, -0.12, 0.11);
     akRight.rotation.set(0.15, -0.14, 0);
-    const akLeft = makeArm(true);
+    const akLeft = this.makeArm(true);
     akLeft.position.set(-0.03, -0.01, -0.40);
     akLeft.rotation.set(0.10, 0.42, -0.15);
     this.gunModels[7].add(akRight, akLeft);
     this.akLeftArm = akLeft;
 
     // Sniper (8): sağ el + ön sol el desteği
-    const snRight = makeArm(false);
+    const snRight = this.makeArm(false);
     snRight.position.set(0.02, -0.08, 0.18);
     snRight.rotation.set(0.12, -0.12, 0);
-    const snLeft = makeArm(true);
+    const snLeft = this.makeArm(true);
     snLeft.position.set(-0.03, -0.02, -0.32);
     snLeft.rotation.set(0.10, 0.42, -0.15);
     this.gunModels[8].add(snRight, snLeft);
@@ -726,7 +852,9 @@ export class HandWeapons {
     // Minigun (1) ve çift minigun (9): basılı tutunca namlular dönmeye başlar, hızlanınca ateş eder.
     // Çift minigunda iki el de aynı hızda, aynı sesle ve aynı hasarla ateş eder (her el kendi mermisini atar).
     const mgOn = this.current === 1 || this.current === 9, dual = this.current === 9;
-    const targetSpin = mgOn && this.fireHeld ? 1 : 0;
+    const mgKind = dual ? 'dualminigun' : 'minigun';
+    const mgReloading = this.reloading && (this.reloading.kind === 'minigun' || this.reloading.kind === 'dualminigun');
+    const targetSpin = mgOn && this.fireHeld && !mgReloading && this.mag[mgKind] > 0 ? 1 : 0;
     this.spin += (targetSpin - this.spin) * Math.min(1, dt / (targetSpin ? MINIGUN_SPINUP : 0.6));
     this.barrelAngle += this.spin * 30 * dt;
     sound.updateMinigun(mgOn ? this.spin : 0);
@@ -735,22 +863,47 @@ export class HandWeapons {
     const mgX = dual ? 0.36 : 0.28;
     this.minigunModel.position.set(mgX + swayX, -0.23 - swayY - drop, -0.7 + this.kick * 0.05);
     this.minigunModel2.position.set(-mgX + swayX, -0.23 - swayY - drop, -0.7 + this.kick * 0.05);
-    this.minigunModel.rotation.z = (Math.random() - 0.5) * 0.01 * this.spin;
-    this.minigunModel2.rotation.z = (Math.random() - 0.5) * 0.01 * this.spin;
+    this.minigunModel.rotation.set(0, 0, (Math.random() - 0.5) * 0.01 * this.spin);
+    this.minigunModel2.rotation.set(0, 0, (Math.random() - 0.5) * 0.01 * this.spin);
+    if (this.minigunLeftArm) this.minigunLeftArm.visible = !dual && !mgReloading;
     if (mgOn) {
-      this._updateBeltPhysics(this.minigunBelt1, swayX, swayY, dt, 1);
-      if (dual) this._updateBeltPhysics(this.minigunBelt2, swayX, swayY, dt, -1);
+      this._updateBeltPhysics(this.minigunBelt1, swayX, swayY, dt, 1, this.beltPhase1, this.mag[mgKind]);
+      if (dual) this._updateBeltPhysics(this.minigunBelt2, swayX, swayY, dt, -1, this.beltPhase2, Math.ceil(this.mag[mgKind] / 2));
+      this._updateMinigunReloadAnim(dual, swayX, swayY, drop);
+    } else if (this.minigunCover1) {
+      this.minigunCover1.rotation.z = 0;
+      this.minigunCover2.rotation.z = 0;
+      this.minigunBox1.position.set(-0.17, -0.20, 0.04);
+      this.minigunBox2.position.set(-0.17, -0.20, 0.04);
     }
-    this.minigunFlash.visible = this.flashTimer > 0;
-    this.minigunFlash2.visible = dual && this.flashTimer > 0;
-    if (mgOn && this.fireHeld && this.spin > 0.85) {
-      this.shotTimer -= dt;
-      let guard = 0;
-      const gunSpec = dual ? GUNS.dualMinigun : GUNS.minigun;
-      while (this.shotTimer <= 0 && guard++ < 4) {
-        this.shotTimer += 1 / MINIGUN_RATE;
-        this._fireMinigunBullet(ctx, gunSpec, { x: dual ? 0.34 : 0.26, y: -0.27, z: -1.0 });
-        if (dual) this._fireMinigunBullet(ctx, gunSpec, { x: -0.34, y: -0.27, z: -1.0 });   // sol el (daha yüksek hasarlı)
+    this._updateMinigunShells(dt);
+    this.minigunFlash.visible = !mgReloading && this.flashTimer > 0;
+    this.minigunFlash2.visible = !mgReloading && dual && this.flashTimer > 0;
+    if (mgOn && !mgReloading && this.fireHeld && this.spin > 0.85) {
+      if (this.mag[mgKind] <= 0) {
+        this.reload();
+      } else {
+        this.shotTimer -= dt;
+        let guard = 0;
+        const gunSpec = dual ? GUNS.dualMinigun : GUNS.minigun;
+        while (this.shotTimer <= 0 && guard++ < 4 && this.mag[mgKind] > 0) {
+          this.shotTimer += 1 / MINIGUN_RATE;
+          this._fireMinigunBullet(ctx, gunSpec, { x: dual ? 0.34 : 0.26, y: -0.27, z: -1.0 });
+          this.beltPhase1 = (this.beltPhase1 + 1) % 1000;
+          this._ejectMinigunShell(this.minigunModel.position, false);
+          this.mag[mgKind]--;
+          if (dual && this.mag[mgKind] > 0) {
+            this._fireMinigunBullet(ctx, gunSpec, { x: -0.34, y: -0.27, z: -1.0 });
+            this.beltPhase2 = (this.beltPhase2 + 1) % 1000;
+            this._ejectMinigunShell(this.minigunModel2.position, true);
+            this.mag[mgKind]--;
+          }
+          this._ammoChanged();
+          if (this.mag[mgKind] <= 0) {
+            this.reload();
+            break;
+          }
+        }
       }
     } else {
       this.shotTimer = Math.min(this.shotTimer, 0);
@@ -815,6 +968,7 @@ export class HandWeapons {
     this.saberPivot.rotation.x = swingU > 0 ? -oy * 0.85 : 0;
     this.saberPivot.rotation.y = swingU > 0 ? ox * 0.25 : 0;
 
+    if (this.saberArm) this.saberArm.visible = !this.saberSpin;
     // Dönüş hasarı: bıçakların gerçek konumundan (iki bıçak da)
     this.spinHitT -= dt; this.spinGroundT -= dt;
     if (this.saberSpin) spinSpeed = this._spinDamage(dt);
@@ -930,8 +1084,9 @@ export class HandWeapons {
       const dh = this.voxelWorld.doors.rayHit(origin, dir, hit ? origin.distanceTo(hit) : o.range);
       if (dh) {
         this._spawnTracer(muzzle, dh.point);
-        this.voxelWorld.doors.damage(dh.door, o.carDmg);
-        if (this.particleSystem.createSpark) this.particleSystem.createSpark(dh.point);
+        const normal = dir.clone().negate();
+        this.voxelWorld.doors.damage(dh.door, o.carDmg, 'bullet', dh.point, normal);
+        if (dh.door.kind !== 'vault' && this.particleSystem.createSpark) this.particleSystem.createSpark(dh.point);
         this.flashTimer = 0.04; this.kick = Math.min(1, this.kick + 0.35);
         this.flashLight.position.copy(muzzle);
         this._shotSound(o);
@@ -1045,6 +1200,103 @@ export class HandWeapons {
     if (this.pistolLeftGrip) this.pistolLeftGrip.visible = true;
     if (this.akLeftArm) this.akLeftArm.visible = true;
     if (this.shotgunLeftArm) this.shotgunLeftArm.visible = true;
+    if (this.minigunCover1) this.minigunCover1.rotation.z = 0;
+    if (this.minigunCover2) this.minigunCover2.rotation.z = 0;
+    if (this.minigunBox1) this.minigunBox1.position.set(-0.17, -0.20, 0.04);
+    if (this.minigunBox2) this.minigunBox2.position.set(-0.17, -0.20, 0.04);
+    if (this.minigunBeltRoot1) this.minigunBeltRoot1.visible = true;
+    if (this.minigunBeltRoot2) this.minigunBeltRoot2.visible = true;
+  }
+
+  _updateMinigunReloadAnim(dual, swayX, swayY, drop) {
+    if (!this.reloading || (this.reloading.kind !== 'minigun' && this.reloading.kind !== 'dualminigun')) {
+      if (this.minigunCover1) this.minigunCover1.rotation.z = 0;
+      if (this.minigunCover2) this.minigunCover2.rotation.z = 0;
+      if (this.minigunBox1) this.minigunBox1.position.set(-0.17, -0.20, 0.04);
+      if (this.minigunBox2) this.minigunBox2.position.set(-0.17, -0.20, 0.04);
+      if (this.minigunBeltRoot1) this.minigunBeltRoot1.visible = true;
+      if (this.minigunBeltRoot2) this.minigunBeltRoot2.visible = true;
+      return;
+    }
+    const u = Math.max(0, Math.min(1, this.reloading.t / this.reloading.dur));
+    const g = this.minigunModel;
+    const tilt = Math.sin(u * Math.PI);
+    g.rotation.z += tilt * 0.24;
+    g.rotation.x += tilt * 0.10;
+    if (dual) {
+      this.minigunModel2.rotation.z -= tilt * 0.22;
+      this.minigunModel2.rotation.x += tilt * 0.10;
+    }
+
+    // Besleme kapağı animasyonu: açılır -> kutu değişir -> şerit sürülür -> çarp diye kapanır
+    let coverAng = 0;
+    if (u < 0.16) coverAng = lerp(0, -1.25, u / 0.16);
+    else if (u < 0.84) coverAng = -1.25;
+    else coverAng = lerp(-1.25, 0, Math.pow((u - 0.84) / 0.16, 0.45));
+    if (this.minigunCover1) this.minigunCover1.rotation.z = coverAng;
+    if (dual && this.minigunCover2) this.minigunCover2.rotation.z = coverAng;
+
+    // Eski mühimmat kutusunu çıkar, yenisini alttan tak
+    let boxY = -0.20, boxVis = true, beltVis = true;
+    if (u < 0.16) {
+      boxY = -0.20;
+    } else if (u < 0.38) {
+      const v = (u - 0.16) / 0.22;
+      boxY = -0.20 - v * 0.55;
+      beltVis = false;
+    } else if (u < 0.64) {
+      const v = (u - 0.38) / 0.26;
+      boxY = lerp(-0.72, -0.20, Math.min(1, v * 1.15));
+      beltVis = false;
+    } else if (u < 0.84) {
+      const v = (u - 0.64) / 0.20;
+      beltVis = true;
+      const showLinks = Math.ceil(v * this.minigunBelt1.length);
+      this.minigunBelt1.forEach((L, idx) => { L.group.visible = idx < showLinks; });
+      if (dual) this.minigunBelt2.forEach((L, idx) => { L.group.visible = idx < showLinks; });
+    }
+    this.minigunBox1.visible = boxVis;
+    this.minigunBox1.position.set(-0.17, boxY, 0.04);
+    this.minigunBeltRoot1.visible = beltVis;
+    if (dual) {
+      this.minigunBox2.visible = boxVis;
+      this.minigunBox2.position.set(-0.17, boxY, 0.04);
+      this.minigunBeltRoot2.visible = beltVis;
+    }
+
+    // Ses tetiklemeleri (birer kez)
+    if (u >= 0.60 && !this.reloading._latchPlayed) {
+      this.reloading._latchPlayed = true;
+      sound.playMinigunLatch && sound.playMinigunLatch();
+    }
+    if (u >= 0.94 && !this.reloading._slamPlayed) {
+      this.reloading._slamPlayed = true;
+      sound.playMagSlam && sound.playMagSlam();
+    }
+
+    // Sol el animasyonu (tekli minigunda)
+    if (!dual && this.reloadHand) {
+      this.reloadHand.visible = true;
+      let hx = -0.04, hy = 0.25, hz = 0.02;
+      if (u < 0.16) {
+        const v = u / 0.16;
+        hx = lerp(-0.04, -0.06, v); hy = lerp(0.25, 0.18 + Math.sin(v * Math.PI) * 0.06, v); hz = lerp(0.02, -0.02, v);
+      } else if (u < 0.38) {
+        const v = (u - 0.16) / 0.22;
+        hx = -0.17; hy = lerp(-0.20, -0.62, v); hz = 0.04;
+      } else if (u < 0.64) {
+        const v = (u - 0.38) / 0.26;
+        hx = -0.17; hy = lerp(-0.62, -0.20, v); hz = 0.04;
+      } else if (u < 0.84) {
+        const v = (u - 0.64) / 0.20;
+        hx = lerp(-0.17, -0.10, v); hy = lerp(-0.18, 0.05, v); hz = lerp(0.02, -0.02, v);
+      } else {
+        const v = (u - 0.84) / 0.16;
+        hx = lerp(-0.08, -0.04, v); hy = lerp(0.16, 0.25, v); hz = lerp(-0.02, 0.02, v);
+      }
+      this.reloadHand.position.set(hx, hy, hz).applyQuaternion(g.quaternion).add(g.position);
+      this.reloadHand.rotation.set(0.10, 0.48, -0.22);
+    }
   }
 
   _updateGunReloadAnim(g) {
@@ -1092,99 +1344,125 @@ export class HandWeapons {
     let hx = -0.26, hy = -0.40, hz = 0.08;
     if (kind === 'pistol') {
       const seatY = -0.20, seatZ = 0.066;
-      if (u < 0.14) {
-        const v = u / 0.14;
+      const peakX = -0.14, peakY = seatY + 0.42, peakZ = -0.02;
+      const catchX = -0.16, catchY = seatY + 0.24, catchZ = 0.01;
+      if (u < 0.10) {
+        const v = u / 0.10;
         hx = lerp(-0.15, 0, v); hy = lerp(-0.13, -0.11, v); hz = lerp(0.01, seatZ, v);
         this.pistolMag.position.set(0, seatY, seatZ);
         this.pistolMag.rotation.set(0, 0, 0);
         this.pistolMag.visible = true; this.pistolMagFresh.visible = false;
-      } else if (u < 0.28) {
-        const v = (u - 0.14) / 0.14;
-        const py = seatY - 0.10 * v;
+      } else if (u < 0.19) {
+        const v = (u - 0.10) / 0.09;
+        const py = seatY - 0.11 * v;
         this.pistolMag.position.set(0, py, seatZ);
         this.pistolMag.rotation.set(0, 0, 0);
         hx = -0.01; hy = py + 0.16; hz = seatZ;
-      } else if (u < 0.62) {
-        const v = (u - 0.28) / 0.34;
-        // Kameranın görüş açısında kalarak havaya minik dönen atış
-        const tossX = -0.15 * Math.sin(v * Math.PI);
-        const tossY = (seatY + 0.04) + Math.sin(v * Math.PI) * 0.34;
-        this.pistolMag.position.set(tossX, tossY, 0.0);
-        this.pistolMag.rotation.set(v * Math.PI * 3.0, 0, v * Math.PI * 0.5);
-        hx = -0.09; hy = -0.08; hz = 0.01;
-      } else if (u < 0.74) {
-        const v = (u - 0.62) / 0.12;
-        if (v < 0.75) {
-          this.pistolMag.visible = true; this.pistolMagFresh.visible = false;
-          const cy = lerp(seatY + 0.02, -0.14, v / 0.75);
-          const cx = lerp(-0.08, -0.16, v / 0.75);
-          this.pistolMag.position.set(cx, cy, lerp(0.02, 0.06, v / 0.75));
-          hx = cx; hy = cy + 0.08; hz = 0.03;
-        } else {
-          this.pistolMag.visible = false; this.pistolMagFresh.visible = true;
-          this.pistolMagFresh.position.set(-0.16, -0.14, 0.06);
-          hx = -0.16; hy = -0.12; hz = 0.04;
-        }
-      } else if (u < 0.88) {
-        const v = (u - 0.74) / 0.14;
+      } else if (u < 0.73) {
+        // Havada 1 saniye daha uzun dönen yüksek fırlatma yayı
+        const v = (u - 0.19) / 0.54;
+        const arc = Math.sin(v * Math.PI);
+        const tossX = lerp(-0.02, catchX, v) + (peakX - lerp(-0.02, catchX, 0.5)) * arc;
+        const tossY = lerp(seatY - 0.08, catchY, v) + arc * 0.34;
+        const tossZ = lerp(seatZ, catchZ, v) - arc * 0.06;
+        this.pistolMag.position.set(tossX, tossY, tossZ);
+        this.pistolMag.rotation.set(v * Math.PI * 6.0, v * Math.PI * 0.5, v * Math.PI * 2.0);
+        hx = lerp(-0.06, catchX - 0.02, Math.max(0, (v - 0.65) / 0.35));
+        hy = lerp(-0.14, catchY - 0.06, Math.max(0, (v - 0.65) / 0.35));
+        hz = lerp(0.02, catchZ, Math.max(0, (v - 0.65) / 0.35));
+      } else if (u < 0.83) {
+        // Havada el ile yakalama!
+        const v = (u - 0.73) / 0.10;
         this.pistolMag.visible = false; this.pistolMagFresh.visible = true;
-        hx = lerp(-0.16, 0, v); hy = lerp(-0.13, -0.14, v); hz = lerp(0.04, seatZ, v);
-        this.pistolMagFresh.position.set(hx, hy - 0.14, hz);
+        const cx = lerp(catchX, -0.12, v);
+        const cy = lerp(catchY, -0.18, v);
+        const cz = lerp(catchZ, 0.05, v);
+        this.pistolMagFresh.position.set(cx, cy - 0.06, cz);
+        this.pistolMagFresh.rotation.set(lerp(0.25, 0, v), 0, lerp(0.18, 0, v));
+        hx = cx; hy = cy; hz = cz;
+      } else if (u < 0.90) {
+        const v = (u - 0.83) / 0.07;
+        this.pistolMag.visible = false; this.pistolMagFresh.visible = true;
+        hx = lerp(-0.12, 0, v); hy = lerp(-0.18, -0.18, v); hz = lerp(0.05, seatZ, v);
+        this.pistolMagFresh.position.set(0 * v + (-0.12) * (1 - v), seatY - 0.13, lerp(0.05, seatZ, v));
         this.pistolMagFresh.rotation.set(0, 0, 0);
       } else {
-        const v = (u - 0.88) / 0.12;
+        // Çarp diye sert takma!
+        const v = (u - 0.90) / 0.10;
         this.pistolMag.visible = false; this.pistolMagFresh.visible = true;
-        const insY = lerp(seatY - 0.10, seatY, Math.min(1, v * 1.4));
+        const slam = Math.min(1, Math.pow(v * 1.65, 0.38));
+        const insY = lerp(seatY - 0.13, seatY, slam);
         this.pistolMagFresh.position.set(0, insY, seatZ);
-        if (v < 0.7) { hx = 0; hy = insY + 0.16; hz = seatZ; }
-        else { const d = (v - 0.7) / 0.3; hx = lerp(0, -0.04, d); hy = lerp(insY + 0.16, -0.06, d); hz = lerp(seatZ, 0.02, d); }
+        this.pistolMagFresh.rotation.set(0, 0, 0);
+        if (v >= 0.2 && !this.reloading._slamPlayed) {
+          this.reloading._slamPlayed = true;
+          sound.playMagSlam && sound.playMagSlam();
+        }
+        const jolt = Math.sin(Math.min(1, v * 1.4) * Math.PI);
+        g.position.y += jolt * 0.032;
+        g.rotation.x -= jolt * 0.12;
+        if (v < 0.65) { hx = 0; hy = insY + 0.15; hz = seatZ; }
+        else { const d = (v - 0.65) / 0.35; hx = lerp(0, -0.025, d); hy = lerp(insY + 0.15, -0.062, d); hz = lerp(seatZ, 0.032, d); }
       }
     } else {
       const seatY = -0.16, seatZ = -0.10;
       const grabX = 0, grabY = -0.22, grabZ = -0.08;
-      if (u < 0.14) {
-        const v = u / 0.14;
+      const catchX = -0.15, catchY = seatY + 0.24, catchZ = seatZ - 0.03;
+      if (u < 0.10) {
+        const v = u / 0.10;
         hx = lerp(-0.26, grabX, v); hy = lerp(-0.40, grabY, v); hz = lerp(0.10, grabZ, v);
         this.akMag.position.set(0, seatY, seatZ); this.akMag.rotation.set(0, 0, 0);
         this.akMag.visible = true; this.akMagFresh.visible = false;
-      } else if (u < 0.28) {
-        const v = (u - 0.14) / 0.14;
+      } else if (u < 0.19) {
+        const v = (u - 0.10) / 0.09;
         this.akMag.position.set(0, seatY - 0.15 * v, seatZ - 0.03 * v);
         this.akMag.rotation.set(-0.25 * v, 0, 0);
         hx = 0; hy = grabY - 0.15 * v; hz = grabZ - 0.03 * v;
-      } else if (u < 0.62) {
-        const v = (u - 0.28) / 0.34;
+      } else if (u < 0.73) {
+        // Havada 1 saniye daha uzun dönen yüksek fırlatma yayı
+        const v = (u - 0.19) / 0.54;
         const arc = Math.sin(v * Math.PI);
-        const mx = -0.15 * arc, my = (seatY - 0.14) + arc * 0.42, mz = seatZ - 0.05;
+        const mx = lerp(-0.02, catchX, v) - 0.06 * arc;
+        const my = lerp(seatY - 0.14, catchY, v) + arc * 0.44;
+        const mz = lerp(seatZ - 0.03, catchZ, v) - 0.04 * arc;
         this.akMag.position.set(mx, my, mz);
-        this.akMag.rotation.set(v * Math.PI * 3.0, 0, v * Math.PI * 0.45);
-        hx = -0.12; hy = grabY - 0.13; hz = grabZ - 0.02;
-      } else if (u < 0.74) {
-        const v = (u - 0.62) / 0.12;
-        if (v < 0.75) {
-          this.akMag.visible = true; this.akMagFresh.visible = false;
-          const k = v / 0.75;
-          this.akMag.position.set(lerp(-0.08, -0.24, k), lerp(seatY - 0.15, -0.44, k), lerp(seatZ - 0.03, 0.04, k));
-          hx = lerp(-0.08, -0.26, k); hy = lerp(grabY - 0.13, -0.44, k); hz = lerp(grabZ, 0.12, k);
-        } else {
-          this.akMag.visible = false; this.akMagFresh.visible = true;
-          this.akMagFresh.position.set(-0.24, -0.44, 0.04);
-          hx = -0.26; hy = -0.44; hz = 0.12;
-        }
-      } else if (u < 0.88) {
-        const v = (u - 0.74) / 0.14;
+        this.akMag.rotation.set(v * Math.PI * 6.0, v * Math.PI * 0.4, v * Math.PI * 2.0);
+        const reach = Math.max(0, (v - 0.65) / 0.35);
+        hx = lerp(-0.12, catchX - 0.02, reach);
+        hy = lerp(grabY - 0.16, catchY - 0.06, reach);
+        hz = lerp(grabZ, catchZ, reach);
+      } else if (u < 0.83) {
+        // Havada yakala!
+        const v = (u - 0.73) / 0.10;
         this.akMag.visible = false; this.akMagFresh.visible = true;
-        this.akMagFresh.position.set(lerp(-0.24, 0, v), lerp(-0.44, seatY - 0.15, v), lerp(0.04, seatZ - 0.03, v));
-        this.akMagFresh.rotation.set(0, 0, 0);
-        hx = lerp(-0.26, grabX, v); hy = lerp(-0.44, grabY - 0.15, v); hz = lerp(0.12, grabZ - 0.03, v);
+        const cx = lerp(catchX, -0.10, v);
+        const cy = lerp(catchY, seatY - 0.24, v);
+        const cz = lerp(catchZ, seatZ - 0.03, v);
+        this.akMagFresh.position.set(cx, cy, cz);
+        this.akMagFresh.rotation.set(lerp(0.28, -0.25, v), 0, lerp(0.18, 0, v));
+        hx = cx; hy = cy - 0.05; hz = cz + 0.02;
+      } else if (u < 0.90) {
+        const v = (u - 0.83) / 0.07;
+        this.akMag.visible = false; this.akMagFresh.visible = true;
+        this.akMagFresh.position.set(lerp(-0.10, 0, v), lerp(seatY - 0.24, seatY - 0.15, v), seatZ - 0.03);
+        this.akMagFresh.rotation.set(-0.25, 0, 0);
+        hx = lerp(-0.10, grabX, v); hy = lerp(seatY - 0.29, grabY - 0.15, v); hz = lerp(seatZ, grabZ - 0.03, v);
       } else {
-        const v = (u - 0.88) / 0.12;
+        // Çarp diye sert takma!
+        const v = (u - 0.90) / 0.10;
         this.akMag.visible = false; this.akMagFresh.visible = true;
-        const p = Math.min(1, v * 1.4);
+        const p = Math.min(1, Math.pow(v * 1.65, 0.38));
         this.akMagFresh.position.set(0, lerp(seatY - 0.15, seatY, p), lerp(seatZ - 0.03, seatZ, p));
         this.akMagFresh.rotation.set(lerp(-0.25, 0, p), 0, 0);
-        if (v < 0.7) { hx = grabX; hy = lerp(grabY - 0.15, grabY, p); hz = lerp(grabZ - 0.03, grabZ, p); }
-        else { const d = (v - 0.7) / 0.3; hx = lerp(grabX, -0.26, d); hy = lerp(grabY, -0.42, d); hz = lerp(grabZ, 0.12, d); }
+        if (v >= 0.2 && !this.reloading._slamPlayed) {
+          this.reloading._slamPlayed = true;
+          sound.playMagSlam && sound.playMagSlam();
+        }
+        const jolt = Math.sin(Math.min(1, v * 1.4) * Math.PI);
+        g.position.y += jolt * 0.035;
+        g.rotation.x -= jolt * 0.11;
+        if (v < 0.65) { hx = grabX; hy = lerp(grabY - 0.15, grabY, p); hz = lerp(grabZ - 0.03, grabZ, p); }
+        else { const d = (v - 0.65) / 0.35; hx = lerp(grabX, -0.03, d); hy = lerp(grabY, -0.01, d); hz = lerp(grabZ, -0.40, d); }
       }
     }
 
@@ -1262,23 +1540,28 @@ export class HandWeapons {
     }
   }
 
-  _updateBeltPhysics(links, swayX, swayY, dt, sign = 1) {
+  _updateBeltPhysics(links, swayX, swayY, dt, sign = 1, beltPhase = 0, magLeft = 100) {
     if (!links || !links.length) return;
     const dts = Math.min(dt, 0.04);
-    const fxZ = ((-this.mx * 0.028) - swayX * 16 + (this.spin * (Math.random() - 0.5) * 0.18)) * sign;
-    const fxX = (this.my * 0.020) - swayY * 12 + this.spin * 0.08;
+    const fxZ = ((-this.mx * 0.032) - swayX * 18 + (this.spin * (Math.random() - 0.5) * 0.22)) * sign;
+    const fxX = (this.my * 0.022) - swayY * 14 + this.spin * 0.10;
+    const isReloading = this.reloading && (this.reloading.kind === 'minigun' || this.reloading.kind === 'dualminigun');
+    const feedPulse = (beltPhase % 2) * 0.006;
     for (let i = 0; i < links.length; i++) {
       const L = links[i];
-      const w = 1 + i * 0.15;
+      if (!isReloading) L.group.visible = i < magLeft;
+      const w = 1 + i * 0.12;
       const azT = fxZ * w, axT = fxX * w;
-      L.vz += (azT - 26 * L.az) * dts;
-      L.vx += (axT - 26 * L.ax) * dts;
-      L.vz *= Math.exp(-5.5 * dts);
-      L.vx *= Math.exp(-5.5 * dts);
-      L.az = THREE.MathUtils.clamp(L.az + L.vz * dts, -0.42, 0.42);
-      L.ax = THREE.MathUtils.clamp(L.ax + L.vx * dts, -0.38, 0.38);
+      L.vz += (azT - 24 * L.az) * dts;
+      L.vx += (axT - 24 * L.ax) * dts;
+      L.vz *= Math.exp(-5.0 * dts);
+      L.vx *= Math.exp(-5.0 * dts);
+      L.az = THREE.MathUtils.clamp(L.az + L.vz * dts, -0.36, 0.36);
+      L.ax = THREE.MathUtils.clamp(L.ax + L.vx * dts, -0.32, 0.32);
       L.group.rotation.z = L.az;
       L.group.rotation.x = L.ax;
+      // Ateş edildikçe her mermi bir kademe yukarı tırmanıyormuş gibi titreşip kayar
+      L.group.position.y = L.baseY + (i > 0 ? feedPulse : 0);
     }
   }
 
@@ -1383,7 +1666,7 @@ export class HandWeapons {
       if (this.storyManager) this.storyManager.checkSphereHit(pt, SABER_RADIUS + 0.35);
       if (this.npcs) this.npcs.hitSphere(pt, SABER_RADIUS + 0.25);
       if (this.cars) this.cars.bladeHit(pt, SABER_RADIUS);       // ışın kılıcı arabayı (demir dahil) keser
-      this.voxelWorld.doors.hitSphere(pt, SABER_RADIUS, 4);        // ve kapıları
+      this.voxelWorld.doors.hitSphere(pt, SABER_RADIUS, 4, 'saber');        // ve kapıları
       const gy = this.voxelWorld.terrain.topYAt(pt.x, pt.z);
       if (pt.y <= gy + 0.3 && this.voxelWorld.terrain.topIntactAt(pt.x, pt.z)) {
         this.voxelWorld.breakGround(new THREE.Vector3(pt.x, gy, pt.z), 0.55, 50);
@@ -1452,7 +1735,7 @@ export class HandWeapons {
       if (this.storyManager) this.storyManager.checkSphereHit(c, SPIN_CUT_RADIUS + 0.35);
       if (this.npcs) this.npcs.hitSphere(c, SPIN_CUT_RADIUS + 0.3);
       if (this.cars) this.cars.bladeHit(c, SPIN_CUT_RADIUS + 0.3);
-      this.voxelWorld.doors.hitSphere(c, SPIN_CUT_RADIUS + 0.3, 4);
+      this.voxelWorld.doors.hitSphere(c, SPIN_CUT_RADIUS + 0.3, 4, 'saber');
       if (this.spinGroundT <= 0) {
         const gy = this.voxelWorld.terrain.topYAt(c.x, c.z);
         if (c.y <= gy + 0.3 && this.voxelWorld.terrain.topIntactAt(c.x, c.z)) {

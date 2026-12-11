@@ -39,13 +39,18 @@ export class BombManager {
     const t = this.voxelWorld.terrain;
 
     let prev = cam.position.clone(), pos = null;
-    for (let d = 0.4; d <= PLACE_REACH; d += VOXEL_SIZE * 0.5) {
+    const doorHit = this.voxelWorld.doors ? this.voxelWorld.doors.rayHit(cam.position, dir, PLACE_REACH) : null;
+    const maxPlaceD = doorHit ? doorHit.dist : PLACE_REACH;
+    for (let d = 0.4; d <= maxPlaceD; d += VOXEL_SIZE * 0.5) {
       const p = cam.position.clone().addScaledVector(dir, d);
       const key = `${Math.round(p.x / VOXEL_SIZE)},${Math.round((p.y - VOXEL_SIZE / 2) / VOXEL_SIZE)},${Math.round(p.z / VOXEL_SIZE)}`;
       const v = this.voxelWorld.voxels.get(key);
       const gy = t.topYAt(p.x, p.z);
       if ((v && v.active) || (p.y <= gy && t.topIntactAt(p.x, p.z))) { pos = prev.clone(); break; }
       prev = p;
+    }
+    if (!pos && doorHit) {
+      pos = doorHit.point.clone().addScaledVector(dir, -0.18);
     }
     if (!pos) { // boşluğa bakıyor: önüne, yere bırak
       const p = cam.position.clone().addScaledVector(dir, 2.2);

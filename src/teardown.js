@@ -132,6 +132,8 @@ export class VoxelWorld {
     this.terrain = new Terrain(scene, physicsWorld);
     this.doors = new DoorSystem(scene, this);   // bina kapıları (menteşeli) ve AVM otomatik kapıları
     this.decor = [];                            // voxel olmayan süs nesneleri (ör. köprü kabloları); seviye silinince kaldırılır
+    this.frostedBuildings = [];
+    this.glassWindows = [];
     this.collapse = new CollapseSystem(this);
     this.props = null;                          // tutulabilir eşyalar (props.js): patlama onları savurur
     this.bridge = null;                         // asma köprü sistemi (ipler, sallanma, kopma); seviye kurulumunda oluşur
@@ -727,7 +729,9 @@ export class VoxelWorld {
     // 2. MADDE: DEMİR - Çekiçle kırılamaz, biri kırmaya çalışırsa sadece demir sesi çıksın!
     if (hitMaterial.isIron || hitMaterial.canBreakWithHammer === false) {
       sound.playIronHit();
-      if (this.particleSystem?.createVoxelImpact) {
+      if (this.particleSystem?.createMetalSparks) {
+        this.particleSystem.createMetalSparks(hitPoint, null, 14);
+      } else if (this.particleSystem?.createVoxelImpact) {
         this.particleSystem.createVoxelImpact(hitPoint, null, hitMaterial, 6);
       }
       return { success: false, broken: false, material: hitMaterial, reason: 'iron' };
@@ -843,6 +847,9 @@ export class VoxelWorld {
         }
       }
       sound.playIronHit();
+      if (this.particleSystem?.createMetalSparks) {
+        this.particleSystem.createMetalSparks(hitPoint, null, 10);
+      }
     } else {
       // Tahta, tuğla ve beton: kurşun temiz bir delik açar ve harç tozu tüter
       const hardness = MATERIAL_HARDNESS[hitMaterial.id] || 1.0;
@@ -933,6 +940,7 @@ export class VoxelWorld {
 
     for (let dist = 0.5; dist <= maxRange; dist += step) {
       const pos = startPos.clone().addScaledVector(direction, dist);
+      if (this.doors) this.doors.hitSphere(pos, hitRadius + 0.4, 18, 'laser');
 
       const minIx = Math.floor((pos.x - hitRadius) / VOXEL_SIZE);
       const maxIx = Math.ceil((pos.x + hitRadius) / VOXEL_SIZE);
@@ -1114,5 +1122,7 @@ export class VoxelWorld {
     this.showcaseNPCs = [];
     this.lootSpawns = [];
     this.marketEntries = [];
+    this.frostedBuildings = [];
+    this.glassWindows = [];
   }
 }

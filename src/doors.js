@@ -184,8 +184,97 @@ export class DoorSystem {
     return d;
   }
 
+  // Ağır Banka Kasa Kapısı: sadece bomba, roket veya lazer ile kırılır; mermi/top/çekiç çarpınca sarı kıvılcım çıkarır.
+  addVaultDoor({ sx, sz, ax, az, width, height, y }) {
+    const root = new THREE.Group();
+    const th = 0.34;
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.86, roughness: 0.24 });
+    const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.78, roughness: 0.32 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.14 });
+    const goldWheelMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.88, roughness: 0.20 });
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+    // Ana kalın çelik kapı bloğu ve ağır çerçeve şeridi
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(width, height, th), steelMat);
+    slab.position.set(width / 2, height / 2, 0);
+    slab.castShadow = true;
+    slab.receiveShadow = true;
+    root.add(slab);
+
+    const rimTop = new THREE.Mesh(new THREE.BoxGeometry(width + 0.12, 0.14, th + 0.08), darkSteelMat);
+    rimTop.position.set(width / 2, height - 0.05, 0);
+    const rimBot = new THREE.Mesh(new THREE.BoxGeometry(width + 0.12, 0.12, th + 0.08), darkSteelMat);
+    rimBot.position.set(width / 2, 0.05, 0);
+    const rimL = new THREE.Mesh(new THREE.BoxGeometry(0.14, height, th + 0.08), darkSteelMat);
+    rimL.position.set(0.05, height / 2, 0);
+    const rimR = new THREE.Mesh(new THREE.BoxGeometry(0.14, height, th + 0.08), darkSteelMat);
+    rimR.position.set(width - 0.05, height / 2, 0);
+    root.add(rimTop, rimBot, rimL, rimR);
+
+    // Dış yüz ve iç yüz için dev çevirme çarkı (6 kollu), kilitleme sürgüleri ve dijital tuş takımı
+    for (const side of [-1, 1]) {
+      const faceZ = side * (th / 2 + 0.02);
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(width, height) * 0.28, Math.min(width, height) * 0.28, 0.05, 16), darkSteelMat);
+      plate.rotation.x = Math.PI / 2;
+      plate.position.set(width * 0.5, height * 0.52, faceZ);
+      root.add(plate);
+
+      const wheelRadius = Math.min(width, height) * 0.21;
+      const wheelRing = new THREE.Mesh(new THREE.TorusGeometry(wheelRadius, 0.032, 8, 18), chromeMat);
+      wheelRing.position.set(width * 0.5, height * 0.52, faceZ + side * 0.08);
+      root.add(wheelRing);
+
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.12, 12), goldWheelMat);
+      hub.rotation.x = Math.PI / 2;
+      hub.position.set(width * 0.5, height * 0.52, faceZ + side * 0.06);
+      root.add(hub);
+
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(wheelRadius * 1.9, 0.03, 0.03), chromeMat);
+        spoke.position.set(width * 0.5, height * 0.52, faceZ + side * 0.08);
+        spoke.rotation.z = ang;
+        root.add(spoke);
+      }
+
+      // Sağ ve sol kenarda kalın kilitleme silindir pistonları
+      for (const fy of [0.22, 0.42, 0.62, 0.82]) {
+        const boltL = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.18, 8), chromeMat);
+        boltL.rotation.z = Math.PI / 2;
+        boltL.position.set(0.14, height * fy, faceZ + side * 0.02);
+        const boltR = boltL.clone();
+        boltR.position.x = width - 0.14;
+        root.add(boltL, boltR);
+      }
+
+      // Dijital şifre paneli
+      const keypad = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.04), darkSteelMat);
+      keypad.position.set(width * 0.82, height * 0.54, faceZ + side * 0.02);
+      const screen = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.02), ledMat);
+      screen.position.set(width * 0.82, height * 0.62, faceZ + side * 0.04);
+      root.add(keypad, screen);
+    }
+
+    // Ağır menteşeler
+    for (const fy of [0.2, 0.5, 0.8]) {
+      const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.24, 10), darkSteelMat);
+      hinge.position.set(0.04, height * fy, th / 2 + 0.06);
+      root.add(hinge);
+    }
+
+    root.position.set(sx, y, sz);
+    root.rotation.y = -Math.atan2(az, ax);
+    this.group.add(root);
+    const d = { kind: 'vault', root, sx, sz, ax, az, width, height, y, thick: th, hp: 100, maxHp: 100, broken: false };
+    this.doors.push(d);
+    return d;
+  }
+
   // Kapı kanatlarının dünyadaki dikdörtgenleri: [başlangıç x, z, yön x, z, uzunluk, kalınlık]
   _rects(d, closed = false) {
+    if (d.kind === 'vault') {
+      return [[d.sx, d.sz, d.ax, d.az, d.width, d.thick || 0.34]];
+    }
     if (d.kind === 'hinged') {
       const c = Math.cos(d.angle), s = Math.sin(d.angle);
       const dx = d.ax * c + (-d.az) * s, dz = d.az * c + d.ax * s;
@@ -253,7 +342,8 @@ export class DoorSystem {
   }
 
   _near(d, x, z, pad) {
-    const cx = d.kind === 'sliding' ? d.sx : d.hx, cz = d.kind === 'sliding' ? d.sz : d.hz;
+    const cx = (d.kind === 'sliding' || d.kind === 'vault') ? d.sx : d.hx;
+    const cz = (d.kind === 'sliding' || d.kind === 'vault') ? d.sz : d.hz;
     return Math.hypot(x - cx, z - cz) <= d.width + pad + 0.8;
   }
 
@@ -327,30 +417,54 @@ export class DoorSystem {
   }
 
   // ── Hasar ──
-  damage(d, amt) {
-    if (d.broken) return;
+  damage(d, amt, source = 'generic', hitPoint = null, hitNormal = null) {
+    if (d.broken) return false;
+    if (d.kind === 'vault') {
+      const canBreach = source === 'explosion' || source === 'bomb' || source === 'rocket' ||
+                        source === 'nuke' || source === 'laser' || source === 'plasma' || source === 'melter';
+      const pt = hitPoint || new THREE.Vector3(d.sx + d.ax * d.width / 2, d.y + d.height / 2, d.sz + d.az * d.width / 2);
+      if (!canBreach) {
+        if (this.vw?.particleSystem?.createMetalSparks) {
+          this.vw.particleSystem.createMetalSparks(pt, hitNormal, 20);
+        }
+        sound.playIronHit && sound.playIronHit();
+        return false;
+      }
+      if ((source === 'laser' || source === 'plasma' || source === 'melter') && this.vw?.particleSystem?.createMetalSparks && Math.random() < 0.45) {
+        this.vw.particleSystem.createMetalSparks(pt, hitNormal, 10);
+      }
+    }
     d.hp -= amt;
     if (d.hp <= 0) this.breakDoor(d);
     else if (d.kind === 'hinged') d.vel += (Math.random() - 0.5) * 0.8;   // vurulan kapı titrer
+    return true;
   }
 
-  hitSphere(pt, r, amt) {
+  hitSphere(pt, r, amt, source = 'generic') {
     for (const d of this.doors) {
       if (d.broken || !this._near(d, pt.x, pt.z, r)) continue;
       if (pt.y < d.y - r || pt.y > d.y + d.height + r) continue;
-      for (const rc of this._rects(d)) if (this._rectDist(rc, pt.x, pt.z) < r) { this.damage(d, amt); break; }
+      for (const rc of this._rects(d)) {
+        if (this._rectDist(rc, pt.x, pt.z) < r) {
+          this.damage(d, amt, source, pt);
+          break;
+        }
+      }
     }
   }
 
-  // Patlama: yakındaki kapılar kırılır
+  // Patlama: yakındaki kapılar kırılır (kasa kapısı sadece patlama/lazerle kırılır)
   explode(center, radius) {
     for (const d of this.doors) {
       if (d.broken) continue;
-      const cx = (d.kind === 'sliding' ? d.sx : d.hx) + d.ax * d.width / 2;
-      const cz = (d.kind === 'sliding' ? d.sz : d.hz) + d.az * d.width / 2;
+      const cx = ((d.kind === 'sliding' || d.kind === 'vault') ? d.sx : d.hx) + d.ax * d.width / 2;
+      const cz = ((d.kind === 'sliding' || d.kind === 'vault') ? d.sz : d.hz) + d.az * d.width / 2;
       const dist = Math.hypot(cx - center.x, d.y + d.height / 2 - center.y, cz - center.z);
       const reach = radius + d.width / 2 + 1;
-      if (dist < reach) this.damage(d, 45 * (1 - dist / reach) + 8);
+      if (dist < reach) {
+        const dmg = d.kind === 'vault' ? (120 * (1 - dist / reach) + 30) : (45 * (1 - dist / reach) + 8);
+        this.damage(d, dmg, 'explosion', center);
+      }
     }
   }
 
@@ -361,10 +475,17 @@ export class DoorSystem {
     d.root.visible = false;
     const vw = this.vw;
     const rects = this._rects(d);
-    const color = d.color || (d.kind === 'hinged' ? 0x8a5a2b : d.gate ? 0x1f2328 : 0x7dd3fc);
+    const color = d.color || (d.kind === 'hinged' ? 0x8a5a2b : (d.gate || d.kind === 'vault') ? 0x334155 : 0x7dd3fc);
     const center = new THREE.Vector3();
     rects.forEach(r => center.add(new THREE.Vector3(r[0] + r[2] * r[4] / 2, d.y + d.height / 2, r[1] + r[3] * r[4] / 2)));
     center.multiplyScalar(1 / rects.length);
+    if (d.kind === 'vault') {
+      if (vw.particleSystem?.createMetalSparks) vw.particleSystem.createMetalSparks(center, null, 28);
+      if (vw.particleSystem?.createExplosion) vw.particleSystem.createExplosion(center, 3.5, 0xfacc15);
+      sound.playIronHit && sound.playIronHit();
+      sound.playExplosion && sound.playExplosion(0.9);
+      return;
+    }
     const n = d.cabinet || d.kind === 'drawer' ? 4 : d.kind === 'hinged' ? 7 : 12;
     for (let i = 0; i < n && vw.dynamicDebris.length < vw.maxDynamicDebris; i++) {
       const r = rects[i % rects.length], t = Math.random();
@@ -455,7 +576,7 @@ export class DoorSystem {
   // actors: [{x,y,z}] — otomatik kapıları açan oyuncu, yayalar ve araçlar
   update(dt, actors) {
     for (const d of this.doors) {
-      if (d.broken) continue;
+      if (d.broken || d.kind === 'vault') continue;
       if (d.kind === 'hinged' || d.kind === 'oven') {
         if (this.drag && this.drag.door === d) continue;                 // tutulurken fare belirler
         if (d.kind === 'hinged' && d.autoClose && (Math.abs(d.angle) > 0.015 || Math.abs(d.vel) > 0.03)) {

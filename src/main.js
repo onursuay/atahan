@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import confetti from 'canvas-confetti';
-import { Character, WORLD_BOUNDS } from './character.js';
+import { Character, WORLD_BOUNDS, FOOT_OFFSET_Y } from './character.js';
 import { WeaponSystem } from './weapons.js';
 import { LevelManager } from './levels.js';
 import { ParticleSystem } from './particles.js';
@@ -57,8 +57,8 @@ const cameraHeight = 3.2;
 const INTRO_TURN = 0;                         // doğrudan TV hizasında bakar
 const INTRO_PITCH0 = 1.45;                    // 90° aşağı koltuktan başlayıp yavaşça TV'ye doğrulur
 const INTRO_BASE_YAW = -Math.PI / 2;          // TV yönü (doğu, +x)
-const EYE_STAND = 1.25;                       // ayakta göz yüksekliği: mesh kökü ayağın 0.475 m üstünde → göz yerden ~1.73 m (gerçek insan boyu)
-const INTRO_SEAT_EYE = 0.85;                  // oturan karakterin göz yüksekliği (ayak seviyesinden, m)
+const EYE_STAND = 2.24;                       // ayakta göz yüksekliği: normal NPC'lerle (~2.5 m boy) aynı göz hizası
+const INTRO_SEAT_EYE = 1.25;                  // oturan karakterin göz yüksekliği (ayak seviyesinden, m)
 // 2 kat yavaş jenerik: Ekran önce siyah kalır, yavaş yavaş açılır ve yavaşça televizyona bakar
 const INTRO_T = { fadeStart: 0.4, fadeEnd: 3.6, lookStart: 0.6, lookEnd: 4.5, remoteDown: 3.8, end: 4.5 };
 let introActive = false, introPlayed = false, introT = 0, introWaiting = false;
@@ -564,7 +564,7 @@ function updateGame(dt) {
     if (cfg && character && character.body) {
       character.body.position.set(cfg.spawn.x, cfg.spawn.y, cfg.spawn.z);
       character.vel.set(0, 0, 0);
-      character.mesh.position.set(cfg.spawn.x, cfg.spawn.y - 0.525, cfg.spawn.z);
+      character.mesh.position.set(cfg.spawn.x, cfg.spawn.y - FOOT_OFFSET_Y, cfg.spawn.z);
     }
     if (sunLight) {
       const sx = Math.round(camera.position.x / 8) * 8, sz = Math.round(camera.position.z / 8) * 8;
@@ -613,7 +613,7 @@ function updateGame(dt) {
       const cfg = levelManager.levelConfigs[levelManager.currentLevelIndex];
       character.body.position.set(cfg.spawn.x, cfg.spawn.y, cfg.spawn.z);
       character.vel.set(0, 0, 0);
-      character.mesh.position.set(cfg.spawn.x, cfg.spawn.y - 0.525, cfg.spawn.z);
+      character.mesh.position.set(cfg.spawn.x, cfg.spawn.y - FOOT_OFFSET_Y, cfg.spawn.z);
     } else {
       character.update(dt, inputState, cameraYaw, cameraPitch);
     }
@@ -722,6 +722,21 @@ function updateGame(dt) {
   }
 
   updateCamera(dt);
+
+  // Dışarıdan buzlu/bulanık görünen cam gökdelen: içeri girince tamamen netleşir
+  if (voxelWorld && voxelWorld.frostedBuildings && voxelWorld.frostedBuildings.length) {
+    const cp = camera.position, pp = character.mesh.position;
+    for (const fb of voxelWorld.frostedBuildings) {
+      const b = fb.bounds;
+      const camIn = cp.x >= b.minX && cp.x <= b.maxX && cp.y >= b.minY && cp.y <= b.maxY && cp.z >= b.minZ && cp.z <= b.maxZ;
+      const plyIn = pp.x >= b.minX && pp.x <= b.maxX && pp.y >= b.minY && pp.y <= b.maxY && pp.z >= b.minZ && pp.z <= b.maxZ;
+      const targetOp = (camIn || plyIn) ? 0.0 : 0.88;
+      for (const m of fb.mats) {
+        m.opacity += (targetOp - m.opacity) * Math.min(1, dt * 8);
+      }
+      if (fb.group) fb.group.visible = fb.mats[0].opacity > 0.03;
+    }
+  }
 }
 
 // Elde tutulan TV kumandası (silah modelinin çizildiği ayrı sahnede; kamerayla birlikte durur)
@@ -776,7 +791,7 @@ function startMapByIndex(levelIndex) {
     const mm = document.getElementById('main-menu');
     if (mm) mm.style.display = 'none';
     try { sound.init(); } catch (e) {}
-    window._gameMode = 'freeroam';
+    window._gameMode = levelIndex === 3 ? 'story' : 'freeroam';
     window._octopusUnlocked = true;
     window._onlyOctopusMode = false;
 
@@ -785,11 +800,12 @@ function startMapByIndex(levelIndex) {
       const load = document.getElementById('mm-loading');
       if (maps) maps.style.display = 'none';
       if (load) load.style.display = 'flex';
-      const label = levelIndex === 0 ? 'BÜYÜK ŞEHİR YÜKLENİYOR...' : (levelIndex === 2 ? 'SERGİ HARİTASI YÜKLENİYOR...' : 'DENEY HARİTASI YÜKLENİYOR...');
+      const label = levelIndex === 0 ? 'BÜYÜK ŞEHİR YÜKLENİYOR...' : (levelIndex === 3 ? 'HİKAYE MODU (BÜYÜK ŞEHİR) YÜKLENİYOR...' : (levelIndex === 2 ? 'SERGİ HARİTASI YÜKLENİYOR...' : 'DENEY HARİTASI YÜKLENİYOR...'));
       setLoadingProgress(60, label, 'Binalar, yollar ve modeller hazırlanıyor...');
       setTimeout(() => {
         try {
           if (levelIndex === 0) introPlayed = false;
+          else introPlayed = true;
           loadLevel(levelIndex);
           buildLevelSelectButtons();
         } catch (err) { console.warn('Harita yükleme hatası:', err); }
@@ -802,7 +818,10 @@ function startMapByIndex(levelIndex) {
           document.body.classList.remove('intro');
           if (introFadeEl) introFadeEl.style.display = 'none';
           if (remoteModel) remoteModel.visible = false;
-          if (handWeapons && handWeapons.root) handWeapons.root.visible = true;
+          if (handWeapons && handWeapons.root) handWeapons.root.visible = levelIndex !== 3;
+          if (levelIndex === 3 && storyManager) {
+            storyManager.startStory();
+          }
         }
         try { if (document.pointerLockElement !== canvasContainer) lockPointer(); } catch (e) {}
       }, 40);
@@ -820,12 +839,15 @@ function startMapByIndex(levelIndex) {
       document.body.classList.remove('intro');
       if (introFadeEl) introFadeEl.style.display = 'none';
       if (remoteModel) remoteModel.visible = false;
-      if (handWeapons && handWeapons.root) handWeapons.root.visible = true;
+      if (handWeapons && handWeapons.root) handWeapons.root.visible = levelIndex !== 3;
       const cfg = levelManager.levelConfigs[levelManager.currentLevelIndex];
       try { placeOnGround(cfg.spawn.x, cfg.spawn.y, cfg.spawn.z); } catch (e) {}
       cameraYaw = cfg.spawn.yaw !== undefined ? cfg.spawn.yaw : 0;
       cameraPitch = cfg.spawn.pitch !== undefined ? cfg.spawn.pitch : 0.0;
       snapCamera = true;
+      if (levelIndex === 3 && storyManager) {
+        storyManager.startStory();
+      }
     }
     if (settingsManager) settingsManager.onLevelLoaded();
     try { if (document.pointerLockElement !== canvasContainer) lockPointer(); } catch (e) {}
@@ -844,7 +866,7 @@ function startIntro() {
     const menu = document.getElementById('main-menu') || document.createElement('div');
     const $ = (id) => menu.querySelector('#' + id);
     const sBtn = $('mm-settings'), bBtn = $('mm-back'), sndBtn = $('mm-sound'), sensInp = $('mm-sens'), pBtn = $('mm-play');
-    const mapsPanel = $('mm-maps'), mapExpBtn = $('mm-map-experiment'), mapCityBtn = $('mm-map-city'), mapShowBtn = $('mm-map-showcase'), mapsBackBtn = $('mm-maps-back');
+    const mapsPanel = $('mm-maps'), mapExpBtn = $('mm-map-experiment'), mapCityBtn = $('mm-map-city'), mapStoryBtn = $('mm-map-story'), mapShowBtn = $('mm-map-showcase'), mapsBackBtn = $('mm-maps-back');
 
     if (sBtn) sBtn.onclick = () => { $('mm-home').style.display = 'none'; $('mm-set').style.display = 'flex'; };
     if (bBtn) bBtn.onclick = () => { $('mm-set').style.display = 'none'; $('mm-home').style.display = 'flex'; };
@@ -862,10 +884,12 @@ function startIntro() {
     };
 
     if (mapCityBtn) mapCityBtn.onclick = () => startMapByIndex(0);
+    if (mapStoryBtn) mapStoryBtn.onclick = () => startMapByIndex(3);
     if (mapExpBtn) mapExpBtn.onclick = () => startMapByIndex(1);
     if (mapShowBtn) mapShowBtn.onclick = () => startMapByIndex(2);
 
     window.__startCity = () => startMapByIndex(0);
+    window.__startStory = () => startMapByIndex(3);
     window.__startExperiment = () => startMapByIndex(1);
     window.__startShowcase = () => startMapByIndex(2);
     introMenuEl = menu;
@@ -1192,10 +1216,23 @@ function loadLevel(index) {
   } catch(e){ console.warn('DayNight warn:', e); }
 
   // 9. Görev ve Hikaye Sistemi
-  enterFreeRoamStory(cfg);
+  if (cfg.isStoryMode && storyManager) {
+    window._gameMode = 'story';
+    introWaiting = false;
+    introActive = false;
+    introPlayed = true;
+    seated = false;
+    document.body.classList.remove('intro');
+    if (introFadeEl) introFadeEl.style.display = 'none';
+    if (remoteModel) remoteModel.visible = false;
+  } else {
+    window._gameMode = 'freeroam';
+    document.body.classList.remove('story-cinematic');
+    enterFreeRoamStory(cfg);
+  }
 
   try {
-    if (!introPlayed && cfg.title && cfg.title.includes('ŞEHİR')) startIntro();
+    if (!introPlayed && cfg.title && cfg.title.includes('ŞEHİR') && !cfg.isStoryMode) startIntro();
     else {
       introWaiting = false;
       introActive = false;
@@ -1229,6 +1266,9 @@ function switchMap(index) {
   setTimeout(() => {
     loadLevel(index);
     buildLevelSelectButtons();
+    if (index === 3 && storyManager) {
+      storyManager.startStory();
+    }
     setTimeout(() => {
       if (fade) {
         fade.style.opacity = '0';
@@ -1382,9 +1422,9 @@ function _updateCarjack(dt) {
       const step = Math.min(dist, spd * dt);
       pos.x += (dx / dist) * step;
       pos.z += (dz / dist) * step;
-      pos.y = (dp.y || car.pos.y) + 1.0;
+      pos.y = (dp.y || car.pos.y) + 1.16;
       const yaw = Math.atan2(dx, dz);
-      character.mesh.position.set(pos.x, pos.y - 0.525, pos.z);
+      character.mesh.position.set(pos.x, pos.y - FOOT_OFFSET_Y, pos.z);
       character.mesh.rotation.y = yaw;
       if (!firstPerson) cameraYaw = yaw + Math.PI;
       character.walkCycle += dt * 13;
@@ -1419,8 +1459,8 @@ function _updateCarjack(dt) {
     if (pivot) pivot.rotation.y = (1 - u) * 1.15;
     const tx = THREE.MathUtils.lerp(dp.x, car.pos.x, u);
     const tz = THREE.MathUtils.lerp(dp.z, car.pos.z, u);
-    pos.x = tx; pos.z = tz; pos.y = (car.pos.y || 0.5) + 1.0;
-    character.mesh.position.set(tx, pos.y - 0.525, tz);
+    pos.x = tx; pos.z = tz; pos.y = (car.pos.y || 0.5) + 1.16;
+    character.mesh.position.set(tx, pos.y - FOOT_OFFSET_Y, tz);
     if (u >= 0.55 && !cj.startedSound) {
       cj.startedSound = true;
       if (sound.playEngineStart) sound.playEngineStart();
@@ -1630,7 +1670,11 @@ function useHammer() {
     props.hitSphere(charPos.clone().addScaledVector(dir, 1.5), 0.75);
   }
   const dh = voxelWorld.doors.rayHit(camera.position, dir, HAMMER_REACH);
-  if (dh) { voxelWorld.doors.damage(dh.door, 5); screenShake = 0.08; sound.playWoodHit(); }
+  if (dh) {
+    const broke = voxelWorld.doors.damage(dh.door, 5, 'hammer', dh.point, dir.clone().negate());
+    screenShake = 0.08;
+    if (broke && dh.door.kind !== 'vault') sound.playWoodHit();
+  }
 
   for (let dist = 0.4; dist <= HAMMER_REACH; dist += VOXEL_SIZE * 0.4) {
     const checkPos = charPos.clone().addScaledVector(dir, dist);

@@ -367,12 +367,16 @@ export class NPCManager {
       shades.position.set(0, 1.4, 0.175);
       g.add(shades);
     }
-    if (rich) {
-      const shirtFront = new THREE.Mesh(boxGeo(0.14, 0.4, 0.02), mat(0xffffff)); shirtFront.position.set(0, 0.98, 0.115);
-      const tie = new THREE.Mesh(boxGeo(0.05, 0.3, 0.02), mat(0xb91c1c)); tie.position.set(0, 0.95, 0.126);
+    if (rich || o.fat) {
+      // Şişman patron göbeği & lüks takım elbise detayları
+      torso.scale.set(1.26, 1.0, 1.42);
+      const belly = new THREE.Mesh(boxGeo(0.48, 0.44, 0.16), mat(shirt));
+      belly.position.set(0, 0.88, 0.12);
+      const shirtFront = new THREE.Mesh(boxGeo(0.16, 0.42, 0.02), mat(0xffffff)); shirtFront.position.set(0, 0.96, 0.205);
+      const tie = new THREE.Mesh(boxGeo(0.055, 0.30, 0.02), mat(0xb91c1c)); tie.position.set(0, 0.94, 0.218);
       const shades = new THREE.Mesh(boxGeo(0.3, 0.07, 0.02), mat(0x050505)); shades.position.set(0, 1.4, 0.175);
       const watch = new THREE.Mesh(boxGeo(0.16, 0.05, 0.16), mat(0xfacc15)); watch.position.set(0, -0.42, 0); rArm.add(watch);
-      g.add(shirtFront, tie, shades);
+      g.add(belly, shirtFront, tie, shades);
     }
     if (style === 'doctor') {
       const steth = new THREE.Mesh(boxGeo(0.24, 0.28, 0.03), mat(0x1e293b)); steth.position.set(0, 0.95, 0.125); g.add(steth);
@@ -520,10 +524,22 @@ export class NPCManager {
     this.schoolChildren.push(rec);
   }
 
-  // Patron: siyah takımlı dev; rotada (yukarıdan aşağıya, sonra tersine) sürekli gezer. spec: { route: [{x,y,z}], name }
+  // Patron: siyah takımlı şişman patron; rotalı gezenler ve en üst katta sabit kalan penthouse patronu.
   _spawnBoss(spec) {
-    const body = spec.style ? this._makeBody(false, spec.style) : this._makeBody(true);      // style: 'guard' → devriye güvenliği; yoksa patron
+    const body = spec.style ? this._makeBody(false, spec.style, spec) : this._makeBody(true, null, spec);
     body.g.scale.setScalar(SCALE);
+    if (spec.stationary || !spec.route || !spec.route.length) {
+      const x = spec.x ?? 0, y = spec.y ?? 0.5, z = spec.z ?? 0, yaw = spec.yaw ?? 0;
+      body.g.position.set(x, y, z);
+      body.g.rotation.y = yaw;
+      this.scene.add(body.g);
+      this.npcs.push({
+        ...body, group: body.g, x, y, z, vy: 0, heading: yaw, turnTimer: 0, pause: 0, cycle: Math.random() * 6, grounded: true,
+        stationary: true, buildingId: spec.buildingId || null, doorPos: spec.doorPos || null,
+        respawn: () => this._spawnBoss(spec), value: spec.style === 'guard' ? 300 : 1200, boss: !spec.style, guard: spec.style === 'guard'
+      });
+      return;
+    }
     const p0 = spec.route[0];
     body.g.position.set(p0.x, p0.y, p0.z);
     this.scene.add(body.g);
@@ -830,6 +846,7 @@ export class NPCManager {
     this._updateRobberyCash(dt);
     this._updateLoot(dt);
     this._assignMarketVisits(dt);
+    this._updateGlassWindows(dt, playerPos);
 
     // Gece olduğunda şirket binalarındaki çalışanlar ellerinde kahverengi şirket çantasıyla sakin bir şekilde binayı boşaltır;
     // gündüz olduğunda (bina yıkılmadıysa) masalarına geri dönerler.
@@ -1931,7 +1948,16 @@ export class NPCManager {
     if (n.worker) {                                                    // çalışan: tahliyedeyse merdivenden inip kaçar, değilse yerinde çalışır
       if (n.evacPhase) { this._stepEvac(n, dt); return; }
       if (n.robberyTeller) { return; }
-      n.cycle += dt * (n.sit ? (n.watchTV ? 2.2 : 7) : 1.5);
+      n.cycle += dt * (n.sit ? (n.watchTV ? 2.2 : 6.5) : 1.8);
+      if (n.windowActionT && n.windowActionT > 0) {
+        n.windowActionT -= dt;
+        const wSwing = Math.sin(Math.min(1, n.windowActionT / 1.4) * Math.PI);
+        n.group.rotation.y = n.heading + (n.windowYaw != null ? (n.windowYaw - n.heading) * wSwing * 0.45 : 0);
+        n.rArm.rotation.x = -1.25 - wSwing * 0.55;
+        n.lArm.rotation.x = n.sit ? -1.1 : -0.3;
+        return;
+      }
+      n.group.rotation.y = n.heading;
       if (n.cook) { n.lArm.rotation.x = -0.9 + Math.sin(n.cycle * 1.1) * 0.45; n.rArm.rotation.x = -0.9 - Math.sin(n.cycle * 1.1 + 1.6) * 0.45; n.group.rotation.y = n.heading + Math.sin(n.cycle * 0.8) * 0.15; }   // mutfak tezgâhında kesip karıştırır
       else if (n.eat) { n.lArm.rotation.x = -1.1; n.rArm.rotation.x = -1.3 - 1.1 * Math.max(0, Math.sin(n.cycle * 0.3 + n.cycleOff)); }   // yemek yer: sağ elini ağzına götürür
       else if (n.watchTV) {
@@ -1940,8 +1966,32 @@ export class NPCManager {
         n.head.rotation.y = Math.sin(n.cycle * 0.35 + n.cycleOff) * 0.14;
         n.head.rotation.x = -0.05 + Math.sin(n.cycle * 0.6) * 0.04;
       }
-      else if (n.sit) { n.lArm.rotation.x = -1.15 + Math.sin(n.cycle) * 0.12; n.rArm.rotation.x = -1.15 + Math.sin(n.cycle + 2) * 0.12; }
-      else { n.lArm.rotation.x = Math.sin(n.cycle) * 0.08; n.rArm.rotation.x = -Math.sin(n.cycle) * 0.08; }
+      else if (n.coffeeBreak) {
+        // Kahve molasında çalışan: kahve yudumlama ve hafif sohbet jestleri
+        n.lArm.rotation.x = -0.55 + Math.sin(n.cycle * 0.8 + n.cycleOff) * 0.10;
+        n.rArm.rotation.x = -1.15 - Math.max(0, Math.sin(n.cycle * 0.55 + n.cycleOff)) * 0.45;
+        n.rArm.rotation.z = 0.08 + Math.sin(n.cycle * 0.7) * 0.06;
+        n.head.rotation.y = Math.sin(n.cycle * 0.45 + n.cycleOff) * 0.18;
+      }
+      else if (n.sit) {
+        // Ofis & şirket çalışanları: klavyede hafifçe yazı yazma ve fare kullanma hareketleri
+        const c = n.cycle + (n.cycleOff || 0);
+        n.lArm.rotation.x = -1.16 + Math.sin(c * 1.35) * 0.09 + Math.sin(c * 3.1) * 0.04;
+        n.rArm.rotation.x = -1.16 + Math.sin(c * 1.35 + 1.9) * 0.09 + Math.cos(c * 2.7) * 0.04;
+        n.lArm.rotation.z = -0.06 + Math.sin(c * 0.9) * 0.04;
+        n.rArm.rotation.z = 0.06 + Math.cos(c * 0.8) * 0.05;
+        n.head.rotation.y = Math.sin(c * 0.18) * 0.09;
+        n.head.rotation.x = -0.04 + Math.sin(c * 0.32) * 0.03;
+      }
+      else { n.lArm.rotation.x = Math.sin(n.cycle) * 0.10; n.rArm.rotation.x = -Math.sin(n.cycle) * 0.10; }
+      return;
+    }
+    if (n.stationary) {
+      n.cycle += dt * 1.4;
+      n.group.rotation.y = n.heading + Math.sin(n.cycle * 0.35) * 0.06;
+      n.lArm.rotation.x = -0.18 + Math.sin(n.cycle) * 0.06;
+      n.rArm.rotation.x = -0.22 + Math.cos(n.cycle * 0.9) * 0.08;
+      n.head.rotation.y = Math.sin(n.cycle * 0.5) * 0.12;
       return;
     }
     if (n.jackedOwner) {
@@ -2195,7 +2245,7 @@ export class NPCManager {
     this.lootItems.push({
       kind, mesh, x: pos.x, y: pos.y, z: pos.z,
       vx: v.x, vy: v.y, vz: v.z, value: Math.round(value || 100),
-      settled, rotY: mesh.rotation.y, collected: false, life: kind === 'wallet' || kind === 'money_bag' || kind === 'cash_stack' ? 90 : 9999
+      settled, rotY: mesh.rotation.y, collected: false, life: vel ? 90 : 999999
     });
   }
 
@@ -2258,6 +2308,38 @@ export class NPCManager {
         l.mesh.position.set(l.x, l.y, l.z);
         l.mesh.rotation.y = l.rotY;
       }
+    }
+  }
+
+  _updateGlassWindows(dt, playerPos) {
+    const wins = this.voxelWorld.glassWindows;
+    if (!wins || !wins.length) return;
+    const stepDt = Math.min(dt, 0.05);
+    for (const w of wins) {
+      w.timer -= dt;
+      if (w.timer <= 0) {
+        w.timer = 7 + Math.random() * 9;
+        w.target = w.target > 0.4 ? 0 : 0.85;
+        // O kattaki en yakın çalışan pencereyi açıp kapatıyormuş gibi kolunu uzatır
+        let best = null, bd = 14;
+        for (const n of this.npcs) {
+          if (!n.worker || n.evacPhase || n.floor !== w.floor) continue;
+          const d = Math.hypot(n.x - w.wx, n.z - w.wz);
+          if (d < bd) { bd = d; best = n; }
+        }
+        if (best) {
+          best.windowActionT = 1.35;
+          best.windowYaw = Math.atan2(w.wx - best.x, w.wz - best.z);
+        }
+        if (playerPos && Math.hypot(playerPos.x - w.wx, playerPos.y - w.wy, playerPos.z - w.wz) < 18) {
+          sound.playDoorSlide && sound.playDoorSlide();
+        }
+      }
+      // Sönümlü yay fiziği ile pürüzsüz cam açılma/kapanma hareketi
+      const acc = 28 * (w.target - w.open) - 6.5 * w.vel;
+      w.vel += acc * stepDt;
+      w.open = THREE.MathUtils.clamp(w.open + w.vel * stepDt, 0, 1.05);
+      if (w.sash) w.sash.rotation.x = -w.swingSign * w.open * 0.68;
     }
   }
 

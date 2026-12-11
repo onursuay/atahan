@@ -268,6 +268,7 @@ const UI_SPEC = {
     { type: 'preset' },
     { type: 'range', key: 'resolution', label: 'ÇÖZÜNÜRLÜK', min: 0.5, max: 2, step: 0.05, fmt: v => `${Math.round(v * 100)}%` },
     { type: 'range', key: 'drawDistance', label: 'GÖRÜŞ MESAFESİ', min: 80, max: 360, step: 10, fmt: v => `${v} m` },
+    { type: 'range', key: 'brightness', label: '☀️ PARLAKLIK', min: 0.5, max: 1.8, step: 0.05, fmt: v => `${Math.round(v * 100)}%` },
     { type: 'seg', key: 'fpsLimit', label: 'FPS LİMİTİ', opts: [[30, '30'], [60, '60'], [0, 'Sınırsız']] },
     { type: 'toggle', key: 'cinematicTone', label: '🎬 Sinematik Renk (HDR)' },
     { type: 'toggle', key: 'showFps', label: '📊 FPS Göstergesi' }
@@ -328,6 +329,7 @@ export class GraphicsSettings {
       ...PRESETS.normal,
       fpsLimit: 60,
       showFps: false,
+      brightness: 1.0,
       timeMode: 'day',
       autoCycle: false,
       season: 'summer',
@@ -393,10 +395,7 @@ export class GraphicsSettings {
     const style = document.createElement('style');
     style.id = 'cpm-settings-styles';
     style.textContent = `
-      body.story-cinematic #cpm-settings-btn,
-      body.story-cinematic #cpm-settings-panel { display: none !important; }
-
-      /* Sol en üst köşe: Car Parking tarzı minik ayarlar butonu (oyun açıkken ve menüde her zaman) */
+      /* Sol en üst köşe: Car Parking tarzı minik ayarlar butonu (oyun açıkken, hikaye modunda ve menüde her zaman) */
       #cpm-settings-btn {
         position: fixed; top: 12px; left: 12px; z-index: 100011;
         width: 40px; height: 40px; border-radius: 10px;
@@ -698,7 +697,10 @@ export class GraphicsSettings {
       case 'dynamicLights': this._applyDynamicLights(); break;
       case 'particles': this._applyParticles(); break;
       case 'clouds': this._applyClouds(); break;
-      case 'cinematicTone': this._applyToneMapping(); break;
+      case 'cinematicTone':
+      case 'brightness':
+        this._applyToneMapping();
+        break;
       case 'sunFlare': this._applyEnvironment(); break;
       case 'showFps': this.fpsBadgeEl.classList.toggle('show', !!val); break;
       case 'timeMode': this.state.autoCycle = false; this._applyEnvironment(); break;
@@ -841,9 +843,13 @@ export class GraphicsSettings {
     const { renderer } = this.ctx;
     if (!renderer) return;
     const prev = renderer.toneMapping;
+    const bright = Math.max(0.5, Math.min(1.8, Number(this.state.brightness) || 1.0));
     if (this.state.cinematicTone) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = this._getLightingTier() === 'veryHigh' ? 1.12 : 1.06;
+      renderer.toneMappingExposure = (this._getLightingTier() === 'veryHigh' ? 1.12 : 1.06) * bright;
+    } else if (Math.abs(bright - 1.0) > 0.01) {
+      renderer.toneMapping = THREE.LinearToneMapping;
+      renderer.toneMappingExposure = bright;
     } else {
       renderer.toneMapping = THREE.NoToneMapping;
       renderer.toneMappingExposure = 1.0;
@@ -1077,6 +1083,10 @@ export class GraphicsSettings {
     if (distInp) distInp.value = String(s.drawDistance);
     const distVal = p.querySelector('#cpm-val-drawDistance');
     if (distVal) distVal.textContent = `${s.drawDistance} m`;
+    const brightInp = p.querySelector('input[data-key="brightness"]');
+    if (brightInp) brightInp.value = String(s.brightness || 1.0);
+    const brightVal = p.querySelector('#cpm-val-brightness');
+    if (brightVal) brightVal.textContent = `${Math.round((s.brightness || 1.0) * 100)}%`;
     const npcInp = p.querySelector('input[data-key="npcCount"]');
     if (npcInp) npcInp.value = String(s.npcCount);
     const npcVal = p.querySelector('#cpm-val-npcCount');

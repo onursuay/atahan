@@ -286,6 +286,22 @@ class SoundEngine {
     return { cancel() {} };
   }
 
+  // Şarjör çarp diye takma klik sesi
+  playMagSlam() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._thump(now, 0.045, 0.22, 520, 180, 'triangle');
+    this._thump(now + 0.015, 0.03, 0.16, 1450, 720, 'square');
+    this.playNoise(0.035, 0.14, 2200);
+  }
+
+  playMinigunLatch() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._thump(now, 0.04, 0.18, 860, 340, 'square');
+    this.playNoise(0.03, 0.10, 2600);
+  }
+
   // Boş tetik sesi (Kullanıcı talebi: kaldırıldı)
   playDryFire() {}
 

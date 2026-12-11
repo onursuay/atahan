@@ -11,16 +11,16 @@ import {
   getTNTSideTexture
 } from './textures.js';
 
-// Tamamen Minecraft Tarzı Kübik Karakter (Steve / Voxel Demolitionist)
-// Fizik kutusunun yarı yüksekliği 1.0; bacak modelinin tabanı mesh orijininin 0.475 altında.
-// Mesh'i bu farkla yukarı kaydırınca ayak tabanı tam fizik kutusunun tabanına (zemine) oturur.
-const BODY_HALF_HEIGHT = 1.0;
-const LEG_BOTTOM_Y = -0.475;
-const FOOT_OFFSET_Y = BODY_HALF_HEIGHT + LEG_BOTTOM_Y;
+// Oyuncu boyu normal şehir NPC'leriyle (2.5 m) eşitlenmiştir.
+// Fizik kutusunun yarı yüksekliği 1.16; ayak tabanı mesh orijininin 0.107 m üstünde (ölçek 1.25x).
+const CHAR_SCALE = 1.25;
+const BODY_HALF_HEIGHT = 1.16;
+const FOOT_LOCAL_Y = 0.0855 * CHAR_SCALE;
+export const FOOT_OFFSET_Y = BODY_HALF_HEIGHT + FOOT_LOCAL_Y;
 
 // ── Voxel çarpışma ve su ayarları ──
 const HALF_W = 0.4;          // karakter yarı genişliği (x, z)
-const BODY_H = 2.0;          // çarpışma kutusu yüksekliği
+const BODY_H = 2.32;         // çarpışma kutusu yüksekliği (2.5 m'lik kapılardan rahat geçer)
 const EPS = 1e-4;
 const GRAVITY = 25;
 const MAX_FALL = 40;
@@ -143,8 +143,10 @@ export class Character {
     this._shoeMat   = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55, metalness: 0.08 });
     this._soleMat   = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65, metalness: 0.02 });
     this._beltMat   = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.5, metalness: 0.15 });
-    this._eyeWhite  = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
-    this._eyeDark   = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.20 });
+    this._eyeWhite  = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.18 });
+    this._eyeIris   = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.15 });
+    this._eyeDark   = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.12 });
+    this._blushMat  = new THREE.MeshStandardMaterial({ color: 0xe89088, roughness: 0.65 });
 
     // Cyborg mod malzemeleri (Yüksek Yansımalı Titanyum & Parlayan Neon Gözler)
     this._cyMetalMat  = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.20, metalness: 0.88 });
@@ -181,27 +183,50 @@ export class Character {
     neck.position.set(0, -0.30, 0);
     this.head.add(neck);
 
-    // Sade göz, burun, kulak ve kaşlar (3. şahısta doğal görünür)
-    const eyeScleraL = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), this._eyeWhite);
-    eyeScleraL.scale.set(1.2, 0.8, 0.55); eyeScleraL.position.set(-0.085, 0.02, 0.24);
-    const eyeScleraR = eyeScleraL.clone(); eyeScleraR.position.x = 0.085;
-    const pupilL = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), this._eyeDark);
-    pupilL.position.set(-0.085, 0.02, 0.258);
-    const pupilR = pupilL.clone(); pupilR.position.x = 0.085;
-    const pNose = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.10, 6), this._skinMat);
+    // İfade dolu güzel yüz detayları (sklera, mavi iris, göz bebeği, ışık parıltısı, kirpik hattı, kaş, burun, gülümseme, yanak)
+    const eyeScleraL = new THREE.Mesh(new THREE.SphereGeometry(0.044, 12, 10), this._eyeWhite);
+    eyeScleraL.scale.set(1.25, 0.92, 0.55); eyeScleraL.position.set(-0.088, 0.025, 0.242);
+    const eyeScleraR = eyeScleraL.clone(); eyeScleraR.position.x = 0.088;
+
+    const irisL = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), this._eyeIris);
+    irisL.scale.set(1.0, 1.0, 0.45); irisL.position.set(-0.086, 0.025, 0.256);
+    const irisR = irisL.clone(); irisR.position.x = 0.086;
+
+    const pupilL = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 8), this._eyeDark);
+    pupilL.scale.set(1.0, 1.0, 0.45); pupilL.position.set(-0.086, 0.025, 0.264);
+    const pupilR = pupilL.clone(); pupilR.position.x = 0.086;
+
+    const glintL = new THREE.Mesh(new THREE.SphereGeometry(0.007, 6, 6), this._eyeWhite);
+    glintL.position.set(-0.078, 0.033, 0.269);
+    const glintR = glintL.clone(); glintR.position.x = 0.094;
+
+    const lashMat = new THREE.MeshStandardMaterial({ color: 0x1e140e, roughness: 0.4 });
+    const lashL = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.014, 0.022), lashMat);
+    lashL.position.set(-0.088, 0.056, 0.255); lashL.rotation.z = 0.06;
+    const lashR = lashL.clone(); lashR.position.x = 0.088; lashR.rotation.z = -0.06;
+
+    const pNose = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.095, 8), this._skinMat);
     pNose.rotation.x = Math.PI * 0.4;
-    pNose.position.set(0, -0.03, 0.265);
-    const browMat = new THREE.MeshStandardMaterial({ color: 0x261810, roughness: 0.6 });
-    const pBrowL = new THREE.Mesh(new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.015, 0.075, 4, 6) : new THREE.BoxGeometry(0.09, 0.025, 0.02), browMat);
-    pBrowL.rotation.z = Math.PI / 2 - 0.06; pBrowL.position.set(-0.088, 0.085, 0.252);
-    const pBrowR = pBrowL.clone(); pBrowR.rotation.z = Math.PI / 2 + 0.06; pBrowR.position.x = 0.088;
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.018, 0.02), new THREE.MeshStandardMaterial({ color: 0x8f5646 }));
-    mouth.position.set(0, -0.125, 0.248);
+    pNose.position.set(0, -0.025, 0.268);
+    const browMat = new THREE.MeshStandardMaterial({ color: 0x261810, roughness: 0.55 });
+    const pBrowL = new THREE.Mesh(new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.014, 0.080, 4, 6) : new THREE.BoxGeometry(0.095, 0.024, 0.02), browMat);
+    pBrowL.rotation.z = Math.PI / 2 - 0.08; pBrowL.position.set(-0.090, 0.092, 0.254);
+    const pBrowR = pBrowL.clone(); pBrowR.rotation.z = Math.PI / 2 + 0.08; pBrowR.position.x = 0.090;
+
+    const lipMat = new THREE.MeshStandardMaterial({ color: 0xb45c52, roughness: 0.42 });
+    const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.011, 6, 12, Math.PI * 0.72), lipMat);
+    mouth.rotation.z = Math.PI * 1.14;
+    mouth.position.set(0, -0.095, 0.250);
+
+    const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), this._blushMat);
+    cheekL.scale.set(1.3, 0.65, 0.3); cheekL.position.set(-0.145, -0.045, 0.220);
+    const cheekR = cheekL.clone(); cheekR.position.x = 0.145;
+
     const pEarL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), this._skinMat);
     pEarL.scale.set(0.55, 1.15, 0.85); pEarL.position.set(-0.245, -0.01, 0);
     const pEarR = pEarL.clone(); pEarR.position.x = 0.245;
-    this.head.add(eyeScleraL, eyeScleraR, pupilL, pupilR, mouth);
-    this.faceDetails = [pNose, pBrowL, pBrowR, pEarL, pEarR, eyeScleraL, eyeScleraR, pupilL, pupilR, mouth];
+    this.head.add(eyeScleraL, eyeScleraR, irisL, irisR, pupilL, pupilR, glintL, glintR, lashL, lashR, mouth, cheekL, cheekR);
+    this.faceDetails = [pNose, pBrowL, pBrowR, pEarL, pEarR, eyeScleraL, eyeScleraR, irisL, irisR, pupilL, pupilR, glintL, glintR, lashL, lashR, mouth, cheekL, cheekR];
     this.head.add(pNose, pBrowL, pBrowR, pEarL, pEarR);
 
     // Cyborg Gözler (başlangıçta gizli)
@@ -373,6 +398,7 @@ export class Character {
     makeSneaker(this.rightLeg);
     this.mesh.add(this.rightLeg);
 
+    this.mesh.scale.setScalar(CHAR_SCALE);
     this.scene.add(this.mesh);
   }
 
@@ -392,6 +418,7 @@ export class Character {
       this._rightLegMesh.material = this._cyMetalMat;
       this._leftEye.visible  = !this.firstPerson;
       this._rightEye.visible = !this.firstPerson;
+      if (this.faceDetails) this.faceDetails.forEach(m => m.visible = false);
       this.pistolGroup.visible = false;
       this.laserGroup.visible  = true;
     } else {
@@ -406,6 +433,7 @@ export class Character {
       this._rightLegMesh.material = this._pantsMat;
       this._leftEye.visible  = false;
       this._rightEye.visible = false;
+      if (this.faceDetails) this.faceDetails.forEach(m => m.visible = !this.firstPerson);
       this.pistolGroup.visible = true;
       this.laserGroup.visible  = false;
     }
@@ -672,12 +700,11 @@ export class Character {
     this.rightLeg.visible = !on;
     this._leftEye.visible = !on && this.currentMode === 'cyborg';
     this._rightEye.visible = !on && this.currentMode === 'cyborg';
-    // Kaş, göz ve 3D burun üçüncü şahısta asla kadraja girmez
-    if (this.faceDetails) this.faceDetails.forEach(m => m.visible = false);
+    // Yüz detayları 3. şahısta görünür, 1. şahısta kadraja girmez
+    if (this.faceDetails) this.faceDetails.forEach(m => m.visible = !on && this.currentMode !== 'cyborg');
     // Kollar omuz hizasından biraz içeri ve öne alınır: aşağı bakınca ve çekiç savururken kadraja girer.
-    // Birinci şahısta göz gerçek insan boyuna (~1.73 m) indirildiği için omuzlar da aynı miktar (0.55 m) aşağıdadır.
-    this.leftArm.position.set(on ? -0.42 : -0.295, on ? 0.75 : 1.29, on ? 0.1 : 0);
-    this.rightArm.position.set(on ? 0.42 : 0.295, on ? 0.75 : 1.29, on ? 0.1 : 0);
+    this.leftArm.position.set(on ? -0.42 : -0.295, on ? 1.24 : 1.29, on ? 0.1 : 0);
+    this.rightArm.position.set(on ? 0.42 : 0.295, on ? 1.24 : 1.29, on ? 0.1 : 0);
   }
 
   // Lazer ışını görsel efekti (kırmızı çizgi)

@@ -109,7 +109,7 @@ function bank(f, theme) {
   f.b(mid, mid, d0 - 1, d0 - 1, H + 4, H + 4, P.GOLD);
   f.b(u0 - 2, u0 - 2, d0 - 3, d0 - 3, 1, 3, P.BLACK); f.b(u0 - 2, u0 - 2, d0 - 2, d0 - 2, 2, 3, P.LAMP_GREEN);
 
-  // İç: halı, gişeler, şirket ofis PC'leri (kasasız), şifreli duvar kasası, torba askısı
+  // İç: halı, ince gişe tezgahı, şirket ofis PC'leri (kasasız), şifreli duvar kasası, torba askısı
   const world = f.world, gb = f.box;
   f.b(mid - 2, mid + 1, d0 + 1, d1 - 10, 1, 1, P.ROOF);
   const gy = d1 - 12;
@@ -118,7 +118,6 @@ function bank(f, theme) {
     f.b(u, u + 2, gy, gy, 4, 6, P.GLASS);
     f.prop('office_pc', u + 1, gy + 1, 4, { yaw: f.yawOut() });
   }
-  f.b(u0 + 2, u1 - 2, gy - 1, gy - 1, 4, 4, T.accent);
 
   // Gişe arkasında duvara monte şifreli küçük kasa + para torba askılığı
   const safeU = u1 - 5, bagU = u0 + 5, rearD = gy + 4;
@@ -127,24 +126,48 @@ function bank(f, theme) {
   f.b(bagU - 1, bagU + 1, rearD, rearD, 1, 4, P.WOOD);
   f.b(bagU, bagU, rearD, rearD, 3, 3, P.GOLD);
 
-  // Dev Arka Kasa Odası (Vault): altın külçeleri, elmaslar ve Börü desteleriyle dolu büyük hazine odası
+  // Dev Arka Kasa Odası (Vault): ağır çelik kasa kapısı, altın külçeleri, elmaslar ve ağzına kadar para çantalarıyla dolu hazine odası
   const vd0 = d1 - 7, vd1 = d1 - 1;
   f.b(u0 + 3, u1 - 3, vd0, vd1, 1, 8, P.IRON);
   f.clr(u0 + 4, u1 - 4, vd0 + 1, vd1 - 1, 1, 7);
   f.b(u0 + 4, u1 - 4, vd0 + 1, vd1 - 1, 8, 8, P.LAMP);
-  // Büyük kasa kapısı ve altın çark
+  // Büyük çelik kasa kapısı ve altın çerçeve
   f.clr(mid - 2, mid + 1, vd0, vd0, 1, 6);
   f.b(mid - 3, mid - 3, vd0 - 1, vd0, 1, 7, P.GOLD);
   f.b(mid + 2, mid + 2, vd0 - 1, vd0, 1, 7, P.GOLD);
-  // Kasa içi altın külçe yığınları (voxel + toplanabilir 3B altın, elmas ve Börü desteleri)
-  f.b(u0 + 5, u0 + 8, vd0 + 2, vd1 - 2, 1, 2, P.GOLD);
-  f.b(u1 - 8, u1 - 5, vd0 + 2, vd1 - 2, 1, 2, P.GOLD);
+  {
+    const alongX = f.front === 'z1' || f.front === 'z2';
+    const a = f.map(mid - 2, vd0), c = f.map(mid + 1, vd0);
+    const width = 4 * 0.5 - 0.04, height = 6 * 0.5 - 0.04, y = 0.5;
+    if (alongX) {
+      world.doors.addVaultDoor({ sx: 0.5 * Math.min(a[0], c[0]) - 0.25 + 0.02, sz: 0.5 * a[1], ax: 1, az: 0, width, height, y });
+    } else {
+      world.doors.addVaultDoor({ sx: 0.5 * a[0], sz: 0.5 * Math.min(a[1], c[1]) - 0.25 + 0.02, ax: 0, az: 1, width, height, y });
+    }
+  }
+  // Kasa içi altın külçe yığınları, çelik kasa rafları ve ağzına kadar 16+ mini-küp para çantası, elmas, külçe ve deste
+  f.b(u0 + 4, u0 + 7, vd0 + 2, vd1 - 1, 1, 2, P.GOLD);
+  f.b(u1 - 7, u1 - 4, vd0 + 2, vd1 - 1, 1, 2, P.GOLD);
+  f.b(u0 + 9, u1 - 9, vd1 - 1, vd1 - 1, 1, 2, P.IRON);
   world.lootSpawns = world.lootSpawns || [];
-  for (let i = 0; i < 4; i++) {
-    const lu = u0 + 6 + i * 5, ld = vd0 + 3;
-    world.lootSpawns.push({ kind: 'gold_bar', x: f.wx(lu, ld), y: 0.55, z: f.wz(lu, ld), value: 350 });
-    world.lootSpawns.push({ kind: 'diamond', x: f.wx(lu + 1.5, ld + 1), y: 0.55, z: f.wz(lu + 1.5, ld + 1), value: 350 });
-    world.lootSpawns.push({ kind: 'cash_stack', x: f.wx(lu + 0.5, ld - 1), y: 0.55, z: f.wz(lu + 0.5, ld - 1), value: [150, 200, 250, 350][i % 4] });
+  // 16 adet ağzına kadar dolu para çantası (zemin + yığınların üstü)
+  const bagSpots = [
+    [u0 + 5, vd0 + 2, 1.52], [u0 + 6.5, vd0 + 3.2, 1.52], [u0 + 5.2, vd0 + 4.4, 1.52],
+    [u1 - 5, vd0 + 2, 1.52], [u1 - 6.5, vd0 + 3.2, 1.52], [u1 - 5.2, vd0 + 4.4, 1.52],
+    [u0 + 8.5, vd0 + 2.2, 0.52], [u0 + 10.2, vd0 + 2.4, 0.52], [u0 + 10.2, vd0 + 2.4, 1.16],
+    [mid - 2.2, vd0 + 3.2, 0.52], [mid + 0.2, vd0 + 3.4, 0.52], [mid + 2.2, vd0 + 3.0, 0.52],
+    [u1 - 9.8, vd0 + 2.5, 0.52], [u1 - 9.8, vd0 + 2.5, 1.16],
+    [mid - 1.2, vd1 - 1.2, 1.52], [mid + 1.2, vd1 - 1.2, 1.52]
+  ];
+  for (const [bu, bd, by] of bagSpots) {
+    world.lootSpawns.push({ kind: 'money_bag', x: f.wx(bu, bd), y: by, z: f.wz(bu, bd), value: 450 });
+  }
+  // Ekstra altın külçeleri, elmaslar ve Börü desteleri
+  for (let i = 0; i < 6; i++) {
+    const lu = u0 + 8 + i * 2.8;
+    world.lootSpawns.push({ kind: 'gold_bar', x: f.wx(lu, vd0 + 4.2), y: 0.55, z: f.wz(lu, vd0 + 4.2), value: 350 });
+    world.lootSpawns.push({ kind: 'diamond', x: f.wx(lu + 0.8, vd0 + 2.6), y: 0.55, z: f.wz(lu + 0.8, vd0 + 2.6), value: 350 });
+    world.lootSpawns.push({ kind: 'cash_stack', x: f.wx(lu + 0.3, vd0 + 1.6), y: 0.55, z: f.wz(lu + 0.3, vd0 + 1.6), value: [200, 250, 350][i % 3] });
   }
 
   // Bekleme sırası (oturaklar) ve sırada oturan vatandaş müşteriler

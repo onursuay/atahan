@@ -142,6 +142,35 @@ export class Arsenal {
     this.cryoShard = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), glow(0x67e8f9));
     this.cryoShard.position.set(0, 0, -0.65);
     this.models[19] = mk([cryoBody, this.cryoShard, B(0.07, 0.18, 0.09, dark, 0, -0.16, -0.08), B(0.15, 0.15, 0.04, glow(0x38bdf8), 0, 0, -0.45)], [0.26, -0.23, -0.5]);
+
+    // Tüm cephanelik silahlarına eller ekle (top/lazer/bazuka = 2 el; diğerleri = 1 el; ahtapot hariç)
+    if (this.hw && typeof this.hw.makeArm === 'function') {
+      const addHands = (id, twoHanded, rPos, lPos = null) => {
+        const mdl = this.models[id];
+        if (!mdl) return;
+        const rArm = this.hw.makeArm(false);
+        rArm.position.set(...rPos);
+        rArm.rotation.set(0.16, -0.14, 0);
+        mdl.add(rArm);
+        if (twoHanded && lPos) {
+          const lArm = this.hw.makeArm(true);
+          lArm.position.set(...lPos);
+          lArm.rotation.set(0.12, 0.42, -0.15);
+          mdl.add(lArm);
+        }
+      };
+      // İki elli silahlar: top silahları (10, 14, 19), lazer (17), bazuka/nuke (18)
+      addHands(10, true,  [0.02, -0.14, 0.02],  [-0.03, -0.08, -0.34]);
+      addHands(14, true,  [0.02, -0.15, -0.04], [-0.04, -0.10, -0.36]);
+      addHands(17, true,  [0.02, -0.14, 0.02],  [-0.03, -0.06, -0.34]);
+      addHands(18, true,  [0.02, -0.16, -0.04], [-0.04, -0.10, -0.38]);
+      addHands(19, true,  [0.02, -0.15, -0.06], [-0.03, -0.08, -0.36]);
+      // Tek elli silahlar: yıldırım (11), eritici (12), yer sarsıcı (13), testere diski (15)
+      addHands(11, false, [0.02, -0.15, 0.12]);
+      addHands(12, false, [0.02, -0.13, -0.08]);
+      addHands(13, false, [0.02, -0.18, 0.10]);
+      addHands(15, false, [0.02, -0.24, -0.18]);
+    }
   }
 
   _makeDisc(r) {
@@ -437,7 +466,7 @@ export class Arsenal {
       m.removed += vw.sweepCut(c, r, null);
       if (hw.cars) hw.cars.bladeHit(c, r);
       if (hw.npcs) hw.npcs.hitSphere(c, r + 0.4);
-      vw.doors.hitSphere(c, r, 3);
+      vw.doors.hitSphere(c, r, 3, 'melter');
       if (vw.bridge) vw.bridge.hitSphere(c, r);
       if (vw.terrain.isLand(c.x, c.z) && c.y < vw.terrain.topYAt(c.x, c.z) + r) vw.breakGround(new THREE.Vector3(c.x, vw.terrain.topYAt(c.x, c.z), c.z), Math.min(r, 1.4), 40);
     }
@@ -523,16 +552,53 @@ export class Arsenal {
     const steps = Math.max(1, Math.ceil(speed0 * dt / 0.4)), h = dt / steps;
     for (let i = 0; i < steps; i++) {
       b.pos.addScaledVector(b.vel, h);
+      // Kasa kapısı gibi kırılamayan metal bir engele çarparsa sektir ve sarı kıvılcım çıkar
+      const hitDoor = vw.doors ? vw.doors.doorAt(b.pos.x, b.pos.y, b.pos.z, 1.15) : null;
+      if (hitDoor && hitDoor.kind === 'vault') {
+        const nx0 = -hitDoor.az, nz0 = hitDoor.ax;
+        const side = (b.pos.x - hitDoor.sx) * nx0 + (b.pos.z - hitDoor.sz) * nz0 >= 0 ? 1 : -1;
+        const normal = new THREE.Vector3(nx0 * side, 0, nz0 * side);
+        const vn = b.vel.dot(normal);
+        if (vn < 0) {
+          b.vel.addScaledVector(normal, -1.68 * vn);
+          b.pos.addScaledVector(normal, 0.35);
+          b.bounces++;
+          if (hw.particleSystem?.createMetalSparks) {
+            hw.particleSystem.createMetalSparks(b.pos.clone().addScaledVector(normal, -0.8), normal, 26);
+          }
+          sound.playIronHit && sound.playIronHit();
+          sound.playWreckHit && sound.playWreckHit(0.8);
+          this._shake(0.28);
+        }
+        continue;
+      }
+
+      // Demir voksele çarpıyor mu kontrol et (sarı kıvılcım)
+      let hitIronVoxel = false;
+      const irx = Math.round(b.pos.x / S), iry = Math.round((b.pos.y - S / 2) / S), irz = Math.round(b.pos.z / S);
+      for (let dx = -2; dx <= 2 && !hitIronVoxel; dx++) {
+        for (let dy = -2; dy <= 2 && !hitIronVoxel; dy++) {
+          for (let dz = -2; dz <= 2 && !hitIronVoxel; dz++) {
+            const v = vw.voxels.get(`${irx + dx},${iry + dy},${irz + dz}`);
+            if (v && v.active && v.type?.isIron) hitIronVoxel = true;
+          }
+        }
+      }
+
       const stats = { cost: 0 };
       const n = vw.sweepCut(b.pos, 1.75, b.vel.clone().multiplyScalar(0.55), stats);   // 3.5 m'lik tünel: oda kesitini siler
       b.removed += n;
+      if (hitIronVoxel && n > 0 && hw.particleSystem?.createMetalSparks) {
+        hw.particleSystem.createMetalSparks(b.pos, b.vel.clone().negate().normalize(), 16);
+        sound.playIronHit && sound.playIronHit();
+      }
       b.burstT -= h;
       if (n >= 5 && b.vel.length() > 12 && b.burstT <= 0) { b.burstT = 0.2; b.removed += vw.explode(b.pos, 2.7, 80 + b.vel.length() * 3); this._shake(0.25); }   // duvarı çatlatan çarpma dalgası
       if (n > 0) { const sp = b.vel.length(); const k = clamp(stats.cost * 0.0035, 0, 0.22); b.vel.multiplyScalar(1 - k); if (sp > 6 && Math.random() < 0.3) sound.playWreckHit && sound.playWreckHit(clamp(sp / 30, 0.2, 1)); }
       const sp = b.vel.length();
       if (hw.cars) { hw.cars.bladeHit(b.pos, 1.3); if (sp > 10) hw.cars.hitSphere(b.pos, 1.6); }
       if (hw.npcs) hw.npcs.hitSphere(b.pos, 1.4);
-      vw.doors.hitSphere(b.pos, 1.5, 8);
+      vw.doors.hitSphere(b.pos, 1.5, 8, 'ball');
       if (vw.bridge) vw.bridge.hitSphere(b.pos, 1.3);
       if (hw.planes) hw.planes.hitSphere(b.pos, 1.8);
       // yer: sekme
@@ -720,7 +786,7 @@ export class Arsenal {
     if (hw.particleSystem.createSpark) hw.particleSystem.createSpark(hitP);
     if (hw.cars) hw.cars.bladeHit(hitP, 1.6);
     if (hw.npcs && tr.type === 'npc') hw.npcs.killNpc(tr.obj, hitP);
-    if (vw.doors) vw.doors.hitSphere(hitP, 1.6, 6);
+    if (vw.doors) vw.doors.hitSphere(hitP, 1.6, 22, 'laser');
     if (window._storyManager) { window._storyManager.checkBulletHit(m, dir, dist); window._storyManager.checkSphereHit(hitP, 2.4); }
     this._shake(0.04);
     if (Math.random() < 0.2) sound.playLaserShot && sound.playLaserShot();
@@ -757,7 +823,7 @@ export class Arsenal {
       if (hw.cars) hw.cars.hitSphere(hit, 12);
       if (hw.npcs) for (const npc of [...hw.npcs.npcs]) if (hit.distanceTo(new THREE.Vector3(npc.x, npc.y, npc.z)) < 16) hw.npcs.killNpc(npc, hit);
       if (window._storyManager) window._storyManager.checkSphereHit(hit, 16);
-      if (vw.doors) vw.doors.hitSphere(hit, 12, 50);
+      if (vw.doors) vw.doors.hitSphere(hit, 12, 160, 'explosion');
       sound.playTNTExplosion && sound.playTNTExplosion();
       this._shake(1.2);
       this._score(removed, 'NÜKLEER PATLAMA!');

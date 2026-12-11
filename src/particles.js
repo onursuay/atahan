@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 // Paylaşılan Geometriler: Her karede yüzlerce yeni BoxGeometry oluşturulup GC takılmasına yol açmasını engeller (0 Lag)
 const geoSpark = new THREE.BoxGeometry(0.06, 0.06, 0.06);
+const geoMetalSpark = new THREE.BoxGeometry(0.026, 0.026, 0.24);
+const geoMetalFlash = new THREE.BoxGeometry(0.18, 0.18, 0.18);
 const geoFountain = new THREE.BoxGeometry(0.1, 0.1, 0.1);
 const geoDust = new THREE.BoxGeometry(0.18, 0.18, 0.18);
 const geoSplash = new THREE.BoxGeometry(0.16, 0.16, 0.16);
@@ -33,6 +35,11 @@ const leafMats = leafColors.map(c => {
 const matDust = new THREE.MeshBasicMaterial({ color: 0x866043 });
 const matSpark1 = new THREE.MeshBasicMaterial({ color: 0xffe08a });
 const matSpark2 = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const metalSparkMats = [0xffe600, 0xffbe0b, 0xfff3b0, 0xff9500].map(c => {
+  const m = new THREE.MeshBasicMaterial({ color: c });
+  m.userData = { shared: true };
+  return m;
+});
 const matFountain1 = new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.85 });
 const matFountain2 = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.85 });
 const matSplash1 = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
@@ -339,6 +346,55 @@ export class ParticleSystem {
     }
   }
 
+  // Demir demire sürtünce/çarpınca çıkan parlak sarı kıvılcım şelalesi
+  createMetalSparks(position, normal = null, count = 18) {
+    if (!position || this.particles.length > this.maxParticles) return;
+    const n = normal ? normal.clone().normalize() : new THREE.Vector3(0, 1, 0);
+
+    // Anlık parlak sarı-beyaz sürtünme parlaması
+    const flashMat = new THREE.MeshBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 0.95 });
+    const flash = new THREE.Mesh(geoMetalFlash, flashMat);
+    flash.position.copy(position);
+    this.scene.add(flash);
+    this.particles.push({
+      mesh: flash,
+      velocity: new THREE.Vector3(0, 0, 0),
+      gravity: 0,
+      life: 0.08,
+      maxLife: 0.08,
+      growSpeed: 4.5,
+      fade: true
+    });
+
+    const nSparks = Math.min(count, Math.max(4, this.maxParticles - this.particles.length));
+    for (let i = 0; i < nSparks; i++) {
+      const m = metalSparkMats[i % metalSparkMats.length];
+      const mesh = new THREE.Mesh(geoMetalSpark, m);
+      mesh.position.set(
+        position.x + (Math.random() - 0.5) * 0.14,
+        position.y + (Math.random() - 0.5) * 0.14,
+        position.z + (Math.random() - 0.5) * 0.14
+      );
+      const sp = 5.5 + Math.random() * 10.5;
+      const vx = n.x * sp * 0.75 + (Math.random() - 0.5) * sp * 1.1;
+      const vy = n.y * sp * 0.6 + 1.2 + Math.random() * 5.2;
+      const vz = n.z * sp * 0.75 + (Math.random() - 0.5) * sp * 1.1;
+      const vel = new THREE.Vector3(vx, vy, vz);
+      mesh.lookAt(mesh.position.x + vel.x, mesh.position.y + vel.y, mesh.position.z + vel.z);
+      this.scene.add(mesh);
+      const life = 0.22 + Math.random() * 0.20;
+      this.particles.push({
+        mesh,
+        velocity: vel,
+        gravity: -22,
+        life,
+        maxLife: life,
+        scaleSpeed: -1.4,
+        alignToVel: true
+      });
+    }
+  }
+
   // Teardown Gerçekçi Voksel Kırılma ve Darbe Efekti:
   // Çekiç veya mermi değdiğinde malzemeye özel hızlı kıymıklar, toz bulutu ve moloz saçılması!
   createVoxelImpact(position, normal = null, matType = null, count = 8) {
@@ -518,6 +574,13 @@ export class ParticleSystem {
       // Hız ve yerçekimi
       p.velocity.y += p.gravity * dt;
       p.mesh.position.addScaledVector(p.velocity, dt);
+      if (p.alignToVel && p.velocity.lengthSq() > 0.01) {
+        p.mesh.lookAt(
+          p.mesh.position.x + p.velocity.x,
+          p.mesh.position.y + p.velocity.y,
+          p.mesh.position.z + p.velocity.z
+        );
+      }
 
       // Yaprak rüzgar salınımı (hafif süzülme ve havada dans)
       if (p.isLeaf) {
