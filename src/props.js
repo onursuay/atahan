@@ -666,6 +666,30 @@ const KINDS = {
     [0.48, 0.05, 0.32, 0, 0.13, 0, 0x4d7c0f],
     [0.06, 0.08, 0.04, 0, 0.08, 0.16, 0xfacc15],
     [0.18, 0.03, 0.02, 0, -0.02, 0.155, 0xfacc15]
+  ]) },
+
+  // Çorbacı plastik kase çorba (kase + sıcak mercimek çorbası + pul biber + plastik kaşık)
+  soup_bowl: { half: [0.14, 0.075, 0.14], tint: false, mass: 0.35, shatterColor: 0xfef3c7, geo: () => parts([
+    [0.18, 0.02, 0.18, 0, -0.06, 0, 0xf1f5f9],
+    [0.24, 0.09, 0.24, 0, -0.01, 0, 0xf8fafc],
+    [0.21, 0.035, 0.21, 0, 0.028, 0, 0xf59e0b],
+    [0.04, 0.015, 0.04, -0.02, 0.048, 0.01, 0xdc2626],
+    [0.04, 0.015, 0.04, 0.03, 0.048, -0.02, 0x16a34a],
+    [0.025, 0.02, 0.14, 0.08, 0.055, 0.02, 0xffffff]
+  ]) },
+
+  // Çarşı boş çöp / ezilmiş karton bardak-ambalaj
+  trash_cup: { half: [0.09, 0.07, 0.09], tint: true, mass: 0.12, shatterColor: 0x94a3b8, geo: () => parts([
+    [0.14, 0.08, 0.12, 0, -0.02, 0, 0xe2e8f0],
+    [0.11, 0.04, 0.10, 0.02, 0.03, -0.01, 0xef4444],
+    [0.03, 0.08, 0.03, -0.03, 0.03, 0.02, 0xf8fafc]
+  ]) },
+
+  // Kablosuz Kart / POS Ödeme Cihazı
+  pos_terminal: { half: [0.06, 0.03, 0.10], tint: false, mass: 0.25, shatterColor: 0x1e293b, geo: () => parts([
+    [0.10, 0.04, 0.18, 0, -0.005, 0, 0x111827],
+    [0.08, 0.015, 0.07, 0, 0.018, -0.04, 0x38bdf8],
+    [0.08, 0.012, 0.07, 0, 0.016, 0.04, 0x475569]
   ]) }
 };
 // Dışarıdan eşya yerleştirirken zemine oturtmak için: türün yarı yüksekliği (m)

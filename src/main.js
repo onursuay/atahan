@@ -29,6 +29,7 @@ import { CURRENCY_SHORT } from './currency.js';
 import { updateLiveScreens } from './luxury.js';
 import { initSplashScreen } from './splash.js';
 import { PhoneSystem } from './phone.js';
+import { DiningManager } from './dining.js';
 
 let scene, camera, renderer;
 let physicsWorld;
@@ -37,7 +38,7 @@ let settingsManager = null, dragLookActive = false, lightPool = null, snapCamera
 let cars, hp = 100, lastHitT = 0, invulnUntil = 0;
 let waterMesh = null, fakeOceanMesh = null;
 let planes, bombs, npcs, handWeapons, character, weaponSystem, levelManager, particleSystem, voxelWorld;
-let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null;
+let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, _lastFootStepIdx = 0;
 
 let currentScore = 0;
 let currentMoney = 0;
@@ -285,6 +286,14 @@ function init() {
     notify: showNotice,
     enterCar,
     exitCar
+  });
+  diningManager = new DiningManager({
+    scene, voxelWorld, npcs, props, character,
+    getMoney: () => currentMoney,
+    spendMoney,
+    healPlayer,
+    notify: showNotice,
+    lockPointer
   });
 
   levelManager = new LevelManager(voxelWorld);
@@ -627,8 +636,17 @@ function updateGame(dt) {
       character.body.position.set(cfg.spawn.x, cfg.spawn.y, cfg.spawn.z);
       character.vel.set(0, 0, 0);
       character.mesh.position.set(cfg.spawn.x, cfg.spawn.y - FOOT_OFFSET_Y, cfg.spawn.z);
+    } else if (diningManager && diningManager.isSeated()) {
+      for (const k in inputState) inputState[k] = false;
     } else {
       character.update(dt, inputState, cameraYaw, cameraPitch);
+      if (!seated && character.isGrounded && !character.inWater && Math.hypot(character.vel.x, character.vel.z) > 1.2) {
+        const stepIdx = Math.floor(character.walkCycle / Math.PI);
+        if (stepIdx !== _lastFootStepIdx) {
+          _lastFootStepIdx = stepIdx;
+          if (sound.playFootstep) sound.playFootstep();
+        }
+      }
     }
   }
   // Jenerik: kontroller kapalı; bitince oyuncu ilk hareketinde koltuktan kalkar (göz yüksekliği yükselir)
@@ -736,6 +754,8 @@ function updateGame(dt) {
   updateCamera(dt);
   updateLiveScreens(dt);
   if (phoneSystem) phoneSystem.update(dt);
+  if (diningManager) diningManager.update(dt);
+  if (cars && cars.setNightBoost) cars.setNightBoost(dayNight ? dayNight.d < 0.45 : false);
   if (voxelWorld && voxelWorld.bazaarManager) {
     voxelWorld.bazaarManager.update(dt, character.mesh.position, dayNight ? dayNight.d : 1);
   }
@@ -965,6 +985,15 @@ function endIntro() {
   cameraPitch = 0.0; cameraYaw = INTRO_BASE_YAW;
 }
 
+function _syncCarCameraClip() {
+  if (!camera) return;
+  const wantNear = (inCar && firstPerson) ? 0.06 : 0.35;
+  if (Math.abs(camera.near - wantNear) > 0.005) {
+    camera.near = wantNear;
+    camera.updateProjectionMatrix();
+  }
+}
+
 function _syncCarOccupantVis() {
   if (!inCar || !cars || !cars.driven) return;
   let shownOne = false;
@@ -972,6 +1001,9 @@ function _syncCarOccupantVis() {
     if (o.userData && o.userData.person) {
       if (!firstPerson && !shownOne && o.isGroup) { o.visible = true; shownOne = true; }
       else if (firstPerson) o.visible = false;
+    }
+    if (o.userData && o.userData.fpLegs) {
+      o.visible = !!(inCar && firstPerson);
     }
   });
 }
@@ -982,7 +1014,8 @@ function setFirstPerson(on) {
   character.setFirstPerson(on && !inCar);
   if (handWeapons) handWeapons.setFirstPerson(on && !inCar);
   _syncCarOccupantVis();
-  cameraPitch = on ? Math.min(cameraPitch, 1.3) : Math.max(-0.2, Math.min(0.9, cameraPitch));
+  _syncCarCameraClip();
+  cameraPitch = on ? Math.min(cameraPitch, 1.40) : Math.max(-0.2, Math.min(0.9, cameraPitch));
   const btn = document.getElementById('btn-camera');
   if (btn) btn.classList.toggle('active', on);
   if (settingsManager && settingsManager._syncUI) settingsManager._syncUI();
@@ -1001,12 +1034,12 @@ function updateCamera(dt) {
       c.lastHeadingDelta = 0;
     }
     if (firstPerson) {
-      // 1. Şahıs araç içi: koltuklar, direksiyon ve el freni görünür
-      const cab = c.g.userData.cabin || { seatX: c.T.seatX, seatZ: 0.32, eyeY: c.T.seatY + 0.12 };
+      // 1. Şahıs araç içi: baş tavan altında, direksiyon/siyah kolon/gösterge, bacak/ayak, pedal, koltuk ve vites net görünür
+      const cab = c.g.userData.cabin || { seatX: c.T.seatX, seatZ: -0.32, eyeY: c.T.seatY - 0.14 };
       const rightX = -c.fwd.z, rightZ = c.fwd.x;
-      const cx = c.pos.x + c.fwd.x * (cab.seatX + 0.04) + rightX * cab.seatZ;
-      const cy = c.pos.y + cab.eyeY + 0.06;
-      const cz = c.pos.z + c.fwd.z * (cab.seatX + 0.04) + rightZ * cab.seatZ;
+      const cx = c.pos.x + c.fwd.x * (cab.seatX - 0.04) + rightX * cab.seatZ;
+      const cy = c.pos.y + cab.eyeY;
+      const cz = c.pos.z + c.fwd.z * (cab.seatX - 0.04) + rightZ * cab.seatZ;
       camera.position.set(cx, cy, cz);
       const dirX = -Math.sin(cameraYaw) * Math.cos(cameraPitch);
       const dirY = -Math.sin(cameraPitch);
@@ -1137,6 +1170,9 @@ function loadLevel(index) {
   inCar = false;
   carjack = null;
   if (phoneSystem) { phoneSystem.taxiJob = null; phoneSystem.inTaxi = false; }
+  if (diningManager) diningManager.reset();
+  _lastFootStepIdx = 0;
+  _syncCarCameraClip();
   if (cars && cars.driven) cars.driven = null;
   try { weaponSystem.clear(); } catch(e){}
   try { bombs.clear(); } catch(e){}
@@ -1546,12 +1582,14 @@ function enterCar(car) {
   cameraYaw = -Math.PI / 2 - car.heading;
   if (firstPerson) cameraPitch = 0.08;
   _syncCarOccupantVis();
+  _syncCarCameraClip();
   document.getElementById('vitals').dataset.car = '1';
 }
 
 function exitCar() {
   const at = cars.exit();
   inCar = false;
+  _syncCarCameraClip();
   character.mesh.visible = true;
   character.setFirstPerson(firstPerson);
   handWeapons.setFirstPerson(firstPerson);
@@ -1621,8 +1659,9 @@ function updateCrosshair() {
     document.body.appendChild(promptEl);
   }
   const taxiTxt = phoneSystem ? phoneSystem.getPromptText() : '';
+  const seatHit = (!inCar && diningManager && character) ? diningManager.getSeatPrompt(character.mesh.position) : null;
   const bzItem = (!inCar && voxelWorld && voxelWorld.bazaarManager && character) ? voxelWorld.bazaarManager.getPrompt(character.mesh.position) : null;
-  const promptTxt = taxiTxt || (bzItem ? bzItem.label : '');
+  const promptTxt = taxiTxt || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '');
   promptEl.style.display = promptTxt ? 'block' : 'none';
   if (promptTxt) promptEl.innerText = promptTxt;
 
@@ -1827,6 +1866,11 @@ function setupEventListeners() {
     if (key === 'a' || e.code === 'KeyA') inputState.left = true;
     if (key === 'd' || e.code === 'KeyD') inputState.right = true;
     if (e.code === 'Space') {
+      if (diningManager && diningManager.isSeated()) {
+        if (!e.repeat) diningManager.standUp();
+        e.preventDefault();
+        return;
+      }
       // Karakter uçuş modundaysa, Space'e tekrar basıldığında uçmayı bırakır ve eski yürüme kontrollerine döner
       if (character && character.elementalFlight) {
         if (!e.repeat) {
@@ -1856,9 +1900,10 @@ function setupEventListeners() {
       e.preventDefault();
     }
 
-    // E tuşu: Taksi, Çarşı alışverişi, yerden para/cüzdan/altın/elmas alma, araca binme/inme veya çekiç vuruşu
+    // E tuşu: Taksi, Restoran sandalyesi, Çarşı alışverişi, yerden para/cüzdan/altın/elmas alma, araca binme/inme veya çekiç vuruşu
     if (key === 'e' || e.code === 'KeyE') {
       if (phoneSystem && phoneSystem.tryInteract()) return;
+      if (diningManager && diningManager.isSeated()) { diningManager.standUp(); return; }
       if (busManager && busManager.passengerState && busManager.passengerState.inBus) {
         busManager.exitBus();
         return;
@@ -1866,6 +1911,7 @@ function setupEventListeners() {
       if (busManager && busManager.handleUseKey()) return;
       if (inCar) exitCar();
       else {
+        if (diningManager && diningManager.trySit(character.mesh.position)) return;
         const bz = voxelWorld.bazaarManager ? voxelWorld.bazaarManager.getPrompt(character.mesh.position) : null;
         if (bz) {
           if (!spendMoney(bz.price)) {
@@ -1999,7 +2045,8 @@ function setupEventListeners() {
 
   canvasContainer.addEventListener('mousedown', (e) => {
     if (introActive) { endIntro(); return; }
-    if (e.target.closest && e.target.closest('.weapon-selector, #game-phone-shell, #game-phone-btn')) return; // menü/telefon tıklaması ateş etmez
+    if (diningManager && diningManager.isOrderMenuOpen()) return;
+    if (e.target.closest && e.target.closest('.weapon-selector, #game-phone-shell, #game-phone-btn, #dining-order-ui')) return; // menü/telefon/sipariş tıklaması ateş etmez
     // Canlı ayarlar menüsü açıkken ateş etme — arka planda sürükleyerek kamerayı çevirip gölgeleri/havayı incele!
     if (settingsManager && settingsManager.isOpen) {
       if (e.button === 0 || e.button === 2) dragLookActive = true;
@@ -2057,7 +2104,7 @@ function setupEventListeners() {
     cameraYaw -= e.movementX * sensitivity;
     cameraPitch += e.movementY * sensitivity;
     cameraPitch = firstPerson
-      ? Math.max(-1.3, Math.min(1.3, cameraPitch))
+      ? Math.max(-1.3, Math.min(1.40, cameraPitch))
       : Math.max(-0.2, Math.min(0.9, cameraPitch));
   });
 

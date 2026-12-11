@@ -33,11 +33,25 @@ export class CarManager {
     this.player = new THREE.Vector3(); this.hitCooldown = 0;
     this.driven = null;
     this.maxCars = CAR_COUNT;
+    this._baseMaxCars = CAR_COUNT;
+    this._nightBoost = false;
     this.frozen = false;
   }
 
   setMaxCars(n) {
-    this.maxCars = Math.max(1, Math.min(30, Math.round(n)));
+    this._baseMaxCars = Math.max(1, Math.min(26, Math.round(n)));
+    this._applyMaxCars();
+  }
+
+  setNightBoost(isNight) {
+    const next = !!isNight;
+    if (this._nightBoost === next) return;
+    this._nightBoost = next;
+    this._applyMaxCars();
+  }
+
+  _applyMaxCars() {
+    this.maxCars = Math.min(28, (this._baseMaxCars || CAR_COUNT) + (this._nightBoost ? 8 : 0));
     if (this.frozen || !this.edges || this.edges.length === 0) return;
     const isAI = c => c !== this.driven && !c.permanent && (c.state === 'drive' || c.state === 'bank_park');
     let ai = this.cars.filter(isAI);
@@ -802,14 +816,38 @@ export class CarManager {
     car.lastHeadingDelta = car.heading - prevHeading;
     car.fwd.set(Math.cos(car.heading), 0, Math.sin(car.heading));
 
-    // İç kabin animasyonu: direksiyon simidi ve el freni kolu
-    if (car.g.userData.steeringWheel) {
+    // İç kabin animasyonu: direksiyon simidi, el freni, vites kolu, 3 pedal, ayak & göstergeler
+    const ud = car.g.userData;
+    if (ud.steeringWheel) {
       const targetSW = -steer * 0.72;
-      car.g.userData.steeringWheel.rotation.z += (targetSW - car.g.userData.steeringWheel.rotation.z) * Math.min(1, dt * 12);
+      ud.steeringWheel.rotation.z += (targetSW - ud.steeringWheel.rotation.z) * Math.min(1, dt * 12);
     }
-    if (car.g.userData.handbrake) {
+    if (ud.handbrake) {
       const targetHB = input.jump ? 0.58 : 0.22;
-      car.g.userData.handbrake.rotation.z += (targetHB - car.g.userData.handbrake.rotation.z) * Math.min(1, dt * 14);
+      ud.handbrake.rotation.z += (targetHB - ud.handbrake.rotation.z) * Math.min(1, dt * 14);
+    }
+    if (ud.shifter) {
+      const gearZ = car.speed > 1.2 ? -0.22 : (car.speed < -0.5 ? 0.24 : 0.0);
+      ud.shifter.rotation.z += (gearZ - ud.shifter.rotation.z) * Math.min(1, dt * 10);
+    }
+    if (ud.pedals) {
+      const spdAbs = Math.abs(car.speed);
+      const shifting = (spdAbs > 5.5 && spdAbs < 7.2) || (spdAbs > 13.5 && spdAbs < 15.2) || (spdAbs > 21.5 && spdAbs < 23.2);
+      const gasDep = input.forward ? -0.34 : 0;
+      const brkDep = input.backward ? -0.32 : 0;
+      const cltDep = (shifting || (spdAbs < 1.5 && (input.forward || input.backward))) ? -0.30 : 0;
+      ud.pedals.gas.rotation.z += (gasDep - ud.pedals.gas.rotation.z) * Math.min(1, dt * 15);
+      ud.pedals.brake.rotation.z += (brkDep - ud.pedals.brake.rotation.z) * Math.min(1, dt * 15);
+      ud.pedals.clutch.rotation.z += (cltDep - ud.pedals.clutch.rotation.z) * Math.min(1, dt * 15);
+      if (ud.fpRightFoot) ud.fpRightFoot.rotation.z = 0.35 + (input.forward || input.backward ? -0.22 : 0);
+      if (ud.fpLeftFoot) ud.fpLeftFoot.rotation.z = 0.35 + (cltDep < -0.1 ? -0.22 : 0);
+    }
+    const spdNorm = Math.min(1, Math.abs(car.speed) / Math.max(12, maxSpeed));
+    if (ud.speedNeedle) ud.speedNeedle.rotation.z = 2.0 - spdNorm * 4.0;
+    if (ud.rpmNeedle) {
+      const gearFrac = ((Math.abs(car.speed) * 0.18) % 1);
+      const rpm = Math.min(1, (input.forward ? 0.25 : 0.10) + gearFrac * 0.72);
+      ud.rpmNeedle.rotation.z = 2.0 - rpm * 4.0;
     }
 
     // Çarpışma: ön/arka köşeler binaya, kara dışına ya da dik yamaca çarparsa durur

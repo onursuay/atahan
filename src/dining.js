@@ -1,0 +1,389 @@
+import * as THREE from 'three';
+import { sound } from './audio.js';
+
+export const DINING_MENUS = {
+  et_doner: [
+    { id: 'durum', label: '🌯 Et Döner Dürüm + Ayran', price: 120, propKind: 'doner_wrap', extraProp: 'ayran', heal: 30 },
+    { id: 'iskender', label: '🍽️ Tereyağlı İskender', price: 185, propKind: 'doner_plate', extraProp: 'ayran', heal: 40 },
+    { id: 'porsiyon', label: '🥩 Porsiyon Et Döner', price: 165, propKind: 'doner_plate', heal: 35 }
+  ],
+  tavuk_doner: [
+    { id: 'tdurum', label: '🌯 Tavuk Döner Dürüm + Ayran', price: 95, propKind: 'doner_wrap', extraProp: 'ayran', heal: 25 },
+    { id: 'tporsiyon', label: '🍽️ Porsiyon Tavuk Döner', price: 130, propKind: 'doner_plate', heal: 30 },
+    { id: 'tmenu', label: '🥤 Tavuk Döner + Kola', price: 115, propKind: 'doner_wrap', extraProp: 'cola', heal: 28 }
+  ],
+  corbaci: [
+    { id: 'mercimek', label: '🥣 Sıcak Mercimek Çorbası (Kase)', price: 75, propKind: 'soup_bowl', heal: 30 },
+    { id: 'ezogelin', label: '🥣 Ezogelin Çorbası (Kase)', price: 80, propKind: 'soup_bowl', heal: 32 },
+    { id: 'kelle', label: '🥣 İşkembe / Tuzlama (Kase)', price: 120, propKind: 'soup_bowl', heal: 40 }
+  ],
+  donatci: [
+    { id: 'd_choco', label: '🍩 Çikolatalı Donat + Kahve', price: 90, propKind: 'donut_choco', extraProp: 'coffee', heal: 22 },
+    { id: 'd_straw', label: '🍩 Çilekli Donat + Kahve', price: 90, propKind: 'donut_strawberry', extraProp: 'coffee', heal: 22 },
+    { id: 'd_ban', label: '🍩 Muzlu Donat', price: 65, propKind: 'donut_banana', heal: 16 }
+  ],
+  burger: [
+    { id: 'cb', label: '🍔 Çifte Burger Menü', price: 145, propKind: 'burger', extraProp: 'cola', heal: 35 },
+    { id: 'kg', label: '🍔 Klasik Hamburger', price: 105, propKind: 'burger', heal: 25 }
+  ],
+  kebap: [
+    { id: 'adana', label: '🍢 Adana Kebap + Ayran', price: 195, propKind: 'kebap_plate', extraProp: 'ayran', heal: 45 },
+    { id: 'lahmacun', label: '🫓 Sıcak Lahmacun (2 Adet)', price: 110, propKind: 'lahmacun', extraProp: 'ayran', heal: 30 }
+  ],
+  pizza: [
+    { id: 'kutu', label: '🍕 Karışık Pizza', price: 165, propKind: 'pizzabox', extraProp: 'cola', heal: 35 },
+    { id: 'dilim', label: '🍕 Sıcak Pizza Dilimi', price: 70, propKind: 'pizzaslice', heal: 20 }
+  ],
+  kahve: [
+    { id: 'latte', label: '☕ Türk Kahvesi & Lokum', price: 65, propKind: 'coffee', extraProp: 'donut_choco', heal: 20 },
+    { id: 'filtre', label: '☕ Sıcak Filtre Kahve', price: 55, propKind: 'coffee', heal: 15 }
+  ]
+};
+
+/**
+ * RESTORAN OTURMA, GARSON KUYRUĞU, SİPARİŞ & HESAP YÖNETİCİSİ:
+ *  • Et dönerci, tavuk dönerci, çorbacı, donatçı, hamburgerci, kebapçı, pizzacı ve kafelerdeki sandalyelere [E] ile oturulur.
+ *  • Mekandaki diğer masalar doluysa garson önce diğer müşterilerin siparişini götürür; müşteri az/yoksa hemen size gelir.
+ *  • Ekranda tıklanabilir sipariş menüsü açılır -> fare ile seçilen siparişi garson ustaya söyler -> usta hazırlar ->
+ *    garson getirir -> yersiniz ve tutar otomatik paranızdan düşülür.
+ */
+export class DiningManager {
+  constructor(ctx) {
+    this.ctx = ctx; // { scene, voxelWorld, npcs, props, character, getMoney, spendMoney, healPlayer, notify, lockPointer }
+    this.session = null;
+    this._waiters = new Map();
+    this._createDOM();
+  }
+
+  _createDOM() {
+    if (typeof document === 'undefined' || document.getElementById('dining-order-ui')) return;
+    const st = document.createElement('style');
+    st.textContent = `
+      #dining-status {
+        position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+        z-index: 100020; padding: 9px 18px; border-radius: 12px;
+        background: rgba(15, 23, 42, 0.90); border: 1px solid rgba(250, 204, 21, 0.55);
+        color: #fef08a; font: 700 13px system-ui, sans-serif;
+        display: none; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      }
+      #dining-order-ui {
+        position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+        z-index: 100025; width: 340px; max-width: 92vw;
+        background: rgba(9, 13, 22, 0.95); border: 2px solid #f59e0b; border-radius: 16px;
+        padding: 16px; color: #f8fafc; font-family: system-ui, sans-serif;
+        box-shadow: 0 20px 50px rgba(0,0,0,0.8); display: none; pointer-events: auto;
+      }
+      #dining-order-ui.open { display: block; }
+      .do-head { font-size: 14px; font-weight: 800; color: #fde047; margin-bottom: 4px; }
+      .do-sub { font-size: 12px; color: #cbd5e1; margin-bottom: 12px; }
+      .do-list { display: flex; flex-direction: column; gap: 8px; }
+      .do-item {
+        display: flex; justify-content: space-between; align-items: center;
+        background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.16);
+        border-radius: 10px; padding: 10px 12px; color: #fff; font: 700 13px system-ui, sans-serif;
+        cursor: pointer; text-align: left; transition: background 0.14s, transform 0.12s;
+      }
+      .do-item:hover { background: rgba(245, 158, 11, 0.25); transform: translateY(-1px); border-color: #fbbf24; }
+      .do-price { color: #fde047; font-weight: 800; }
+      .do-stand {
+        margin-top: 10px; width: 100%; padding: 8px; border-radius: 9px; border: none;
+        background: #334155; color: #e2e8f0; font: 700 12px system-ui, sans-serif; cursor: pointer;
+      }
+    `;
+    document.head.appendChild(st);
+
+    const status = document.createElement('div');
+    status.id = 'dining-status';
+    document.body.appendChild(status);
+
+    const modal = document.createElement('div');
+    modal.id = 'dining-order-ui';
+    document.body.appendChild(modal);
+  }
+
+  _setStatus(msg) {
+    const el = document.getElementById('dining-status');
+    if (!el) return;
+    el.style.display = msg ? 'block' : 'none';
+    if (msg) el.innerText = msg;
+  }
+
+  reset() {
+    this.session = null;
+    this._waiters.clear();
+    this._setStatus('');
+    this._closeOrderUI();
+  }
+
+  isSeated() {
+    return !!this.session;
+  }
+
+  isOrderMenuOpen() {
+    const el = document.getElementById('dining-order-ui');
+    return !!(el && el.classList.contains('open'));
+  }
+
+  getSeatPrompt(playerPos) {
+    if (this.session || !playerPos) return null;
+    const venues = this.ctx.voxelWorld?.diningVenues;
+    if (!venues || !venues.length) return null;
+    let best = null, bd = 2.6;
+    for (const v of venues) {
+      for (const tbl of v.tables || []) {
+        for (const seat of tbl.seats || []) {
+          const d = Math.hypot(playerPos.x - seat.x, playerPos.z - seat.z);
+          if (d < bd) {
+            bd = d;
+            best = { venue: v, table: tbl, seat, label: `[E] Sandalyeye Otur — ${v.name}` };
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  _ensureWaiter(venue) {
+    const existing = this._waiters.get(venue.id);
+    if (existing && !existing.dead) return existing;
+    const npcs = this.ctx.npcs;
+    if (!npcs) return null;
+    const body = npcs._makeBody(false, 'chef', { female: venue.femaleWaiter });
+    body.g.scale.setScalar(1.6);
+    const sp = venue.waiterSpawn || venue.counterPos;
+    body.g.position.set(sp.x, sp.y ?? 0.5, sp.z);
+    this.ctx.scene.add(body.g);
+
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.34), new THREE.MeshLambertMaterial({ color: 0x334155 }));
+    tray.position.set(0, -0.34, 0.28);
+    tray.visible = false;
+    body.rArm.add(tray);
+
+    const rec = {
+      ...body,
+      group: body.g,
+      x: sp.x, y: sp.y ?? 0.5, z: sp.z, vy: 0,
+      heading: 0, grounded: true, worker: true, sit: false, value: 80, tray
+    };
+    npcs.npcs.push(rec);
+    this._waiters.set(venue.id, rec);
+    return rec;
+  }
+
+  trySit(playerPos) {
+    const hit = this.getSeatPrompt(playerPos);
+    if (!hit) return false;
+    const { venue, table, seat } = hit;
+    const waiter = this._ensureWaiter(venue);
+    const otherBusy = (venue.tables || []).filter(t => t !== table && t.busyNPC);
+    const firstState = otherBusy.length >= 2 ? 'serving_others' : 'approaching';
+
+    this.session = {
+      venue,
+      table,
+      seat,
+      waiter,
+      state: firstState,
+      otherQueue: otherBusy.slice(0, 2),
+      timer: 0,
+      dish: null
+    };
+
+    const ch = this.ctx.character;
+    if (ch) {
+      const targetY = (seat.y ?? 0.5) + 0.35;
+      ch.resetPosition(seat.x, targetY, seat.z);
+      if (ch.vel) ch.vel.set(0, 0, 0);
+    }
+    this._setStatus(
+      firstState === 'serving_others'
+        ? '⏳ Mekan kalabalık — garson önce diğer müşterilerin siparişini götürüyor... ([E] Kalk)'
+        : '🚶 Garson masanıza geliyor... ([E] Kalk)'
+    );
+    return true;
+  }
+
+  standUp() {
+    if (!this.session) return;
+    if (this.session.waiter && this.session.waiter.tray) {
+      this.session.waiter.tray.visible = false;
+    }
+    this._closeOrderUI();
+    this._setStatus('');
+    this.session = null;
+    if (this.ctx.lockPointer) this.ctx.lockPointer();
+  }
+
+  _openOrderUI() {
+    const el = document.getElementById('dining-order-ui');
+    if (!el || !this.session) return;
+    if (document.pointerLockElement) {
+      try { document.exitPointerLock(); } catch (_) {}
+    }
+    const menu = DINING_MENUS[this.session.venue.type] || DINING_MENUS.et_doner;
+    el.innerHTML = `
+      <div class="do-head">👨‍🍳 ${this.session.venue.name} — Garson</div>
+      <div class="do-sub">"Hoş geldiniz! Hangisinden arzu edersiniz?" (Seçmek için tıkla)</div>
+      <div class="do-list">
+        ${menu.map((d, i) => `
+          <button class="do-item" data-idx="${i}">
+            <span>${d.label}</span>
+            <span class="do-price">${d.price} BR</span>
+          </button>
+        `).join('')}
+      </div>
+      <button class="do-stand" id="do-stand-btn">Masadan Kalk ([E])</button>
+    `;
+    el.querySelectorAll('.do-item').forEach(btn => {
+      btn.onclick = () => {
+        const d = menu[Number(btn.dataset.idx)];
+        this._pickDish(d);
+      };
+    });
+    const stBtn = el.querySelector('#do-stand-btn');
+    if (stBtn) stBtn.onclick = () => this.standUp();
+    el.classList.add('open');
+  }
+
+  _closeOrderUI() {
+    const el = document.getElementById('dining-order-ui');
+    if (el) el.classList.remove('open');
+  }
+
+  _pickDish(dish) {
+    if (!this.session || !dish) return;
+    const bal = this.ctx.getMoney ? this.ctx.getMoney() : 0;
+    if (bal < dish.price) {
+      if (this.ctx.notify) this.ctx.notify(`❌ Yetersiz Börü! (${dish.price} BR gerekli)`);
+      return;
+    }
+    this.session.dish = dish;
+    this.session.state = 'telling_chef';
+    this.session.timer = 0;
+    this._closeOrderUI();
+    this._setStatus(`🗣️ Garson ustaya siparişi iletiyor: ${dish.label}...`);
+    if (this.ctx.lockPointer) this.ctx.lockPointer();
+  }
+
+  _walkActorTo(actor, tx, tz, dt, speed = 3.1) {
+    if (!actor) return 0;
+    const dx = tx - actor.x, dz = tz - actor.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.7) {
+      actor.lLeg.rotation.x = 0;
+      actor.rLeg.rotation.x = 0;
+      return 0;
+    }
+    const step = Math.min(d, speed * dt);
+    actor.x += (dx / d) * step;
+    actor.z += (dz / d) * step;
+    actor.group.position.set(actor.x, actor.y, actor.z);
+    actor.group.rotation.y = Math.atan2(dx, dz);
+    const cyc = performance.now() * 0.008;
+    actor.lLeg.rotation.x = Math.sin(cyc) * 0.45;
+    actor.rLeg.rotation.x = -Math.sin(cyc) * 0.45;
+    return d;
+  }
+
+  update(dt) {
+    const s = this.session;
+    if (!s) return;
+
+    // Karakter sandalyede oturma konumunda sabit kalır
+    const ch = this.ctx.character;
+    if (ch) {
+      ch.body.position.set(s.seat.x, (s.seat.y ?? 0.5) + 0.55, s.seat.z);
+      ch.body.velocity.set(0, 0, 0);
+      ch.mesh.position.set(s.seat.x, (s.seat.y ?? 0.5) + 0.02, s.seat.z);
+    }
+
+    const w = s.waiter;
+    if (w && w.dead) {
+      this._setStatus('⚠️ Garson müsait değil — [E] ile kalkabilirsiniz.');
+      return;
+    }
+
+    if (s.state === 'serving_others') {
+      const targetTbl = s.otherQueue[0];
+      if (!targetTbl) {
+        s.state = 'approaching';
+        this._setStatus('🚶 Garson masanıza geliyor... ([E] Kalk)');
+        return;
+      }
+      if (w) {
+        if (w.tray) w.tray.visible = true;
+        const d = this._walkActorTo(w, targetTbl.x, targetTbl.z, dt, 3.2);
+        if (d <= 0.75) {
+          s.timer += dt;
+          w.rArm.rotation.x = -0.8;
+          if (s.timer > 1.2) {
+            s.timer = 0;
+            s.otherQueue.shift();
+          }
+        } else {
+          w.rArm.rotation.x = -0.7;
+        }
+      } else {
+        s.state = 'approaching';
+      }
+    } else if (s.state === 'approaching') {
+      if (!w) {
+        s.state = 'ordering';
+        this._openOrderUI();
+        return;
+      }
+      if (w.tray) w.tray.visible = false;
+      const d = this._walkActorTo(w, s.table.x, s.table.z, dt, 3.2);
+      w.rArm.rotation.x = 0;
+      if (d <= 0.95) {
+        s.state = 'ordering';
+        this._setStatus('📋 Siparişini fareyle seç!');
+        this._openOrderUI();
+      }
+    } else if (s.state === 'telling_chef') {
+      const cp = s.venue.counterPos;
+      const d = w ? this._walkActorTo(w, cp.x, cp.z, dt, 3.2) : 0;
+      if (d <= 0.8) {
+        s.state = 'cooking';
+        s.timer = 0;
+        this._setStatus(`🔥 Usta "${s.dish.label}" hazırlıyor...`);
+      }
+    } else if (s.state === 'cooking') {
+      s.timer += dt;
+      if (s.timer >= 2.6) {
+        s.state = 'delivering';
+        if (w && w.tray) w.tray.visible = true;
+        this._setStatus(`🍽️ Garson siparişinizi getiriyor...`);
+      }
+    } else if (s.state === 'delivering') {
+      const d = w ? this._walkActorTo(w, s.table.x, s.table.z, dt, 3.1) : 0;
+      if (w) w.rArm.rotation.x = -0.85;
+      if (d <= 0.95) {
+        if (w && w.tray) w.tray.visible = false;
+        if (w) w.rArm.rotation.x = 0;
+        if (this.ctx.props && s.dish) {
+          this.ctx.props.add(s.dish.propKind, s.table.x, (s.table.y ?? 0.5) + 0.65, s.table.z, { awake: true });
+          if (s.dish.extraProp) {
+            this.ctx.props.add(s.dish.extraProp, s.table.x + 0.24, (s.table.y ?? 0.5) + 0.65, s.table.z, { awake: true });
+          }
+        }
+        s.state = 'eating';
+        s.timer = 0;
+        this._setStatus(`😋 ${s.dish.label} yiyorsun...`);
+      }
+    } else if (s.state === 'eating') {
+      s.timer += dt;
+      if (s.timer >= 2.8) {
+        const price = s.dish ? s.dish.price : 0;
+        if (s.dish && s.dish.heal && this.ctx.healPlayer) this.ctx.healPlayer(s.dish.heal);
+        if (price > 0 && this.ctx.spendMoney) {
+          this.ctx.spendMoney(price);
+          sound.playMoneySpend();
+        }
+        if (this.ctx.notify) this.ctx.notify(`💳 Hesap ödendi: -${price} BR (${s.dish.label})`);
+        s.state = 'done';
+        this._setStatus(`✅ Hesap ödendi (-${price} BR) — Afiyet olsun! ([E] Kalk)`);
+      }
+    }
+  }
+}

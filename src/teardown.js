@@ -130,6 +130,7 @@ export class VoxelWorld {
     this.bazaarInteractables = [];
     this.taxiDepot = null;
     this.bazaarManager = null;
+    this.diningVenues = [];
     this.warSoldiers = [];
     this.collapse = new CollapseSystem(this);
     this.props = null;                          // tutulabilir eşyalar (props.js): patlama onları savurur
@@ -1127,6 +1128,7 @@ export class VoxelWorld {
     this.bazaarInteractables = [];
     this.taxiDepot = null;
     this.bazaarManager = null;
+    this.diningVenues = [];
     this.warSoldiers = [];
   }
 }

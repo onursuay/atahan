@@ -177,7 +177,7 @@ export class LevelManager {
         desc: 'Evimiz, sokaklar, AVM, okullar, polis merkezi, bankalar, dev asma köprü, havalimanı ve tepede zengin villa.',
         targetPercent: 70,
         spawn: { x: -110.25, y: 7.05, z: 19.75, yaw: 0, pitch: 0.0 },
-        bounds: { minX: -765, maxX: 550, minZ: -685, maxZ: 495, maxY: 165 },
+        bounds: { minX: -765, maxX: 580, minZ: -685, maxZ: 540, maxY: 165 },
         water: { x: 112.5, y: -0.15, z: 0 },
         features: {
           traffic: true,
@@ -247,7 +247,7 @@ export class LevelManager {
         isStoryMode: true,
         targetPercent: 70,
         spawn: { x: -110.25, y: 7.05, z: 19.75, yaw: 0, pitch: 0.0 },
-        bounds: { minX: -765, maxX: 550, minZ: -685, maxZ: 495, maxY: 165 },
+        bounds: { minX: -765, maxX: 580, minZ: -685, maxZ: 540, maxY: 165 },
         water: { x: 112.5, y: -0.15, z: 0 },
         features: {
           traffic: true,
@@ -333,7 +333,7 @@ export class LevelManager {
     w.fillBox(240, 0, -380, 290, 0, 380, PALETTE.CONCRETE);
     w.fillBox(321, 0, -380, 370, 0, 380, PALETTE.CONCRETE);
     w.fillBox(370, 0, -380, 428, 0, 380, PALETTE.CONCRETE);
-    w.fillBox(240, 0, 380, 428, 0, 504, PALETTE.CONCRETE);
+    w.fillBox(180, 0, 360, 444, 0, 536, PALETTE.CONCRETE);
 
     // Yollar: asfalt cityplan.js tanımından boyanır
     for (const r of ROADS) for (const sg of paintSegments(r)) w.fillBox(sg.x0, 0, sg.z0, sg.x1, 0, sg.z1, PALETTE.ASPHALT);

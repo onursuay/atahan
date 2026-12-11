@@ -51,12 +51,26 @@ export function zoneOfLocal(T, x, z) {
   return nz >= 0 ? 'left' : 'right';
 }
 
+// Kabinin içini dolu bir küple doldurmayan içi boş gövde yardımcısı (alt taban sacı + motor/bagaj + sol/sağ dış kapı duvarı)
+function addHollowBody(add, len, h, wid, yCenter, mat, cabX0, cabX1, floorMat = darkMat) {
+  add(box(len - 0.12, 0.08, wid - 0.08), floorMat, 0, yCenter - h * 0.5 + 0.04, 0, true);
+  const frontLen = len * 0.5 - cabX1;
+  if (frontLen > 0.12) add(box(frontLen, h, wid), mat, cabX1 + frontLen * 0.5, yCenter, 0);
+  const rearLen = cabX0 + len * 0.5;
+  if (rearLen > 0.12) add(box(rearLen, h, wid), mat, -len * 0.5 + rearLen * 0.5, yCenter, 0);
+  const wallLen = Math.max(0.6, cabX1 - cabX0 + 0.08);
+  const wallX = (cabX0 + cabX1) * 0.5;
+  for (const sz of [-1, 1]) {
+    add(box(wallLen, h, 0.09), mat, wallX, yCenter, sz * (wid * 0.5 - 0.045));
+  }
+}
+
 // Tipe özel gövde parçaları. add(geo, material, x, y, z) bölgeye atanacak panel ekler.
 const BODY = {
   sport(add, T, body) {
     const chrome = lam(0x94a3b8), engineRed = lam(0xdc2626), carbon = lam(0x1e293b);
-    // Ana alçak gövde ve kaslı çamurluk omuzları
-    add(box(T.len - 0.12, 0.44, T.wid - 0.08), body, 0, 0.48, 0);
+    // İçi boş ana gövde + kaslı çamurluk omuzları
+    addHollowBody(add, T.len - 0.12, 0.44, T.wid - 0.08, 0.48, body, -0.82, 0.62);
     for (const sz of [-1, 1]) {
       add(box(1.25, 0.46, 0.12), body, 1.32, 0.52, sz * (T.wid / 2 - 0.03));   // ön kaslı çamurluklar
       add(box(1.45, 0.50, 0.14), body, -1.25, 0.55, sz * (T.wid / 2 - 0.02));  // arka geniş çamurluklar
@@ -106,8 +120,8 @@ const BODY = {
   bvm(add, T, body, color) {
     const chrome = lam(0x94a3b8), carbon = lam(0x1e293b), dark = darkMat;
     const bvmBlue = lam(0x1d4ed8), bvmWhite = lam(0xf8fafc);
-    // Ana gövde ve agresif spor sedan hatları
-    add(box(T.len - 0.15, 0.52, T.wid - 0.08), body, 0, 0.56, 0);
+    // İçi boş ana gövde ve agresif spor sedan hatları
+    addHollowBody(add, T.len - 0.15, 0.52, T.wid - 0.08, 0.56, body, -1.05, 0.66);
     // Ön kaput (çift güç kubbesi çizgisiyle)
     add(box(1.55, 0.22, T.wid - 0.18), body, 1.28, 0.72, 0);
     add(box(1.20, 0.05, 0.28), carbon, 1.30, 0.84, 0);
@@ -152,8 +166,8 @@ const BODY = {
   },
   merzedes(add, T, body, color) {
     const chrome = lam(0xe2e8f0), carbon = darkMat;
-    // Uzun, zarif, prestijli VIP lüks sedan gövdesi
-    add(box(T.len - 0.12, 0.56, T.wid - 0.06), body, 0, 0.58, 0);
+    // Uzun, zarif, prestijli içi boş VIP lüks sedan gövdesi
+    addHollowBody(add, T.len - 0.12, 0.56, T.wid - 0.06, 0.58, body, -1.15, 0.72);
     // Ön kaput (uzun, asil eğimli)
     add(box(1.75, 0.22, T.wid - 0.16), body, 1.38, 0.74, 0);
     // İkonik Merzedes Yatay Krom Izgarası (Grand Prestige Louver Grille)
@@ -198,7 +212,7 @@ const BODY = {
   },
   mini(add, T, body) {
     const chrome = lam(0xcbd5e1), roofWhite = lam(0xf8fafc);
-    add(box(T.len, 0.7, T.wid), body, 0, 0.62, 0);                     // kısa, yüksek gövde
+    addHollowBody(add, T.len, 0.70, T.wid, 0.62, body, -0.85, 0.52);   // kısa, yüksek içi boş gövde
     add(box(1.7, 0.7, T.wid - 0.15), glassMat, -0.1, 1.28, 0);         // geniş cam kabin
     add(box(1.55, 0.1, T.wid - 0.25), roofWhite, -0.1, 1.68, 0);       // kontrast beyaz tavan
     // Yuvarlak krom çerçeveli sevimli farlar ve alt ızgara
@@ -213,7 +227,7 @@ const BODY = {
   },
   sedan(add, T, body) {
     const chrome = lam(0x94a3b8);
-    add(box(T.len, 0.65, T.wid), body, 0, 0.62, 0);
+    addHollowBody(add, T.len, 0.65, T.wid, 0.62, body, -1.05, 0.62);
     // Ön kaput eğimi ve tampon
     add(box(1.35, 0.14, T.wid - 0.12), body, 1.25, 0.76, 0);
     add(box(0.14, 0.22, 0.65), darkMat, T.len / 2 - 0.02, 0.54, 0); // ön ızgara
@@ -232,7 +246,7 @@ const BODY = {
   },
   suv(add, T, body) {
     const chrome = lam(0x94a3b8);
-    add(box(T.len, 0.85, T.wid), body, 0, 0.85, 0);                    // yüksek, geniş gövde
+    addHollowBody(add, T.len, 0.85, T.wid, 0.85, body, -1.35, 0.84);   // yüksek, geniş içi boş gövde
     add(box(T.len * 0.58, 0.66, T.wid - 0.12), glassMat, -0.3, 1.5, 0);
     add(box(T.len * 0.54, 0.1, T.wid - 0.2), body, -0.3, 1.88, 0);     // tavan
     add(box(T.len * 0.46, 0.07, 0.07), darkMat, -0.3, 1.97, 0.55); add(box(T.len * 0.46, 0.07, 0.07), darkMat, -0.3, 1.97, -0.55); // tavan rayları
@@ -251,8 +265,8 @@ const BODY = {
   },
   pickup(add, T, body) {
     const chrome = lam(0xcbd5e1);
-    add(box(T.len, 0.5, T.wid), body, 0, 0.72, 0);                     // şasi gövdesi
-    add(box(2.0, 0.85, T.wid), body, 1.0, 1.2, 0);                     // kabin
+    addHollowBody(add, T.len, 0.46, T.wid, 0.70, body, 0.25, 1.48);     // içi boş şasi gövdesi
+    addHollowBody(add, 2.0, 0.52, T.wid, 1.18, body, 0.25, 1.48);       // içi boş kabin yan/ön/arka duvarları
     add(box(1.6, 0.5, T.wid - 0.14), glassMat, 1.0, 1.5, 0);
     add(box(1.7, 0.1, T.wid - 0.25), body, 1.0, 1.95, 0);              // kabin tavanı
     for (const sz of [-1, 1]) {
@@ -267,7 +281,8 @@ const BODY = {
     add(box(0.28, 0.3, T.wid), darkMat, -T.len / 2 + 0.05, 0.6, 0);
   },
   van(add, T, body) {
-    add(box(T.len, 1.55, T.wid), body, 0, 1.25, 0);                    // yüksek kutu gövde
+    addHollowBody(add, T.len, 1.55, T.wid, 1.25, body, 0.55, 2.05);     // içi boş yüksek kutu gövde
+    add(box(T.len - 0.1, 0.10, T.wid - 0.1), body, 0, 2.00, 0);         // kapalı üst tavan sacı
     add(box(0.12, 0.7, T.wid - 0.2), glassMat, T.len / 2 - 0.02, 1.72, 0);   // ön cam
     add(box(1.4, 0.5, T.wid + 0.02), glassMat, 1.2, 1.75, 0);          // sürücü/yolcu yan camları
     add(box(0.28, 0.3, T.wid), darkMat, T.len / 2 - 0.05, 0.6, 0);
@@ -275,7 +290,8 @@ const BODY = {
   },
   truck(add, T, body) {
     const cargo = lam(0xe5e7eb);
-    add(box(1.9, 1.95, T.wid), body, 2.5, 1.6, 0);                     // kabin
+    addHollowBody(add, 1.9, 1.75, T.wid, 1.55, body, 1.75, 3.05);       // içi boş kamyon kabini
+    add(box(1.9, 0.14, T.wid), body, 2.5, 2.52, 0);                     // tavan sacı
     add(box(0.1, 0.85, T.wid - 0.2), glassMat, 3.52, 2.05, 0);         // ön cam
     add(box(1.0, 0.55, T.wid + 0.02), glassMat, 2.7, 2.05, 0);         // yan camlar
     for (const sz of [-1, 1]) add(box(4.8, 2.45, T.wid / 2 - 0.02), cargo, -1.15, 2.1, sz * T.wid / 4);   // yük kasası (iki yarı: sol/sağ ayrı kopar)
@@ -284,8 +300,8 @@ const BODY = {
   },
   police(add, T, body, color, extra) {
     const black = lam(0x111827), white = lam(0xf3f4f6);
-    add(box(T.len, 0.65, T.wid), black, 0, 0.62, 0);
-    add(box(1.9, 0.5, T.wid + 0.02), white, -0.1, 0.62, 0);            // beyaz kapılar
+    addHollowBody(add, T.len, 0.65, T.wid, 0.62, black, -1.05, 0.62);
+    for (const sz of [-1, 1]) add(box(1.85, 0.50, 0.03), white, -0.1, 0.62, sz * (T.wid / 2 + 0.01)); // beyaz kapılar (dış yüzey)
     add(box(2.1, 0.58, T.wid - 0.2), glassMat, -0.2, 1.2, 0);
     add(box(1.8, 0.1, T.wid - 0.3), black, -0.2, 1.52, 0);
     add(box(0.5, 0.1, T.wid * 0.6), darkMat, -0.2, 1.62, 0);           // çakar tabanı
@@ -296,12 +312,14 @@ const BODY = {
   },
   ambulance(add, T, body, color, extra) {
     const white = lam(0xf5f5f5), red = lam(0xdc2626);
-    add(box(T.len, 1.7, T.wid), white, 0, 1.38, 0);
-    add(box(0.12, 0.72, T.wid - 0.2), glassMat, T.len / 2 - 0.02, 1.85, 0);
-    add(box(1.3, 0.5, T.wid + 0.02), glassMat, 1.9, 1.85, 0);
-    add(box(T.len - 0.3, 0.22, T.wid + 0.03), red, 0, 1.0, 0);          // kırmızı şerit
-    add(box(0.75, 0.2, T.wid + 0.04), red, -0.6, 1.7, 0);               // kırmızı haç
-    add(box(0.2, 0.75, T.wid + 0.04), red, -0.6, 1.7, 0);
+    addHollowBody(add, T.len, 1.70, T.wid, 1.38, white, 0.90, 2.35);
+    add(box(T.len - 0.1, 0.10, T.wid - 0.1), white, 0, 2.19, 0);
+    add(box(T.len - 0.3, 0.22, 0.03), red, 0, 1.0, T.wid / 2 + 0.015);
+    add(box(T.len - 0.3, 0.22, 0.03), red, 0, 1.0, -(T.wid / 2 + 0.015));
+    for (const sz of [-1, 1]) {
+      add(box(0.75, 0.2, 0.04), red, -0.6, 1.7, sz * (T.wid / 2 + 0.02));
+      add(box(0.2, 0.75, 0.04), red, -0.6, 1.7, sz * (T.wid / 2 + 0.02));
+    }
     add(box(0.28, 0.3, T.wid), darkMat, T.len / 2 - 0.05, 0.62, 0);
     extra.lights = [
       add(box(0.4, 0.13, 0.6), new THREE.MeshBasicMaterial({ color: 0xff2222 }), 1.6, 2.3, -0.45),
@@ -311,7 +329,7 @@ const BODY = {
   // Amerikan Usulü Sarı NYC Taksi Modelleri (Dama şeritli + tepede ışıklı TAXI tabelası + kapalı kabin)
   taxi_sedan(add, T) {
     const cabY = lam(0xfacc15), chrome = lam(0xe2e8f0), wht = lam(0xf8fafc);
-    add(box(T.len, 0.64, T.wid), cabY, 0, 0.62, 0);
+    addHollowBody(add, T.len, 0.64, T.wid, 0.62, cabY, -1.05, 0.64);
     add(box(1.4, 0.14, T.wid - 0.12), cabY, 1.30, 0.76, 0);
     add(box(0.14, 0.22, 0.72), darkMat, T.len / 2 - 0.02, 0.54, 0);
     add(box(0.16, 0.05, T.wid + 0.02), chrome, T.len / 2 - 0.02, 0.34, 0);
@@ -329,7 +347,7 @@ const BODY = {
   },
   taxi_suv(add, T) {
     const cabY = lam(0xfacc15), wht = lam(0xf8fafc);
-    add(box(T.len, 0.76, T.wid), cabY, 0, 0.74, 0);
+    addHollowBody(add, T.len, 0.76, T.wid, 0.74, cabY, -1.35, 0.84);
     add(box(2.9, 0.64, T.wid - 0.16), glassMat, -0.45, 1.44, 0);
     add(box(2.8, 0.12, T.wid - 0.22), cabY, -0.45, 1.82, 0);
     for (const sz of [-1, 1]) {
@@ -341,7 +359,8 @@ const BODY = {
   },
   taxi_van(add, T) {
     const cabY = lam(0xfacc15), wht = lam(0xf8fafc);
-    add(box(T.len, 1.24, T.wid), cabY, 0, 1.10, 0);
+    addHollowBody(add, T.len, 1.24, T.wid, 1.10, cabY, 0.45, 2.00);
+    add(box(T.len - 0.1, 0.10, T.wid - 0.1), cabY, 0, 1.98, 0);
     add(box(T.len * 0.78, 0.56, T.wid + 0.02), glassMat, 0.25, 1.46, 0);
     add(box(T.len - 0.2, 0.12, T.wid - 0.16), cabY, 0, 1.98, 0);
     for (const sz of [-1, 1]) {
@@ -417,31 +436,33 @@ export function buildCar(kind, color, livery = null) {
   add(box(0.08, 0.2, 0.4), lightMat, T.len / 2, 0.62, 0.55); add(box(0.08, 0.2, 0.4), lightMat, T.len / 2, 0.62, -0.55);
   add(box(0.08, 0.2, 0.4), tailMat, -T.len / 2, 0.62, 0.55); add(box(0.08, 0.2, 0.4), tailMat, -T.len / 2, 0.62, -0.55);
 
-  // Kabin içi ölçütleri (kapı, tavan ve cam içine tam oturum; dışarı uzuv taşmasını önler)
+  // Kabin içi ölçütleri (tavan baş mesafesi geniş: 1. şahıs kafa asla tavana değmez)
   const CABIN = {
-    sport:     { roofY: 1.12, floorY: 0.52, cabW: 1.50, dashX: 0.56 },
-    bvm:       { roofY: 1.30, floorY: 0.62, cabW: 1.58, dashX: 0.62 },
-    merzedes:  { roofY: 1.35, floorY: 0.64, cabW: 1.62, dashX: 0.68 },
-    mini:      { roofY: 1.60, floorY: 0.64, cabW: 1.22, dashX: 0.46 },
-    sedan:     { roofY: 1.56, floorY: 0.64, cabW: 1.52, dashX: 0.58 },
-    suv:       { roofY: 1.80, floorY: 0.76, cabW: 1.66, dashX: 0.78 },
-    pickup:    { roofY: 1.76, floorY: 0.76, cabW: 1.66, dashX: 1.38 },
-    van:       { roofY: 2.04, floorY: 0.84, cabW: 1.72, dashX: 1.98 },
-    truck:     { roofY: 2.75, floorY: 1.18, cabW: 2.00, dashX: 2.95 },
-    police:    { roofY: 1.58, floorY: 0.64, cabW: 1.56, dashX: 0.55 },
-    ambulance: { roofY: 2.15, floorY: 0.86, cabW: 1.76, dashX: 2.25 },
-    taxi_sedan:{ roofY: 1.58, floorY: 0.64, cabW: 1.54, dashX: 0.60 },
-    taxi_suv:  { roofY: 1.82, floorY: 0.76, cabW: 1.66, dashX: 0.78 },
-    taxi_van:  { roofY: 2.02, floorY: 0.84, cabW: 1.72, dashX: 1.90 }
-  }[kind] || { roofY: 1.55, floorY: 0.64, cabW: 1.52, dashX: 0.60 };
+    sport:     { roofY: 1.14, floorY: 0.34, cabW: 1.50, dashX: 0.58 },
+    bvm:       { roofY: 1.32, floorY: 0.38, cabW: 1.58, dashW: 1.50, dashX: 0.64 },
+    merzedes:  { roofY: 1.37, floorY: 0.40, cabW: 1.62, dashX: 0.70 },
+    mini:      { roofY: 1.62, floorY: 0.38, cabW: 1.22, dashX: 0.48 },
+    sedan:     { roofY: 1.54, floorY: 0.38, cabW: 1.52, dashX: 0.60 },
+    suv:       { roofY: 1.82, floorY: 0.48, cabW: 1.66, dashX: 0.80 },
+    pickup:    { roofY: 1.88, floorY: 0.50, cabW: 1.66, dashX: 1.42 },
+    van:       { roofY: 2.02, floorY: 0.56, cabW: 1.72, dashX: 1.98 },
+    truck:     { roofY: 2.66, floorY: 0.84, cabW: 2.00, dashX: 2.98 },
+    police:    { roofY: 1.52, floorY: 0.38, cabW: 1.56, dashX: 0.58 },
+    ambulance: { roofY: 2.15, floorY: 0.58, cabW: 1.76, dashX: 2.28 },
+    taxi_sedan:{ roofY: 1.54, floorY: 0.38, cabW: 1.54, dashX: 0.62 },
+    taxi_suv:  { roofY: 1.82, floorY: 0.48, cabW: 1.66, dashX: 0.80 },
+    taxi_van:  { roofY: 1.96, floorY: 0.56, cabW: 1.72, dashX: 1.94 }
+  }[kind] || { roofY: 1.54, floorY: 0.38, cabW: 1.52, dashX: 0.60 };
 
-  const dashX = Math.max(T.seatX + 0.42, CABIN.dashX);
-  const cabH = Math.max(0.45, CABIN.roofY - CABIN.floorY);
+  const dashX = Math.max(T.seatX + 0.50, CABIN.dashX);
+  const cabH = Math.max(0.65, CABIN.roofY - CABIN.floorY);
   const seatZ = Math.min(0.38, CABIN.cabW * 0.25);
-  const seatBaseY = CABIN.floorY + Math.min(0.18, cabH * 0.16);
-  const trimDark = lam(0x111827), seatMat = lam(0x1e293b), leatherMat = lam(0x334155);
+  const seatBaseY = CABIN.floorY + Math.min(0.20, cabH * 0.16);
+  const trimDark = lam(0x0b0f19), seatMat = lam(0x1e293b), leatherMat = lam(0x334155);
+  const steelGray = lam(0x64748b), carpetMat = lam(0x141824), matRubber = lam(0x090d16);
 
-  // İç Kabin: Tavan döşemesi, direkler (A/B/C), kapalı yan kapı panelleri, arka & ön koltuklar, konsol, direksiyon (3. & 1. şahısta tam kapalı gerçekçi kabin)
+  // İç Kabin: Halı taban, paspas, 3 mekanik pedal (debriyaj/fren/gaz), 1. şahıs bacak/ayak, orta konsol, vites, el freni,
+  // siyah mekanik direksiyon kolonu, kollar (sinyal/silecek), göstergeli siperlik ve direksiyon simidi.
   const interior = new THREE.Group();
   const addIn = (geo, m, x, y, z) => {
     const mesh = new THREE.Mesh(geo, m);
@@ -449,65 +470,184 @@ export function buildCar(kind, color, livery = null) {
     interior.add(mesh);
     return mesh;
   };
-  // Tavan iç döşemesi & taban halısı (üstten/açıkta kalma hissini tamamen kaldırır)
-  const cabLenIn = Math.max(1.3, dashX - (T.seatX - 0.75));
-  const cabCenterX = T.seatX + (dashX - T.seatX) * 0.25;
-  addIn(box(cabLenIn, 0.06, CABIN.cabW - 0.04), trimDark, cabCenterX, CABIN.roofY - 0.03, 0);
-  addIn(box(cabLenIn, 0.05, CABIN.cabW), trimDark, cabCenterX, CABIN.floorY, 0);
-  // A, B ve C direkleri + yan kapı iç panelleri (cam kenar çerçeveleri)
+  // Tavan iç döşemesi & tam kapalı koyu halı zemin (altı su gibi görünmez!)
+  const cabLenIn = Math.max(1.45, dashX - (T.seatX - 0.85));
+  const cabCenterX = T.seatX + (dashX - T.seatX) * 0.22;
+  addIn(box(cabLenIn, 0.05, CABIN.cabW - 0.04), trimDark, cabCenterX, CABIN.roofY - 0.025, 0);
+  addIn(box(cabLenIn + 0.16, 0.06, CABIN.cabW + 0.02), carpetMat, cabCenterX, CABIN.floorY, 0);
+  // Ön ayak bölmesi (firewall alt eğimi & sürücü paspası)
+  const driverZ = -seatZ;
+  addIn(box(0.55, cabH * 0.45, CABIN.cabW), trimDark, dashX + 0.08, CABIN.floorY + cabH * 0.22, 0);
+  addIn(box(0.50, 0.02, 0.44), matRubber, T.seatX + 0.34, CABIN.floorY + 0.035, driverZ);
+  for (let r = 0; r < 4; r++) {
+    addIn(box(0.03, 0.015, 0.36), lam(0x334155), T.seatX + 0.18 + r * 0.10, CABIN.floorY + 0.046, driverZ);
+  }
+
+  // A, B ve C direkleri + yan kapı iç panelleri
   for (const sz of [-1, 1]) {
-    addIn(box(cabLenIn * 0.92, 0.24, 0.07), leatherMat, cabCenterX, seatBaseY + 0.14, sz * (CABIN.cabW * 0.5 - 0.03));
-    addIn(box(0.08, cabH * 0.85, 0.07), trimDark, dashX - 0.06, CABIN.floorY + cabH * 0.5, sz * (CABIN.cabW * 0.48));
-    addIn(box(0.09, cabH * 0.88, 0.07), trimDark, T.seatX - 0.25, CABIN.floorY + cabH * 0.5, sz * (CABIN.cabW * 0.48));
+    addIn(box(cabLenIn * 0.92, 0.26, 0.07), leatherMat, cabCenterX, seatBaseY + 0.15, sz * (CABIN.cabW * 0.5 - 0.03));
+    addIn(box(0.08, cabH * 0.88, 0.07), trimDark, dashX - 0.06, CABIN.floorY + cabH * 0.5, sz * (CABIN.cabW * 0.48));
+    addIn(box(0.09, cabH * 0.90, 0.07), trimDark, T.seatX - 0.28, CABIN.floorY + cabH * 0.5, sz * (CABIN.cabW * 0.48));
     if (cabLenIn > 1.8) {
-      addIn(box(0.09, cabH * 0.85, 0.07), trimDark, cabCenterX - cabLenIn * 0.46, CABIN.floorY + cabH * 0.5, sz * (CABIN.cabW * 0.48));
+      addIn(box(0.09, cabH * 0.88, 0.07), trimDark, cabCenterX - cabLenIn * 0.46, CABIN.floorY + cabH * 0.5, sz * (CABIN.cabW * 0.48));
     }
   }
-  // Ön sürücü ve yolcu koltukları (taban + sırtlık + başlık, tavanın altında)
-  const backH = Math.max(0.28, Math.min(0.56, CABIN.roofY - seatBaseY - 0.18));
+  // Ön sürücü ve yolcu koltukları (minder + yan destekler + sırtlık + başlık — koltuk altı tamamen kapalı)
+  const backH = Math.max(0.28, Math.min(0.52, CABIN.roofY - seatBaseY - 0.20));
   for (const sz of [seatZ, -seatZ]) {
-    addIn(box(0.44, 0.10, 0.42), seatMat, T.seatX + 0.04, seatBaseY, sz);
-    addIn(box(0.11, backH, 0.40), leatherMat, T.seatX - 0.16, seatBaseY + backH * 0.5 + 0.02, sz);
-    addIn(box(0.09, 0.12, 0.20), trimDark, T.seatX - 0.17, seatBaseY + backH + 0.06, sz);
+    addIn(box(0.48, 0.12, 0.44), seatMat, T.seatX + 0.06, seatBaseY, sz);
+    addIn(box(0.14, 0.09, 0.46), leatherMat, T.seatX + 0.24, seatBaseY + 0.02, sz); // baldır desteği
+    addIn(box(0.11, backH, 0.42), leatherMat, T.seatX - 0.16, seatBaseY + backH * 0.5 + 0.02, sz);
+    addIn(box(0.09, 0.11, 0.20), trimDark, T.seatX - 0.17, seatBaseY + backH + 0.05, sz);
   }
-  // Arka yolcu koltuğu (büyük kabinli araçlarda taksi/sedan/suv/van içinde net görünür)
   if (T.len >= 4.0 && kind !== 'truck' && kind !== 'pickup') {
     const rearX = T.seatX - 0.72;
     addIn(box(0.40, 0.10, CABIN.cabW * 0.82), seatMat, rearX, seatBaseY, 0);
     addIn(box(0.10, backH * 0.9, CABIN.cabW * 0.82), leatherMat, rearX - 0.16, seatBaseY + backH * 0.45, 0);
   }
-  // Orta konsol, vites kolu ve hareketli el freni kolu
-  addIn(box(0.62, 0.16, 0.22), trimDark, T.seatX + 0.14, seatBaseY + 0.04, 0);
-  const shifter = addIn(box(0.04, 0.16, 0.04), lam(0x64748b), T.seatX + 0.28, seatBaseY + 0.18, 0);
-  shifter.rotation.z = -0.15;
-  addIn(box(0.065, 0.05, 0.065), trimDark, T.seatX + 0.30, seatBaseY + 0.26, 0);
 
+  // Orta şanzıman tüneli & vites konsolu (arka koltuktan torpidoya kadar uzanır)
+  const consoleLen = Math.max(0.70, dashX - T.seatX + 0.24);
+  const consoleX = T.seatX + consoleLen * 0.5 - 0.22;
+  addIn(box(consoleLen, seatBaseY - CABIN.floorY + 0.12, 0.24), trimDark, consoleX, CABIN.floorY + (seatBaseY - CABIN.floorY + 0.12) * 0.5, 0);
+  addIn(box(0.24, 0.03, 0.18), lam(0x334155), T.seatX + 0.26, seatBaseY + 0.13, 0); // vites çerçeve plakası
+
+  // Vites Körüğü + Krom Çubuk + Vites Topuzu (canlı vites animasyonu için pivot)
+  const shifterPivot = new THREE.Group();
+  shifterPivot.position.set(T.seatX + 0.26, seatBaseY + 0.14, 0);
+  const sBoot = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.068, 0.08, 8), matRubber);
+  sBoot.position.y = 0.04;
+  const sRod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.13, 8), lam(0xcbd5e1));
+  sRod.position.y = 0.12;
+  const sKnob = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), lam(0x0f172a));
+  sKnob.position.y = 0.19;
+  const sCap = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.008, 8), lam(0x94a3b8));
+  sCap.position.y = 0.218;
+  shifterPivot.add(sBoot, sRod, sKnob, sCap);
+  interior.add(shifterPivot);
+
+  // El Freni Kolu (kırmızı kilit düğmeli, çekilebilir)
   const hbPivot = new THREE.Group();
-  hbPivot.position.set(T.seatX + 0.04, seatBaseY + 0.12, 0.03);
-  const hbBar = new THREE.Mesh(box(0.22, 0.042, 0.042), lam(0x475569));
+  hbPivot.position.set(T.seatX + 0.02, seatBaseY + 0.12, 0.03);
+  const hbBar = new THREE.Mesh(box(0.22, 0.040, 0.040), steelGray);
   hbBar.position.set(0.10, 0, 0);
-  const hbGrip = new THREE.Mesh(box(0.09, 0.052, 0.052), lam(0xdc2626));
+  const hbGrip = new THREE.Mesh(box(0.10, 0.050, 0.050), matRubber);
   hbGrip.position.set(0.18, 0, 0);
-  hbPivot.add(hbBar, hbGrip);
+  const hbBtn = new THREE.Mesh(box(0.025, 0.026, 0.026), lam(0xdc2626));
+  hbBtn.position.set(0.235, 0, 0);
+  hbPivot.add(hbBar, hbGrip, hbBtn);
   hbPivot.rotation.z = 0.22;
   interior.add(hbPivot);
 
-  // Ön torpido paneli ve göstergeler (sol direksiyonlu düzen)
-  const driverZ = -seatZ;
-  const dashY = seatBaseY + Math.min(0.26, cabH * 0.32);
-  addIn(box(0.28, 0.24, CABIN.cabW * 0.88), trimDark, dashX, dashY, 0);
-  addIn(box(0.04, 0.09, 0.26), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }), dashX - 0.14, dashY + 0.06, driverZ);
+  // 3 Mekanik Pedal (Soldan sağa: Debriyaj, Fren, Gaz) + pedal konsol ayağı
+  const pedalX = dashX - 0.12;
+  const pedalY = CABIN.floorY + 0.14;
+  addIn(box(0.05, 0.16, 0.36), matRubber, pedalX + 0.04, pedalY + 0.06, driverZ);
+  const mkPedal = (zOff, wPad, hPad, col) => {
+    const pv = new THREE.Group();
+    pv.position.set(pedalX, pedalY + 0.09, driverZ + zOff);
+    const arm = new THREE.Mesh(box(0.018, 0.13, 0.022), steelGray);
+    arm.position.set(-0.015, -0.06, 0);
+    arm.rotation.z = 0.42;
+    const pad = new THREE.Mesh(box(0.020, hPad, wPad), lam(col));
+    pad.position.set(-0.045, -0.115, 0);
+    pad.rotation.z = 0.42;
+    pv.add(arm, pad);
+    interior.add(pv);
+    return pv;
+  };
+  const pedalClutch = mkPedal(-0.115, 0.055, 0.070, 0x0f172a);
+  const pedalBrake  = mkPedal(0.0,    0.075, 0.070, 0x1e293b);
+  const pedalGas    = mkPedal(0.115,  0.048, 0.110, 0x0f172a);
 
-  // Hareketli direksiyon kolonu ve simidi
+  // 1. Şahısta Aşağı Bakınca Görünen Oturur Bacaklar ve Spor Ayakkabılar
+  const fpLegs = new THREE.Group();
+  fpLegs.visible = false;
+  fpLegs.userData.fpLegs = true;
+  const jeanMat = lam(0x1e3a8a), sneakerMat = lam(0x1e293b), soleWht = lam(0xf8fafc);
+  const mkFpLeg = (zOff, xFootReach) => {
+    const lg = new THREE.Group();
+    const kneeX = T.seatX + 0.34, kneeY = seatBaseY + 0.10;
+    const thigh = new THREE.Mesh(box(0.36, 0.11, 0.125), jeanMat);
+    thigh.position.set(T.seatX + 0.18, seatBaseY + 0.08, driverZ + zOff);
+    thigh.rotation.z = 0.08;
+    const shin = new THREE.Mesh(box(0.11, 0.34, 0.11), jeanMat);
+    shin.position.set(kneeX + 0.08, (kneeY + CABIN.floorY + 0.08) * 0.5, driverZ + zOff);
+    shin.rotation.z = 0.48;
+    const footPivot = new THREE.Group();
+    footPivot.position.set(xFootReach, CABIN.floorY + 0.08, driverZ + zOff);
+    const shoe = new THREE.Mesh(box(0.17, 0.075, 0.10), sneakerMat);
+    shoe.position.set(0.05, 0, 0);
+    const sole = new THREE.Mesh(box(0.175, 0.025, 0.104), soleWht);
+    sole.position.set(0.05, -0.04, 0);
+    footPivot.add(shoe, sole);
+    footPivot.rotation.z = 0.35;
+    lg.add(thigh, shin, footPivot);
+    fpLegs.add(lg);
+    return footPivot;
+  };
+  const fpLeftFoot  = mkFpLeg(-0.105, dashX - 0.21);
+  const fpRightFoot = mkFpLeg(0.105,  dashX - 0.18);
+  interior.add(fpLegs);
+
+  // Ön torpido paneli + Siyah Mekanik Direksiyon Kolonu + Göstergeli Siperlik (Hooded Binnacle)
+  const dashY = seatBaseY + Math.min(0.24, cabH * 0.30);
+  addIn(box(0.28, 0.24, CABIN.cabW * 0.88), trimDark, dashX, dashY, 0);
+  // Siperlik (siyah üst kapaklı gösterge yuvası: direksiyonun hemen önünde)
+  const binnacleX = dashX - 0.09, binnacleY = dashY + 0.16;
+  addIn(box(0.16, 0.14, 0.36), matRubber, binnacleX, binnacleY, driverZ);
+  addIn(box(0.18, 0.03, 0.38), trimDark, binnacleX - 0.01, binnacleY + 0.075, driverZ);
+  addIn(box(0.02, 0.10, 0.32), new THREE.MeshBasicMaterial({ color: 0x050a14 }), binnacleX - 0.075, binnacleY, driverZ);
+  // İki dairesel aydınlatmalı kadran + hareketli kırmızı ibreler
+  const dialMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const mkDial = (dz) => {
+    const dg = new THREE.Group();
+    dg.position.set(binnacleX - 0.086, binnacleY + 0.005, driverZ + dz);
+    dg.rotation.y = -Math.PI / 2;
+    const outer = new THREE.Mesh(new THREE.RingGeometry(0.042, 0.050, 14), ringMat);
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.042, 14), dialMat);
+    face.position.z = -0.001;
+    const needlePivot = new THREE.Group();
+    const needle = new THREE.Mesh(box(0.006, 0.036, 0.004), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    needle.position.y = 0.015;
+    needlePivot.add(needle);
+    needlePivot.position.z = 0.003;
+    needlePivot.rotation.z = 2.0;
+    dg.add(outer, face, needlePivot);
+    interior.add(dg);
+    return needlePivot;
+  };
+  const speedNeedle = mkDial(0.072);
+  const rpmNeedle   = mkDial(-0.072);
+
+  // Siyah Mekanik Direksiyon Kolonu (direksiyonun altından/önünden şasiye giren mil + sinyal/silecek kolları)
+  const swX = dashX - 0.25, swY = dashY + 0.09;
+  const colPivot = new THREE.Group();
+  colPivot.position.set((swX + dashX) * 0.5 + 0.02, swY - 0.03, driverZ);
+  colPivot.rotation.z = 0.36;
+  colPivot.add(new THREE.Mesh(box(0.24, 0.075, 0.075), matRubber)); // siyah kolon gövdesi
+  colPivot.add(new THREE.Mesh(box(0.04, 0.095, 0.115), trimDark));  // kontak & sinyal kutusu
+  const stalkL = new THREE.Mesh(box(0.015, 0.015, 0.095), steelGray);
+  stalkL.position.set(-0.04, 0.02, -0.09);
+  const stalkR = new THREE.Mesh(box(0.015, 0.015, 0.095), steelGray);
+  stalkR.position.set(-0.04, 0.02, 0.09);
+  colPivot.add(stalkL, stalkR);
+  interior.add(colPivot);
+
+  // Hareketli direksiyon simidi
   const swPivot = new THREE.Group();
-  swPivot.position.set(dashX - 0.16, dashY + 0.10, driverZ);
+  swPivot.position.set(swX, swY, driverZ);
   swPivot.rotation.order = 'ZYX';
-  swPivot.rotation.z = 0.42;
+  swPivot.rotation.z = 0.36;
   const wheelTurn = new THREE.Group();
-  wheelTurn.add(new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.024, 6, 14), trimDark));
-  const rimSpokeH = new THREE.Mesh(box(0.02, 0.035, 0.25), lam(0x94a3b8));
+  wheelTurn.add(new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.023, 8, 16), trimDark));
+  const rimSpokeH = new THREE.Mesh(box(0.02, 0.035, 0.26), lam(0x94a3b8));
   rimSpokeH.rotation.y = Math.PI / 2;
-  wheelTurn.add(rimSpokeH, new THREE.Mesh(box(0.03, 0.08, 0.08), trimDark));
+  const rimSpokeV = new THREE.Mesh(box(0.032, 0.12, 0.02), lam(0x94a3b8));
+  rimSpokeV.rotation.y = Math.PI / 2;
+  rimSpokeV.position.y = -0.06;
+  wheelTurn.add(rimSpokeH, rimSpokeV, new THREE.Mesh(box(0.035, 0.085, 0.085), trimDark));
   wheelTurn.rotation.y = Math.PI / 2;
   swPivot.add(wheelTurn);
   interior.add(swPivot);
@@ -599,10 +739,23 @@ export function buildCar(kind, color, livery = null) {
   g.userData.zones = zones;
   g.userData.lights = extra.lights || null;
   g.userData.steeringWheel = wheelTurn;
+  g.userData.shifter = shifterPivot;
   g.userData.handbrake = hbPivot;
+  g.userData.pedals = { clutch: pedalClutch, brake: pedalBrake, gas: pedalGas };
+  g.userData.fpLegs = fpLegs;
+  g.userData.fpLeftFoot = fpLeftFoot;
+  g.userData.fpRightFoot = fpRightFoot;
+  g.userData.speedNeedle = speedNeedle;
+  g.userData.rpmNeedle = rpmNeedle;
   g.userData.leftDoorPivot = leftDoorPivot;
   g.userData.rightDoorPivot = rightDoorPivot;
   g.userData.driverColors = driverColors;
-  g.userData.cabin = { ...CABIN, seatX: T.seatX, seatZ: driverZ, seatBaseY, eyeY: Math.min(CABIN.roofY - 0.08, seatBaseY + Math.max(0.38, CABIN.roofY - seatBaseY - 0.12)) };
+  g.userData.cabin = {
+    ...CABIN,
+    seatX: T.seatX,
+    seatZ: driverZ,
+    seatBaseY,
+    eyeY: Math.min(CABIN.roofY - 0.24, seatBaseY + Math.max(0.34, (CABIN.roofY - seatBaseY) * 0.56))
+  };
   return g;
 }

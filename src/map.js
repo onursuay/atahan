@@ -745,6 +745,8 @@ export class MapSystem {
     rect(268, 156, 294, 206, '#15803d'); // Futbol sahası
     rect(300, 156, 322, 195, '#b45309'); // Basketbol sahası
     rect(270, 212, 320, 252, '#991b1b'); // Ana okul binası
+    rect(138, 273, 329, 405, '#94a3b8'); // Balıkesir Sahil Çarşısı alanı
+    rect(138, 385, 329, 405, '#f8fafc'); // Beyaz çakıllı kıyı & taş duvar
 
     // ══════════════════════════════════════════════════════════
     // 7. NEW YORK TARZI MERKEZ PARK (Central Park)
@@ -872,7 +874,7 @@ export class MapSystem {
       drawLabel('🌉 ASMA BOĞAZ KÖPRÜSÜ', 92, 0, '#94a3b8');
       drawLabel('🚕 TAKSİ DURAĞI', -82, 40, '#facc15');
       drawLabel('🏖️ SAHİL VİLLALARI', -4, 210, '#38bdf8');
-      drawLabel('🏮 SAHİL ÇARŞISI', 250, 330, '#fb7185');
+      drawLabel('🏮 BALIKESİR SAHİL ÇARŞISI', 233, 336, '#fb7185');
       if (!isMini) {
         drawLabel('🏖️ BATI SAHİL KORDONU', -390, 0, '#fef08a');
       }

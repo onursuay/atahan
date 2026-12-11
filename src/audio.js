@@ -683,6 +683,30 @@ class SoundEngine {
     this._thump(now + 0.06, 0.09, 0.12, 1180, 1480, 'sine');
   }
 
+  // Hafif ve doğal yürüme (adım) sesi
+  playFootstep() {
+    if (this.muted || !this.ctx) return;
+    this._stepAlt = !this._stepAlt;
+    const now = this.ctx.currentTime;
+    const f0 = this._stepAlt ? 118 : 104;
+    this._thump(now, 0.045, 0.032, f0, 58, 'sine');
+    // Kısa hafif ayakkabı sürtünme tınısı
+    const len = Math.floor(this.ctx.sampleRate * 0.04);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const flt = this.ctx.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.frequency.value = 650;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.038, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+    src.connect(flt); flt.connect(g); g.connect(this.ctx.destination);
+    src.start(now);
+  }
+
   // Et Dönerci arka plan: tam 15 çeşit türkü motifi, yalnızca çok yakındayken fısıltı gibi hafifçe duyulur
   updateDonerciTurku(dt, distSq) {
     if (this.muted || !this.ctx || distSq > 676) return; // 26m dışında tamamen sessiz

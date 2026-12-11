@@ -299,6 +299,29 @@ function restaurant(f, theme) {
   // Çalışanlar: kasanın arkasında iki, mutfakta bir
   f.worker(u0 + 6, cd + 2, 1.5, f.yawOut(), 'stand', 'chef'); f.worker(u1 - 6, cd + 2, 1.5, f.yawOut(), 'stand', 'chef'); f.worker(mid, d1 - 3, 1.5, f.yawOut(), 'stand', 'chef');
 
+  // Restoranları interaktif garson & sipariş sistemine kaydet ([E] ile otur, menüden sipariş ver)
+  f.world.diningVenues = f.world.diningVenues || [];
+  const diningType = theme === 'tavuk' ? 'tavuk_doner' : (theme === 'kahve' ? 'donatci' : theme);
+  f.world.diningVenues.push({
+    id: `${theme}_${Math.round(f.wx(mid, cd))}_${Math.round(f.wz(mid, cd))}`,
+    type: diningType,
+    name: T.name,
+    counterPos: { x: f.wx(mid, cd - 1.2), y: 0.5, z: f.wz(mid, cd - 1.2) },
+    waiterSpawn: { x: f.wx(u0 + 4, cd - 1.2), y: 0.5, z: f.wz(u0 + 4, cd - 1.2) },
+    tables: tables.map(([u, d], i) => ({
+      x: f.wx(u, d),
+      y: 0.5,
+      z: f.wz(u, d),
+      busyNPC: i < 2,
+      seats: [[-2, 0], [2, 0], [0, -2], [0, 2]].map(([du, dd]) => ({
+        x: f.wx(u + du * 0.62, d + dd * 0.62),
+        y: 0.5,
+        z: f.wz(u + du * 0.62, d + dd * 0.62),
+        yaw: f.dirYaw(-du, -dd)
+      }))
+    }))
+  });
+
   // Restoranlar da banka gibi soygun / silahlı baskın tepkisine dahil
   f.world.robberyZones = f.world.robberyZones || [];
   f.world.robberyZones.push({
