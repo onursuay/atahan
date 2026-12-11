@@ -9,7 +9,7 @@ import * as THREE from 'three';
 // mass: göreli kütle (çarpışmada momentum). zhp: bölge panel canı. wr: tekerlek yarıçapı.
 // seatX/seatY: sürücünün kabindeki yeri.
 export const TYPES = {
-  sport:     { len: 4.5, wid: 1.9,  h: 1.05, speed: [30, 38], mass: 1.15, zhp: 12, wr: 0.33, seatX: -0.1, seatY: 0.96 },
+  sport:     { len: 4.5, wid: 1.9,  h: 1.24, speed: [30, 38], mass: 1.15, zhp: 12, wr: 0.33, seatX: -0.1, seatY: 1.14 },
   bvm:       { len: 4.65, wid: 1.88, h: 1.28, speed: [28, 35], mass: 1.35, zhp: 13, wr: 0.35, seatX: -0.15, seatY: 1.05 },
   merzedes:  { len: 4.90, wid: 1.92, h: 1.32, speed: [26, 33], mass: 1.55, zhp: 15, wr: 0.36, seatX: -0.18, seatY: 1.10 },
   mini:      { len: 2.7, wid: 1.45, h: 1.35, speed: [14, 18],  mass: 0.8, zhp: 8,  wr: 0.32, seatX: -0.1, seatY: 1.28 },
@@ -27,8 +27,8 @@ export const TYPES = {
 
 // Trafikte görülme olasılığı (toplam 1)
 export const SPAWN_WEIGHTS = [
-  ['bvm', 0.13], ['merzedes', 0.13], ['sport', 0.11], ['mini', 0.10], ['sedan', 0.10],
-  ['suv', 0.10], ['pickup', 0.08], ['van', 0.06], ['truck', 0.05], ['police', 0.05], ['ambulance', 0.05], ['taxi_sedan', 0.04]
+  ['bvm', 0.13], ['merzedes', 0.13], ['sport', 0.11], ['mini', 0.10], ['sedan', 0.12],
+  ['suv', 0.115], ['pickup', 0.08], ['van', 0.06], ['truck', 0.05], ['police', 0.015], ['ambulance', 0.05], ['taxi_sedan', 0.04]
 ];
 
 export const ZONE_NAMES = ['front', 'rear', 'left', 'right'];
@@ -89,10 +89,10 @@ const BODY = {
     }
     add(box(1.45, 0.22, T.wid - 0.28), body, 1.25, 0.68, 0);                   // alçak eğimli ön kaput
     add(box(0.55, 0.05, 0.68), darkMat, 1.35, 0.78, 0);                        // kaput hava tahliye kanalı
-    // Aerodinamik cam kabin ve tavan
-    add(box(1.75, 0.46, T.wid - 0.32), glassMat, -0.05, 0.92, 0);              // kabin camı
-    add(box(1.05, 0.09, T.wid - 0.46), body, -0.15, 1.18, 0);                  // tavan
-    add(box(0.38, 0.12, 0.22), carbon, -0.35, 1.25, 0);                        // tavan üstü hava girişi (roof scoop)
+    // Aerodinamik cam kabin ve tavan (yol görüşü açık yüksek kabin)
+    add(box(1.75, 0.52, T.wid - 0.32), glassMat, -0.05, 1.08, 0);              // kabin camı
+    add(box(1.05, 0.09, T.wid - 0.46), body, -0.15, 1.36, 0);                  // tavan
+    add(box(0.38, 0.12, 0.22), carbon, -0.35, 1.43, 0);                        // tavan üstü hava girişi (roof scoop)
     // Arka motor kapağı, panjurlar (louvers) ve iç motor bloğu detayı
     add(box(1.15, 0.24, T.wid - 0.26), body, -1.35, 0.74, 0);                  // arka motor güvertesi
     add(box(0.70, 0.08, 0.56), engineRed, -1.25, 0.84, 0);                     // görünür V10/V12 motor üst kapağı
@@ -438,7 +438,7 @@ export function buildCar(kind, color, livery = null) {
 
   // Kabin içi ölçütleri (tavan baş mesafesi geniş: 1. şahıs kafa asla tavana değmez)
   const CABIN = {
-    sport:     { roofY: 1.14, floorY: 0.34, cabW: 1.50, dashX: 0.58 },
+    sport:     { roofY: 1.38, floorY: 0.34, cabW: 1.50, dashX: 0.58 },
     bvm:       { roofY: 1.32, floorY: 0.38, cabW: 1.58, dashW: 1.50, dashX: 0.64 },
     merzedes:  { roofY: 1.37, floorY: 0.40, cabW: 1.62, dashX: 0.70 },
     mini:      { roofY: 1.62, floorY: 0.38, cabW: 1.22, dashX: 0.48 },
@@ -511,6 +511,11 @@ export function buildCar(kind, color, livery = null) {
   const consoleX = T.seatX + consoleLen * 0.5 - 0.22;
   addIn(box(consoleLen, seatBaseY - CABIN.floorY + 0.12, 0.24), trimDark, consoleX, CABIN.floorY + (seatBaseY - CABIN.floorY + 0.12) * 0.5, 0);
   addIn(box(0.24, 0.03, 0.18), lam(0x334155), T.seatX + 0.26, seatBaseY + 0.13, 0); // vites çerçeve plakası
+
+  // Bardak Tutma Yeri (Cup Holder - orta konsolda, vites arkası)
+  const cupHolderX = T.seatX + 0.11, cupHolderY = seatBaseY + 0.135;
+  addIn(new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.024, 14), steelGray).geometry, lam(0x94a3b8), cupHolderX, cupHolderY, 0);
+  addIn(new THREE.CylinderGeometry(0.044, 0.040, 0.028, 14), matRubber, cupHolderX, cupHolderY + 0.004, 0);
 
   // Vites Körüğü + Krom Çubuk + Vites Topuzu (canlı vites animasyonu için pivot)
   const shifterPivot = new THREE.Group();
@@ -593,6 +598,9 @@ export function buildCar(kind, color, livery = null) {
   // Ön torpido paneli + Siyah Mekanik Direksiyon Kolonu + Göstergeli Siperlik (Hooded Binnacle)
   const dashY = seatBaseY + Math.min(0.24, cabH * 0.30);
   addIn(box(0.28, 0.24, CABIN.cabW * 0.88), trimDark, dashX, dashY, 0);
+  // Direksiyon arkasındaki küçük bölme / kaydırmaz ped (kahve/eşya koyma alanı)
+  const dashLedgeX = dashX - 0.08, dashLedgeY = dashY + 0.23, dashLedgeZ = driverZ + 0.14;
+  addIn(box(0.14, 0.025, 0.20), matRubber, dashLedgeX, dashLedgeY, dashLedgeZ);
   // Siperlik (siyah üst kapaklı gösterge yuvası: direksiyonun hemen önünde)
   const binnacleX = dashX - 0.09, binnacleY = dashY + 0.16;
   addIn(box(0.16, 0.14, 0.36), matRubber, binnacleX, binnacleY, driverZ);
@@ -755,7 +763,14 @@ export function buildCar(kind, color, livery = null) {
     seatX: T.seatX,
     seatZ: driverZ,
     seatBaseY,
-    eyeY: Math.min(CABIN.roofY - 0.24, seatBaseY + Math.max(0.34, (CABIN.roofY - seatBaseY) * 0.56))
+    eyeY: Math.min(CABIN.roofY - 0.16, seatBaseY + Math.max(kind === 'sport' ? 0.52 : 0.44, (CABIN.roofY - seatBaseY) * 0.64)),
+    cupHolder: { x: cupHolderX, y: cupHolderY + 0.012, z: 0 },
+    dashLedge: { x: dashLedgeX, y: dashLedgeY + 0.015, z: dashLedgeZ },
+    shifterPos: { x: T.seatX + 0.26, y: seatBaseY + 0.14, z: 0, h: 0.23, r: 0.065 },
+    handbrakePos: { x: T.seatX + 0.12, y: seatBaseY + 0.13, z: 0.03, r: 0.055 },
+    sideCrumplePos: { x: T.seatX + 0.18, y: CABIN.floorY + 0.07, z: Math.min(0.42, CABIN.cabW * 0.32) },
+    consoleTopY: seatBaseY + 0.135,
+    floorY: CABIN.floorY + 0.04
   };
   return g;
 }

@@ -880,6 +880,77 @@ class SoundEngine {
     osc.connect(g); g.connect(this.ctx.destination);
     osc.start(now); osc.stop(now + 0.41);
   }
+
+  // Paket servis kağıt torba hışırtısı / buruşturma
+  playPaperRustle() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._burst(now, 0.16, 0.22, 'bandpass', 1800, 3200, 1.4);
+    this._burst(now + 0.08, 0.14, 0.18, 'highpass', 2400, 4200, 1.2);
+  }
+
+  // Kahve yudumlama sesi
+  playSip() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._burst(now, 0.18, 0.16, 'bandpass', 900, 2200, 2.2);
+    this._thump(now + 0.14, 0.08, 0.10, 240, 150, 'sine');
+  }
+
+  // Tatlı / yemek ısırma sesi
+  playBite() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._burst(now, 0.07, 0.24, 'bandpass', 1100, 520, 1.5);
+    this._burst(now + 0.06, 0.06, 0.18, 'bandpass', 1450, 720, 1.8);
+  }
+
+  // Araç içinde kahve dökülme ve kapak açılma sesi
+  playCoffeeSpill() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    // Karton bardak & plastik kapak fırlama sesi
+    this._thump(now, 0.08, 0.35, 320, 110, 'triangle');
+    this._burst(now + 0.02, 0.06, 0.32, 'highpass', 2600, 1400, 1.3);
+    // Sıvı dökülme / sıçrama sesi
+    this._burst(now + 0.05, 0.42, 0.40, 'bandpass', 1200, 450, 1.1);
+    this._burst(now + 0.16, 0.36, 0.25, 'lowpass', 900, 280, 0.9);
+  }
+
+  // Karakterin yalnızca SES ile "Olamaz!" tepkisi (ekranda yazı görünmez)
+  playSpillOhNo() {
+    if (this.muted) return;
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+        const u = new SpeechSynthesisUtterance('Olamaz!');
+        u.lang = 'tr-TR';
+        u.rate = 1.12;
+        u.pitch = 0.95;
+        u.volume = 0.85;
+        const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+        const trVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('tr'));
+        if (trVoice) u.voice = trVoice;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(u);
+      }
+    } catch (_) {}
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    // Kısa etkileyici tonlu ünlem desteği ("O-la-maz!")
+    const notes = [[290, 260, 0.0, 0.11], [340, 320, 0.12, 0.11], [240, 165, 0.25, 0.24]];
+    for (const [f0, f1, dt0, dur] of notes) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f0, now + dt0);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + dt0 + dur);
+      g.gain.setValueAtTime(0.001, now + dt0);
+      g.gain.linearRampToValueAtTime(0.11, now + dt0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dt0 + dur);
+      osc.connect(g); g.connect(this.ctx.destination);
+      osc.start(now + dt0); osc.stop(now + dt0 + dur + 0.02);
+    }
+  }
 }
 
 export const sound = new SoundEngine();

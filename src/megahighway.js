@@ -1,0 +1,664 @@
+import * as THREE from 'three';
+import { VOXEL_SIZE } from './config.js';
+import { sound } from './audio.js';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 100× DEV METROPOL GENİŞLEMESİ & HAVADAKİ 8 ŞERİTLİ OTOYOL SİSTEMİ
+//  • Tarayıcı dostu InstancedMesh mimarisi (binlerce ekstra bina, sıfır RAM çökmesi).
+//  • KÖRFEZKENT (Batı) ve BOĞAZYAKA (Doğu) dışını saran devasa 100× metropol karaları.
+//  • Şehirlerin üzerinden geçen, yıkılabilir ayaklı uzun havada otoyol:
+//      - 4 şerit geliş + uzun orta beton bariyer + 4 şerit gidiş (sağdan akış)
+//      - Ayaklar kırıldığında sadece desteksiz açıklık çöker, sonraki sağlam ayakta durur
+//      - İleri sağa kıvrılan tek şeritli çıkış rampaları + "Bu şehre doğru..." üst tabelaları
+//      - Akıcı, trafiksiz otoyol arabaları (+ çok nadiren sakin polis devriyesi)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const HWY_Z = -570;       // Çekirdek binaların tamamen kuzeyinde (sıfır çakışma)
+export const HWY_Y = 14.0;       // Havadaki tabliye yüksekliği
+export const HWY_HALF_W = 16.0;  // Toplam 32m (4 şerit + orta bariyer + 4 şerit)
+export const HWY_X0 = -1350;
+export const HWY_X1 = 1450;
+export const SPAN_LEN = 50;
+export const GROUND_OUTER_Y = 0.5;
+
+function _makeSignTexture(title, sub, bg = '#065f46') {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  if (!c || !c.getContext) return null;
+  c.width = 512; c.height = 160;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 160);
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, 496, 144);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 28px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(title, 256, 68);
+  ctx.fillStyle = '#fde047';
+  ctx.font = 'bold 22px system-ui, sans-serif';
+  ctx.fillText(sub, 256, 118);
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export class MegaHighwaySystem {
+  constructor(scene, voxelWorld) {
+    this.scene = scene;
+    this.vw = voxelWorld;
+    this.group = new THREE.Group();
+    this.group.name = 'MegaHighwaySystem';
+
+    this.landRects = [];     // Dış 100× metropol kara parçaları { x0, x1, z0, z1 }
+    this.spans = [];         // 50m'lik modüler otoyol tabliyeleri
+    this.pillars = [];       // Yıkılabilir beton destek ayakları
+    this.collapsingSpans = [];
+    this.ramps = [];         // Giriş ve tek şeritli ileri kıvrımlı çıkış rampaları
+    this.hwyCars = [];       // Otoyolda akıcı giden araçlar
+    this._instancedMeshes = [];
+
+    this._buildOuterMetropolis();
+    this._buildElevatedHighway();
+    this._buildRampsAndSigns();
+    this._buildHighwayTraffic();
+
+    this.scene.add(this.group);
+  }
+
+  // ── 1. 100× BÜYÜKLÜKTE DIŞ METROPOL KARALARI, YOLLARI, BANKALAR & GÖKDELENLER ──
+  _buildOuterMetropolis() {
+    // Çekirdek voxel şehirleri [x:-690..560, z:-520..520] DOKUNULMADAN etrafı 100× metropole genişletilir!
+    const lands = [
+      { name: 'Körfezkent Batı Yakası',   x0: -2750, x1: -577, z0: -2200, z1: 2200, col: 0x334155 },
+      { name: 'Körfezkent Kuzey Yakası',  x0: -577,  x1: 20,   z0: -2200, z1: -508, col: 0x334155 },
+      { name: 'Körfezkent Güney Yakası',  x0: -577,  x1: 20,   z0: 472,   z1: 2200, col: 0x334155 },
+      { name: 'Boğazyaka Doğu Yakası',    x0: 540,   x1: 3150, z0: -2200, z1: 2200, col: 0x3f4e4f },
+      { name: 'Boğazyaka Kuzey Yakası',   x0: 135,   x1: 540,  z0: -2200, z1: -412, col: 0x3f4e4f },
+      { name: 'Boğazyaka Güney Yakası',   x0: 135,   x1: 540,  z0: 410,   z1: 2200, col: 0x3f4e4f }
+    ];
+
+    const deckMatA = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    const deckMatB = new THREE.MeshLambertMaterial({ color: 0x3f4e4f });
+    const roadMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+
+    for (const L of lands) {
+      this.landRects.push({ x0: L.x0, x1: L.x1, z0: L.z0, z1: L.z1 });
+      const w = L.x1 - L.x0, d = L.z1 - L.z0;
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(w, 2.5, d),
+        L.x0 < 80 ? deckMatA : deckMatB
+      );
+      m.position.set((L.x0 + L.x1) * 0.5, GROUND_OUTER_Y - 1.25, (L.z0 + L.z1) * 0.5);
+      m.receiveShadow = true;
+      this.group.add(m);
+    }
+
+    // Dış metropol bulvar şeritleri (çim/beton bloklar arasında geniş düzenli asfalt ızgarası)
+    const roadGeos = [];
+    for (let gx = -2400; gx <= 2800; gx += 220) {
+      if (gx > 15 && gx < 140) continue; // Boğaz kanalı açık kalsın
+      const r = new THREE.Mesh(new THREE.PlaneGeometry(14, 4200), roadMat);
+      r.rotation.x = -Math.PI / 2;
+      r.position.set(gx, GROUND_OUTER_Y + 0.02, 0);
+      // Sadece çekirdek şehir dışındaki kısmı çizmek için üstten görsel şerit
+      if (gx < -620 || gx > 565) this.group.add(r);
+      else roadGeos.push(gx);
+    }
+    for (let gz = -2000; gz <= 2000; gz += 220) {
+      if (Math.abs(gz - HWY_Z) < 30) continue;
+      if (gz < -540 || gz > 515) {
+        const rxW = new THREE.Mesh(new THREE.PlaneGeometry(2650, 14), roadMat);
+        rxW.rotation.x = -Math.PI / 2;
+        rxW.position.set(-1420, GROUND_OUTER_Y + 0.02, gz);
+        const rxE = new THREE.Mesh(new THREE.PlaneGeometry(2850, 14), roadMat);
+        rxE.rotation.x = -Math.PI / 2;
+        rxE.position.set(1640, GROUND_OUTER_Y + 0.02, gz);
+        this.group.add(rxW, rxE);
+      }
+    }
+
+    // GPU-Instanced Gökdelenler, Bankalar, Şirket Binaları ve Konutlar (Sıfır çakışma!)
+    const placements = [];
+    let seed = 1337;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+    for (let bx = -2510; bx <= 2910; bx += 110) {
+      for (let bz = -1890; bz <= 1890; bz += 110) {
+        // Yol akslarına denk gelenleri atla (220m ızgara kenarı)
+        if (Math.abs((bx % 220 + 220) % 220) < 28 || Math.abs((bz % 220 + 220) % 220) < 28) continue;
+        // Çekirdek voxel şehirle ASLA çakışma!
+        if (bx > -720 && bx < 620 && bz > -555 && bz < 545) continue;
+        // Boğaz deniz kanalını açık bırak!
+        if (bx > -5 && bx < 165 && bz > -720 && bz < 720) continue;
+        // Otoyol koridorundan (z=-570) & rampa koridorlarından en az 52m uzakta kal!
+        if (Math.abs(bz - HWY_Z) < 58 && bx > -1420 && bx < 1520) continue;
+        if (bx > -420 && bx < -180 && bz > -640 && bz < -350) continue; // Batı giriş rampası
+        if (Math.abs(bz - (HWY_Z + 95)) < 48 || Math.abs(bz - (HWY_Z - 95)) < 48) {
+          if (Math.abs(bx + 950) < 130 || Math.abs(bx - 270) < 130 || Math.abs(bx - 950) < 130) continue;
+        }
+
+        const kindRoll = rnd();
+        const kind = kindRoll < 0.28 ? 'tower' : (kindRoll < 0.44 ? 'bank' : (kindRoll < 0.72 ? 'corp' : 'apt'));
+        const w = 34 + rnd() * 24;
+        const d = 34 + rnd() * 24;
+        const h = kind === 'tower' ? (55 + rnd() * 95) : (kind === 'corp' ? (35 + rnd() * 55) : (kind === 'bank' ? (16 + rnd() * 14) : (22 + rnd() * 34)));
+        placements.push({ x: bx + (rnd() - 0.5) * 14, z: bz + (rnd() - 0.5) * 14, w, h, d, kind });
+      }
+    }
+
+    const byKind = { tower: [], bank: [], corp: [], apt: [] };
+    for (const p of placements) byKind[p.kind].push(p);
+
+    const buildInst = (list, color, roofTrimColor) => {
+      if (!list.length) return;
+      const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
+      const bodyMat = new THREE.MeshLambertMaterial({ color });
+      const im = new THREE.InstancedMesh(bodyGeo, bodyMat, list.length);
+      im.receiveShadow = true;
+
+      const trimGeo = new THREE.BoxGeometry(1.03, 0.10, 1.03);
+      const trimMat = new THREE.MeshLambertMaterial({ color: roofTrimColor });
+      const tm = new THREE.InstancedMesh(trimGeo, trimMat, list.length);
+
+      const dummy = new THREE.Object3D();
+      list.forEach((b, i) => {
+        dummy.position.set(b.x, GROUND_OUTER_Y + b.h * 0.5, b.z);
+        dummy.scale.set(b.w, b.h, b.d);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(b.x, GROUND_OUTER_Y + b.h + 0.6, b.z);
+        dummy.scale.set(b.w, 12, b.d);
+        dummy.updateMatrix();
+        tm.setMatrixAt(i, dummy.matrix);
+      });
+      im.instanceMatrix.needsUpdate = true;
+      tm.instanceMatrix.needsUpdate = true;
+      this.group.add(im, tm);
+      this._instancedMeshes.push(im, tm);
+    };
+
+    buildInst(byKind.tower, 0x1e3a5f, 0x38bdf8); // Cam gökdelenler
+    buildInst(byKind.corp,  0x334155, 0xe2e8f0); // Şirket binaları
+    buildInst(byKind.bank,  0xd6d3d1, 0xfacc15); // Altın taçlı mermer bankalar
+    buildInst(byKind.apt,   0x9a8c7a, 0x475569); // Apartman blokları
+  }
+
+  // ── 2. UZUN HAVADA 8 ŞERİTLİ OTOYOL (4 Sağ + Orta Bariyer + 4 Sol) ──
+  _buildElevatedHighway() {
+    const roadMat = new THREE.MeshLambertMaterial({ color: 0x1f2937 });
+    const slabSideMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const barrierMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+    const pillarMat = new THREE.MeshLambertMaterial({ color: 0x9ca3af });
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+    const count = Math.floor((HWY_X1 - HWY_X0) / SPAN_LEN);
+    const eastGaps = [[-295, -210], [-1030, -965], [235, 305], [915, 985]];
+    const westGaps = [[970, 1040], [280, 350], [-930, -860]];
+    const inGap = (gaps, a, b) => gaps.some(([g0, g1]) => b >= g0 && a <= g1);
+
+    for (let i = 0; i < count; i++) {
+      const x0 = HWY_X0 + i * SPAN_LEN;
+      const x1 = x0 + SPAN_LEN;
+      const cx = (x0 + x1) * 0.5;
+
+      const spanGroup = new THREE.Group();
+      spanGroup.position.set(cx, HWY_Y, HWY_Z);
+
+      // Ana asfalt tabliye + beton yan kirişler
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(SPAN_LEN + 0.1, 1.35, HWY_HALF_W * 2), slabSideMat);
+      deck.position.y = -0.68;
+      const asphalt = new THREE.Mesh(new THREE.BoxGeometry(SPAN_LEN + 0.1, 0.08, HWY_HALF_W * 2 - 1.4), roadMat);
+      asphalt.position.y = -0.02;
+      spanGroup.add(deck, asphalt);
+
+      // Uzun orta beton bariyer (4 sağ / 4 sol yönü ayıran Jersey bariyeri)
+      const centerBarrier = new THREE.Mesh(new THREE.BoxGeometry(SPAN_LEN + 0.05, 1.15, 1.4), barrierMat);
+      centerBarrier.position.set(0, 0.57, 0);
+      spanGroup.add(centerBarrier);
+
+      // 4 şerit doğu (+Z tarafı) & 4 şerit batı (-Z tarafı) kesik şerit çizgileri
+      for (const sideSign of [-1, 1]) {
+        // Sarı iç çizgi
+        const yel = new THREE.Mesh(new THREE.BoxGeometry(SPAN_LEN, 0.02, 0.22), yellowMat);
+        yel.position.set(0, 0.03, sideSign * 1.1);
+        spanGroup.add(yel);
+
+        // 3 şerit bölücü kesik beyaz çizgi (= her yönde 4 şerit!)
+        for (const zOff of [4.6, 8.1, 11.6]) {
+          for (let lx = -SPAN_LEN * 0.4; lx <= SPAN_LEN * 0.4; lx += 12) {
+            const dash = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.02, 0.18), whiteMat);
+            dash.position.set(lx, 0.03, sideSign * zOff);
+            spanGroup.add(dash);
+          }
+        }
+
+        // Dış güvenlik korkulukları (rampa bağlantı ağızlarında boşluk bırakılır)
+        const hasEastGap = sideSign === 1 && inGap(eastGaps, x0, x1);
+        const hasWestGap = sideSign === -1 && inGap(westGaps, x0, x1);
+        if (!hasEastGap && !hasWestGap) {
+          const guard = new THREE.Mesh(new THREE.BoxGeometry(SPAN_LEN + 0.05, 1.05, 0.65), barrierMat);
+          guard.position.set(0, 0.52, sideSign * (HWY_HALF_W - 0.35));
+          spanGroup.add(guard);
+        }
+      }
+
+      // Orta refüj çift kollu otoyol aydınlatma direği
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 6.2, 6), slabSideMat);
+      pole.position.set(0, 3.8, 0);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 5.2), slabSideMat);
+      arm.position.set(0, 6.8, 0);
+      const lL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.15, 0.8), lampMat);
+      lL.position.set(0, 6.68, -2.2);
+      const lR = lL.clone(); lR.position.z = 2.2;
+      spanGroup.add(pole, arm, lL, lR);
+
+      this.group.add(spanGroup);
+
+      // Her 50m ekleminde çift kalın yıkılabilir beton destek ayağı
+      const spanPillarIndices = [];
+      for (const pz of [-9.5, 9.5]) {
+        const pH = HWY_Y + 3.0; // -2.5m temelden tabliyeye kadar
+        const pMesh = new THREE.Mesh(new THREE.BoxGeometry(2.6, pH, 2.6), pillarMat);
+        pMesh.position.set(x0, (HWY_Y - 1.3 - 2.5) * 0.5, HWY_Z + pz);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.1, 14.0), slabSideMat);
+        cap.position.set(x0, HWY_Y - 1.6, HWY_Z + pz * 0.55);
+        const pg = new THREE.Group();
+        pg.add(pMesh, cap);
+        this.group.add(pg);
+        spanPillarIndices.push(this.pillars.length);
+        this.pillars.push({
+          idx: this.pillars.length,
+          x: x0, y: HWY_Y * 0.5, z: HWY_Z + pz,
+          hp: 120,
+          alive: true,
+          spanIndex: i,
+          mesh: pg
+        });
+      }
+
+      this.spans.push({
+        idx: i, x0, x1, cx,
+        mesh: spanGroup,
+        pillarIndices: spanPillarIndices,
+        intact: true,
+        collapsing: false,
+        velY: 0, rotVel: 0, dropY: 0, rotZ: 0
+      });
+    }
+  }
+
+  // ── 3. BAŞLANGIÇ ŞEHRİ GİRİŞİ + İLERİ SAĞA TEK ŞERİTLİ ÇIKIŞ RAMPALARI & TABELALAR ──
+  _buildRampsAndSigns() {
+    const roadMat = new THREE.MeshLambertMaterial({ color: 0x1f2937 });
+    const concreteMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    const guardMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+
+    const addSegRamp = (points, width = 6.2) => {
+      const segs = [];
+      for (let i = 0; i < points.length - 1; i++) {
+        const a = points[i], b = points[i + 1];
+        const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+        const lenXZ = Math.hypot(dx, dz);
+        const len3D = Math.hypot(lenXZ, dy);
+        const cx = (a.x + b.x) * 0.5, cy = (a.y + b.y) * 0.5, cz = (a.z + b.z) * 0.5;
+        const yaw = Math.atan2(dz, dx);
+        const pitch = Math.atan2(dy, lenXZ);
+
+        const g = new THREE.Group();
+        g.position.set(cx, cy, cz);
+        g.rotation.order = 'YXZ';
+        g.rotation.y = -yaw;
+        g.rotation.z = pitch;
+
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(len3D + 0.6, 0.75, width), concreteMat);
+        deck.position.y = -0.38;
+        const top = new THREE.Mesh(new THREE.BoxGeometry(len3D + 0.6, 0.08, width - 0.8), roadMat);
+        top.position.y = -0.02;
+        const gL = new THREE.Mesh(new THREE.BoxGeometry(len3D + 0.6, 0.72, 0.35), guardMat);
+        gL.position.set(0, 0.34, -width * 0.5 + 0.18);
+        const gR = gL.clone(); gR.position.z = width * 0.5 - 0.18;
+        g.add(deck, top, gL, gR);
+        this.group.add(g);
+
+        // Rampayı tutan ara ayaklar
+        if (i % 2 === 1 && cy > 2.2) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(1.4, cy, 1.4), concreteMat);
+          leg.position.set(cx, cy * 0.5 - 0.2, cz);
+          this.group.add(leg);
+        }
+        segs.push({ x0: a.x, y0: a.y, z0: a.z, x1: b.x, y1: b.y, z1: b.z, halfW: width * 0.52 });
+      }
+      this.ramps.push({ segs });
+    };
+
+    // A. Başlangıç Şehri (KÖRFEZKENT Kuzeyi x=-337.5, z=-360) -> Havadaki Otoyola Tırmanış Rampası!
+    addSegRamp([
+      { x: -337.5, y: 0.5, z: -358 },
+      { x: -337.5, y: 3.2, z: -410 },
+      { x: -332.0, y: 7.4, z: -468 },
+      { x: -310.0, y: 11.6, z: -522 },
+      { x: -265.0, y: HWY_Y, z: HWY_Z + 12.5 },
+      { x: -230.0, y: HWY_Y, z: HWY_Z + 13.0 }
+    ], 7.4);
+
+    // Otoyol Giriş Tabelası (Başlangıç şehrinden çıkarken net görünür!)
+    this._placeGantrySign(-337.5, 0.5, -372, Math.PI * 0.5, 'HAVADAKİ OTOYOL GİRİŞİ ↑', 'KÖRFEZKENT ⇄ BOĞAZYAKA (8 ŞERİT)', '#0369a1');
+
+    // B. Tek Şeritli İleri Sağa Kıvrılan Çıkış Rampaları + Üst Gantry Tabelalar
+    // (Alttan geriye bakan yol KESİNLİKLE yoktur; yalnız ileri yönde sağa kıvrılarak şehir yoluna iner!)
+    const exits = [
+      { x: -1020, dir: 1,  t1: 'BATI FİNANS İLİNE DOĞRU ↗',   t2: '100 km ÇIKIŞI • TEK ŞERİT', bg: '#065f46' },
+      { x: 245,   dir: 1,  t1: 'BOĞAZYAKA MERKEZİNE DOĞRU ↗', t2: '200 km ÇIKIŞI • ŞEHİR YOLU', bg: '#065f46' },
+      { x: 925,   dir: 1,  t1: 'DOĞU METROPOL ŞEHRİNE DOĞRU ↗', t2: '300 km ÇIKIŞI • TEK ŞERİT', bg: '#065f46' },
+      { x: 1025,  dir: -1, t1: "KUZEY BOĞAZYAKA'YA DOĞRU ↗",   t2: '100 km ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#0369a1' },
+      { x: 335,   dir: -1, t1: 'KUZEY LİMAN İLİNE DOĞRU ↗',    t2: '200 km ÇIKIŞI • TEK ŞERİT', bg: '#0369a1' },
+      { x: -875,  dir: -1, t1: 'KÖRFEZKENT KUZEYE DOĞRU ↗',    t2: '300 km ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#0369a1' }
+    ];
+
+    for (const ex of exits) {
+      const s = ex.dir; // +1 = +X gidiş (+Z sağa kıvrılır), -1 = -X gidiş (-Z sağa kıvrılır)
+      const zStart = HWY_Z + s * (HWY_HALF_W - 1.5);
+      addSegRamp([
+        { x: ex.x,          y: HWY_Y,      z: zStart },
+        { x: ex.x + s * 32, y: HWY_Y - 2.6, z: zStart + s * 16 },
+        { x: ex.x + s * 62, y: HWY_Y - 6.8, z: zStart + s * 42 },
+        { x: ex.x + s * 86, y: HWY_Y - 11.0, z: zStart + s * 72 },
+        { x: ex.x + s * 102, y: GROUND_OUTER_Y, z: zStart + s * 102 }
+      ], 5.8);
+
+      // Çıkıştan 48m önce üst otoyol tabelası
+      this._placeGantrySign(ex.x - s * 48, HWY_Y, HWY_Z + s * 8.2, 0, ex.t1, ex.t2, ex.bg);
+    }
+  }
+
+  _placeGantrySign(x, baseY, z, rotY, title, sub, bg) {
+    const steel = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    const g = new THREE.Group();
+    g.position.set(x, baseY, z);
+    g.rotation.y = rotY;
+    for (const sz of [-6.8, 6.8]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 7.6, 0.45), steel);
+      post.position.set(0, 3.8, sz);
+      g.add(post);
+    }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 14.2), steel);
+    beam.position.set(0, 7.2, 0);
+    g.add(beam);
+
+    const tex = _makeSignTexture(title, sub, bg);
+    const boardMat = tex
+      ? new THREE.MeshBasicMaterial({ map: tex })
+      : new THREE.MeshLambertMaterial({ color: 0x065f46 });
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.5, 9.2), boardMat);
+    board.position.set(0, 6.4, 0);
+    board.rotation.y = Math.PI / 2;
+    g.add(board);
+    this.group.add(g);
+  }
+
+  // ── 4. OTOYOLDA AKICI TRAFİK (TRAFİK SIKIŞIKLIĞI YOK, SAĞDAN AKIŞ, NADİR POLİS) ──
+  _buildHighwayTraffic() {
+    const palettes = [0xef4444, 0x3b82f6, 0xf8fafc, 0x1e293b, 0xf59e0b, 0x10b981, 0xa855f7];
+    const cabMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+    const wheelMat = new THREE.MeshLambertMaterial({ color: 0x090d16 });
+
+    for (let i = 0; i < 36; i++) {
+      const dir = i < 18 ? 1 : -1; // 18 doğu (+X), 18 batı (-X) -> her ikisi de kendi sağında!
+      const laneIdx = i % 4;       // 4 şerit!
+      const zOff = dir * (2.9 + laneIdx * 3.4);
+      const isRarePolice = i === 7; // 36 araçta yalnızca 1 adet sakin devriye polis arabası (kovalamaz!)
+      const col = isRarePolice ? 0x1e293b : palettes[i % palettes.length];
+
+      const carG = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.85, 1.85), new THREE.MeshLambertMaterial({ color: col }));
+      body.position.y = 0.65;
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.62, 1.62), cabMat);
+      cab.position.set(-0.2, 1.32, 0);
+      carG.add(body, cab);
+      if (isRarePolice) {
+        const wDoor = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.72, 1.88), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
+        wDoor.position.set(-0.1, 0.68, 0);
+        const barR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.5), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+        barR.position.set(-0.2, 1.70, -0.3);
+        const barB = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.5), new THREE.MeshBasicMaterial({ color: 0x3b82f6 }));
+        barB.position.set(-0.2, 1.70, 0.3);
+        carG.add(wDoor, barR, barB);
+      }
+      for (const wx of [-1.35, 1.35]) for (const wz of [-0.9, 0.9]) {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.24, 8), wheelMat);
+        w.rotation.x = Math.PI / 2;
+        w.position.set(wx, 0.32, wz);
+        carG.add(w);
+      }
+
+      const x = HWY_X0 + 60 + ((i * 155) % (HWY_X1 - HWY_X0 - 120));
+      carG.position.set(x, HWY_Y, HWY_Z + zOff);
+      carG.rotation.y = dir === 1 ? 0 : Math.PI;
+      this.group.add(carG);
+
+      this.hwyCars.push({
+        mesh: carG,
+        x, y: HWY_Y, z: HWY_Z + zOff,
+        dir,
+        speed: 26 + laneIdx * 4.5 + (i % 3) * 2.2,
+        vy: 0
+      });
+    }
+  }
+
+  // ── 5. OTOYOL AYAK YIKIMI & YERELLEŞTİRİLMİŞ DURAN ÇÖKME FİZİĞİ ──
+  damageAt(pos, radius = 3.0, power = 100) {
+    if (!pos) return false;
+    if (Math.abs(pos.z - HWY_Z) > 35 || pos.x < HWY_X0 - 15 || pos.x > HWY_X1 + 15) return false;
+
+    let hit = false;
+    for (const p of this.pillars) {
+      if (!p.alive) continue;
+      const d = Math.hypot(pos.x - p.x, pos.z - p.z);
+      if (d <= radius + 2.2 && pos.y <= HWY_Y + 2) {
+        p.hp -= Math.max(25, power * 0.65);
+        hit = true;
+        if (p.hp <= 0) {
+          this._destroyPillar(p);
+        }
+      }
+    }
+    return hit;
+  }
+
+  _destroyPillar(p) {
+    if (!p.alive) return;
+    p.alive = false;
+    p.mesh.visible = false;
+    if (sound.playExplosion) sound.playExplosion(0.65);
+    this.vw.particleSystem?.createExplosion?.(new THREE.Vector3(p.x, HWY_Y * 0.4, p.z), 6, 0x94a3b8);
+
+    // Desteği kırılan tabliyeyi çökmeye başlat — sadece desteksiz yerel açıklık çöker, sonraki sağlam ayakta durur!
+    const sp = this.spans[p.spanIndex];
+    if (sp && sp.intact) {
+      sp.intact = false;
+      sp.collapsing = true;
+      sp.velY = -1.5;
+      sp.rotVel = (p.spanIndex % 2 === 0 ? 1 : -1) * 0.28;
+      this.collapsingSpans.push(sp);
+    }
+    // Komşu tabliyenin her iki ayağı da kırıldıysa ya da tek tarafı desteksizse kısmi eğimle durur
+    const prev = this.spans[p.spanIndex - 1];
+    if (prev && prev.intact) {
+      const bothDown = prev.pillarIndices.every(pi => !this.pillars[pi].alive);
+      if (bothDown) {
+        prev.intact = false;
+        prev.collapsing = true;
+        prev.velY = -1.2;
+        prev.rotVel = -0.22;
+        this.collapsingSpans.push(prev);
+      }
+    }
+  }
+
+  // ── 6. ZEMİN & TABLİYE YÜKSEKLİK / ÇARPIŞMA SORGULARI ──
+  hasGroundAt(x, z) {
+    for (const L of this.landRects) {
+      if (x >= L.x0 && x <= L.x1 && z >= L.z0 && z <= L.z1) return true;
+    }
+    return false;
+  }
+
+  _rampYAt(x, z, refY) {
+    let best = -Infinity, bestDiff = Infinity;
+    for (const r of this.ramps) {
+      for (const s of r.segs) {
+        const dx = s.x1 - s.x0, dz = s.z1 - s.z0;
+        const len2 = dx * dx + dz * dz;
+        if (len2 < 0.01) continue;
+        const t = ((x - s.x0) * dx + (z - s.z0) * dz) / len2;
+        if (t < -0.04 || t > 1.04) continue;
+        const tc = Math.max(0, Math.min(1, t));
+        const px = s.x0 + dx * tc, pz = s.z0 + dz * tc;
+        if (Math.hypot(x - px, z - pz) <= s.halfW) {
+          const y = s.y0 + (s.y1 - s.y0) * tc;
+          const diff = refY == null ? 0 : Math.abs(refY - y);
+          if (diff < bestDiff) { bestDiff = diff; best = y; }
+        }
+      }
+    }
+    return best;
+  }
+
+  // Araç/karakter için en uygun yüzey yüksekliğini döndürür (-Infinity yoksa)
+  heightAt(x, z, refY = null) {
+    let best = -Infinity;
+    let bestDiff = Infinity;
+    const consider = (y) => {
+      if (y === -Infinity) return;
+      if (refY == null) { if (y > best) best = y; return; }
+      const d = Math.abs(refY - y);
+      if (d < bestDiff) { bestDiff = d; best = y; }
+    };
+
+    // 1. Dış 100× kara parçaları
+    if (this.hasGroundAt(x, z)) consider(GROUND_OUTER_Y);
+
+    // 2. Rampalar
+    consider(this._rampYAt(x, z, refY));
+
+    // 3. Havada Otoyol tabliyesi (kırılmış açıklıkta -Infinity döner!)
+    if (x >= HWY_X0 && x <= HWY_X1 && Math.abs(z - HWY_Z) <= HWY_HALF_W) {
+      const idx = Math.floor((x - HWY_X0) / SPAN_LEN);
+      const sp = this.spans[idx];
+      if (sp && sp.intact) consider(HWY_Y);
+    }
+    return best;
+  }
+
+  // Karakter AABB çarpışması (yürürken havadaki otoyol & rampalar & dış karada ayaklar batmasın)
+  solidAt(x, feetY, z, halfW = 0.25) {
+    // 1. Dış kara üst katman (~0.5m)
+    if (this.hasGroundAt(x, z) && feetY < GROUND_OUTER_Y - 0.02 && feetY > -2.5) {
+      return true;
+    }
+    // 2. Rampalar
+    const ry = this._rampYAt(x, z, feetY + 0.5);
+    if (ry > -Infinity && feetY < ry - 0.02 && feetY >= ry - 1.1) {
+      return true;
+    }
+    // 3. Havada Otoyol tabliyesi & orta bariyer
+    if (x >= HWY_X0 && x <= HWY_X1 && Math.abs(z - HWY_Z) <= HWY_HALF_W) {
+      const idx = Math.floor((x - HWY_X0) / SPAN_LEN);
+      const sp = this.spans[idx];
+      if (sp && sp.intact) {
+        if (feetY < HWY_Y - 0.02 && feetY >= HWY_Y - 1.45) return true;
+        // Orta beton bariyer
+        if (Math.abs(z - HWY_Z) < 0.72 + halfW && feetY >= HWY_Y - 0.1 && feetY < HWY_Y + 1.15) return true;
+      }
+    }
+    return false;
+  }
+
+  // Sürülen aracı otoyol orta bariyerinde ve dış korkuluklarda tut
+  clampGuardrail(car) {
+    if (!car || Math.abs(car.pos.y - HWY_Y) > 2.2) return;
+    if (car.pos.x < HWY_X0 || car.pos.x > HWY_X1) return;
+    const dz = car.pos.z - HWY_Z;
+    // Orta bariyer
+    if (Math.abs(dz) < 1.55) {
+      car.pos.z = HWY_Z + (dz >= 0 ? 1.55 : -1.55);
+      car.speed *= 0.86;
+    }
+    // Dış korkuluklar (rampa ağızlarında serbest)
+    if (Math.abs(dz) > HWY_HALF_W - 1.4 && Math.abs(dz) < HWY_HALF_W + 0.6) {
+      const onRamp = this._rampYAt(car.pos.x, car.pos.z, car.pos.y) > -Infinity;
+      if (!onRamp) {
+        car.pos.z = HWY_Z + Math.sign(dz) * (HWY_HALF_W - 1.4);
+        car.speed *= 0.88;
+      }
+    }
+  }
+
+  // ── 7. HER KARE GÜNCELLEME: ÇÖKEN TABLİYELER & OTOYOL TRAFİĞİ ──
+  update(dt) {
+    // 1. Çöken otoyol açıklıkları: belirli bir mesafe düştükten sonra fiziksel olarak durur!
+    for (let i = this.collapsingSpans.length - 1; i >= 0; i--) {
+      const sp = this.collapsingSpans[i];
+      if (!sp.collapsing) continue;
+      sp.velY -= 16 * dt;
+      sp.dropY += sp.velY * dt;
+      sp.rotZ += sp.rotVel * dt;
+      sp.mesh.position.y = HWY_Y + sp.dropY;
+      sp.mesh.rotation.z = sp.rotZ;
+      if (sp.dropY <= -13.2) {
+        sp.dropY = -13.2;
+        sp.mesh.position.y = HWY_Y - 13.2;
+        sp.collapsing = false; // Sonraki sağlam açıklığa zarar vermeden durur!
+      }
+    }
+
+    // 2. Otoyoldaki akıcı araçlar (trafik sıkışıklığı yok!)
+    for (const c of this.hwyCars) {
+      const idx = Math.floor((c.x - HWY_X0) / SPAN_LEN);
+      const sp = this.spans[idx];
+      const deckOk = sp && sp.intact;
+      if (deckOk && c.y >= HWY_Y - 0.5) {
+        c.x += c.dir * c.speed * dt;
+        if (c.x > HWY_X1 - 25) c.x = HWY_X0 + 25;
+        if (c.x < HWY_X0 + 25) c.x = HWY_X1 - 25;
+        c.y = HWY_Y;
+      } else {
+        // Kırık açıklığa denk gelen otoyol arabası gerçekçi şekilde düşer, sonra başa sarar
+        c.vy -= 18 * dt;
+        c.x += c.dir * c.speed * 0.4 * dt;
+        c.y += c.vy * dt;
+        c.mesh.rotation.z -= c.dir * 0.9 * dt;
+        if (c.y < -4) {
+          c.x = c.dir === 1 ? HWY_X0 + 30 : HWY_X1 - 30;
+          c.y = HWY_Y;
+          c.vy = 0;
+          c.mesh.rotation.z = 0;
+        }
+      }
+      c.mesh.position.set(c.x, c.y, c.z);
+    }
+  }
+
+  dispose() {
+    this.scene.remove(this.group);
+    this.group.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        if (obj.material.map) obj.material.map.dispose();
+        obj.material.dispose();
+      }
+    });
+    this.spans = [];
+    this.pillars = [];
+    this.ramps = [];
+    this.hwyCars = [];
+    this.landRects = [];
+  }
+}

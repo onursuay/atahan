@@ -576,10 +576,21 @@ export class MapSystem {
     ctx.fillRect(0, 0, width, height);
 
     // Okyanus Suyu (Yalnızca görünmez duvar sınırları içinde çizilir)
+    this.worldBounds = { ...WORLD_BOUNDS };
     rect(this.worldBounds.minX, this.worldBounds.minZ, this.worldBounds.maxX, this.worldBounds.maxZ, '#0284c7');
 
     // Kıyı sığ su parıltısı
     rect(this.worldBounds.minX, this.worldBounds.minZ, this.worldBounds.maxX, this.worldBounds.maxZ, 'rgba(56, 189, 248, 0.12)');
+
+    // 100× Dış Metropol Genişleme Karaları (Körfezkent & Boğazyaka Çevresi)
+    if (this.worldBounds.maxX > 1500) {
+      rect(-2750, -2200, -577, 2200, '#1e293b');
+      rect(-577, -2200, 20, -508, '#1e293b');
+      rect(-577, 472, 20, 2200, '#1e293b');
+      rect(540, -2200, 3150, 2200, '#1f2937');
+      rect(135, -2200, 540, -412, '#1f2937');
+      rect(135, 410, 540, 2200, '#1f2937');
+    }
 
     // Görünmez Duvar Sınır Çizgisi (Kesik çizgili neon sınır hattı)
     ctx.strokeStyle = '#38bdf8';
@@ -731,6 +742,30 @@ export class MapSystem {
     ctx.lineTo(t2x, b0z - bw - 4);
     ctx.lineTo(b1x, b0z);
     ctx.stroke();
+
+    // Havadaki 8 Şeritli Otoyol & Çıkış Rampaları (z = -570, x = -1350..1450)
+    if (this.worldBounds.maxX > 1500) {
+      rect(-1350, -586, 1450, -554, '#334155');
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = Math.max(1, 1.5 * zoom);
+      const [h0x, h0z] = pt(-1350, -570), [h1x, h1z] = pt(1450, -570);
+      ctx.beginPath(); ctx.moveTo(h0x, h0z); ctx.lineTo(h1x, h1z); ctx.stroke();
+
+      // Başlangıç On-Ramp (-337.5, -358 -> -230, -557) & 6 Tek Şerit Çıkış Rampası
+      const drawRamp = (x0, z0, x1, z1) => {
+        const [rx0, rz0] = pt(x0, z0), [rx1, rz1] = pt(x1, z1);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = Math.max(2, 4 * zoom);
+        ctx.beginPath(); ctx.moveTo(rx0, rz0); ctx.lineTo(rx1, rz1); ctx.stroke();
+      };
+      drawRamp(-337.5, -358, -230, -557);
+      drawRamp(-1020, -555, -918, -453);
+      drawRamp(245, -555, 347, -453);
+      drawRamp(925, -555, 1027, -453);
+      drawRamp(1025, -585, 923, -687);
+      drawRamp(335, -585, 233, -687);
+      drawRamp(-875, -585, -977, -687);
+    }
 
     // ══════════════════════════════════════════════════════════
     // 6. DOĞU ADASI (Lüks Şehir, Sağlık, Eğitim, Park & Villa)

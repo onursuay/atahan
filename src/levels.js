@@ -16,6 +16,7 @@ import { buildBazaar as buildGrandBazaar } from './bazaar.js';
 import { buildGunShops } from './gunshop.js';
 import { buildCoffeehouses } from './coffeehouse.js';
 import { buildResidentialSite } from './site.js';
+import { MegaHighwaySystem } from './megahighway.js';
 import {
   createLuxuryBedMesh,
   createArtPaintingMesh,
@@ -180,7 +181,7 @@ export class LevelManager {
         desc: 'Evimiz, sokaklar, AVM, okullar, polis merkezi, bankalar, dev asma köprü, havalimanı ve tepede zengin villa.',
         targetPercent: 70,
         spawn: { x: -110.25, y: 7.05, z: 19.75, yaw: 0, pitch: 0.0 },
-        bounds: { minX: -765, maxX: 580, minZ: -685, maxZ: 540, maxY: 165 },
+        bounds: { minX: -2800, maxX: 3200, minZ: -2400, maxZ: 2400, maxY: 220 },
         water: { x: 112.5, y: -0.15, z: 0 },
         features: {
           traffic: true,
@@ -250,7 +251,7 @@ export class LevelManager {
         isStoryMode: true,
         targetPercent: 70,
         spawn: { x: -110.25, y: 7.05, z: 19.75, yaw: 0, pitch: 0.0 },
-        bounds: { minX: -765, maxX: 580, minZ: -685, maxZ: 540, maxY: 165 },
+        bounds: { minX: -2800, maxX: 3200, minZ: -2400, maxZ: 2400, maxY: 220 },
         water: { x: 112.5, y: -0.15, z: 0 },
         features: {
           traffic: true,
@@ -539,6 +540,11 @@ export class LevelManager {
         }
       });
     }
+
+    // ==========================================
+    // 7. 100× METROPOL GENİŞLEMESİ & HAVADAKİ 8 ŞERİTLİ OTOYOL
+    // ==========================================
+    this.world.megaHighway = new MegaHighwaySystem(this.world.scene, this.world);
   }
 
   // ── ÜST GEÇİT: ana cadde otoyolun üstünden geçer. Rampalar zeminin kendisidir (yükselen yol), tabliye küptür. ──

@@ -860,6 +860,7 @@ export class Character {
     if (this.voxelWorld) {
       const t = this.voxelWorld.terrain;
       if (t.solidAt(x, feetY, z, HALF_W)) return true;
+      if (this.voxelWorld.megaHighway && this.voxelWorld.megaHighway.solidAt(x, feetY, z, HALF_W)) return true;
       if (this.voxelWorld.doors && this.voxelWorld.doors.blocks(x, feetY, z, HALF_W, BODY_H)) return true;   // kapalı/aralık kapı
     }
     const minIx = Math.floor((x - HALF_W + EPS) / S + 0.5);
@@ -946,8 +947,11 @@ export class Character {
       const terY = this.voxelWorld && this.voxelWorld.terrain ? this.voxelWorld.terrain.heightAt(pos.x, pos.z) : -Infinity;
       const depth = WATER_LEVEL - feet;
       const wasInWater = this.inWater;
-      const inWaterZone = (pos.x >= WORLD_BOUNDS.minX && pos.x <= WORLD_BOUNDS.maxX && pos.z >= WORLD_BOUNDS.minZ && pos.z <= WORLD_BOUNDS.maxZ) &&
-        (terY < WATER_LEVEL - 0.2 || pos.x < -430 || pos.x > 530);
+      const megaGround = !!(this.voxelWorld?.megaHighway && this.voxelWorld.megaHighway.hasGroundAt(pos.x, pos.z));
+      const inWaterZone = !this.elementalFlight &&
+        !megaGround &&
+        (pos.x >= WORLD_BOUNDS.minX && pos.x <= WORLD_BOUNDS.maxX && pos.z >= WORLD_BOUNDS.minZ && pos.z <= WORLD_BOUNDS.maxZ) &&
+        (terY < WATER_LEVEL - 0.2 || pos.x < -680 || pos.x > 560);
       this.inWater = inWaterZone && depth > 0.65;
 
       if (this.inWater && !wasInWater && this.vel.y < -2.5) {

@@ -536,11 +536,19 @@ export class CarManager {
   _roadY(x, z, refY = null) {
     if (Math.abs(z) < 4.5 && x > -9.2 && x < 193.7) return BRIDGE_Y;
     const ground = this.vw.terrain.heightAt(x, z);   // rampalarda basamaksız (sürekli) yükseklik
+    let best = ground;
     if (Math.abs(z) < 4.9 && x > 286 * U - 0.5 && x < 325 * U) {   // tabliye (voxel); ramp ucu zaten 5.0
-      if (refY === null || ground === -Infinity) return 5.0;
-      return Math.abs(refY - 5.0) <= Math.abs(refY - ground) ? 5.0 : ground;
+      if (refY === null || ground === -Infinity) best = 5.0;
+      else best = Math.abs(refY - 5.0) <= Math.abs(refY - ground) ? 5.0 : ground;
     }
-    return ground;
+    if (this.vw.megaHighway) {
+      const hy = this.vw.megaHighway.heightAt(x, z, refY);
+      if (hy > -Infinity) {
+        if (best === -Infinity) return hy;
+        if (refY !== null && Math.abs(refY - hy) < Math.abs(refY - best)) return hy;
+      }
+    }
+    return best;
   }
 
   // Aracın hangi katta olduğunu belirten referans yükseklik: ana cadde trafiğinin tabliyede olduğu bilinir
@@ -916,6 +924,7 @@ export class CarManager {
 
     car.pos.x = THREE.MathUtils.clamp(car.pos.x, WORLD_BOUNDS.minX + 2.0, WORLD_BOUNDS.maxX - 2.0);
     car.pos.z = THREE.MathUtils.clamp(car.pos.z, WORLD_BOUNDS.minZ + 2.0, WORLD_BOUNDS.maxZ - 2.0);
+    if (this.vw.megaHighway) this.vw.megaHighway.clampGuardrail(car);
 
     // Yaya ezme
     if (Math.abs(car.speed) > 4 && this.vw.npcs) this.vw.npcs.hitSphere(car.pos.clone().addScaledVector(car.fwd, half * dir), 1.1);

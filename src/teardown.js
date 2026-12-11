@@ -225,6 +225,7 @@ export class VoxelWorld {
     this.coffeehouses = [];
     this.coffeeManager = null;
     this.siteManager = null;
+    this.megaHighway = null;
     this.warSoldiers = [];
     this.collapse = new CollapseSystem(this);
     this.props = null;                          // tutulabilir eşyalar (props.js): patlama onları savurur
@@ -682,6 +683,7 @@ export class VoxelWorld {
     if (this.homeTV) this.homeTV.hitSphere(blastPos, blastRadius);   // yakındaki TV ekranı kırılır ve kararır
     if (this.props) this.props.impulse(blastPos, blastRadius, force);   // yakındaki eşyalar savrulur
     if (this.bridge) this.bridge.hitSphere(blastPos, blastRadius);   // köprü iplerini koparır
+    if (this.megaHighway) this.megaHighway.damageAt(blastPos, blastRadius, force);
 
     // Zemin üst katmanını kır (taban kayası etkilenmez)
     const groundBroken = this.breakGround(blastPos, blastRadius, force);
@@ -778,6 +780,7 @@ export class VoxelWorld {
 
   // TEARDOWN ÇEKİÇ VURUŞU (Maddesine göre az hasar veren darbe)
   hammerHit(hitPoint, hammerPower = 1.0) {
+    if (this.megaHighway) this.megaHighway.damageAt(hitPoint, 1.4, 35 * hammerPower);
     const dummy = new THREE.Object3D();
     dummy.scale.set(0, 0, 0);
     dummy.updateMatrix();
@@ -886,6 +889,7 @@ export class VoxelWorld {
 
   // TABANCA VURUŞU (1 tuşu) — Tahtayı rahatça kırar, demiri biraz kırar
   gunHit(hitPoint, gunPower = 1.0, radius = 1.25) {
+    if (this.megaHighway) this.megaHighway.damageAt(hitPoint, radius + 0.5, 45 * gunPower);
     const dummy = new THREE.Object3D();
     dummy.scale.set(0, 0, 0);
     dummy.updateMatrix();
@@ -985,6 +989,7 @@ export class VoxelWorld {
   // toplam sertliği stats.cost'a eklenir (hızlı araç çarpışmasında momentum kaybını hesaplamak için)
   sweepCut(point, radius, push = null, stats = null) {
     if (this.bridge) this.bridge.hitSphere(point, radius, push);   // köprü ipleri kesilir
+    if (this.megaHighway) this.megaHighway.damageAt(point, radius + 0.6, 80);
     const r2 = radius * radius;
     let removed = 0;
     let tnt = null;
@@ -1231,6 +1236,8 @@ export class VoxelWorld {
     this.coffeeManager = null;
     if (this.siteManager && this.siteManager.reset) this.siteManager.reset();
     this.siteManager = null;
+    if (this.megaHighway && this.megaHighway.dispose) this.megaHighway.dispose();
+    this.megaHighway = null;
     this.warSoldiers = [];
   }
 }
