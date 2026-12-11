@@ -9,29 +9,18 @@ import { buildGreedyGeometry, ChunkGroup } from './chunkmesh.js';
 import { VOXEL_SIZE, FINE } from './config.js';
 export { VOXEL_SIZE };
 
-// Her küpün yüzüne 2x2 ince ızgara (tuğla/tahta/beton derzi): küpler yarı boyutlu küplerden örülmüş gibi görünür
+// Her küp için pürüzsüz tek renk (çizgi, kare ve dörtgen desenleri kaldırıldı; orijinal rengi korunur)
 function makeCubeTexture(def, colorOverride = null) {
   const N = 16, c = document.createElement('canvas');
   c.width = c.height = N;
   const g = c.getContext('2d');
   const base = colorOverride !== null ? colorOverride : def.color;
-  const shade = (f) => `rgb(${Math.min(255, Math.round(((base >> 16) & 255) * f))},${Math.min(255, Math.round(((base >> 8) & 255) * f))},${Math.min(255, Math.round((base & 255) * f))})`;
-  const h = N / 2;
-  const isBrick = def.id === 1, isWood = def.id === 2, isGlass = def.id === 4;
-  for (let qy = 0; qy < 2; qy++) {
-    for (let qx = 0; qx < 2; qx++) {
-      g.fillStyle = shade(0.92 + Math.random() * 0.14);
-      g.fillRect(qx * h, qy * h, h, h);
-    }
-  }
-  g.fillStyle = shade(isGlass ? 1.25 : 0.72); // derz çizgileri: yarım küpleri ayırır
-  g.fillRect(h - 1, 0, 1, N); g.fillRect(0, h - 1, N, 1);
-  g.fillRect(0, 0, N, 1); g.fillRect(0, 0, 1, N);
-  if (isBrick) { g.fillStyle = shade(0.6); g.fillRect(h / 2, 0, 1, h - 1); g.fillRect(h + h / 2, h, 1, h); }
-  if (isWood) { g.fillStyle = shade(0.8); g.fillRect(0, h / 2, N, 1); g.fillRect(0, h + h / 2, N, 1); }
+  const r = (base >> 16) & 255, gr = (base >> 8) & 255, b = base & 255;
+  g.fillStyle = `rgb(${r},${gr},${b})`;
+  g.fillRect(0, 0, N, N);
   const tex = new THREE.CanvasTexture(c);
   tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; // birleştirilmiş yüzlerde doku her küpte tekrarlanır
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -79,7 +68,8 @@ export const PALETTE = {
   TERRACOTTA:    { id: 31, color: 0x9f4a32, name: 'Terakota / Kiremit', canBreakWithHammer: true },
   SLATE:         { id: 32, color: 0x475569, name: 'Antrasit Panel', canBreakWithHammer: true },
   WARM_GRAY:     { id: 33, color: 0xa8a29e, name: 'Sıcak Mimari Gri', canBreakWithHammer: true },
-  PEACH:         { id: 34, color: 0xe8a588, name: 'Sıcak Somon / Pastel Ten', canBreakWithHammer: true }
+  PEACH:         { id: 34, color: 0xe8a588, name: 'Sıcak Somon / Pastel Ten', canBreakWithHammer: true },
+  FROSTED_GLASS: { id: 35, color: 0xc2e2f7, name: 'Buzlu Gökdelen Camı', canBreakWithHammer: true, isGlass: true, frosted: true }
 };
 PALETTE.STEEL = PALETTE.IRON; // Geriye dönük uyumluluk (Çelik = Demir)
 
@@ -102,7 +92,8 @@ export const MATERIAL_HARDNESS = {
   [PALETTE.LAMP_BLUE.id]: 0.4, [PALETTE.LAMP_PINK.id]: 0.4, [PALETTE.LAMP_GREEN.id]: 0.4, [PALETTE.LAMP_PURPLE.id]: 0.4, [PALETTE.LAMP_ORANGE.id]: 0.4, [PALETTE.LAMP_RED.id]: 0.4,
   [PALETTE.BLUE.id]: 1.3, [PALETTE.NAVY.id]: 1.3, [PALETTE.ORANGE.id]: 1.3, [PALETTE.DGREEN.id]: 1.3, [PALETTE.RED.id]: 1.3, [PALETTE.YELLOW.id]: 1.2,
   [25]: 0.3, [26]: 0.3,
-  [28]: 1.3, [29]: 1.2, [30]: 1.5, [31]: 1.3, [32]: 1.6, [33]: 1.4, [34]: 1.2
+  [28]: 1.3, [29]: 1.2, [30]: 1.5, [31]: 1.3, [32]: 1.6, [33]: 1.4, [34]: 1.2,
+  [35]: 0.3
 };
 
 export class VoxelWorld {
@@ -135,6 +126,11 @@ export class VoxelWorld {
     this.secretaries = [];
     this.frostedBuildings = [];
     this.glassWindows = [];
+    this.breakableMenus = [];
+    this.bazaarInteractables = [];
+    this.taxiDepot = null;
+    this.bazaarManager = null;
+    this.warSoldiers = [];
     this.collapse = new CollapseSystem(this);
     this.props = null;                          // tutulabilir eşyalar (props.js): patlama onları savurur
     this.bridge = null;                         // asma köprü sistemi (ipler, sallanma, kopma); seviye kurulumunda oluşur
@@ -157,7 +153,8 @@ export class VoxelWorld {
       if (!matDef || createdIds.has(matDef.id)) return;
       createdIds.add(matDef.id);
 
-      const isGlass = matDef.id === PALETTE.GLASS.id;
+      const isGlass = matDef.id === PALETTE.GLASS.id || !!matDef.isGlass;
+      const isFrosted = !!matDef.frosted;
       const isIron = matDef.isIron || matDef.id === PALETTE.IRON.id;
       const isGold = matDef.id === PALETTE.GOLD.id;
       const isWood = matDef.isWood || matDef.id === PALETTE.WOOD.id;
@@ -193,10 +190,10 @@ export class VoxelWorld {
       this.materials[matDef.id] = new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: tex,
-        roughness: isGlass ? 0.35 : 0.94,
+        roughness: isFrosted ? 0.94 : (isGlass ? 0.35 : 0.94),
         metalness: isIron || isGold ? 0.12 : 0.0,
         transparent: isGlass,
-        opacity: isGlass ? 0.62 : 1.0,
+        opacity: isFrosted ? 0.94 : (isGlass ? 0.62 : 1.0),
         ...(matDef.isLamp ? { emissive: new THREE.Color(matDef.emissive || 0xffe4a0), emissiveIntensity: 0.9, roughness: 0.5 } : {})
       });
     });
@@ -1126,5 +1123,10 @@ export class VoxelWorld {
     this.marketEntries = [];
     this.frostedBuildings = [];
     this.glassWindows = [];
+    this.breakableMenus = [];
+    this.bazaarInteractables = [];
+    this.taxiDepot = null;
+    this.bazaarManager = null;
+    this.warSoldiers = [];
   }
 }

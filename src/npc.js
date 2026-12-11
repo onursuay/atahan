@@ -220,6 +220,7 @@ export class NPCManager {
     for (const s of this.voxelWorld.schoolChildren || []) this._spawnChild(s); // okul çocukları
     for (const b of this.voxelWorld.bosses || []) this._spawnBoss(b);       // kulelerin patronları
     for (const sec of this.voxelWorld.secretaries || []) this._spawnSecretary(sec); // patronların tabletli sekreterleri
+    for (const ws of this.voxelWorld.warSoldiers || []) this._spawnWarSoldier(ws); // savaş haritası askerleri
     for (const g of this.voxelWorld.guards || []) { if (g.route) this._spawnBoss(g); else this._spawnWorker(g); }   // villa güvenlikleri: nöbetçiler ve devriyeler
     for (const bk of this.voxelWorld.bakkalKids || []) this._spawnBakkalKid(bk);
     for (const ms of this.voxelWorld.marketShoppers || []) this._spawnMarketShopper(ms);
@@ -300,13 +301,15 @@ export class NPCManager {
     const FEM_SHIRTS = [0xf43f5e, 0xec4899, 0xa855f7, 0xf59e0b, 0x14b8a6, 0x3b82f6, 0xfdf2f8, 0xe0e7ff, 0x991b1b];
     const FEM_OFFICE = [0xf8fafc, 0xfce7f3, 0xe0e7ff, 0xfef3c7, 0x9f1239, 0x0f766e, 0x312e81];
     const SWIM_COLORS = [0xec4899, 0x06b6d4, 0xf59e0b, 0x10b981, 0x8b5cf6, 0xef4444, 0x3b82f6];
-    const isFemale = !rich && !o.fat && style !== 'guard' && style !== 'cop' && !isSwimMale && !isOvertanned &&
-      (o.female != null ? !!o.female : (style === 'secretary' || style === 'maid' || style === 'nurse' || isSwimFemale || Math.random() < 0.50));
+    const isSoldier = style === 'soldier_ally' || style === 'soldier_enemy';
+    const isElder = style === 'elder_m' || style === 'elder_f';
+    const isFemale = !rich && !o.fat && !isSoldier && style !== 'guard' && style !== 'cop' && !isSwimMale && !isOvertanned &&
+      (o.female != null ? !!o.female : (style === 'secretary' || style === 'maid' || style === 'nurse' || style === 'elder_f' || isSwimFemale || Math.random() < 0.50));
 
     let skin = isOvertanned ? 0x6e2612 : rich ? 0xf1c27d : pick(SKINS);
-    let hair = isOvertanned ? 0xd97706 : rich ? 0xd4d4d8 : pick(HAIRS);
-    let shirt = isBeach ? skin : (rich ? 0x0b0d12 : o.shirt != null ? o.shirt : style === 'maid' ? 0x1f2937 : (style === 'guard' || style === 'cop') ? 0x1e3a8a : style === 'doctor' ? 0xf8fafc : style === 'nurse' ? 0x38bdf8 : style === 'child' ? pick([0xfacc15, 0xef4444, 0x3b82f6, 0xec4899, 0x10b981]) : style === 'secretary' ? pick([0xbe123c, 0x1e293b, 0x0f766e, 0x4338ca, 0xf8fafc]) : style === 'office' ? pick(isFemale ? FEM_OFFICE : OFFICE) : style === 'bank' ? 0x1d4ed8 : style === 'chef' ? 0xffffff : pick(isFemale ? FEM_SHIRTS : SHIRTS));
-    let pants = isOvertanned ? 0x84cc16 : isBeach ? (o.swimwear || pick(SWIM_COLORS)) : (rich ? 0x0b0d12 : style === 'maid' ? 0x1f2937 : (style === 'guard' || style === 'cop') ? 0x0f172a : style === 'doctor' ? 0x0f766e : style === 'nurse' ? 0x0284c7 : style === 'secretary' ? 0x111827 : style === 'child' ? pick([0x1e3a8a, 0x1e293b, 0x334155]) : style ? pick(DARK) : pick(PANTS));
+    let hair = o.hair != null ? o.hair : isElder ? 0xe2e8f0 : isOvertanned ? 0xd97706 : rich ? 0xd4d4d8 : pick(HAIRS);
+    let shirt = isBeach ? skin : (rich ? 0x0b0d12 : o.shirt != null ? o.shirt : style === 'soldier_ally' ? 0x3f6212 : style === 'soldier_enemy' ? 0x334155 : isElder ? pick([0x78350f, 0x475569, 0x1e3a8a, 0x6b7280]) : style === 'maid' ? 0x1f2937 : (style === 'guard' || style === 'cop') ? 0x1e3a8a : style === 'doctor' ? 0xf8fafc : style === 'nurse' ? 0x38bdf8 : style === 'child' ? pick([0xfacc15, 0xef4444, 0x3b82f6, 0xec4899, 0x10b981]) : style === 'secretary' ? pick([0xbe123c, 0x1e293b, 0x0f766e, 0x4338ca, 0xf8fafc]) : style === 'office' ? pick(isFemale ? FEM_OFFICE : OFFICE) : style === 'bank' ? 0x1d4ed8 : style === 'chef' ? 0xffffff : pick(isFemale ? FEM_SHIRTS : SHIRTS));
+    let pants = isOvertanned ? 0x84cc16 : isBeach ? (o.swimwear || pick(SWIM_COLORS)) : (rich ? 0x0b0d12 : style === 'soldier_ally' ? 0x365314 : style === 'soldier_enemy' ? 0x1e293b : isElder ? 0x1e293b : style === 'maid' ? 0x1f2937 : (style === 'guard' || style === 'cop') ? 0x0f172a : style === 'doctor' ? 0x0f766e : style === 'nurse' ? 0x0284c7 : style === 'secretary' ? 0x111827 : style === 'child' ? pick([0x1e3a8a, 0x1e293b, 0x334155]) : style ? pick(DARK) : pick(PANTS));
 
     const head = new THREE.Mesh(GEO.head, mat(skin)); head.position.y = 1.38;
     const hairM = new THREE.Mesh(GEO.hair, mat(hair)); hairM.position.y = 1.58;
@@ -470,6 +473,31 @@ export class NPCManager {
       shears.visible = false;
       rArm.add(shears);
     }
+    if (o.mustache) {
+      // Dayı / Döner ustası bıyığı
+      const mus = new THREE.Mesh(boxGeo(0.18, 0.045, 0.04), mat(0x1f2937));
+      mus.position.set(0, -0.048, 0.184);
+      faceGroup.add(mus);
+    }
+    if (isElder) {
+      const gl = new THREE.Mesh(boxGeo(0.24, 0.05, 0.02), mat(0x94a3b8)); gl.position.set(0, 0.02, 0.186); faceGroup.add(gl);
+    }
+    if (isElder) {
+      const cane = new THREE.Mesh(boxGeo(0.035, 0.84, 0.035), mat(0x78350f));
+      cane.position.set(0.02, -0.72, 0.04);
+      const caneGrip = new THREE.Mesh(boxGeo(0.04, 0.04, 0.12), mat(0x451a03));
+      caneGrip.position.set(0.02, -0.32, 0.08);
+      rArm.add(cane, caneGrip);
+    }
+    if (isSoldier) {
+      // Asker kaskı, hücum yeleği ve elinde tüfek/süngü
+      const helmCol = style === 'soldier_ally' ? 0x365314 : 0x1e293b;
+      const helm = new THREE.Mesh(boxGeo(0.42, 0.18, 0.42), mat(helmCol)); helm.position.y = 1.62; g.add(helm);
+      const vest = new THREE.Mesh(boxGeo(0.48, 0.42, 0.30), mat(style === 'soldier_ally' ? 0x4d7c0f : 0x0f172a)); vest.position.y = 0.96; g.add(vest);
+      const rifle = new THREE.Mesh(boxGeo(0.06, 0.09, 0.78), mat(0x18181b)); rifle.position.set(-0.04, -0.36, 0.36);
+      const bayonetB = new THREE.Mesh(boxGeo(0.02, 0.03, 0.24), mat(0xe2e8f0)); bayonetB.position.set(-0.04, -0.35, 0.84);
+      rArm.add(rifle, bayonetB);
+    }
     if (style === 'guard' || style === 'cop') {                  // güvenlik / polis: lacivert üniforma, şapka, altın rozet
       const cap = new THREE.Mesh(boxGeo(0.39, 0.12, 0.39), mat(style === 'cop' ? 0x1e3a8a : 0x0b0d12)); cap.position.y = 1.64; g.add(cap);
       const brim = new THREE.Mesh(boxGeo(0.32, 0.03, 0.12), mat(0x0b0d12)); brim.position.set(0, 1.58, 0.24); g.add(brim);
@@ -543,9 +571,10 @@ export class NPCManager {
     this.npcs.push(rec);
   }
 
-  // Gerçekçi çok aşamalı mutfak hazırlığı: salata doğrama (salatalık, domates, sarımsak, maydanoz, havuç + nar ekşisi) veya havaya krep atıp tutma
+  // Gerçekçi çok aşamalı mutfak hazırlığı: salata doğrama, düz tavada krep çevirme veya menemen yapımı
   _initCooking(n, preferredDish = null) {
-    const dish = preferredDish || (Math.random() < 0.65 ? 'salad' : 'crepe');
+    const dishes = ['salad', 'crepe', 'menemen'];
+    const dish = preferredDish || dishes[Math.floor(Math.random() * dishes.length)];
     const root = new THREE.Group();
     root.position.set(0, 0.72, 0.44);
     n.group.add(root);
@@ -614,23 +643,57 @@ export class NPCManager {
         dish: 'salad', t: Math.random() * 6, root, boardPivot, activeVeg, chopPieces,
         saladMix, shelfBottle, handBottle, drip, knife
       };
-    } else {
+    } else if (dish === 'crepe') {
+      // Krep tavası DAİMA DÜZ durur; krep dikey yukarı fırlayıp döner ve düz tavaya düşer
       const pan = new THREE.Group();
       const panHandle = new THREE.Mesh(boxGeo(0.032, 0.028, 0.18), mat(0x18181b)); panHandle.position.z = 0.10;
       const panRim = new THREE.Mesh(boxGeo(0.22, 0.028, 0.22), mat(0x334155)); panRim.position.z = 0.28;
       pan.add(panHandle, panRim);
-      pan.position.set(-0.04, -0.44, 0.08);
+      pan.position.set(-0.04, -0.46, 0.10);
       n.rArm.add(pan);
 
-      const crepe = new THREE.Mesh(boxGeo(0.17, 0.014, 0.17), mat(0xf59e0b));
+      const crepe = new THREE.Mesh(boxGeo(0.17, 0.016, 0.17), mat(0xf59e0b));
       crepe.position.set(0, 0.025, 0.28);
       pan.add(crepe);
 
       const batterBowl = new THREE.Mesh(boxGeo(0.18, 0.08, 0.18), mat(0xfef3c7));
-      batterBowl.position.set(-0.20, 0.04, 0.02);
+      batterBowl.position.set(-0.22, 0.04, 0.02);
       root.add(batterBowl);
 
       n.cookState = { dish: 'crepe', t: Math.random() * 4, root, pan, crepe };
+    } else {
+      // Menemen yapımı: doğrama tahtası (domates + yeşil biber) + ocaktaki tava + yumurta kırma + karıştırma kaşığı
+      const boardPivot = new THREE.Group();
+      boardPivot.position.set(-0.16, 0.02, 0);
+      const board = new THREE.Mesh(boxGeo(0.26, 0.024, 0.20), mat(0xd97706));
+      const veg = new THREE.Mesh(boxGeo(0.08, 0.045, 0.08), mat(0xef4444));
+      veg.position.set(0, 0.03, 0);
+      boardPivot.add(board, veg);
+      root.add(boardPivot);
+
+      const stovePan = new THREE.Group();
+      stovePan.position.set(0.16, 0.02, 0);
+      stovePan.add(new THREE.Mesh(boxGeo(0.26, 0.04, 0.26), mat(0x1e293b)));
+      const panMix = new THREE.Mesh(boxGeo(0.21, 0.018, 0.21), mat(0xef4444));
+      panMix.position.y = 0.024;
+      panMix.visible = false;
+      const eggDrop = new THREE.Mesh(boxGeo(0.055, 0.055, 0.055), mat(0xfef08a));
+      eggDrop.position.y = 0.20;
+      eggDrop.visible = false;
+      stovePan.add(panMix, eggDrop);
+      root.add(stovePan);
+
+      const basket = new THREE.Group();
+      basket.position.set(0.36, 0.04, -0.05);
+      basket.add(new THREE.Mesh(boxGeo(0.12, 0.05, 0.12), mat(0x78350f)));
+      basket.add(new THREE.Mesh(boxGeo(0.05, 0.04, 0.05), mat(0xfef3c7)));
+      root.add(basket);
+
+      const spoon = new THREE.Mesh(boxGeo(0.025, 0.025, 0.24), mat(0xb45309));
+      spoon.position.set(0, -0.44, 0.14);
+      n.rArm.add(spoon);
+
+      n.cookState = { dish: 'menemen', t: Math.random() * 6, root, boardPivot, veg, stovePan, panMix, eggDrop, spoon };
     }
   }
 
@@ -741,33 +804,72 @@ export class NPCManager {
           n.lArm.rotation.x = -0.65;
         }
       }
-    } else {
+    } else if (cs.dish === 'crepe') {
+      // Krep tavası DAİMA yatay düz kalır (ekrana/yüze dönmez!), krep yukarı fırlayıp tavaya geri konar
       const cycleT = cs.t % 4.0;
       if (cycleT < 2.4) {
         cs.crepe.position.set(0, 0.025, 0.28);
         cs.crepe.rotation.set(0, 0, 0);
-        n.rArm.rotation.x = -1.15 + Math.sin(cycleT * 5) * 0.08;
-        n.rArm.rotation.z = Math.cos(cycleT * 5) * 0.14;
+        n.rArm.rotation.x = -0.95 + Math.sin(cycleT * 4) * 0.04;
+        n.rArm.rotation.z = Math.cos(cycleT * 4) * 0.08;
         n.lArm.rotation.x = -0.55;
-        n.head.rotation.x = 0.12;
+        n.head.rotation.x = 0.08;
       } else if (cycleT < 3.55) {
         const u = (cycleT - 2.4) / 1.15;
         const arc = 4 * u * (1 - u);
-        cs.crepe.position.set(0, 0.025 + arc * 0.72, 0.28);
+        n.rArm.rotation.x = -1.05 - Math.sin(u * Math.PI) * 0.16;
+        n.rArm.rotation.z = 0;
+        cs.crepe.position.set(0, 0.025 + arc * 0.78, 0.28);
         cs.crepe.rotation.x = u * Math.PI * 2;
-        n.rArm.rotation.x = -1.35 - (u < 0.2 ? u * 2.5 : u > 0.8 ? (1 - u) * 1.8 : 0.1);
-        n.head.rotation.x = -0.25 * arc;
+        n.head.rotation.x = -0.18 * arc;
       } else {
         const catchU = (cycleT - 3.55) / 0.45;
         cs.crepe.position.set(0, 0.025, 0.28);
         cs.crepe.rotation.set(0, 0, 0);
-        n.rArm.rotation.x = -1.15 + Math.sin(catchU * Math.PI) * 0.22;
-        n.head.rotation.x = 0.10;
+        n.rArm.rotation.x = -0.98 + Math.sin(catchU * Math.PI) * 0.14;
+        n.rArm.rotation.z = 0;
+        n.head.rotation.x = 0.08;
+      }
+      cs.pan.rotation.set(-n.rArm.rotation.x, 0, -n.rArm.rotation.z);
+    } else {
+      // Menemen hazırlama döngüsü (9.5 sn): domates & biber doğra -> tavaya dök -> yumurta kır -> karıştır
+      const cycleT = cs.t % 9.5;
+      cs.boardPivot.position.set(-0.16, 0.02, 0);
+      cs.boardPivot.rotation.set(0, 0, 0);
+      cs.eggDrop.visible = false;
+      if (cycleT < 3.6) {
+        cs.veg.visible = true;
+        cs.veg.material.color.setHex(cycleT < 1.8 ? 0xef4444 : 0x22c55e);
+        cs.panMix.visible = false;
+        n.lArm.rotation.x = -1.1;
+        n.rArm.rotation.x = -1.25 - Math.abs(Math.sin(cycleT * 12)) * 0.3;
+      } else if (cycleT < 4.5) {
+        const u = Math.sin(((cycleT - 3.6) / 0.9) * Math.PI);
+        cs.veg.visible = false;
+        cs.boardPivot.position.set(-0.16 + u * 0.22, 0.02 + u * 0.14, 0);
+        cs.boardPivot.rotation.z = -u * 0.75;
+        cs.panMix.visible = u > 0.5;
+        cs.panMix.material.color.setHex(0xdc2626);
+        n.lArm.rotation.x = -1.2; n.rArm.rotation.x = -1.2;
+      } else if (cycleT < 5.9) {
+        const u = (cycleT - 4.5) / 1.4;
+        cs.panMix.visible = true;
+        cs.panMix.material.color.setHex(0xea580c);
+        cs.eggDrop.visible = u < 0.75;
+        cs.eggDrop.position.y = 0.22 - u * 0.18;
+        n.rArm.rotation.x = -1.35 + Math.sin(u * Math.PI) * 0.25;
+        n.lArm.rotation.x = -0.8;
+      } else {
+        cs.panMix.visible = true;
+        cs.panMix.material.color.setHex(0xf59e0b);
+        n.rArm.rotation.x = -1.15 + Math.sin(cycleT * 6) * 0.16;
+        n.rArm.rotation.z = Math.cos(cycleT * 6) * 0.22;
+        n.lArm.rotation.x = -0.6;
       }
     }
   }
 
-  /** Silah ateşi duyulduğunda bina/soygun bölgesindeki çalışanları çök-kapan-tutun pozisyonuna, müşterileri eve kaçışa geçirir. */
+  /** Silah ateşi duyulduğunda bina/soygun bölgesindeki çalışanları çök-kapan-tutun pozisyonuna (üst üste binmeden), müşterileri eve kaçışa geçirir. */
   notifyShotNear(pos) {
     if (!pos) return;
     const zones = this.voxelWorld.robberyZones || [];
@@ -779,6 +881,10 @@ export class NPCManager {
         break;
       }
     }
+    const crouchSpots = [];
+    for (const o of this.npcs) {
+      if (o.crouchCover) crouchSpots.push({ x: o.x, z: o.z });
+    }
     for (const n of this.npcs) {
       if (n.frozenShowcase || n.dead || n.grabbed) continue;
       const d = Math.hypot(n.x - pos.x, n.z - pos.z);
@@ -786,6 +892,23 @@ export class NPCManager {
       if (!inHitZone && d > 28) continue;
 
       if (inHitZone && n.worker) {
+        if (!n.crouchCover) {
+          // Eşyaların ve diğer çalışanların üstüne geçmemesi için boş zemin noktası seç
+          let cx = n.x, cz = n.z;
+          findSpot: for (let r = 0; r <= 2.4; r += 0.55) {
+            const steps = r === 0 ? 1 : 12;
+            for (let a = 0; a < steps; a++) {
+              const ang = (a / steps) * Math.PI * 2;
+              const tx = n.x + Math.cos(ang) * r, tz = n.z + Math.sin(ang) * r;
+              if (tx < hitZone.bounds.minX + 0.6 || tx > hitZone.bounds.maxX - 0.6 || tz < hitZone.bounds.minZ + 0.6 || tz > hitZone.bounds.maxZ - 0.6) continue;
+              if (this._solid(tx, n.y + 0.35, tz, 0.7)) continue;
+              const tooClose = crouchSpots.some(s => Math.hypot(s.x - tx, s.z - tz) < 1.05);
+              if (!tooClose) { cx = tx; cz = tz; break findSpot; }
+            }
+          }
+          crouchSpots.push({ x: cx, z: cz });
+          n.x = cx; n.z = cz;
+        }
         n.frozenRobbery = false;
         n.robberyTeller = false;
         n.crouchCover = true;
@@ -793,8 +916,9 @@ export class NPCManager {
         if (n.cookState && n.cookState.root) n.cookState.root.visible = false;
         if (n.cookState && n.cookState.knife) n.cookState.knife.visible = false;
         if (n.cookState && n.cookState.pan) n.cookState.pan.visible = false;
+        if (n.cookState && n.cookState.spoon) n.cookState.spoon.visible = false;
         if (n.cookState && n.cookState.handBottle) n.cookState.handBottle.visible = false;
-      } else if (!n.worker && !n.boss && !n.guard) {
+      } else if (!n.worker && !n.boss && !n.guard && !n.soldier) {
         n.frozenRobbery = false;
         n.lie = false;
         n.pause = 0;
@@ -808,6 +932,48 @@ export class NPCManager {
         }
         n.fleeHome = { x: bestH.x + (Math.random() - 0.5) * 4, z: bestH.z + (Math.random() - 0.5) * 4 };
         n.bounds = null;
+      }
+    }
+  }
+
+  _spawnWarSoldier(spec) {
+    const style = spec.faction === 'enemy' ? 'soldier_enemy' : 'soldier_ally';
+    const body = this._makeBody(false, style, { female: false });
+    body.g.scale.setScalar(SCALE);
+    body.g.position.set(spec.x, spec.y, spec.z);
+    body.g.rotation.y = spec.yaw || 0;
+    this.scene.add(body.g);
+    this.npcs.push({
+      ...body, group: body.g, x: spec.x, y: spec.y, z: spec.z, vy: 0,
+      heading: spec.yaw || 0, turnTimer: 1 + Math.random() * 2, pause: Math.random() * 1.5,
+      cycle: Math.random() * 6, grounded: true,
+      soldier: true, faction: spec.faction || 'ally',
+      fireTimer: 0.6 + Math.random() * 2.2,
+      bounds: spec.bounds || null,
+      respawn: () => this._spawnWarSoldier(spec), value: 150
+    });
+  }
+
+  _updateWarSoldiers(dt) {
+    const ps = this.particleSystem;
+    for (const n of this.npcs) {
+      if (!n.soldier || n.dead) continue;
+      n.fireTimer -= dt;
+      if (n.fireTimer <= 0) {
+        n.fireTimer = 0.9 + Math.random() * 2.1;
+        n.lArm.rotation.x = -1.1; n.rArm.rotation.x = -1.15;
+        const muzzle = new THREE.Vector3(n.x + Math.sin(n.heading) * 0.9, n.y + 1.55, n.z + Math.cos(n.heading) * 0.9);
+        if (ps && ps.createSpark && n.group.visible) ps.createSpark(muzzle);
+        if (Math.hypot(n.x - this.playerPos.x, n.z - this.playerPos.z) < 75) {
+          sound.playGunShot(Math.random() < 0.2 ? 'shotgun' : 'ak47');
+        }
+      }
+    }
+    if (this.voxelWorld.warSoldiers && this.voxelWorld.warSoldiers.length > 0) {
+      this._warBoomT = (this._warBoomT || 3.5) - dt;
+      if (this._warBoomT <= 0) {
+        this._warBoomT = 3.5 + Math.random() * 5.0;
+        sound.playExplosion(0.42);
       }
     }
   }
@@ -1296,6 +1462,7 @@ export class NPCManager {
     this._updateSupermarketSpecialNPCs(dt);
     this._updateCarOwners(dt);
     this._updateHotelStaffNPCs(dt);
+    this._updateWarSoldiers(dt);
   }
 
   // ── MAHALLE BAKKALI: Ekmek alan, parasını ödeyip çıkan çocuklar ──
@@ -3295,7 +3462,7 @@ export class NPCManager {
   rayHit(origin, dir, maxDist, extraRadius = 0) {
     let best = null;
     for (const n of this.npcs) {
-      if (n.lie) { const cc = new THREE.Vector3(n.x, n.y + 0.5, n.z), tt = cc.clone().sub(origin), al = tt.dot(dir); if (al > 0 && al < maxDist) { const cl = origin.clone().addScaledVector(dir, al); if (cl.distanceTo(cc) < 1.3 + extraRadius && (!best || al < best.dist)) best = { dist: al, point: cl, npc: n, head: false }; } continue; }   // yatan: gövde ortasında küre
+      if (n.lie || n.crouchCover) { const cc = new THREE.Vector3(n.x, n.y + (n.crouchCover ? 0.42 : 0.5), n.z), tt = cc.clone().sub(origin), al = tt.dot(dir); if (al > 0 && al < maxDist) { const cl = origin.clone().addScaledVector(dir, al); if (cl.distanceTo(cc) < 1.3 + extraRadius && (!best || al < best.dist)) best = { dist: al, point: cl, npc: n, head: false }; } continue; }   // yatan / çök-kapan: vurulup ölebilir!
       const k = n.k || 1, c = new THREE.Vector3(n.x, n.y - (n.drop || 0) + HEIGHT * k / 2, n.z);
       const to = c.clone().sub(origin);
       const along = to.dot(dir);

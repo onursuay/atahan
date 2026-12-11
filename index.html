@@ -744,8 +744,6 @@
   <div id="vitals" style="position:fixed;left:20px;bottom:120px;z-index:40;width:180px;pointer-events:none;font-size:9px;color:#fff;text-shadow:1px 1px #000">
     <div>❤️ CAN <span id="hp-text">100</span></div>
     <div style="height:10px;background:#222;border:2px solid #000;margin:2px 0 6px"><div id="hp-bar" style="height:100%;width:100%;background:#dc2626"></div></div>
-    <div>🔥 JETPACK <span style="opacity:.7">[BOŞLUK basılı tut]</span></div>
-    <div style="height:8px;background:#222;border:2px solid #000;margin-top:2px"><div id="jet-bar" style="height:100%;width:100%;background:#38bdf8"></div></div>
   </div>
   <div id="mag-hud" style="display:none;position:fixed;right:24px;bottom:150px;z-index:40;pointer-events:none;font-size:14px;color:#fff;text-shadow:2px 2px #000;text-align:right">
     <div style="font-size:9px;opacity:.75">MERMİ <span style="opacity:.7">[R: şarjör]</span></div>
@@ -876,25 +874,14 @@
       <button id="mm-play">▶ OYNA (BÜYÜK ŞEHİR)</button>
       <button id="mm-settings">AYARLAR</button>
     </div>
-    <div class="panel" id="mm-maps" style="display:none;gap:14px">
-      <div style="font-size:16px; letter-spacing:2px; color:#93c5fd; font-weight:bold; margin-bottom:4px;">HARİTA SEÇİN</div>
-      <button id="mm-map-city" style="background:linear-gradient(180deg, #2563eb, #1d4ed8); border:3px solid #60a5fa; box-shadow:0 0 22px rgba(59,130,246,0.6); font-size:18px; padding:16px 28px; width:340px; text-align:center;">
-        🏙️ BÜYÜK ŞEHİR (ANA HARİTA)
-        <div style="font-size:12px; font-weight:normal; color:#dbeafe; margin-top:4px;">Evimiz, Asma Köprü, AVM, Polis Merkezi, Havalimanı, Zengin Villa</div>
-      </button>
-      <button id="mm-map-story" style="background:linear-gradient(180deg, #7c3aed, #4c1d95); border:3px solid #c4b5fd; box-shadow:0 0 20px rgba(139,92,246,0.55); font-size:17px; padding:15px 26px; width:340px; text-align:center; color:#f5f3ff;">
-        🎬 HİKAYE MODU (BÜYÜK ŞEHİR)
-        <div style="font-size:11px; font-weight:normal; color:#ddd6fe; margin-top:4px;">Normal Şehir + Tam Sinematik Hikaye (Tüm Grafik & Parlaklık Ayarları Açık)</div>
-      </button>
-      <button id="mm-map-experiment" style="background:linear-gradient(180deg, #15803d, #1e293b); border:2px solid #4ade80; font-size:16px; padding:14px 24px; width:340px; text-align:center; color:#e2e8f0;">
-        🔬 DENEY HARİTASI
-        <div style="font-size:11px; font-weight:normal; color:#86efac; margin-top:4px;">2 Detaylı Ev (Mutfak & Eşyalı), Bahçe Arazisi</div>
-      </button>
-      <button id="mm-map-showcase" style="background:linear-gradient(180deg, #b45309, #1e293b); border:2px solid #fbbf24; font-size:16px; padding:14px 24px; width:340px; text-align:center; color:#fef3c7;">
-        🏛️ SERGİ HARİTASI (TÜM MODELLER)
-        <div style="font-size:11px; font-weight:normal; color:#fde68a; margin-top:4px;">Tüm malzemeler, eşyalar, araç türleri, karakterler ve bina tipleri (statik)</div>
-      </button>
-      <button id="mm-maps-back" style="width:200px; padding:10px 0; font-size:15px; background:#1e293b; border-color:#64748b; margin-top:4px;">GERİ</button>
+    <div class="panel" id="mm-maps" style="display:none;gap:7px;background:rgba(12,16,24,0.58);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,0.18);padding:16px 20px;border-radius:4px;">
+      <div style="font-size:14px; letter-spacing:3px; color:#e2e8f0; font-weight:700; margin-bottom:6px;">HARİTALAR</div>
+      <button id="mm-map-city" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.20); font-size:13px; padding:9px 14px; width:236px; text-align:center; color:#f8fafc;">BÜYÜK ŞEHİR</button>
+      <button id="mm-map-story" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.20); font-size:13px; padding:9px 14px; width:236px; text-align:center; color:#f8fafc;">HİKAYE MODU</button>
+      <button id="mm-map-war" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.20); font-size:13px; padding:9px 14px; width:236px; text-align:center; color:#f8fafc;">SAVAŞ HARİTASI</button>
+      <button id="mm-map-experiment" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.20); font-size:13px; padding:9px 14px; width:236px; text-align:center; color:#f8fafc;">DENEY HARİTASI</button>
+      <button id="mm-map-showcase" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.20); font-size:13px; padding:9px 14px; width:236px; text-align:center; color:#f8fafc;">SERGİ HARİTASI</button>
+      <button id="mm-maps-back" style="width:150px; padding:7px 0; font-size:12px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.16); color:#cbd5e1; margin-top:4px;">GERİ</button>
     </div>
     <div class="panel" id="mm-set">
       <div>AYARLAR</div>
@@ -925,6 +912,7 @@
       var expBtn = document.getElementById('mm-map-experiment');
       var cityBtn = document.getElementById('mm-map-city');
       var storyBtn = document.getElementById('mm-map-story');
+      var warBtn = document.getElementById('mm-map-war');
       var showcaseBtn = document.getElementById('mm-map-showcase');
       var backBtn = document.getElementById('mm-maps-back');
 
@@ -968,6 +956,15 @@
             window.__startStory();
           } else if (typeof window.loadLevel === 'function') {
             window.loadLevel(3);
+          }
+        });
+      }
+      if (warBtn) {
+        warBtn.addEventListener('click', function() {
+          if (typeof window.__startWar === 'function') {
+            window.__startWar();
+          } else if (typeof window.loadLevel === 'function') {
+            window.loadLevel(4);
           }
         });
       }

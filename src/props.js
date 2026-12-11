@@ -13,7 +13,7 @@ import { VOXEL_SIZE } from './teardown.js';
 const S = VOXEL_SIZE;
 const GRAV = 22;
 const EPS = 1e-4;
-const CAP = 1400;                 // tür başına en çok eşya
+const CAP = 2200;                 // tür başına en çok eşya
 
 const parts = (list) => mergeGeometries(list.map(([w, h, d, x, y, z, c]) => {
   const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z);
@@ -87,10 +87,23 @@ const KINDS = {
     [0.084, 0.035, 0.13, 0, 0.005, 0, 0x0f172a],                                      // siyah REZERV levhası
     [0.086, 0.015, 0.11, 0, 0.005, 0, 0xffffff]                                       // beyaz REZERV yazısı
   ]) },
-  donut: { half: [0.13, 0.05, 0.13], tint: true, mass: 0.15, geo: () => parts([       // kremalı donat: hamur halkası + krema halkası + şeker serpintisi
-    [0.26, 0.06, 0.09, 0, -0.02, -0.085, 0xf3d9a8], [0.26, 0.06, 0.09, 0, -0.02, 0.085, 0xf3d9a8], [0.09, 0.06, 0.08, -0.085, -0.02, 0, 0xf3d9a8], [0.09, 0.06, 0.08, 0.085, -0.02, 0, 0xf3d9a8],
-    [0.26, 0.03, 0.08, 0, 0.025, -0.09, 0xffffff], [0.26, 0.03, 0.08, 0, 0.025, 0.09, 0xffffff], [0.08, 0.03, 0.1, -0.09, 0.025, 0, 0xffffff], [0.08, 0.03, 0.1, 0.09, 0.025, 0, 0xffffff],
-    [0.02, 0.012, 0.02, -0.05, 0.048, -0.09, 0xfff7d6], [0.02, 0.012, 0.02, 0.07, 0.048, 0.08, 0xfff7d6], [0.02, 0.012, 0.02, 0.0, 0.048, 0.09, 0xffd1dc]]) },
+  // Altı ten rengi hamur, üstü yalnızca muz / çikolata / çilek / yaban mersini kaplamalı donatlar (mavi/yeşil kaldırıldı)
+  donut_banana: { half: [0.14, 0.055, 0.14], tint: false, mass: 0.16, shatterColor: 0xfacc15, geo: () => parts([
+    [0.27, 0.065, 0.095, 0, -0.02, -0.09, 0xe5b887], [0.27, 0.065, 0.095, 0, -0.02, 0.09, 0xe5b887], [0.095, 0.065, 0.085, -0.09, -0.02, 0, 0xe5b887], [0.095, 0.065, 0.085, 0.09, -0.02, 0, 0xe5b887],
+    [0.27, 0.035, 0.085, 0, 0.028, -0.092, 0xfacc15], [0.27, 0.035, 0.085, 0, 0.028, 0.092, 0xfacc15], [0.085, 0.035, 0.105, -0.092, 0.028, 0, 0xfacc15], [0.085, 0.035, 0.105, 0.092, 0.028, 0, 0xfacc15],
+    [0.025, 0.012, 0.025, -0.05, 0.05, -0.09, 0x78350f], [0.025, 0.012, 0.025, 0.07, 0.05, 0.09, 0xffffff]]) },
+  donut_choco: { half: [0.14, 0.055, 0.14], tint: false, mass: 0.16, shatterColor: 0x4a2511, geo: () => parts([
+    [0.27, 0.065, 0.095, 0, -0.02, -0.09, 0xe5b887], [0.27, 0.065, 0.095, 0, -0.02, 0.09, 0xe5b887], [0.095, 0.065, 0.085, -0.09, -0.02, 0, 0xe5b887], [0.095, 0.065, 0.085, 0.09, -0.02, 0, 0xe5b887],
+    [0.27, 0.035, 0.085, 0, 0.028, -0.092, 0x4a2511], [0.27, 0.035, 0.085, 0, 0.028, 0.092, 0x4a2511], [0.085, 0.035, 0.105, -0.092, 0.028, 0, 0x4a2511], [0.085, 0.035, 0.105, 0.092, 0.028, 0, 0x4a2511],
+    [0.025, 0.012, 0.025, -0.05, 0.05, -0.09, 0xd97706], [0.025, 0.012, 0.025, 0.06, 0.05, 0.09, 0xfef3c7]]) },
+  donut_strawberry: { half: [0.14, 0.055, 0.14], tint: false, mass: 0.16, shatterColor: 0xf472b6, geo: () => parts([
+    [0.27, 0.065, 0.095, 0, -0.02, -0.09, 0xe5b887], [0.27, 0.065, 0.095, 0, -0.02, 0.09, 0xe5b887], [0.095, 0.065, 0.085, -0.09, -0.02, 0, 0xe5b887], [0.095, 0.065, 0.085, 0.09, -0.02, 0, 0xe5b887],
+    [0.27, 0.035, 0.085, 0, 0.028, -0.092, 0xf472b6], [0.27, 0.035, 0.085, 0, 0.028, 0.092, 0xf472b6], [0.085, 0.035, 0.105, -0.092, 0.028, 0, 0xf472b6], [0.085, 0.035, 0.105, 0.092, 0.028, 0, 0xf472b6],
+    [0.025, 0.012, 0.025, -0.05, 0.05, -0.09, 0xffffff], [0.025, 0.012, 0.025, 0.06, 0.05, 0.09, 0xfef08a]]) },
+  donut_blueberry: { half: [0.14, 0.055, 0.14], tint: false, mass: 0.16, shatterColor: 0x4338ca, geo: () => parts([
+    [0.27, 0.065, 0.095, 0, -0.02, -0.09, 0xe5b887], [0.27, 0.065, 0.095, 0, -0.02, 0.09, 0xe5b887], [0.095, 0.065, 0.085, -0.09, -0.02, 0, 0xe5b887], [0.095, 0.065, 0.085, 0.09, -0.02, 0, 0xe5b887],
+    [0.27, 0.035, 0.085, 0, 0.028, -0.092, 0x4338ca], [0.27, 0.035, 0.085, 0, 0.028, 0.092, 0x4338ca], [0.085, 0.035, 0.105, -0.092, 0.028, 0, 0x4338ca], [0.085, 0.035, 0.105, 0.092, 0.028, 0, 0x4338ca],
+    [0.025, 0.012, 0.025, -0.05, 0.05, -0.09, 0xe0e7ff], [0.025, 0.012, 0.025, 0.06, 0.05, 0.09, 0xffffff]]) },
   coffee: { half: [0.18, 0.3, 0.18], tint: false, mass: 0.6, geo: () => parts([           // 3 kat büyük kahve bardağı: kağıt bardak, kahverengi kılıf, siyah kapak
     [0.3, 0.48, 0.3, 0, -0.06, 0, 0xf8fafc], [0.315, 0.18, 0.315, 0, -0.06, 0, 0x8b5a2b], [0.375, 0.075, 0.375, 0, 0.225, 0, 0x2a2018], [0.12, 0.06, 0.12, 0, 0.294, 0, 0x2a2018]]) },
   pizzaslice: { half: [0.15, 0.025, 0.16], tint: false, mass: 0.15, geo: () => parts([    // pizza dilimi: kalın kenar + peynir üçgeni (basamaklı) + sucuk
@@ -114,7 +127,19 @@ const KINDS = {
     [0.05, 0.015, 0.05, -0.09, 0.052, 0, 0xfb923c], [0.05, 0.015, 0.05, 0.0, 0.052, 0, 0xf87171], [0.05, 0.015, 0.05, 0.09, 0.052, 0, 0xfb923c]]) },
   sweet: { half: [0.15, 0.04, 0.1], tint: false, mass: 0.2, geo: () => parts([           // baklava tepsisi: altın tepsi + bal rengi dilimler
     [0.3, 0.02, 0.2, 0, -0.03, 0, 0xd4a017], [0.09, 0.05, 0.09, -0.09, 0.005, 0, 0xc98a1b], [0.09, 0.05, 0.09, 0.0, 0.005, 0, 0xd99a22], [0.09, 0.05, 0.09, 0.09, 0.005, 0, 0xc98a1b], [0.02, 0.012, 0.02, 0, 0.034, 0, 0x65a30d]]) },
-  phone: { half: [0.045, 0.012, 0.085], tint: false, mass: 0.1, geo: () => parts([[0.09, 0.014, 0.17, 0, 0, 0, 0x111827], [0.075, 0.004, 0.14, 0, 0.009, 0, 0x38bdf8]]) },
+  phone: { half: [0.09, 0.16, 0.025], tint: false, mass: 0.2, geo: () => parts([
+    [0.17, 0.31, 0.032, 0, 0, 0, 0x111827],
+    [0.145, 0.27, 0.008, 0, 0, 0.018, 0x38bdf8],
+    [0.045, 0.045, 0.008, -0.045, 0.10, -0.018, 0x334155]]) },
+  phone_case: { half: [0.095, 0.165, 0.03], tint: true, mass: 0.15, geo: () => parts([
+    [0.18, 0.32, 0.04, 0, 0, 0, 0xffffff],
+    [0.055, 0.055, 0.012, -0.045, 0.10, 0.022, 0x0f172a]]) },
+  headphones: { half: [0.16, 0.18, 0.10], tint: true, mass: 0.35, geo: () => parts([
+    [0.24, 0.035, 0.045, 0, 0.15, 0, 0xffffff],
+    [0.035, 0.18, 0.045, -0.12, 0.06, 0, 0xffffff],
+    [0.035, 0.18, 0.045, 0.12, 0.06, 0, 0xffffff],
+    [0.06, 0.14, 0.14, -0.13, -0.04, 0, 0x111827],
+    [0.06, 0.14, 0.14, 0.13, -0.04, 0, 0x111827]]) },
   laptop: { half: [0.18, 0.12, 0.14], tint: false, mass: 0.7, shatterColor: 0x38bdf8, geo: () => parts([          // teknomarket vitrin laptopu: ince metalik gövde + ultra parlak IPS ekran + RGB klavye
     [0.34, 0.016, 0.24, 0, -0.095, 0.02, 0x1e293b],                                    // alt gövde (uzay grisi / alüminyum)
     [0.32, 0.005, 0.09, 0, -0.086, 0.08, 0x38bdf8],                                     // RGB aydınlatmalı klavye alanı
@@ -572,10 +597,79 @@ const KINDS = {
     [0.17, 0.012, 0.11, 0, 0.009, 0, 0xef4444],
     [0.18, 0.02, 0.12, 0, 0.024, 0, 0xd97706],
     [0.20, 0.07, 0.14, 0, 0.002, 0, 0xe0f2fe]
+  ]) },
+
+  waffle_cup: { half: [0.11, 0.16, 0.11], tint: false, mass: 0.35, shatterColor: 0xf59e0b, geo: () => parts([
+    [0.18, 0.18, 0.18, 0, -0.06, 0, 0xfef3c7],
+    [0.19, 0.04, 0.19, 0, 0.03, 0, 0xf59e0b],
+    [0.15, 0.045, 0.15, 0, 0.07, 0, 0xef4444],
+    [0.12, 0.035, 0.12, 0, 0.10, 0, 0x4a2511],
+    [0.025, 0.16, 0.015, 0.06, 0.08, 0.05, 0xe2e8f0]
+  ]) },
+
+  waffle_bucket: { half: [0.15, 0.19, 0.15], tint: false, mass: 0.5, shatterColor: 0xd97706, geo: () => parts([
+    [0.26, 0.22, 0.26, 0, -0.06, 0, 0x1e293b],
+    [0.27, 0.04, 0.27, 0, 0.06, 0, 0xd97706],
+    [0.22, 0.04, 0.22, 0, 0.10, 0, 0xfacc15],
+    [0.18, 0.04, 0.18, 0, 0.13, 0, 0xef4444],
+    [0.14, 0.03, 0.14, 0, 0.15, 0, 0xfef3c7]
+  ]) },
+
+  beads_tray: { half: [0.22, 0.05, 0.16], tint: false, mass: 0.4, shatterColor: 0xf43f5e, geo: () => parts([
+    [0.42, 0.04, 0.30, 0, -0.02, 0, 0x78350f],
+    [0.06, 0.04, 0.06, -0.14, 0.02, -0.08, 0xef4444],
+    [0.06, 0.04, 0.06, -0.04, 0.02, -0.08, 0x3b82f6],
+    [0.06, 0.04, 0.06, 0.06, 0.02, -0.08, 0xfacc15],
+    [0.06, 0.04, 0.06, 0.14, 0.02, -0.08, 0x22c55e],
+    [0.06, 0.04, 0.06, -0.10, 0.02, 0.06, 0xa855f7],
+    [0.06, 0.04, 0.06, 0.04, 0.02, 0.06, 0xec4899],
+    [0.06, 0.04, 0.06, 0.14, 0.02, 0.06, 0x06b6d4]
+  ]) },
+
+  toy_car: { half: [0.16, 0.10, 0.10], tint: true, mass: 0.3, geo: () => parts([
+    [0.30, 0.09, 0.16, 0, -0.03, 0, 0xffffff],
+    [0.16, 0.07, 0.14, -0.01, 0.045, 0, 0x93c5fd],
+    [0.06, 0.06, 0.18, -0.09, -0.06, 0, 0x111827],
+    [0.06, 0.06, 0.18, 0.09, -0.06, 0, 0x111827]
+  ]) },
+
+  plush_toy: { half: [0.14, 0.20, 0.12], tint: true, mass: 0.25, geo: () => parts([
+    [0.20, 0.20, 0.16, 0, -0.06, 0, 0xffffff],
+    [0.16, 0.14, 0.14, 0, 0.10, 0, 0xffffff],
+    [0.05, 0.06, 0.04, -0.06, 0.18, 0, 0xffffff],
+    [0.05, 0.06, 0.04, 0.06, 0.18, 0, 0xffffff],
+    [0.03, 0.03, 0.02, 0, 0.09, 0.07, 0x111827]
+  ]) },
+
+  ration_pack: { half: [0.16, 0.08, 0.12], tint: false, mass: 0.5, shatterColor: 0x6b7042, geo: () => parts([
+    [0.30, 0.14, 0.22, 0, 0, 0, 0x5c6138],
+    [0.24, 0.02, 0.16, 0, 0.075, 0, 0x8d8f66],
+    [0.18, 0.01, 0.06, 0, 0.082, 0, 0x111827]
+  ]) },
+
+  bayonet: { half: [0.05, 0.04, 0.26], tint: false, mass: 0.4, shatterColor: 0x94a3b8, geo: () => parts([
+    [0.04, 0.04, 0.15, 0, 0, -0.16, 0x3f2a1d],
+    [0.08, 0.05, 0.02, 0, 0, -0.08, 0x1e293b],
+    [0.025, 0.04, 0.34, 0, 0, 0.10, 0xe2e8f0]
+  ]) },
+
+  bayonet_shotgun: { half: [0.09, 0.14, 0.62], tint: false, mass: 2.2, shatterColor: 0x334155, geo: () => parts([
+    [0.07, 0.12, 0.34, 0, -0.03, -0.42, 0x7c2d12],
+    [0.075, 0.10, 0.28, 0, 0.02, -0.14, 0x1e293b],
+    [0.045, 0.045, 0.68, 0, 0.06, 0.26, 0x334155],
+    [0.065, 0.065, 0.28, 0, -0.01, 0.16, 0x7c2d12],
+    [0.02, 0.035, 0.32, 0, -0.01, 0.56, 0xe2e8f0]
+  ]) },
+
+  ammo_box: { half: [0.24, 0.16, 0.16], tint: false, mass: 2.6, shatterColor: 0x365314, geo: () => parts([
+    [0.46, 0.28, 0.30, 0, -0.01, 0, 0x3f6212],
+    [0.48, 0.05, 0.32, 0, 0.13, 0, 0x4d7c0f],
+    [0.06, 0.08, 0.04, 0, 0.08, 0.16, 0xfacc15],
+    [0.18, 0.03, 0.02, 0, -0.02, 0.155, 0xfacc15]
   ]) }
 };
 // Dışarıdan eşya yerleştirirken zemine oturtmak için: türün yarı yüksekliği (m)
-export const PROP_HALF = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.half[1]]));
+export const PROP_HALF = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.half[1]])), donut: 0.055 };
 const PALETTE_TINT = [0xdc2626, 0x2563eb, 0x16a34a, 0xf59e0b, 0x9333ea, 0x0891b2, 0xe11d48, 0xf97316, 0x111827, 0xf3f4f6, 0xfacc15, 0x84cc16];
 
 export class PropManager {
@@ -649,6 +743,10 @@ export class PropManager {
 
   // opts: { yaw, color, hung (askıda sabit), awake (havadan düşecek), solo (bağlı kasa/fare ekleme) }
   add(kind, x, y, z, opts = {}) {
+    if (kind === 'donut') {
+      const flavors = ['donut_banana', 'donut_choco', 'donut_strawberry', 'donut_blueberry'];
+      kind = flavors[Math.floor(Math.random() * flavors.length)];
+    }
     const k = this.kinds[kind];
     if (!k || k.mesh.count >= CAP) return null;
     const colHex = k.tint ? (opts.color ?? PALETTE_TINT[Math.floor(Math.random() * PALETTE_TINT.length)]) : (opts.color ?? k.shatterColor);

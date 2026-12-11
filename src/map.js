@@ -870,6 +870,9 @@ export class MapSystem {
       drawLabel('🏬 BÜYÜK AVM', 256, -66, '#fb7185');
       drawLabel('🏢 SİLİNDİR KULELER', -81, 165, '#38bdf8');
       drawLabel('🌉 ASMA BOĞAZ KÖPRÜSÜ', 92, 0, '#94a3b8');
+      drawLabel('🚕 TAKSİ DURAĞI', -82, 40, '#facc15');
+      drawLabel('🏖️ SAHİL VİLLALARI', -4, 210, '#38bdf8');
+      drawLabel('🏮 SAHİL ÇARŞISI', 250, 330, '#fb7185');
       if (!isMini) {
         drawLabel('🏖️ BATI SAHİL KORDONU', -390, 0, '#fef08a');
       }
@@ -919,10 +922,10 @@ export class MapSystem {
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(px, pz, Math.max(3, ringR), 0, Math.PI * 2); ctx.stroke();
 
-    // Dönen yön oku (Oyuncunun baktığı yön)
+    // Dönen yön oku (Oyuncunun baktığı gerçek yön)
     ctx.save();
     ctx.translate(px, pz);
-    ctx.rotate(-this.playerYaw + Math.PI); // Three.js cameraYaw yön dönüşümü
+    ctx.rotate(-this.playerYaw);
 
     const arrowSize = Math.max(7, 11 * zoom);
     ctx.fillStyle = '#ef4444'; // Parlak kırmızı ok

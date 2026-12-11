@@ -5,7 +5,7 @@ import { Character, WORLD_BOUNDS, FOOT_OFFSET_Y } from './character.js';
 import { WeaponSystem } from './weapons.js';
 import { LevelManager } from './levels.js';
 import { ParticleSystem } from './particles.js';
-import { VoxelWorld, VOXEL_SIZE } from './teardown.js';
+import { VoxelWorld, VOXEL_SIZE, PALETTE } from './teardown.js';
 import { GROUND_Y } from './terrain.js';
 import { HandWeapons } from './handweapons.js';
 import { NPCManager } from './npc.js';
@@ -27,6 +27,8 @@ import { GraphicsSettings } from './settings.js';
 import { DynamicBroadphase, PointLightPool } from './perf.js';
 import { CURRENCY_SHORT } from './currency.js';
 import { updateLiveScreens } from './luxury.js';
+import { initSplashScreen } from './splash.js';
+import { PhoneSystem } from './phone.js';
 
 let scene, camera, renderer;
 let physicsWorld;
@@ -35,7 +37,7 @@ let settingsManager = null, dragLookActive = false, lightPool = null, snapCamera
 let cars, hp = 100, lastHitT = 0, invulnUntil = 0;
 let waterMesh = null, fakeOceanMesh = null;
 let planes, bombs, npcs, handWeapons, character, weaponSystem, levelManager, particleSystem, voxelWorld;
-let props, mapSystem, seaLife, storyManager, busManager = null;
+let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null;
 
 let currentScore = 0;
 let currentMoney = 0;
@@ -126,6 +128,7 @@ export function finishLoadingUI() {
 }
 
 function init() {
+  initSplashScreen(sound);
   setLoadingProgress(20, 'GRAFİK VE FİZİK MOTORU BAŞLATILIYOR...', 'Üç boyutlu dünya oluşturuluyor...');
   // 1. Sahne (Teardown Tarzı Aydınlık Gökyüzü - 5X Genişletilmiş Harita Görüşü)
   scene = new THREE.Scene();
@@ -273,6 +276,16 @@ function init() {
   npcs.onMoney = (amount, label) => addMoney(amount, label);
   voxelWorld.npcs = npcs;
   handWeapons.npcs = npcs;
+
+  phoneSystem = new PhoneSystem({
+    scene, voxelWorld, cars, props, character,
+    getMoney: () => currentMoney,
+    spendMoney,
+    healPlayer,
+    notify: showNotice,
+    enterCar,
+    exitCar
+  });
 
   levelManager = new LevelManager(voxelWorld);
 
@@ -501,7 +514,7 @@ function respawnPlayer() {
   const cfg = levelManager.levelConfigs[levelManager.currentLevelIndex];
   placeOnGround(cfg.spawn.x, cfg.spawn.y, cfg.spawn.z);
   snapCamera = true;
-  character.fuel = 1; character.knock.set(0, 0, 0);
+  character.knock.set(0, 0, 0);
   const f = document.getElementById('death-flash');
   f.style.transition = 'none'; f.style.opacity = '0.85';
   requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transition = 'opacity 1.4s ease-out'; f.style.opacity = '0'; }));
@@ -511,14 +524,12 @@ let _vitalsCache = '';
 function updateVitals(dt) {
   if (hp < 100 && performance.now() - lastHitT > 5000) hp = Math.min(100, hp + 8 * dt); // yavaş iyileşme
   // PERFORMANS: DOM yalnız değer değişince güncellenir (her karede stil yazmak tarayıcıyı yeniden yerleşime zorluyordu)
-  const hpR = Math.max(0, Math.round(hp)), fuelR = Math.round(character.fuel * 100), jet = character.jetting ? 1 : 0;
-  const key = `${hpR}|${fuelR}|${jet}`;
+  const hpR = Math.max(0, Math.round(hp));
+  const key = String(hpR);
   if (key === _vitalsCache) return;
   _vitalsCache = key;
   document.getElementById('hp-bar').style.width = `${hpR}%`;
   document.getElementById('hp-text').innerText = hpR;
-  document.getElementById('jet-bar').style.width = `${fuelR}%`;
-  document.getElementById('jet-bar').style.background = jet ? '#fde047' : '#38bdf8';
 }
 
 let fountainTimer = 0;
@@ -670,10 +681,9 @@ function updateGame(dt) {
     document.body.classList.toggle('story-cinematic', inCinematic);
     if (inCinematic && remoteModel) remoteModel.visible = false;
   }
-  if (storyManager && storyManager.weaponsLocked) {
-    if (handWeapons && handWeapons.root.visible) handWeapons.root.visible = false;
-  } else if (!introActive) {
-    if (handWeapons && !handWeapons.root.visible) handWeapons.root.visible = true;
+  if (handWeapons) {
+    handWeapons.setFirstPerson(firstPerson && !inCar);
+    handWeapons.root.visible = firstPerson && !inCar && !(storyManager && storyManager.weaponsLocked) && !introActive;
   }
   // Otomatik (sürgülü) kapıları açan hareketliler: oyuncu (ya da sürdüğü araç), yayalar ve trafik
   doorActors.length = 0;
@@ -725,19 +735,27 @@ function updateGame(dt) {
 
   updateCamera(dt);
   updateLiveScreens(dt);
+  if (phoneSystem) phoneSystem.update(dt);
+  if (voxelWorld && voxelWorld.bazaarManager) {
+    voxelWorld.bazaarManager.update(dt, character.mesh.position, dayNight ? dayNight.d : 1);
+  }
 
-  // Dışarıdan buzlu/bulanık görünen cam gökdelen: içeri girince tamamen netleşir
-  if (voxelWorld && voxelWorld.frostedBuildings && voxelWorld.frostedBuildings.length) {
-    const cp = camera.position, pp = character.mesh.position;
-    for (const fb of voxelWorld.frostedBuildings) {
-      const b = fb.bounds;
-      const camIn = cp.x >= b.minX && cp.x <= b.maxX && cp.y >= b.minY && cp.y <= b.maxY && cp.z >= b.minZ && cp.z <= b.maxZ;
-      const plyIn = pp.x >= b.minX && pp.x <= b.maxX && pp.y >= b.minY && pp.y <= b.maxY && pp.z >= b.minZ && pp.z <= b.maxZ;
-      const targetOp = (camIn || plyIn) ? 0.0 : 0.88;
-      for (const m of fb.mats) {
-        m.opacity += (targetOp - m.opacity) * Math.min(1, dt * 8);
+  // Dışarıdan buzlu/bulanık görünen kırılabilir cam gökdelen: içeri girince saydamlaşıp netleşir
+  if (voxelWorld && voxelWorld.frostedBuildings && voxelWorld.frostedBuildings.length && voxelWorld.materials) {
+    const fMat = voxelWorld.materials[PALETTE.FROSTED_GLASS.id];
+    if (fMat) {
+      const cp = camera.position, pp = character.mesh.position;
+      let insideAny = false;
+      for (const fb of voxelWorld.frostedBuildings) {
+        const b = fb.bounds;
+        if ((cp.x >= b.minX && cp.x <= b.maxX && cp.y >= b.minY && cp.y <= b.maxY && cp.z >= b.minZ && cp.z <= b.maxZ) ||
+            (pp.x >= b.minX && pp.x <= b.maxX && pp.y >= b.minY && pp.y <= b.maxY && pp.z >= b.minZ && pp.z <= b.maxZ)) {
+          insideAny = true;
+          break;
+        }
       }
-      if (fb.group) fb.group.visible = fb.mats[0].opacity > 0.03;
+      const targetOp = insideAny ? 0.18 : 0.95;
+      fMat.opacity += (targetOp - fMat.opacity) * Math.min(1, dt * 8);
     }
   }
 }
@@ -803,7 +821,7 @@ function startMapByIndex(levelIndex) {
       const load = document.getElementById('mm-loading');
       if (maps) maps.style.display = 'none';
       if (load) load.style.display = 'flex';
-      const label = levelIndex === 0 ? 'BÜYÜK ŞEHİR YÜKLENİYOR...' : (levelIndex === 3 ? 'HİKAYE MODU (BÜYÜK ŞEHİR) YÜKLENİYOR...' : (levelIndex === 2 ? 'SERGİ HARİTASI YÜKLENİYOR...' : 'DENEY HARİTASI YÜKLENİYOR...'));
+      const label = levelIndex === 0 ? 'BÜYÜK ŞEHİR YÜKLENİYOR...' : (levelIndex === 3 ? 'HİKAYE MODU (BÜYÜK ŞEHİR) YÜKLENİYOR...' : (levelIndex === 4 ? 'SAVAŞ HARİTASI YÜKLENİYOR...' : (levelIndex === 2 ? 'SERGİ HARİTASI YÜKLENİYOR...' : 'DENEY HARİTASI YÜKLENİYOR...')));
       setLoadingProgress(60, label, 'Binalar, yollar ve modeller hazırlanıyor...');
       setTimeout(() => {
         try {
@@ -869,7 +887,7 @@ function startIntro() {
     const menu = document.getElementById('main-menu') || document.createElement('div');
     const $ = (id) => menu.querySelector('#' + id);
     const sBtn = $('mm-settings'), bBtn = $('mm-back'), sndBtn = $('mm-sound'), sensInp = $('mm-sens'), pBtn = $('mm-play');
-    const mapsPanel = $('mm-maps'), mapExpBtn = $('mm-map-experiment'), mapCityBtn = $('mm-map-city'), mapStoryBtn = $('mm-map-story'), mapShowBtn = $('mm-map-showcase'), mapsBackBtn = $('mm-maps-back');
+    const mapsPanel = $('mm-maps'), mapExpBtn = $('mm-map-experiment'), mapCityBtn = $('mm-map-city'), mapStoryBtn = $('mm-map-story'), mapWarBtn = $('mm-map-war'), mapShowBtn = $('mm-map-showcase'), mapsBackBtn = $('mm-maps-back');
 
     if (sBtn) sBtn.onclick = () => { $('mm-home').style.display = 'none'; $('mm-set').style.display = 'flex'; };
     if (bBtn) bBtn.onclick = () => { $('mm-set').style.display = 'none'; $('mm-home').style.display = 'flex'; };
@@ -888,11 +906,13 @@ function startIntro() {
 
     if (mapCityBtn) mapCityBtn.onclick = () => startMapByIndex(0);
     if (mapStoryBtn) mapStoryBtn.onclick = () => startMapByIndex(3);
+    if (mapWarBtn) mapWarBtn.onclick = () => startMapByIndex(4);
     if (mapExpBtn) mapExpBtn.onclick = () => startMapByIndex(1);
     if (mapShowBtn) mapShowBtn.onclick = () => startMapByIndex(2);
 
     window.__startCity = () => startMapByIndex(0);
     window.__startStory = () => startMapByIndex(3);
+    window.__startWar = () => startMapByIndex(4);
     window.__startExperiment = () => startMapByIndex(1);
     window.__startShowcase = () => startMapByIndex(2);
     introMenuEl = menu;
@@ -1116,6 +1136,7 @@ function loadLevel(index) {
   try { sound.stopEngine(); } catch(e){}
   inCar = false;
   carjack = null;
+  if (phoneSystem) { phoneSystem.taxiJob = null; phoneSystem.inTaxi = false; }
   if (cars && cars.driven) cars.driven = null;
   try { weaponSystem.clear(); } catch(e){}
   try { bombs.clear(); } catch(e){}
@@ -1134,6 +1155,16 @@ function loadLevel(index) {
     console.error('Bölüm yüklenirken hata oluştu:', err);
   }
   if (!cfg) cfg = levelManager.levelConfigs[0];
+  if (voxelWorld.bazaarManager) {
+    Object.assign(voxelWorld.bazaarManager.ctx, {
+      npcs,
+      props,
+      getMoney: () => currentMoney,
+      spendMoney,
+      healPlayer,
+      notify: showNotice
+    });
+  }
 
   // 3. Harita Sınırları ve Su Ayarları (Okyanus ve Görünmez Duvarlar Küçültüldü)
   if (cfg.bounds) {
@@ -1256,6 +1287,7 @@ function loadLevel(index) {
     targetMarkerEl.style.left = `${cfg.targetPercent}%`;
     updateDestructionUI(0);
     updateWeaponUI();
+    if (character && character.setHeldWeapon) character.setHeldWeapon(weaponSystem.currentWeapon);
   } catch (e) {}
 }
 
@@ -1323,6 +1355,33 @@ function addMoney(amount, label) {
   setTimeout(() => {
     if (popup.parentElement) popup.parentElement.removeChild(popup);
   }, 1200);
+}
+
+function spendMoney(amount) {
+  const cost = Math.round(amount || 0);
+  if (currentMoney < cost) return false;
+  currentMoney -= cost;
+  if (moneyDisplayEl) moneyDisplayEl.innerText = `${currentMoney.toLocaleString()} ${CURRENCY_SHORT}`;
+  return true;
+}
+
+function healPlayer(amount) {
+  hp = Math.min(100, hp + Math.max(0, amount || 0));
+  _vitalsCache = '';
+}
+
+function showNotice(msg) {
+  if (!scorePopupsEl) return;
+  const popup = document.createElement('div');
+  popup.className = 'score-popup';
+  popup.style.color = '#f8fafc';
+  popup.innerText = msg;
+  popup.style.left = `${window.innerWidth / 2}px`;
+  popup.style.top = `${window.innerHeight * 0.34}px`;
+  scorePopupsEl.appendChild(popup);
+  setTimeout(() => {
+    if (popup.parentElement) popup.parentElement.removeChild(popup);
+  }, 1600);
 }
 
 function triggerLevelWin(pct) {
@@ -1554,6 +1613,19 @@ function releaseHand() {
 }
 // Her karede: kapıya veya eşyaya bakıyor muyuz?
 function updateCrosshair() {
+  let promptEl = document.getElementById('interact-prompt');
+  if (!promptEl) {
+    promptEl = document.createElement('div');
+    promptEl.id = 'interact-prompt';
+    promptEl.style.cssText = 'position:fixed;bottom:92px;left:50%;transform:translateX(-50%);z-index:9990;padding:8px 14px;border-radius:10px;background:rgba(15,23,42,0.88);border:1px solid rgba(56,189,248,0.6);color:#f8fafc;font:700 13px system-ui,sans-serif;pointer-events:none;display:none;box-shadow:0 6px 20px rgba(0,0,0,0.45);';
+    document.body.appendChild(promptEl);
+  }
+  const taxiTxt = phoneSystem ? phoneSystem.getPromptText() : '';
+  const bzItem = (!inCar && voxelWorld && voxelWorld.bazaarManager && character) ? voxelWorld.bazaarManager.getPrompt(character.mesh.position) : null;
+  const promptTxt = taxiTxt || (bzItem ? bzItem.label : '');
+  promptEl.style.display = promptTxt ? 'block' : 'none';
+  if (promptTxt) promptEl.innerText = promptTxt;
+
   if (rightHeld) return;
   const switchAim = voxelWorld.switches && voxelWorld.switches.aim(camera);
   setCrosshair(!inCar && (switchAim || voxelWorld.doors.aim(camera) || props.aim(camera)) ? 'hand' : null);
@@ -1623,7 +1695,8 @@ function selectWeapon(idx) {
   if (scopeOn && idx !== 8) toggleScope();
   weaponSystem.setWeapon(idx);
   handWeapons.setWeapon(idx);
-  character.pistolGroup.visible = idx === 0 && character.currentMode !== 'cyborg';
+  if (character && character.setHeldWeapon) character.setHeldWeapon(idx);
+  else if (character && character.pistolGroup) character.pistolGroup.visible = idx === 0 && character.currentMode !== 'cyborg';
   if (handWeapons) {
     handWeapons.setBombModel(idx);
     if (handWeapons.octopus) handWeapons.octopus.onSwitch(idx, character);
@@ -1783,8 +1856,9 @@ function setupEventListeners() {
       e.preventDefault();
     }
 
-    // E tuşu: Yerden para/cüzdan/altın/elmas alma, araca binme/inme veya çekiç vuruşu
+    // E tuşu: Taksi, Çarşı alışverişi, yerden para/cüzdan/altın/elmas alma, araca binme/inme veya çekiç vuruşu
     if (key === 'e' || e.code === 'KeyE') {
+      if (phoneSystem && phoneSystem.tryInteract()) return;
       if (busManager && busManager.passengerState && busManager.passengerState.inBus) {
         busManager.exitBus();
         return;
@@ -1792,6 +1866,24 @@ function setupEventListeners() {
       if (busManager && busManager.handleUseKey()) return;
       if (inCar) exitCar();
       else {
+        const bz = voxelWorld.bazaarManager ? voxelWorld.bazaarManager.getPrompt(character.mesh.position) : null;
+        if (bz) {
+          if (!spendMoney(bz.price)) {
+            showNotice(`❌ Yetersiz Börü! (${bz.price} BR gerekli)`);
+            return;
+          }
+          if (sound.playMoneySpend) sound.playMoneySpend();
+          const p = character.mesh.position;
+          const yaw = character.mesh.rotation.y;
+          const fx = p.x - Math.sin(yaw) * 1.1, fz = p.z - Math.cos(yaw) * 1.1;
+          if (props && bz.buyKind) {
+            props.add(bz.buyKind, fx, p.y + 0.9, fz, { awake: true });
+            if (bz.extra) props.add(bz.extra, fx + 0.35, p.y + 0.9, fz, { awake: true });
+          }
+          if (bz.heal) healPlayer(bz.heal);
+          showNotice(`✅ Alındı! (-${bz.price} BR)`);
+          return;
+        }
         const loot = npcs && npcs.nearestLoot ? npcs.nearestLoot(character.mesh.position, 2.8) : null;
         if (loot && npcs.collectLoot) {
           const got = npcs.collectLoot(loot);
@@ -1907,7 +1999,7 @@ function setupEventListeners() {
 
   canvasContainer.addEventListener('mousedown', (e) => {
     if (introActive) { endIntro(); return; }
-    if (e.target.closest && e.target.closest('.weapon-selector')) return; // silah menüsüne tıklama ateş etmez
+    if (e.target.closest && e.target.closest('.weapon-selector, #game-phone-shell, #game-phone-btn')) return; // menü/telefon tıklaması ateş etmez
     // Canlı ayarlar menüsü açıkken ateş etme — arka planda sürükleyerek kamerayı çevirip gölgeleri/havayı incele!
     if (settingsManager && settingsManager.isOpen) {
       if (e.button === 0 || e.button === 2) dragLookActive = true;
@@ -2042,6 +2134,8 @@ function setupEventListeners() {
   }
   if (typeof window.__startExperiment !== 'function') {
     window.__startCity = () => startMapByIndex(0);
+    window.__startStory = () => startMapByIndex(3);
+    window.__startWar = () => startMapByIndex(4);
     window.__startExperiment = () => startMapByIndex(1);
     window.__startShowcase = () => startMapByIndex(2);
   }

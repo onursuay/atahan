@@ -1068,6 +1068,24 @@ export class HandWeapons {
         return;
       }
     }
+    if (this.voxelWorld.breakableMenus && this.voxelWorld.breakableMenus.length) {
+      const maxD = hit ? origin.distanceTo(hit) : o.range;
+      const r = new THREE.Ray(origin, dir);
+      const pt = new THREE.Vector3();
+      for (let i = 0; i < this.voxelWorld.breakableMenus.length; i++) {
+        const bm = this.voxelWorld.breakableMenus[i];
+        if (!bm || !bm.box) continue;
+        if (r.intersectBox(bm.box, pt) && origin.distanceTo(pt) <= maxD) {
+          this._spawnTracer(muzzle, pt);
+          if (bm.hitAt) bm.hitAt(pt);
+          if (this.particleSystem.createSpark) this.particleSystem.createSpark(pt);
+          this.flashTimer = 0.04; this.kick = Math.min(1, this.kick + 0.35);
+          this.flashLight.position.copy(muzzle);
+          this._shotSound(o);
+          return;
+        }
+      }
+    }
 
     // Hikaye isyancısına mı çarptı? (Kapı demirleri veya mesafe engeline takılmadan önce kontrol edilir)
     if (this.storyManager) {

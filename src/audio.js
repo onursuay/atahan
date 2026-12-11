@@ -244,44 +244,13 @@ class SoundEngine {
     this._burst(now + 0.14, 0.09, 0.22, 'bandpass', 1450, 880, 1.8);
   }
 
-  // Yumuşak gerçekçi cam kırılma sesi (TV / vitrin kırılması — kulak tırmalamaz)
-  playGlassBreak() {
-    if (this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
-    this._burst(now, 0.06, 0.26, 'bandpass', 2400, 1300, 1.4);
-    this._burst(now + 0.04, 0.18, 0.18, 'highpass', 2800, 1600, 0.9);
-    const chimes = [2350, 2920, 3480];
-    chimes.forEach((f, idx) => {
-      this._thump(now + idx * 0.035, 0.09, 0.08, f, f * 0.88, 'sine');
-    });
-  }
+  // Silah sesleri hariç tüm ortam/araç/eşya sesleri kaldırıldı (kullanıcı talebi)
+  playGlassBreak() {}
+  playCableSnap() {}
+  playEngineStart() {}
+  playMoneyPickup() {}
 
-  // Kablo kopma kıvılcım sesi
-  playCableSnap() {
-    if (this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
-    this._burst(now, 0.045, 0.28, 'highpass', 2200, 900, 1.2);
-    this._thump(now, 0.07, 0.14, 520, 140, 'triangle');
-  }
-
-  // Kısa araba çalıştırma marş sesi (döngü yok, 0.55 sn sonunda söner)
-  playEngineStart() {
-    if (this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
-    this._burst(now, 0.14, 0.16, 'bandpass', 420, 240, 1.5);
-    this._thump(now + 0.05, 0.22, 0.20, 95, 62, 'sawtooth');
-    this._thump(now + 0.22, 0.34, 0.24, 65, 118, 'triangle');
-  }
-
-  // Para / cüzdan / elmas toplama sesi
-  playMoneyPickup() {
-    if (this.muted || !this.ctx) return;
-    const now = this.ctx.currentTime;
-    this._thump(now, 0.08, 0.14, 740, 980, 'sine');
-    this._thump(now + 0.06, 0.11, 0.15, 980, 1320, 'sine');
-  }
-
-  // Şarjör değiştirme / dolum sesi (Kullanıcı talebi: kaldırıldı)
+  // Şarjör değiştirme / dolum sesi
   playReload() {
     return { cancel() {} };
   }
@@ -665,6 +634,106 @@ class SoundEngine {
   playFireIgnite() {}
   playFireSwordIgnite() {}
   playFlightWhoosh() {}
+
+  // Açılış ("A Studios") çok kısa, şirin piyano tınısı ("dı-rıt-dı")
+  playIntroChime() {
+    try {
+      this.init();
+      if (!this.ctx) return false;
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      const now = this.ctx.currentTime;
+      const notes = [
+        { freq: 523.25, t: 0.00, dur: 0.24, vol: 0.14 }, // Do5
+        { freq: 659.25, t: 0.13, dur: 0.22, vol: 0.13 }, // Mi5
+        { freq: 783.99, t: 0.26, dur: 0.42, vol: 0.16 }  // Sol5
+      ];
+      for (const n of notes) {
+        const start = now + n.t;
+        const osc1 = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc1.type = 'triangle';
+        osc2.type = 'sine';
+        osc1.frequency.setValueAtTime(n.freq, start);
+        osc2.frequency.setValueAtTime(n.freq * 2, start);
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.linearRampToValueAtTime(n.vol, start + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0008, start + n.dur);
+        const g2 = this.ctx.createGain();
+        g2.gain.value = 0.28;
+        osc1.connect(g);
+        osc2.connect(g2); g2.connect(g);
+        g.connect(this.ctx.destination);
+        osc1.start(start); osc2.start(start);
+        osc1.stop(start + n.dur + 0.02); osc2.stop(start + n.dur + 0.02);
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Taksi / çarşı ödeme sesi (para harcama bildirimi)
+  playMoneySpend() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this._thump(now, 0.07, 0.12, 920, 680, 'triangle');
+    this._thump(now + 0.06, 0.09, 0.12, 1180, 1480, 'sine');
+  }
+
+  // Et Dönerci arka plan: tam 15 çeşit türkü motifi, yalnızca çok yakındayken fısıltı gibi hafifçe duyulur
+  updateDonerciTurku(dt, distSq) {
+    if (this.muted || !this.ctx || distSq > 676) return; // 26m dışında tamamen sessiz
+    this._turkuState = this._turkuState || { song: 0, step: 0, timer: 0 };
+    const st = this._turkuState;
+    st.timer -= dt;
+    if (st.timer > 0) return;
+
+    const MELODIES_15 = [
+      [293.66, 329.63, 349.23, 392.00, 349.23, 329.63, 293.66, 261.63], // 1. Ankara / Bozkır
+      [329.63, 349.23, 440.00, 392.00, 349.23, 329.63, 293.66, 329.63], // 2. Çanakkale
+      [293.66, 349.23, 392.00, 440.00, 392.00, 349.23, 329.63, 293.66], // 3. Uzun İnce
+      [440.00, 392.00, 349.23, 329.63, 349.23, 329.63, 293.66, 261.63], // 4. Üsküdar
+      [392.00, 440.00, 493.88, 440.00, 392.00, 349.23, 329.63, 293.66], // 5. İzmir / Harmandalı
+      [293.66, 311.13, 392.00, 440.00, 392.00, 349.23, 311.13, 293.66], // 6. Hicaz Zeybek
+      [329.63, 392.00, 440.00, 466.16, 440.00, 392.00, 349.23, 329.63], // 7. Sarı Gelin
+      [261.63, 293.66, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66], // 8. Karadeniz Horon
+      [349.23, 392.00, 440.00, 523.25, 440.00, 392.00, 349.23, 329.63], // 9. Trakya
+      [293.66, 392.00, 349.23, 329.63, 293.66, 261.63, 246.94, 293.66], // 10. Nemrut
+      [440.00, 493.88, 523.25, 493.88, 440.00, 392.00, 349.23, 329.63], // 11. Hekimoğlu
+      [329.63, 349.23, 392.00, 349.23, 329.63, 293.66, 261.63, 293.66], // 12. Silifke
+      [293.66, 329.63, 392.00, 440.00, 493.88, 440.00, 392.00, 349.23], // 13. Ege Türküsü
+      [392.00, 349.23, 329.63, 293.66, 329.63, 349.23, 329.63, 293.66], // 14. Anadolu Bozlak
+      [261.63, 329.63, 392.00, 440.00, 392.00, 349.23, 329.63, 261.63]  // 15. Urfa Havası
+    ];
+    const song = MELODIES_15[st.song % 15];
+    const freq = song[st.step % song.length];
+    st.step++;
+    if (st.step >= song.length) {
+      st.step = 0;
+      st.song = (st.song + 1) % 15;
+      st.timer = 0.65;
+    } else {
+      st.timer = 0.34;
+    }
+
+    const att = Math.max(0, 1 - Math.sqrt(distSq) / 26);
+    const vol = 0.024 * att * att; // Çok sessiz arka plan bağlama tınısı
+    if (vol < 0.001) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0004, now + 0.30);
+    osc.connect(g); g.connect(this.ctx.destination);
+    osc.start(now); osc.stop(now + 0.32);
+  }
 }
 
 export const sound = new SoundEngine();

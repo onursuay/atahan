@@ -37,10 +37,6 @@ export const WORLD_BOUNDS = {
 const WATER_ENTER_DEPTH = 1.25;  // sığ sularda ayak yere basarken yürünür, göğüs hizasını geçip taban desteği kesilince yüzülür
 const FLOAT_DEPTH = 1.2;     // yüzerken ayak tabanının yüzeyin altında kalacağı derinlik (su göğüs hizasında)
 const FLOAT_DEPTH_UP = 0.45; // Space basılıyken daha yüksekte yüzer
-const JET_ACC = 46;          // jetpack itki ivmesi (yerçekimi 25'i aşar)
-const JET_MAX_UP = 9;        // en yüksek yükselme hızı (m/s)
-const JET_SECONDS = 7;       // dolu yakıtla havada kalma süresi
-const JET_DRAG = 0.11;       // itki bırakılınca hava direnci (hızın karesiyle): düşüş ~15 m/s'de dengelenir
 const STEP_UP_MAX = 0.5;     // otomatik çıkılabilen en yüksek basamak (m)
 const WATER_SPEED_MUL = 0.70; // Suda rahat ve akıcı yüzme hızı
 const WATER_HOP_SPEED = 11;  // kıyıya çıkarken zıplama hızı
@@ -74,11 +70,9 @@ export class Character {
     this.lastBlocked = false;
     this.vel = new THREE.Vector3();
     this.knock = new THREE.Vector3();
-    this.fuel = 1;          // jetpack yakıtı (0..1)
-    this.jetting = false;
-    this.usedJet = false;   // itki kullanıldı: bırakınca hava direnci uygulanır
     this.airTime = 0;
-    this.jetTick = 0;   // patlama savrulması (yatay, zamanla söner)     // kendi hızımız (gövde kinematik, Cannon hareket ettirmez)
+    this.heldWeaponIdx = 0;
+    this.twoHandedHeld = true;
     this.spawn = { x: -110.25, y: 7.05, z: 19.75 };
     this.walkCycle = 0;
     this.stepTimer = 0;
@@ -366,7 +360,14 @@ export class Character {
     this.laserGroup.add(this.laserMuzzle);
 
     this.rightArm.add(this.laserGroup);
+    this.heldWeaponGroup = new THREE.Group();
+    this.heldWeaponGroup.position.set(0, -0.62, 0.25);
+    this.rightArm.add(this.heldWeaponGroup);
+    this.leftHeldWeaponGroup = new THREE.Group();
+    this.leftHeldWeaponGroup.position.set(0, -0.62, 0.25);
+    this.leftArm.add(this.leftHeldWeaponGroup);
     this.mesh.add(this.rightArm);
+    this.setHeldWeapon(0);
 
     // ── BACAKLAR: Koyu Kot Pantolon + Modern Spor Ayakkabılar (ayak tabanı tam LEG_BOTTOM_Y = -0.475) ──
     const legGeo = new THREE.CylinderGeometry(0.125, 0.095, 0.78, 12);
@@ -605,9 +606,15 @@ export class Character {
       this.rightLeg.rotation.x = -swing;
 
       if (!this.isSwingingHammer) {
-        this.leftArm.rotation.x = -swing * 0.9;
+        if (this.twoHandedHeld && this.currentMode !== 'cyborg') {
+          this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, -0.92, 10 * dt);
+          this.leftArm.rotation.y = THREE.MathUtils.lerp(this.leftArm.rotation.y, 0.44, 10 * dt);
+        } else {
+          this.leftArm.rotation.x = -swing * 0.9;
+          this.leftArm.rotation.y = THREE.MathUtils.lerp(this.leftArm.rotation.y, 0, 10 * dt);
+        }
       }
-      this.rightArm.rotation.x = THREE.MathUtils.lerp(this.rightArm.rotation.x, -0.3 + swing * 0.3, 10 * dt);
+      this.rightArm.rotation.x = THREE.MathUtils.lerp(this.rightArm.rotation.x, (this.twoHandedHeld ? -0.95 : -0.45) + swing * 0.2, 10 * dt);
 
       this.stepTimer += dt;
       if (this.stepTimer > 0.3 && !this.inWater && this.isGrounded) {
@@ -622,9 +629,15 @@ export class Character {
       this.leftLeg.rotation.x  = THREE.MathUtils.lerp(this.leftLeg.rotation.x, 0, 10 * dt);
       this.rightLeg.rotation.x = THREE.MathUtils.lerp(this.rightLeg.rotation.x, 0, 10 * dt);
       if (!this.isSwingingHammer) {
-        this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, 0, 10 * dt);
+        if (this.twoHandedHeld && this.currentMode !== 'cyborg') {
+          this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, -0.92, 10 * dt);
+          this.leftArm.rotation.y = THREE.MathUtils.lerp(this.leftArm.rotation.y, 0.44, 10 * dt);
+        } else {
+          this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, 0, 10 * dt);
+          this.leftArm.rotation.y = THREE.MathUtils.lerp(this.leftArm.rotation.y, 0, 10 * dt);
+        }
       }
-      this.rightArm.rotation.x = THREE.MathUtils.lerp(this.rightArm.rotation.x, -0.4, 10 * dt);
+      this.rightArm.rotation.x = THREE.MathUtils.lerp(this.rightArm.rotation.x, this.twoHandedHeld ? -0.95 : -0.45, 10 * dt);
     }
 
     if (this.inWater) { this._animateSwim(dt, isMoving); sound.updateSwim(isMoving); }
@@ -657,19 +670,8 @@ export class Character {
     this.knock.multiplyScalar(Math.exp(-4 * dt));
     if (this.knock.lengthSq() < 0.001) this.knock.set(0, 0, 0);
 
-    // Jetpack: havadayken Space basılı tutulursa itki; yakıt bitince ya da bırakınca düşüş
+    // Jetpack kaldırıldı (normal zıplama)
     this.airTime = this.isGrounded ? 0 : this.airTime + dt;
-    this.jetting = !!inputState.jump && !this.isGrounded && this.airTime > 0.18 &&
-      this.fuel > 0 && !this.inWater;
-    if (this.isGrounded || this.inWater) { this.usedJet = false; this.fuel = Math.min(1, this.fuel + dt * 0.5); }
-    if (this.jetting) {
-      this.jetTick -= dt;
-      if (this.jetTick <= 0) {
-        this.jetTick = 0.03;
-        this.particleSystem.createThrusterTrail(this._feetPosition());
-        if (Math.random() < 0.25) sound.playJet();
-      }
-    }
 
     // Voxel çarpışması, yerçekimi, zıplama ve su fiziği
     this._stepPhysics(dt, inputState);
@@ -705,6 +707,89 @@ export class Character {
     // Kollar omuz hizasından biraz içeri ve öne alınır: aşağı bakınca ve çekiç savururken kadraja girer.
     this.leftArm.position.set(on ? -0.42 : -0.295, on ? 1.24 : 1.29, on ? 0.1 : 0);
     this.rightArm.position.set(on ? 0.42 : 0.295, on ? 1.24 : 1.29, on ? 0.1 : 0);
+    if (this.heldWeaponGroup) this.heldWeaponGroup.visible = !on && this.currentMode !== 'cyborg';
+    if (this.leftHeldWeaponGroup) this.leftHeldWeaponGroup.visible = !on && this.heldWeaponIdx === 9 && this.currentMode !== 'cyborg';
+    if (this.pistolGroup) this.pistolGroup.visible = false;
+  }
+
+  /** 3. şahıs görünümünde (ve karakter üstünde) tutulan aktif silah modelini ve iki-el / tek-el tutuşunu ayarlar */
+  setHeldWeapon(idx) {
+    this.heldWeaponIdx = idx;
+    this.twoHandedHeld = [0, 1, 6, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 19].includes(idx);
+    if (!this.heldWeaponGroup) return;
+    while (this.heldWeaponGroup.children.length) this.heldWeaponGroup.remove(this.heldWeaponGroup.children[0]);
+    while (this.leftHeldWeaponGroup.children.length) this.leftHeldWeaponGroup.remove(this.leftHeldWeaponGroup.children[0]);
+
+    const B = (w, h, d, col, x, y, z, emissive = false) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        emissive ? new THREE.MeshBasicMaterial({ color: col }) : new THREE.MeshLambertMaterial({ color: col })
+      );
+      m.position.set(x, y, z);
+      m.castShadow = !emissive;
+      return m;
+    };
+
+    const g = this.heldWeaponGroup;
+    if (idx === 0) {
+      // Bazuka / Roketatar
+      g.add(B(0.16, 0.16, 0.95, 0x44533a, 0, 0.04, 0.22));
+      g.add(B(0.12, 0.12, 0.18, 0xdc2626, 0, 0.04, 0.72));
+      g.add(B(0.06, 0.16, 0.08, 0x1e293b, 0, -0.06, 0.02));
+    } else if (idx === 1 || idx === 9) {
+      // Minigun / Çift Minigun
+      const mkMg = (tgt) => {
+        tgt.add(B(0.18, 0.18, 0.42, 0x1e293b, 0, -0.02, 0.10));
+        tgt.add(B(0.14, 0.14, 0.56, 0x475569, 0, -0.02, 0.56));
+        tgt.add(B(0.22, 0.16, 0.18, 0x365314, -0.10, -0.10, 0.08));
+      };
+      mkMg(g);
+      if (idx === 9) mkMg(this.leftHeldWeaponGroup);
+    } else if (idx === 2) {
+      // Işın Kılıcı
+      g.add(B(0.06, 0.06, 0.22, 0x334155, 0, 0, 0.05));
+      g.add(B(0.035, 0.035, 0.95, 0x38bdf8, 0, 0.02, 0.62, true));
+    } else if (idx === 3 || idx === 4) {
+      // Süreli / Uzaktan Bomba
+      g.add(B(0.16, 0.14, 0.22, 0x3f6212, 0, 0, 0.06));
+      g.add(B(0.05, 0.03, 0.05, idx === 3 ? 0xef4444 : 0x22c55e, 0, 0.08, 0.06, true));
+    } else if (idx === 5) {
+      // Tabanca
+      g.add(B(0.06, 0.12, 0.24, 0x1e293b, 0, 0.02, 0.12));
+      g.add(B(0.05, 0.06, 0.30, 0x475569, 0, 0.07, 0.22));
+    } else if (idx === 6) {
+      // Pompalı Tüfek
+      g.add(B(0.08, 0.12, 0.36, 0x7c2d12, 0, 0, 0.02));
+      g.add(B(0.07, 0.07, 0.72, 0x1e293b, 0, 0.05, 0.44));
+    } else if (idx === 7) {
+      // AK-47
+      g.add(B(0.08, 0.13, 0.46, 0x7c2d12, 0, 0, 0.04));
+      g.add(B(0.06, 0.07, 0.68, 0x111827, 0, 0.05, 0.42));
+      g.add(B(0.05, 0.20, 0.08, 0x111827, 0, -0.09, 0.24));
+    } else if (idx === 8) {
+      // Sniper
+      g.add(B(0.08, 0.11, 0.46, 0x365314, 0, 0, 0.04));
+      g.add(B(0.05, 0.05, 0.92, 0x0f172a, 0, 0.05, 0.56));
+      g.add(B(0.06, 0.06, 0.28, 0x1e293b, 0, 0.12, 0.16));
+    } else if (idx === 16) {
+      // Mekanik Ahtapot (koldan çıkan dokunaç halkası)
+      g.add(B(0.14, 0.14, 0.26, 0x334155, 0, 0, 0.08));
+      g.add(B(0.08, 0.08, 0.18, 0xdc2626, 0, 0, 0.24, true));
+    } else if (idx === 20) {
+      // Elemental Eldiven
+      g.add(B(0.20, 0.20, 0.24, 0xf97316, 0, 0, 0.06));
+      g.add(B(0.10, 0.10, 0.10, 0xfacc15, 0, 0.06, 0.18, true));
+    } else {
+      // 10-15, 17-19 Özel Silahlar (Bilim-Kurgu / Ağır Top / Lazer)
+      const colMap = { 10: 0x7e22ce, 11: 0x38bdf8, 12: 0xf97316, 13: 0x78350f, 14: 0x1e293b, 15: 0x94a3b8, 17: 0xec4899, 18: 0x22c55e, 19: 0x67e8f9 };
+      const accent = colMap[idx] || 0x38bdf8;
+      g.add(B(0.14, 0.16, 0.56, 0x1e293b, 0, 0.02, 0.18));
+      g.add(B(0.10, 0.10, 0.42, accent, 0, 0.04, 0.52, true));
+    }
+
+    g.visible = !this.firstPerson && this.currentMode !== 'cyborg';
+    this.leftHeldWeaponGroup.visible = !this.firstPerson && idx === 9 && this.currentMode !== 'cyborg';
+    if (this.pistolGroup) this.pistolGroup.visible = false;
   }
 
   // Lazer ışını görsel efekti (kırmızı çizgi)
@@ -847,10 +932,9 @@ export class Character {
       }
       if (this.waterHopTimer > 0) this.waterHopTimer -= h;
 
-      // Dikey hız (Suda yüzme ve yavaşça yukarı-aşağı salınım / bobbing)
+      // Dikey hız (Suda yüzme ve salınım)
       if (this.inWater && this.waterHopTimer <= 0) {
         this.swimBobTime = (this.swimBobTime || 0) + h;
-        // Kullanıcının isteği: "Çok küçük bir şekilde yavaşça yukarı aşağı yukarı aşağı doğru yüzelim."
         const bob = Math.sin(this.swimBobTime * 2.2) * 0.055;
         const target = inputState.jump ? FLOAT_DEPTH_UP : (FLOAT_DEPTH + bob);
         this.vel.y += ((depth - target) * 16 - this.vel.y * 3.6) * h;
@@ -858,20 +942,6 @@ export class Character {
         // Süpersonik uçuş modunda yerçekimi düşüşü uygulanmaz
       } else {
         this.vel.y = Math.max(-MAX_FALL, this.vel.y - GRAVITY * h);
-      }
-
-      // Jetpack itkisi ve bırakınca hava direnci (Tüp tavan sınırında dikey itki durur)
-      if (this.jetting) {
-        if (pos.y < WORLD_BOUNDS.maxY - 1.0) {
-          this.vel.y = Math.min(JET_MAX_UP, this.vel.y + JET_ACC * h);
-        } else {
-          if (this.vel.y > 0) this.vel.y = 0;
-        }
-        this.fuel = Math.max(0, this.fuel - h / JET_SECONDS);
-        this.usedJet = true;
-      } else if (this.usedJet && !this.isGrounded && !this.inWater) {
-        const v = this.vel.y;
-        this.vel.y -= Math.sign(v) * v * v * JET_DRAG * h;
       }
 
       // Zıplama (karada) / kıyıya tırmanma (suda duvara dayanıp Space)
@@ -897,8 +967,8 @@ export class Character {
       }
       this.blockedWorldWall = false;
 
-      // İnişte zemine yapış: yokuş aşağı yürürken havada sekmesin (en fazla 0.3 m aşağıda zemin varsa oraya in)
-      if (this.isGrounded && this.vel.y <= 0 && !this.inWater && !this.jetting && !inputState.jump && this._overlaps(pos.x, feet - 0.3, pos.z)) {
+      // İnişte zemine yapış
+      if (this.isGrounded && this.vel.y <= 0 && !this.inWater && !inputState.jump && this._overlaps(pos.x, feet - 0.3, pos.z)) {
         let lo = feet - 0.3, hi = feet;
         for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; if (this._overlaps(pos.x, mid, pos.z)) lo = mid; else hi = mid; }
         feet = hi;

@@ -11,6 +11,8 @@ import { buildSpecialty, isSpecialLot } from './specialty.js';
 import { buildCentralPark } from './park.js';
 import { TYPES } from './carmodels.js';
 import { PROP_HALF } from './props.js';
+import { buildWarMap } from './war.js';
+import { buildBazaar as buildGrandBazaar } from './bazaar.js';
 import {
   createLuxuryBedMesh,
   createArtPaintingMesh,
@@ -261,6 +263,29 @@ export class LevelManager {
           desc: 'David Sterling ile finans anlaşmasından büyük intikama uzanan tam hikaye!'
         },
         builder: this.buildFullCityWorld.bind(this)
+      },
+      {
+        id: 4,
+        title: 'SAVAŞ HARİTASI',
+        desc: 'Tepeler, siperler, mühimmat, kuru kumanyalar, süngülü tüfekler ve cephe çatışması.',
+        targetPercent: 100,
+        spawn: { x: -45, y: 2, z: 0, yaw: -Math.PI / 2, pitch: 0 },
+        bounds: { minX: -140, maxX: 140, minZ: -140, maxZ: 140, maxY: 96 },
+        features: {
+          traffic: false,
+          cars: false,
+          planes: false,
+          metro: false,
+          bus: false,
+          seaLife: false,
+          cityNPCs: true,
+          showcase: false
+        },
+        mission: {
+          title: '⚔️ SAVAŞ HARİTASI',
+          desc: 'Cephe hattında tüm silahlarınla çatışmaya katıl!'
+        },
+        builder: this.buildWarLevel.bind(this)
       }
     ];
   }
@@ -308,6 +333,7 @@ export class LevelManager {
     w.fillBox(240, 0, -380, 290, 0, 380, PALETTE.CONCRETE);
     w.fillBox(321, 0, -380, 370, 0, 380, PALETTE.CONCRETE);
     w.fillBox(370, 0, -380, 428, 0, 380, PALETTE.CONCRETE);
+    w.fillBox(240, 0, 380, 428, 0, 504, PALETTE.CONCRETE);
 
     // Yollar: asfalt cityplan.js tanımından boyanır
     for (const r of ROADS) for (const sg of paintSegments(r)) w.fillBox(sg.x0, 0, sg.z0, sg.x1, 0, sg.z1, PALETTE.ASPHALT);
@@ -440,6 +466,10 @@ export class LevelManager {
     this.buildTower(48 + ISL, 1, -30, 57 + ISL, 14, -18, { wall: PALETTE.CONCRETE, floor: PALETTE.WOOD, side: 'x1' });
     this.buildTower(62 + ISL, 1, -30, 69 + ISL, 26, -18, { wall: PALETTE.CONCRETE, floor: PALETTE.WOOD, side: 'x1' });
     for (let z = -60; z <= 60; z += 20) { this.tree(419, z, 7); this.lamp(387, z + 4, 0, 0); }
+
+    // Taksi Durağı ve Güney Sahil Açık Çarşısı (prosedürel mahallelerden önce)
+    this.buildTaxiDepot();
+    buildGrandBazaar(this);
 
     // Prosedürel mahalleler en son doldurulur (hiçbir özel bina / yol ile çakışmaz!)
     this.buildNewDistricts();
@@ -1650,45 +1680,55 @@ export class LevelManager {
       }
     };
 
-    // ── REYON A: Abur Cubur, Büyütülmüş Cips & İçecekler (Genişletilmiş Koridor) ──
+    const RAINBOW = [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0x3b82f6, 0x6366f1, 0xa855f7];
+
+    // ── REYON A: Abur Cubur, Büyütülmüş Cips & İçecekler (Gökkuşağı sıralı 15'li sıra) ──
     const rAx = x1 + 16;
     makeSteelShelf(rAx, y1, z1 + 6, rAx + 2, y1 + 5, z1 + 26);
-    for (let z = z1 + 7; z <= z1 + 25; z += 2.5) {
-      vw.propSpawns.push({ kind: 'chips', x: (rAx + 1) * 0.75, y: (y1 + 3.8) * 0.5, z: z * 0.75 });
-      vw.propSpawns.push({ kind: 'cola', x: (rAx + 1) * 0.75, y: (y1 + 1.6) * 0.5, z: z * 0.75 });
-      vw.propSpawns.push({ kind: 'iced_tea', x: (rAx + 1) * 0.75, y: (y1 + 5.6) * 0.5, z: z * 0.75 });
-      vw.propSpawns.push({ kind: 'can', x: (rAx + 1.6) * 0.75, y: (y1 + 3.6) * 0.5, z: z * 0.75 });
+    for (let i = 0; i < 15; i++) {
+      const z = z1 + 6.7 + i * (18.6 / 14);
+      const col = RAINBOW[Math.floor((i * RAINBOW.length) / 15)];
+      vw.propSpawns.push({ kind: 'chips', x: (rAx + 1) * 0.75, y: (y1 + 3.8) * 0.5, z: z * 0.75, color: col });
+      vw.propSpawns.push({ kind: 'cola', x: (rAx + 1) * 0.75, y: (y1 + 1.6) * 0.5, z: z * 0.75, color: col });
+      vw.propSpawns.push({ kind: 'iced_tea', x: (rAx + 1) * 0.75, y: (y1 + 5.6) * 0.5, z: z * 0.75, color: col });
+      vw.propSpawns.push({ kind: 'can', x: (rAx + 1.6) * 0.75, y: (y1 + 3.6) * 0.5, z: z * 0.75, color: col });
     }
 
-    // ── REYON B: Bayram Şekeri, Tablet Çikolata & Lüks Tatlılar (Ferah 9 Birim Açık Ara Koridor) ──
+    // ── REYON B: Bayram Şekeri, Tablet Çikolata & Lüks Tatlılar (Gökkuşağı sıralı 15'li sıra) ──
     const rBx = x1 + 25;
     w.fillBox(rBx - 1, y1, z1 + 8, rBx + 3, y1 + 2, z1 + 22, PALETTE.GOLD);
     kit.sign('BAYRAM ŞEKERLERİ & ÇİKOLATA', { neon: false, bg: 0x991b1b, fg: 0xfef08a, w: 5.5, h: 0.9 }, (rBx + 1) * 0.75, (y1 + 4) * 0.5, (z1 + 15) * 0.75, 0);
-    for (let z = z1 + 9; z <= z1 + 21; z += 2.5) {
-      vw.propSpawns.push({ kind: 'chocolate', x: (rBx) * 0.75, y: (y1 + 2.6) * 0.5, z: z * 0.75 });
-      vw.propSpawns.push({ kind: 'candy_box', x: (rBx + 2) * 0.75, y: (y1 + 2.8) * 0.5, z: z * 0.75 });
-      vw.propSpawns.push({ kind: 'sweets', x: (rBx + 1) * 0.75, y: (y1 + 2.6) * 0.5, z: z * 0.75 });
-      vw.propSpawns.push({ kind: 'brownie', x: (rBx + 1) * 0.75, y: (y1 + 3.8) * 0.5, z: (z + 0.8) * 0.75 });
+    for (let i = 0; i < 15; i++) {
+      const z = z1 + 8.6 + i * (12.8 / 14);
+      const col = RAINBOW[Math.floor((i * RAINBOW.length) / 15)];
+      vw.propSpawns.push({ kind: 'chocolate', x: rBx * 0.75, y: (y1 + 2.6) * 0.5, z: z * 0.75, color: col });
+      vw.propSpawns.push({ kind: 'candy_box', x: (rBx + 2) * 0.75, y: (y1 + 2.8) * 0.5, z: z * 0.75, color: col });
+      vw.propSpawns.push({ kind: 'sweets', x: (rBx + 1) * 0.75, y: (y1 + 2.6) * 0.5, z: z * 0.75, color: col });
+      vw.propSpawns.push({ kind: 'brownie', x: (rBx + 1) * 0.75, y: (y1 + 3.8) * 0.5, z: (z + 0.35) * 0.75, color: col });
     }
 
-    // ── REYON C: Deterjan, Spreyler, Saç Spreyi, Şampuan (Geniş Koridor) ──
+    // ── REYON C: Deterjan, Spreyler, Saç Spreyi, Şampuan (Gökkuşağı sıralı 15'li sıra) ──
     const rCx = x1 + 34;
     makeSteelShelf(rCx, y1, z1 + 6, rCx + 2, y1 + 5, z1 + 26);
-    for (let z = z1 + 7; z <= z1 + 25; z += 2.5) {
-      vw.propSpawns.push({ kind: 'detergent', x: (rCx + 1) * 0.75, y: (y1 + 1.6) * 0.5, z: z * 0.75 });
-      vw.propSpawns.push({ kind: 'shampoo', x: (rCx + 1) * 0.75, y: (y1 + 3.6) * 0.5, z: z * 0.75 });
-      vw.propSpawns.push({ kind: 'spray', x: (rCx + 1) * 0.75, y: (y1 + 5.6) * 0.5, z: z * 0.75 });
+    for (let i = 0; i < 15; i++) {
+      const z = z1 + 6.7 + i * (18.6 / 14);
+      const col = RAINBOW[Math.floor((i * RAINBOW.length) / 15)];
+      vw.propSpawns.push({ kind: 'detergent', x: (rCx + 1) * 0.75, y: (y1 + 1.6) * 0.5, z: z * 0.75, color: col });
+      vw.propSpawns.push({ kind: 'shampoo', x: (rCx + 1) * 0.75, y: (y1 + 3.6) * 0.5, z: z * 0.75, color: col });
+      vw.propSpawns.push({ kind: 'spray', x: (rCx + 1) * 0.75, y: (y1 + 5.6) * 0.5, z: z * 0.75, color: col });
     }
 
-    // ── REYON D: Okula Dönüş & Kırtasiye Reyonu ──
+    // ── REYON D: Okula Dönüş & Kırtasiye Reyonu (Gökkuşağı sıralı 15'li sıra) ──
     const rDx = x1 + 42;
     makeSteelShelf(rDx, y1, z1 + 6, rDx + 2, y1 + 5, z1 + 26);
     kit.sign('OKULA DÖNÜŞ KIRTASİYE', { neon: false, bg: 0x1d4ed8, fg: 0xffffff, w: 6.0, h: 0.9 }, (rDx + 1) * 0.75, (y1 + 6.5) * 0.5, (z1 + 16) * 0.75, 0);
-    for (let z = z1 + 7; z <= z1 + 25; z += 2) {
-      vw.propSpawns.push({ kind: 'crayons', x: (rDx + 1) * 0.75, y: (y1 + 3.6) * 0.5, z: z * 0.75 });
-      vw.propSpawns.push({ kind: 'notebook', x: (rDx + 1) * 0.75, y: (y1 + 1.6) * 0.5, z: z * 0.75 });
-      vw.propSpawns.push({ kind: 'pencil_case', x: (rDx + 1) * 0.75, y: (y1 + 5.6) * 0.5, z: z * 0.75 });
-      vw.propSpawns.push({ kind: 'book', x: (rDx + 1.6) * 0.75, y: (y1 + 3.6) * 0.5, z: z * 0.75 });
+    for (let i = 0; i < 15; i++) {
+      const z = z1 + 6.7 + i * (18.6 / 14);
+      const col = RAINBOW[Math.floor((i * RAINBOW.length) / 15)];
+      vw.propSpawns.push({ kind: 'crayons', x: (rDx + 1) * 0.75, y: (y1 + 3.6) * 0.5, z: z * 0.75, color: col });
+      vw.propSpawns.push({ kind: 'notebook', x: (rDx + 1) * 0.75, y: (y1 + 1.6) * 0.5, z: z * 0.75, color: col });
+      vw.propSpawns.push({ kind: 'pencil_case', x: (rDx + 1) * 0.75, y: (y1 + 5.6) * 0.5, z: z * 0.75, color: col });
+      vw.propSpawns.push({ kind: 'book', x: (rDx + 1.6) * 0.75, y: (y1 + 3.6) * 0.5, z: z * 0.75, color: col });
     }
 
     // ── YENİ REYON E: TAZE FIRIN & UNLU MAMULLER (Bakery & Pastry) ──
@@ -2106,7 +2146,7 @@ export class LevelManager {
 
     const F = 24;                 // 2 kat daha uzun dev gökdelen: 24 kat × 8 voxel = 192 voxel (96 m)!
     const ROOF_BASE = 8 * F;      // 192 (96 m)
-    const ROOF_RISE = 22;         // +11 m çapraz yamuk çatı yükselmesi -> 107 m tepe
+    const ROOF_RISE = 12;         // alçaltılmış tek çapraz yamuk çatı yükselmesi
     const roofAtX = (x) => ROOF_BASE + Math.round(((x - X0) / Math.max(1, X1 - X0)) * ROOF_RISE);
 
     // 1) Kat döşemeleri (k=1..12)
@@ -2115,7 +2155,7 @@ export class LevelManager {
       kit.put(X0 + 1, sy, Z0 + 1, X1 - 1, sy, Z1 - 1, k === F - 1 ? PALETTE.BLACK : PALETTE.WHITE);
     }
 
-    // 2) Tamamı cam cephe (düz dikdörtgen prizma gövde + sadece üstü çapraz kesimli cam çatı)
+    // 2) Tamamı kırılabilir buzlu cam cephe (düz dikdörtgen prizma gövde + üstte tek çapraz cam çatı)
     const isCorner = (x, z) => (x <= X0 + 1 || x >= X1 - 1) && (z <= Z0 + 1 || z >= Z1 - 1);
     for (let x = X0; x <= X1; x++) {
       const topY = roofAtX(x);
@@ -2123,7 +2163,7 @@ export class LevelManager {
         const corner = isCorner(x, z);
         for (let y = 1; y < topY; y++) {
           const isBand = (y <= ROOF_BASE) && (y % 8 === 0);
-          kit.put(x, y, z, x, y, z, corner || isBand ? PALETTE.SLATE : PALETTE.GLASS);
+          kit.put(x, y, z, x, y, z, corner || isBand ? PALETTE.SLATE : PALETTE.FROSTED_GLASS);
         }
         kit.put(x, topY, z, x, topY, z, PALETTE.SLATE);
       }
@@ -2134,7 +2174,7 @@ export class LevelManager {
         const corner = isCorner(x, z);
         for (let y = 1; y < topY; y++) {
           const isBand = (y <= ROOF_BASE) && (y % 8 === 0);
-          kit.put(x, y, z, x, y, z, corner || isBand ? PALETTE.SLATE : PALETTE.GLASS);
+          kit.put(x, y, z, x, y, z, corner || isBand ? PALETTE.SLATE : PALETTE.FROSTED_GLASS);
         }
         kit.put(x, topY, z, x, topY, z, PALETTE.SLATE);
       }
@@ -2142,19 +2182,28 @@ export class LevelManager {
     // Çapraz eğimli cam çatı levhası
     for (let x = X0 + 1; x <= X1 - 1; x++) {
       const ry = roofAtX(x);
-      kit.put(x, ry, Z0 + 1, x, ry, Z1 - 1, PALETTE.GLASS);
+      kit.put(x, ry, Z0 + 1, x, ry, Z1 - 1, PALETTE.FROSTED_GLASS);
       kit.put(x, ry, Z0, x, ry, Z0, PALETTE.LAMP_BLUE);
       kit.put(x, ry, Z1, x, ry, Z1, PALETTE.LAMP_BLUE);
     }
     kit.put(X0, roofAtX(X0), Z0, X0, roofAtX(X0), Z1, PALETTE.LAMP_BLUE);
     kit.put(X1, roofAtX(X1), Z0, X1, roofAtX(X1), Z1, PALETTE.LAMP_BLUE);
 
-    // 3) Tepedeki büyük radyo/sinyal anteni (yüksek uçta)
-    const antX = X1 - 5, antZ = zMid, antY = roofAtX(antX) + 1;
+    // 3) Tepedeki büyük radyo/sinyal anteni: 90 derece dikey direk + eğimli çatıya vidalı çapraz destek ayakları
+    const antX = X1 - 6, antZ = zMid, antY = roofAtX(antX);
     kit.put(antX - 2, antY, antZ - 2, antX + 2, antY + 1, antZ + 2, PALETTE.SLATE);
-    kit.put(antX - 1, antY + 2, antZ - 1, antX + 1, antY + 9, antZ + 1, PALETTE.IRON);
-    kit.clr(antX, antY + 2, antZ, antX, antY + 8, antZ);
-    kit.put(antX, antY + 2, antZ, antX, antY + 28, antZ, PALETTE.IRON);
+    for (const [ox, oz] of [[-4, 0], [4, 0], [0, -4], [0, 4]]) {
+      const fx = antX + ox, fz = antZ + oz, fy = roofAtX(fx);
+      kit.put(fx - 1, fy, fz - 1, fx + 1, fy + 1, fz + 1, PALETTE.SLATE); // çatı üstü vidalı ankraj plakası
+      for (let s = 0; s <= 5; s++) {
+        const t = s / 5;
+        const sx = Math.round(fx + (antX - fx) * t);
+        const sz = Math.round(fz + (antZ - fz) * t);
+        const sy = Math.round(fy + 1 + (antY + 6 - (fy + 1)) * t);
+        kit.put(sx, sy, sz, sx, sy, sz, PALETTE.IRON);
+      }
+    }
+    kit.put(antX, antY + 1, antZ, antX, antY + 28, antZ, PALETTE.IRON);
     for (const dy of [12, 20]) {
       kit.put(antX - 3, antY + dy, antZ, antX + 3, antY + dy, antZ, PALETTE.IRON);
       kit.put(antX, antY + dy, antZ - 3, antX, antY + dy, antZ + 3, PALETTE.IRON);
@@ -2387,77 +2436,13 @@ export class LevelManager {
     ];
     for (const [fc, uc, fl, op] of winSpecs) addGlassWindow(fc, uc, fl, op);
 
-    // 9) Dıştan Çok Bulanık, İçeriden Tam Net Buzlu Cam Kaplama (vw.frostedBuildings)
-    const fGroup = new THREE.Group();
-    let frostTex = null;
-    if (typeof document !== 'undefined') {
-      const cv = document.createElement('canvas');
-      cv.width = 256; cv.height = 256;
-      const ctx = cv.getContext('2d');
-      if (ctx) {
-        ctx.fillStyle = '#c8e4f7';
-        ctx.fillRect(0, 0, 256, 256);
-        for (let i = 0; i < 180; i++) {
-          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(148,197,232,0.22)';
-          ctx.beginPath();
-          ctx.arc(Math.random() * 256, Math.random() * 256, 8 + Math.random() * 26, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.strokeStyle = 'rgba(30,41,59,0.28)';
-        ctx.lineWidth = 3;
-        for (let g = 0; g <= 256; g += 64) {
-          ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 256); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(256, g); ctx.stroke();
-        }
-        frostTex = new THREE.CanvasTexture(cv);
-        frostTex.wrapS = frostTex.wrapT = THREE.RepeatWrapping;
-        frostTex.repeat.set(6, 24);
-        frostTex.colorSpace = THREE.SRGBColorSpace;
-      }
-    }
-    const frostMat = new THREE.MeshStandardMaterial({
-      color: 0xdbeafe,
-      map: frostTex,
-      transparent: true,
-      opacity: 0.88,
-      roughness: 0.92,
-      metalness: 0.05,
-      depthWrite: false,
-      side: THREE.DoubleSide
-    });
+    // 9) Dıştan Bulanık, İçeriden Net Kırılabilir Buzlu Cam Sınır Kaydı (statik görsel kaldırıldı; bina yıkılınca kalıntı bırakmaz)
     const fMinX = X0 * 0.5 - 0.32, fMaxX = X1 * 0.5 + 0.32;
     const fMinZ = Z0 * 0.5 - 0.32, fMaxZ = Z1 * 0.5 + 0.32;
-    const fW = fMaxX - fMinX, fD = fMaxZ - fMinZ;
-    const fH0 = (ROOF_BASE + 1) * 0.5, fH1 = (ROOF_BASE + ROOF_RISE + 1) * 0.5;
-    const fHavg = (fH0 + fH1) * 0.5;
-    const fMidX = (fMinX + fMaxX) * 0.5, fMidZ = (fMinZ + fMaxZ) * 0.5;
-
-    // 4 dikey bulanık cam cephesi (giriş kapısı üstünden çatıya + yan cepheler)
-    const fSouth = new THREE.Mesh(new THREE.PlaneGeometry(fW, fHavg), frostMat);
-    fSouth.position.set(fMidX, fHavg * 0.5, fMaxZ);
-    const fNorth = new THREE.Mesh(new THREE.PlaneGeometry(fW, fHavg), frostMat);
-    fNorth.position.set(fMidX, fHavg * 0.5, fMinZ);
-    const fEast = new THREE.Mesh(new THREE.PlaneGeometry(fD, fH1), frostMat);
-    fEast.rotation.y = Math.PI / 2;
-    fEast.position.set(fMaxX, fH1 * 0.5, fMidZ);
-    const fWest = new THREE.Mesh(new THREE.PlaneGeometry(fD, fH0 - 3.6), frostMat);
-    fWest.rotation.y = Math.PI / 2;
-    fWest.position.set(fMinX, 3.6 + (fH0 - 3.6) * 0.5, fMidZ);
-    // Çapraz cam çatı kapağı
-    const slopeLen = Math.hypot(fW, fH1 - fH0);
-    const slopeAng = Math.atan2(fH1 - fH0, fW);
-    const fRoof = new THREE.Mesh(new THREE.PlaneGeometry(slopeLen, fD), frostMat);
-    fRoof.rotation.x = -Math.PI / 2;
-    fRoof.rotation.y = slopeAng;
-    fRoof.position.set(fMidX, fHavg, fMidZ);
-    fGroup.add(fSouth, fNorth, fEast, fWest, fRoof);
-    vw.scene.add(fGroup);
-    vw.decor.push(fGroup);
+    const fH1 = (ROOF_BASE + ROOF_RISE + 1) * 0.5;
     vw.frostedBuildings = vw.frostedBuildings || [];
     vw.frostedBuildings.push({
-      bounds: { minX: fMinX, maxX: fMaxX, minY: 0.2, maxY: fH1 + 1.0, minZ: fMinZ, maxZ: fMaxZ },
-      mats: [frostMat],
-      group: fGroup
+      bounds: { minX: fMinX, maxX: fMaxX, minY: 0.2, maxY: fH1 + 1.0, minZ: fMinZ, maxZ: fMaxZ }
     });
 
     // 10) EN ÜST KAT: PENTHOUSE (k=12, y=97 -> 48.5 m) — Gezmeyen Şişman Patron, Zengin Tablo, Koli Koli Para & Elmas, Bir Sürü Güvenlik!
@@ -3043,15 +3028,20 @@ export class LevelManager {
         for (let z = zb - 8; z < zb; z += 3) for (let x = xa; x <= xb; x += 2) F(b, x, z, x, z, 1, [PALETTE.GOLD, PALETTE.BRICK, PALETTE.ROOF][(x + z + 3000) % 3], 3 + ((x + z) % 3) * 2);
         return;
       }
-      // Mutfak (arka duvar): tezgâh + evye + ocak + buzdolabı; yer varsa yemek masası ve sandalyeler
+      // Mutfak (arka duvar): tezgâh + evye + ocak + tüm evlerde detaylı buzdolabı; yer varsa yemek masası ve sandalyeler
       const zk = zb - 1, kl = Math.min(aw, 10);
+      const bz = za + 1;
       if (kind !== 'hotel' && kl >= 4) {
         F(b, xa, zk, xa + Math.min(5, kl - 1), zb, 4, PALETTE.WOOD);                   // tezgâh
         F(b, xa, zk, xa + Math.min(5, kl - 1), zb, 1, PALETTE.WHITE, 4);               // tezgâh üstü
         F(b, xa + 1, zk, xa + 2, zb, 1, PALETTE.GLASS, 5);                              // evye
         if (kl >= 7) { F(b, xa + 6, zk, xa + 7, zb, 4, PALETTE.IRON); F(b, xa + 6, zk, xa + 7, zb, 1, PALETTE.ROOF, 4); }   // ocak + gözler
-        if (kl >= 9) F(b, xa + 8, zk, xa + 9, zb, 9, PALETTE.WHITE);                    // buzdolabı
-        if (aw >= 4) {
+        if (fi <= 1 && xa + 7 <= xb) {
+          const kFridge = createMiniFridgeMesh();
+          kFridge.position.set((xa + Math.min(8.2, kl - 0.5)) * 0.75, floorY, (zk + 0.2) * 0.75);
+          this.world.scene.add(kFridge); this.world.decor.push(kFridge);
+        }
+        if (aw >= 4 && (zb - 6 > bz + 5)) {
           F(b, xa + 1, zb - 6, mn(xa + 3), zb - 4, 3, PALETTE.WOOD);                    // yemek masası
           F(b, xa, zb - 5, xa, zb - 5, 2, PALETTE.ROOF); F(b, mn(xa + 4), zb - 5, mn(xa + 4), zb - 5, 2, PALETTE.ROOF);   // sandalyeler
           // Yemek masası üstü eşyaları: tabaklar, çatallar, kaşıklar, bıçaklar, bardaklar
@@ -3069,17 +3059,16 @@ export class LevelManager {
         this.world.propSpawns.push({ kind: 'knife', x: kx + 0.02, y: kBaseY, z: kz, yaw: 1.57 });
         this.world.propSpawns.push({ kind: 'plate', x: kx + 0.25, y: kBaseY, z: kz });
         this.world.propSpawns.push({ kind: 'mug', x: kx + 0.45, y: kBaseY + 0.05, z: kz });
-        // Evlerde / apartmanlarda mutfak tezgâhının başında gerçek yemek (salata / krep) hazırlayan aile bireyi
+        // Evlerde / apartmanlarda mutfak tezgâhının başında gerçek yemek (salata / krep / menemen) hazırlayan aile bireyi
         if (fi <= 1) {
           this.world.workers.push({
             x: (xa + 2.2) * 0.75, y: floorY, z: (zk - 1.15) * 0.75,
             yaw: 0, pose: 'stand', style: null, cook: true,
-            dish: Math.abs(x1 + z1 + fi) % 2 === 0 ? 'salad' : 'crepe'
+            dish: ['salad', 'crepe', 'menemen'][Math.abs(x1 + z1 + fi) % 3]
           });
         }
       }
       // Otel: resepsiyon (zemin) ya da oda: iki lüks yatak, dolap, TV
-      const bz = za + 1;
       if (kind === 'hotel') {
         if (fi === 0) { F(b, xa, za + 2, mn(xa + 6), za + 3, 4, PALETTE.WOOD); F(b, xa, za + 2, mn(xa + 6), za + 3, 1, PALETTE.GOLD, 4); F(b, xa + 1, za + 2, xa + 1, za + 2, 2, PALETTE.IRON, 5); }
         for (let k = 0; k < 2 && xa + k * 6 + 2 <= xb; k++) {
@@ -3093,7 +3082,7 @@ export class LevelManager {
         if (aw >= 7) { F(b, xa + 5, zb, mn(xa + 8), zb, 3, PALETTE.IRON); F(b, xa + 5, zb, mn(xa + 8), zb, 1, PALETTE.GLASS, 3); }   // TV
         return;
       }
-      // Yatak odası (ön): mikro küplerden oluşan bütünleşik lüks yatak + zengin evlerde mini kasa ve mini buzdolabı
+      // Yatak odası (ön): mikro küplerden oluşan bütünleşik lüks yatak + tüm evlerde mini buzdolabı / zengin evlerde mini kasa
       const HEX_DUVETS = [0x1e3a8a, 0xb91c1c, 0x15803d, 0xea580c, 0x7e22ce, 0xd4af37];
       const duvetHex = HEX_DUVETS[Math.abs(xa + bz + fi) % HEX_DUVETS.length];
       const luxBed = createLuxuryBedMesh(duvetHex, 0x1c1917);
@@ -3107,17 +3096,18 @@ export class LevelManager {
           const hSafe = createMiniSafeMesh();
           hSafe.position.set((xa + 3.2) * 0.75, floorY + 0.5, bz * 0.75);
           this.world.scene.add(hSafe); this.world.decor.push(hSafe);
-          if (aw >= 5) {
-            const hFridge = createMiniFridgeMesh();
-            hFridge.position.set((xa + 4.3) * 0.75, floorY, bz * 0.75);
-            this.world.scene.add(hFridge); this.world.decor.push(hFridge);
-          }
+        }
+        if (fi <= 1 && aw >= 5) {
+          const hFridge = createMiniFridgeMesh();
+          hFridge.position.set((xa + 4.4) * 0.75, floorY, bz * 0.75);
+          this.world.scene.add(hFridge); this.world.decor.push(hFridge);
         }
       }
       if (aw >= 6) F(b, xa + 5, bz, mn(xa + 6), bz + 1, 8, PALETTE.ROOF);      // gardırop
-      // Salon (orta): kanepe, sehpa, televizyon + sehpası ve televizyon izleyen aile bireyleri
-      const lz = Math.round((za + zb) / 2) - 1;
-      if (aw >= 3) {
+      // Salon (orta): yatak ve yemek masasıyla asla çakışmayacak güvenli aralıkta konumlanır
+      const lzMin = bz + 12, lzMax = zb - 9;
+      if (aw >= 3 && lzMin <= lzMax) {
+        const lz = Math.round((lzMin + lzMax) / 2);
         F(b, xa, lz, mn(xa + 3), lz + 1, 2, PALETTE.BRICK);                    // kanepe
         F(b, xa, lz + 1, mn(xa + 3), lz + 1, 3, PALETTE.BRICK);                // sırtlık
         F(b, xa + 1, lz - 3, mn(xa + 2), lz - 2, 2, PALETTE.WOOD);             // sehpa
@@ -5798,6 +5788,46 @@ export class LevelManager {
     vw.carOwners = []; vw.marketCats = []; vw.dogs = []; vw.policeActors = [];
     vw.robberyZones = []; vw.bankCurbs = [];
     vw.fountains = []; vw.homeSeat = null; vw.homeTV = null;
+  }
+
+  buildTaxiDepot() {
+    const w = this.b, vw = this.world;
+    const kit = new Kit(vw);
+    w.footprints.push({ minX: -120, maxX: -96, minZ: 44, maxZ: 60 });
+    w.fillBox(-120, 0, 44, -96, 0, 60, PALETTE.ASPHALT);
+    // Küçük Amerikan tarzı sarı-siyah taksi durağı kulübesi
+    w.fillBox(-120, 1, 44, -112, 6, 52, PALETTE.YELLOW);
+    w.fillBox(-120, 5, 44, -112, 6, 52, PALETTE.BLACK);
+    w.clearBox(-119, 1, 45, -113, 5, 51);
+    w.clearBox(-117, 1, 52, -115, 4, 52); // kapı açıklığı
+    kit.sign('TAKSİ DURAĞI / YELLOW CAB', { neon: true, color: 0xfacc15, fg: 0x09090b, w: 5.5, h: 0.9 }, -116 * 0.75, 4.0, 52 * 0.75 + 0.2, 0);
+
+    // 3 farklı Amerikan sarı taksi modeli
+    vw.parkedCars.push({ kind: 'taxi_sedan', color: 0xfacc15, x: -107 * 0.75, y: 0.5, z: 54 * 0.75, heading: 0 });
+    vw.parkedCars.push({ kind: 'taxi_suv',   color: 0xfacc15, x: -102 * 0.75, y: 0.5, z: 54 * 0.75, heading: 0 });
+    vw.parkedCars.push({ kind: 'taxi_van',   color: 0xfacc15, x: -97 * 0.75,  y: 0.5, z: 54 * 0.75, heading: 0 });
+
+    vw.taxiDepot = {
+      officePos: { x: -115 * 0.75, y: 0.5, z: 53 * 0.75 },
+      cabHome: { x: -104 * 0.75, y: 0.5, z: 54 * 0.75 }
+    };
+  }
+
+  buildWarLevel() {
+    const w = new ScaledBuilder(this.world);
+    const vw = this.world;
+    this.b = w;
+    this._streetItems = [];
+    vw.fountains = []; vw.residents = []; vw.parkedCars = []; vw.carOwners = [];
+    vw.marketCats = []; vw.marketShoppers = []; vw.bakkalKids = []; vw.propSpawns = [];
+    vw.shelves = []; vw.officeBuildings = []; vw.workers = []; vw.bosses = [];
+    vw.guards = []; vw.dogs = []; vw.doctors = []; vw.schoolChildren = [];
+    vw.policeActors = []; vw.robberyZones = []; vw.bankCurbs = []; vw.showcaseNPCs = [];
+    vw.warSoldiers = []; vw.breakableMenus = []; vw.frostedBuildings = [];
+    vw.lamps = [];
+    vw.homeSeat = null; vw.homeTV = null; vw.bazaarManager = null; vw.taxiDepot = null;
+    if (vw.doors) vw.doors.doors = [];
+    buildWarMap(this);
   }
 
   loadLevel(index = 0) {

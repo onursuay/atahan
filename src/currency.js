@@ -104,105 +104,104 @@ export function getBanknoteTexture(value = 100) {
   ctx.textAlign = 'right';
   ctx.fillText(String(val), 238, 110);
 
-  // Sol bölümde küçük Türk bayrağı simgesi (hilal ve yıldız)
+  // Sol bölümde sade resmi Börü filigran rozeti (bayraksız)
   ctx.save();
   ctx.translate(46, 68);
-  // İnce soluk kırmızı madalyon arka plan
-  ctx.fillStyle = 'rgba(155, 42, 47, 0.80)';
+  ctx.strokeStyle = pal.trim;
+  ctx.lineWidth = 2.0;
   ctx.beginPath();
   ctx.arc(0, 0, 17, 0, Math.PI * 2);
-  ctx.fill();
-  // Hilal (büyük beyaz daire - ofset kırmızı daire)
-  ctx.fillStyle = '#f5f2eb';
+  ctx.stroke();
   ctx.beginPath();
-  ctx.arc(-2, 0, 10, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(155, 42, 47, 0.92)';
-  ctx.beginPath();
-  ctx.arc(1.2, 0, 8, 0, Math.PI * 2);
-  ctx.fill();
-  // 5 köşeli yıldız
-  ctx.fillStyle = '#f5f2eb';
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const r = i % 2 === 0 ? 4.3 : 1.8;
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const sx = 9.5 + Math.cos(a) * r;
-    const sy = Math.sin(a) * r;
-    if (i === 0) ctx.moveTo(sx, sy);
-    else ctx.lineTo(sx, sy);
-  }
-  ctx.closePath();
-  ctx.fill();
+  ctx.arc(0, 0, 12, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = pal.ink;
+  ctx.font = 'bold 11px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('BR', 0, 0.5);
   ctx.restore();
 
-  // Sağ bölümde Gazi Mustafa Kemal Atatürk'ün sembolik sade karakalem silüeti
-  // (Göz detayı olmadan yalnızca karakteristik saç taraması, kaş gölgesi, burun/çene çizgisi ve yaka)
+  // Sağ bölümde Gazi Mustafa Kemal Atatürk'ün daha belirgin, detaylı karakalem portresi
   ctx.save();
   ctx.translate(186, 67);
   ctx.strokeStyle = pal.ink;
-  ctx.fillStyle = 'rgba(35, 32, 28, 0.22)';
+  ctx.fillStyle = 'rgba(28, 25, 22, 0.28)';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Omuz ve ceket yaka konturu (karakalem çizgileri)
+  // Koyu takım elbise omuzları + dik beyaz gömlek yakası + kravat
+  ctx.fillStyle = 'rgba(28, 25, 22, 0.55)';
+  ctx.beginPath();
+  ctx.moveTo(-25, 44);
+  ctx.quadraticCurveTo(-18, 24, -7, 20);
+  ctx.lineTo(7, 20);
+  ctx.quadraticCurveTo(18, 24, 25, 44);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(248, 246, 240, 0.85)';
+  ctx.beginPath();
+  ctx.moveTo(-8, 20);
+  ctx.lineTo(0, 36);
+  ctx.lineTo(8, 20);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = pal.ink;
+  ctx.fillRect(-1.8, 24, 3.6, 16);
+
+  // Yüz formu (keskin elmacık kemiği ve kararlı çene hattı)
+  ctx.fillStyle = 'rgba(244, 240, 230, 0.42)';
   ctx.lineWidth = 2.0;
   ctx.beginPath();
-  ctx.moveTo(-22, 42);
-  ctx.quadraticCurveTo(-15, 24, -6, 20);
-  ctx.lineTo(6, 20);
-  ctx.quadraticCurveTo(16, 24, 23, 42);
-  ctx.stroke();
-
-  // Yaka V ve kravat gölgesi
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(-8, 21);
-  ctx.lineTo(0, 36);
-  ctx.lineTo(8, 21);
-  ctx.moveTo(0, 26);
-  ctx.lineTo(0, 41);
-  ctx.stroke();
-
-  // Yüz ve çene profili (hafif sola 3/4 bakış)
-  ctx.lineWidth = 2.1;
-  ctx.beginPath();
-  ctx.moveTo(-11, -18); // alın üstü
-  ctx.quadraticCurveTo(-14, -4, -12, 4); // şakak / yanak
-  ctx.quadraticCurveTo(-10, 16, -2, 20); // çene ucu
-  ctx.quadraticCurveTo(7, 17, 11, 7); // çene hattı
-  ctx.quadraticCurveTo(14, -2, 13, -15); // ense / kulak arkası
-  ctx.stroke();
-
-  // Geriye taranmış belirgin saç dalgası (Atatürk'ün karakteristik saç konturu)
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
   ctx.moveTo(-12, -16);
-  ctx.bezierCurveTo(-14, -33, 6, -37, 16, -25);
-  ctx.quadraticCurveTo(21, -17, 14, -6);
-  ctx.stroke();
-  // Karakalem saç tarama çizgileri
-  ctx.lineWidth = 1.25;
-  ctx.beginPath();
-  ctx.moveTo(-8, -22); ctx.quadraticCurveTo(2, -31, 13, -22);
-  ctx.moveTo(-5, -18); ctx.quadraticCurveTo(4, -25, 13, -16);
-  ctx.moveTo(0, -14);  ctx.quadraticCurveTo(8, -19, 13, -11);
+  ctx.quadraticCurveTo(-14, -3, -12, 6);
+  ctx.quadraticCurveTo(-10, 16, -2, 20);
+  ctx.quadraticCurveTo(8, 17, 12, 6);
+  ctx.quadraticCurveTo(15, -3, 13, -15);
+  ctx.closePath();
+  ctx.fill();
   ctx.stroke();
 
-  // Minimalist kaş çizgisi ve belirgin burun çizgisi (göz detayı yok, karakalem gölge)
-  ctx.lineWidth = 1.9;
+  // Karakteristik geriye taranmış dolgun saç + sarı/açık ton dalga vurgusu
+  ctx.fillStyle = 'rgba(35, 30, 25, 0.45)';
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.moveTo(-10, -7);
-  ctx.quadraticCurveTo(-5, -9, -1, -7); // sol kaş gölgesi
-  ctx.moveTo(1, -7);
-  ctx.quadraticCurveTo(5, -9, 9, -7); // sağ kaş gölgesi
-  // Karakteristik düz burun sırtı ve tabanı
+  ctx.moveTo(-13, -14);
+  ctx.bezierCurveTo(-15, -34, 7, -38, 17, -24);
+  ctx.quadraticCurveTo(21, -15, 13, -5);
+  ctx.quadraticCurveTo(6, -15, -13, -14);
+  ctx.fill();
+  ctx.stroke();
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-9, -21); ctx.quadraticCurveTo(3, -32, 14, -22);
+  ctx.moveTo(-6, -17); ctx.quadraticCurveTo(5, -26, 14, -15);
+  ctx.stroke();
+
+  // Atatürk'ün karakteristik çatık/keskin kaşları + derin bakış gölgeleri
+  ctx.lineWidth = 2.3;
+  ctx.beginPath();
+  ctx.moveTo(-11, -7); ctx.lineTo(-4, -9); ctx.lineTo(-1, -7.5);
+  ctx.moveTo(1, -7.5); ctx.lineTo(5, -9); ctx.lineTo(10, -7);
+  ctx.stroke();
+
+  // Göz konturları & odak noktası
+  ctx.fillStyle = pal.ink;
+  ctx.beginPath();
+  ctx.ellipse(-6, -3.5, 2.2, 1.3, 0, 0, Math.PI * 2);
+  ctx.ellipse(4.8, -3.5, 2.2, 1.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Düz asil burun sırtı, elmacık gölgesi ve net dudak çizgisi
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
   ctx.moveTo(-1, -7);
-  ctx.lineTo(-3, 5);
-  ctx.lineTo(1, 6);
-  // İnce dudak & çene gölge çizgisi
-  ctx.moveTo(-4, 11);
-  ctx.quadraticCurveTo(0, 12, 3, 11);
+  ctx.lineTo(-2.5, 4);
+  ctx.lineTo(1.2, 5.2);
+  ctx.moveTo(-9, 3); ctx.quadraticCurveTo(-7, 7, -4, 9);
+  ctx.moveTo(-5, 10.5); ctx.quadraticCurveTo(0, 12, 4.5, 10);
   ctx.stroke();
 
   ctx.restore();
