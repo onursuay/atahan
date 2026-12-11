@@ -26,6 +26,7 @@ import { StoryManager, STORY_PHASES } from './story.js';
 import { GraphicsSettings } from './settings.js';
 import { DynamicBroadphase, PointLightPool } from './perf.js';
 import { CURRENCY_SHORT } from './currency.js';
+import { updateLiveScreens } from './luxury.js';
 
 let scene, camera, renderer;
 let physicsWorld;
@@ -573,6 +574,7 @@ function updateGame(dt) {
       sunLight.position.set(sx + sd.x * 118, sd.y * 118, sz + sd.z * 118);
     }
     updateCamera(dt);
+  updateLiveScreens(dt);
     return;
   }
 
@@ -722,6 +724,7 @@ function updateGame(dt) {
   }
 
   updateCamera(dt);
+  updateLiveScreens(dt);
 
   // Dışarıdan buzlu/bulanık görünen cam gökdelen: içeri girince tamamen netleşir
   if (voxelWorld && voxelWorld.frostedBuildings && voxelWorld.frostedBuildings.length) {

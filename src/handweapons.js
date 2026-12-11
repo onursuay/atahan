@@ -1021,6 +1021,9 @@ export class HandWeapons {
 
     const origin = cam.position.clone();
     const muzzle = this._handWorld(muzzleOff);
+    if (this.npcs && this.npcs.notifyShotNear && o.sound !== 'none') {
+      this.npcs.notifyShotNear(origin);
+    }
 
     // Işın voxel ızgarasında adım adım ilerler
     const step = VOXEL_SIZE * 0.5;

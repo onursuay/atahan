@@ -1,4 +1,7 @@
+import * as THREE from 'three';
 import { Kit, P } from './kit.js';
+import { CURRENCY_SHORT } from './currency.js';
+import { createArtPaintingMesh, createPosterMesh, getLiveComputerScreenMaterial } from './luxury.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ÖZEL BİNALAR: bankalar (farklı renklerde), fast-food restoranlar (kırmızı-sarı vb.), silindir şirket kuleleri.
@@ -12,16 +15,16 @@ const bX = (u) => Math.round(1.5 * (u - 0.5)), bZ = bX;      // eski birim hücr
 // Özel parseller (eski birim): { cols: [x1,x2], band: [z1,z2], sign: +1 güney / -1 kuzey } — procedural bina bu parsellere konmaz
 export const SPECIAL_LOTS = [
   { id: 'bank-mavi', x: [-161, -137], z: [168, 191], kind: 'bank', theme: 'mavi' },
-  { id: 'kule-nova', x: [-161, -137], z: [209, 231], kind: 'kule', theme: 'nova' },
-  { id: 'kule-apex', x: [-202, -180], z: [209, 231], kind: 'kule', theme: 'apex' },
-  { id: 'kule-vortex', x: [-60, -38], z: [209, 231], kind: 'kule', theme: 'vortex' },
+  { id: 'kule-nova', x: [-80, -34], z: [274, 312], kind: 'kule', theme: 'nova' },
+  { id: 'kule-apex', x: [-252, -218], z: [208, 258], kind: 'kule', theme: 'apex' },
+  { id: 'kule-vortex', x: [-80, -34], z: [328, 372], kind: 'kule', theme: 'vortex' },
   { id: 'burger', x: [-161, -137], z: [235, 257], kind: 'restoran', theme: 'burger' },
   { id: 'bank-turuncu', x: [-119, -97], z: [235, 257], kind: 'bank', theme: 'turuncu' },
   { id: 'pizza', x: [-79, -57], z: [235, 257], kind: 'restoran', theme: 'pizza' },
   { id: 'bank-yesil', x: [-161, -137], z: [-191, -168], kind: 'bank', theme: 'yesil' },
-  { id: 'kule-atlas', x: [-161, -137], z: [-231, -209], kind: 'kule', theme: 'atlas' },
-  { id: 'kule-zenith', x: [-202, -180], z: [-231, -209], kind: 'kule', theme: 'zenith' },
-  { id: 'kule-cyber', x: [-60, -38], z: [-231, -209], kind: 'kule', theme: 'cyber' },
+  { id: 'kule-atlas', x: [-80, -34], z: [-312, -274], kind: 'kule', theme: 'atlas' },
+  { id: 'kule-zenith', x: [-252, -218], z: [-258, -208], kind: 'kule', theme: 'zenith' },
+  { id: 'kule-cyber', x: [-80, -34], z: [-372, -328], kind: 'kule', theme: 'cyber' },
   { id: 'tavuk', x: [-161, -137], z: [-257, -235], kind: 'restoran', theme: 'tavuk' },
   { id: 'kebap', x: [-119, -97], z: [-257, -235], kind: 'restoran', theme: 'kebap' },
   { id: 'kahve', x: [-79, -57], z: [-257, -235], kind: 'restoran', theme: 'kahve' }
@@ -295,6 +298,23 @@ function restaurant(f, theme) {
   for (let u = u0 + 3; u < u1 - 2; u += 6) for (let d = d0 + 3; d < d1 - 2; d += 7) f.b(u, u, d, d, H, H, P.LAMP);                           // tavan lambaları
   // Çalışanlar: kasanın arkasında iki, mutfakta bir
   f.worker(u0 + 6, cd + 2, 1.5, f.yawOut(), 'stand', 'chef'); f.worker(u1 - 6, cd + 2, 1.5, f.yawOut(), 'stand', 'chef'); f.worker(mid, d1 - 3, 1.5, f.yawOut(), 'stand', 'chef');
+
+  // Restoranlar da banka gibi soygun / silahlı baskın tepkisine dahil
+  f.world.robberyZones = f.world.robberyZones || [];
+  f.world.robberyZones.push({
+    kind: 'restaurant',
+    name: T.name,
+    rich: false,
+    bounds: { minX: f.box.X0 * 0.5, maxX: f.box.X1 * 0.5, minZ: f.box.Z0 * 0.5, maxZ: f.box.Z1 * 0.5 },
+    dropPos: { x: f.wx(mid, cd - 0.8), y: 1.55, z: f.wz(mid, cd - 0.8) },
+    counterPos: { x: f.wx(mid, cd), y: 1.55, z: f.wz(mid, cd) },
+    safePos: { x: f.wx(u0 + 6, cd + 1.5), y: 0.5, z: f.wz(u0 + 6, cd + 1.5) },
+    bagRackPos: { x: f.wx(u1 - 6, cd + 1.5), y: 0.5, z: f.wz(u1 - 6, cd + 1.5) },
+    throwDir: { x: f.out[0], z: f.out[1] },
+    reward: 650,
+    robbed: false,
+    timer: 0
+  });
 }
 
 // ═══════════════════════════════ SİLİNDİR ŞİRKET KULESİ ═══════════════════════════════
@@ -308,39 +328,53 @@ const TOWERS = {
 };
 function tower(f, theme) {
   const T = TOWERS[theme] || TOWERS.nova, world = f.world, kit = f.kit;
-  const R = 16, F = 9;                                           // çok daha geniş yarıçap (16 voxel = 16 m çap), ferah 9 kat
-  const dc = Math.min(f.D - R - 2, 2 + R);                       // parselin merkezine tam oturan geniş kule
-  const u = Math.floor(f.W / 2);
-  const [cx, cz] = f.map(u, dc);
-  kit.put(f.box.X0, 1, f.box.Z0, f.box.X1, 1, f.box.Z1, P.CONCRETE);          // meydan zemini
-  const flr = (k) => 8 * k + 1;                                  // k. katın yürünebilir ilk satırı (k=0: 1)
+  // ~4x genişletilmiş kurumsal merkez binası (yuvarlatılmış dikdörtgen form, 7 kat = 28 m)
+  const ru = Math.min(34, Math.floor((f.W - 8) / 2));
+  const rd = Math.min(30, Math.floor((f.D - 10) / 2));
+  const F = 7;
+  const uc = Math.floor(f.W / 2), dc = Math.min(f.D - rd - 3, 4 + rd);
+  const [cx, cz] = f.map(uc, dc);
+  kit.put(f.box.X0, 1, f.box.Z0, f.box.X1, 1, f.box.Z1, P.CONCRETE);
+  const flr = (k) => 8 * k + 1;
+
+  const cr = 7;
   const wall = [], disc = [];
-  for (let dz = -R - 1; dz <= R + 1; dz++) for (let dx = -R - 1; dx <= R + 1; dx++) {
-    const d = Math.hypot(dx, dz);
-    if (d >= R - 0.5 && d < R + 0.5) wall.push([dx, dz]);
-    else if (d < R - 0.5) disc.push([dx, dz]);
+  for (let dd = -rd - 1; dd <= rd + 1; dd++) {
+    for (let du = -ru - 1; du <= ru + 1; du++) {
+      const au = Math.max(0, Math.abs(du) - (ru - cr));
+      const ad = Math.max(0, Math.abs(dd) - (rd - cr));
+      const d = Math.hypot(au, ad);
+      if (d >= cr - 0.5 && d < cr + 0.5) wall.push([du, dd]);
+      else if (d < cr - 0.5) disc.push([du, dd]);
+    }
   }
-  // Kat döşemeleri ve cam cephe (kuşaklı)
-  for (let k = 1; k <= F; k++) for (const [dx, dz] of disc) kit.put(cx + dx, 8 * k, cz + dz, cx + dx, 8 * k, cz + dz, k === F ? P.BLACK : T.slab);
-  for (const [dx, dz] of disc) kit.clr(cx + dx, 1, cz + dz, cx + dx, 1, cz + dz);                 // zemin kat içi: meydan betonu kulenin içine girmesin (iç zemin = arazi)
-  for (const [dx, dz] of wall) {
-    const ci = Math.floor((Math.atan2(dz, dx) + Math.PI) / (2 * Math.PI) * 48), mull = ci % 3 === 0;
-    for (let k = 0; k < F; k++) for (let r = 1; r <= 7; r++) kit.put(cx + dx, 8 * k + r, cz + dz, cx + dx, 8 * k + r, cz + dz, mull ? T.frame : T.glass);
-    for (let k = 1; k <= F; k++) kit.put(cx + dx, 8 * k, cz + dz, cx + dx, 8 * k, cz + dz, k === F ? T.top : T.frame);   // kat kuşakları (en üstte renkli ışık kuşağı)
-    kit.put(cx + dx, 8 * F + 1, cz + dz, cx + dx, 8 * F + 1, cz + dz, P.BLACK);                                           // çatı korkuluğu
+
+  // Zemin içi temizle + kat döşemeleri (beyaz şirket zeminleri)
+  for (const [du, dd] of disc) {
+    const [px, pz] = f.map(uc + du, dc + dd);
+    kit.clr(px, 1, pz, px, 1, pz);
+    for (let k = 1; k <= F; k++) kit.put(px, 8 * k, pz, px, 8 * k, pz, k === F ? P.BLACK : P.WHITE);
   }
-  // Giriş: geniş, görkemli cam lobi ve geniş ferah ana kapı
-  const lobbyD0 = 1, lobbyD1 = Math.max(3, dc - R + 1);
-  f.b(u - 7, u + 7, lobbyD0, lobbyD1, 1, 8, P.WHITE);
-  f.clr(u - 6, u + 6, lobbyD0 + 1, lobbyD1, 1, 7);
-  f.b(u - 6, u + 6, lobbyD0, lobbyD0, 1, 7, T.glass);
-  for (const uu of [u - 6, u - 2, u + 2, u + 6]) f.b(uu, uu, lobbyD0, lobbyD0, 1, 7, T.frame);
-  f.clr(u - 4, u + 4, lobbyD1 - 1, lobbyD1 + 1, 1, 7);                                            // lobiden kuleye devasa ferah geçit kemeri
-  f.door(u - 3, u + 2, 1, 7, lobbyD0);                                                            // 6 voxel (3 m) geniş çift sürgülü kapı
-  f.sign(T.name, { neon: true, color: T.sign[1], fg: T.sign[1], w: 10.5, h: 1.6 }, u, 9.4);
+  for (const [du, dd] of wall) {
+    const [px, pz] = f.map(uc + du, dc + dd);
+    const ci = Math.floor((Math.atan2(dd, du) + Math.PI) / (2 * Math.PI) * 64), mull = ci % 4 === 0;
+    for (let k = 0; k < F; k++) for (let r = 1; r <= 7; r++) kit.put(px, 8 * k + r, pz, px, 8 * k + r, pz, mull ? T.frame : T.glass);
+    for (let k = 1; k <= F; k++) kit.put(px, 8 * k, pz, px, 8 * k, pz, k === F ? T.top : T.frame);
+    kit.put(px, 8 * F + 1, pz, px, 8 * F + 1, pz, P.BLACK);
+  }
+
+  // Geniş cam lobi & otomatik giriş kapısı
+  const lobbyD0 = 1, lobbyD1 = Math.max(4, dc - rd + 2);
+  f.b(uc - 8, uc + 8, lobbyD0, lobbyD1, 1, 8, P.WHITE);
+  f.clr(uc - 7, uc + 7, lobbyD0 + 1, lobbyD1, 1, 7);
+  f.b(uc - 7, uc + 7, lobbyD0, lobbyD0, 1, 7, T.glass);
+  for (const uu of [uc - 7, uc - 3, uc + 3, uc + 7]) f.b(uu, uu, lobbyD0, lobbyD0, 1, 7, T.frame);
+  f.clr(uc - 5, uc + 5, lobbyD1 - 2, lobbyD1 + 2, 1, 7);
+  f.door(uc - 3, uc + 2, 1, 7, lobbyD0);
+  f.sign(T.name, { neon: true, color: T.sign[1], fg: T.sign[1], w: 12.0, h: 1.8 }, uc, 9.4);
 
   const bldId = `kule-${theme}-${cx}-${cz}`;
-  const doorPos = { x: f.wx(u, lobbyD0), y: 0.5, z: f.wz(u, lobbyD0), outX: f.out[0], outZ: f.out[1], chokeX: f.wx(u, lobbyD1), chokeZ: f.wz(u, lobbyD1) };
+  const doorPos = { x: f.wx(uc, lobbyD0), y: 0.5, z: f.wz(uc, lobbyD0), outX: f.out[0], outZ: f.out[1], chokeX: f.wx(uc, lobbyD1), chokeZ: f.wz(uc, lobbyD1) };
   world.officeBuildings = world.officeBuildings || [];
   world.officeBuildings.push({
     id: bldId,
@@ -349,133 +383,178 @@ function tower(f, theme) {
     damage: 0, evacuated: false, doorPos
   });
 
-  // Giriş katı: geniş lobi, modern resepsiyon bankosu, teknomarket laptop & masaüstü bilgisayarları, oturma grupları
-  const rd = dc - 5;
-  f.b(u - 5, u + 5, rd, rd, 1, 2, P.BLACK);
-  f.b(u - 5, u + 5, rd, rd, 3, 3, P.WHITE);
-  f.prop('office_pc', u - 2, rd, 4, { yaw: f.yawOut() });                                        // ofis PC (kasasız)
-  f.prop('laptop', u + 2, rd, 4, { yaw: f.yawOut() });                                            // teknomarket laptop
-  f.prop('phone', u, rd, 4);
+  // Giriş katı resepsiyonu + Z-fighting'siz sanatsal tablo
+  const rdFront = dc - Math.max(6, rd - 8);
+  f.b(uc - 6, uc + 6, rdFront, rdFront, 1, 2, P.BLACK);
+  f.b(uc - 6, uc + 6, rdFront, rdFront, 3, 3, P.WHITE);
+  f.prop('office_pc', uc - 2, rdFront, 4, { yaw: f.yawOut() });
+  f.prop('laptop', uc + 2, rdFront, 4, { yaw: f.yawOut() });
+  f.prop('paperclip_cup', uc + 0.5, rdFront, 4);
+  const artWallD = dc + rd - 4;
+  f.b(uc - 5, uc + 5, artWallD, artWallD, 1, 7, P.WHITE);
+  {
+    const art = createArtPaintingMesh((uc + cz) & 7, 3.0, 1.85);
+    art.position.set(f.wx(uc, artWallD - 0.72), 2.5, f.wz(uc, artWallD - 0.72));
+    art.rotation.y = f.yawOut();
+    world.scene.add(art); world.decor.push(art);
+  }
   world.workers.push({
-    x: f.wx(u, rd + 2), y: 0.5, z: f.wz(u, rd + 2), yaw: f.yawOut(), pose: 'stand', style: 'office',
+    x: f.wx(uc, rdFront + 2), y: 0.5, z: f.wz(uc, rdFront + 2), yaw: f.yawOut(), pose: 'stand', style: 'office',
     buildingId: bldId, doorPos,
     exitPath: [
       { x: doorPos.chokeX, y: 0.5, z: doorPos.chokeZ, choke: true },
       { x: doorPos.x, y: 0.5, z: doorPos.z, door: true },
-      { x: f.wx(u, -2), y: 0.5, z: f.wz(u, -2), outside: true }
+      { x: f.wx(uc, -2), y: 0.5, z: f.wz(uc, -2), outside: true }
     ]
   });
-  // Lobi yan dinlenme ve teknomarket bekleme alanları
-  for (const uu of [u - 10, u + 10]) {
+  for (const uu of [uc - 14, uc + 14]) {
     f.b(uu - 1, uu + 2, dc - 4, dc - 4, 1, 1, P.WHITE);
     f.prop('chair', uu, dc - 5.5, 2, { yaw: f.dirYaw(0, 1), color: 0x111827 });
     f.prop('chair', uu + 1.8, dc - 5.5, 2, { yaw: f.dirYaw(0, 1), color: 0x111827 });
     f.prop('plant', uu + 3.2, dc - 4, 1);
   }
 
-  // Merdiven: kulenin kenar duvarına (batı çeperine) yaslı iki şerit; ortadaki dev alanı tamamen açık bırakır
-  const laneA = [cx - 14, cx - 12], laneB = [cx - 11, cx - 9], zA0 = cz - 5, zB0 = cz + 2;
+  // Arka tarafta çift şerit merdiven
+  const stU0 = uc - 4, stD0 = dc + rd - 13, stD1 = dc + rd - 5;
   for (let k = 0; k < F - 1; k++) {
-    const r = flr(k), even = k % 2 === 0, lane = even ? laneA : laneB;
+    const r = flr(k), even = k % 2 === 0;
+    const laneU = even ? [stU0, stU0 + 1] : [stU0 + 3, stU0 + 4];
     for (let j = 1; j <= 7; j++) {
-      const z = even ? zA0 + (j - 1) : zB0 - (j - 1);
-      kit.put(lane[0], r, z, lane[1], r + j - 1, z, P.WHITE);
-      kit.put(lane[0], r + j - 1, z, lane[0], r + j - 1, z, P.IRON);
+      const dd = even ? stD0 + (j - 1) : stD1 - (j - 1);
+      f.b(laneU[0], laneU[1], dd, dd, r, r + j - 1, P.WHITE);
+      f.b(laneU[0], laneU[0], dd, dd, r + j - 1, r + j - 1, P.IRON);
     }
-    const zs = even ? zA0 - 1 : zB0 - 6, ze = even ? zA0 + 6 : zB0 + 1;
-    kit.clr(lane[0], 8 * (k + 1), Math.min(zs, ze), lane[1], 8 * (k + 1), Math.max(zs, ze));
-    kit.put(lane[1] + 1, 8 * (k + 1) + 1, Math.min(zs, ze), lane[1] + 1, 8 * (k + 1) + 2, Math.max(zs, ze), P.GLASS);   // korkuluk
+    f.clr(laneU[0], laneU[1], stD0 - 1, stD1 + 1, 8 * (k + 1), 8 * (k + 1));
+    f.b(laneU[1] + 1, laneU[1] + 1, stD0 - 1, stD1 + 1, 8 * (k + 1) + 1, 8 * (k + 1) + 2, P.GLASS);
   }
 
-  // Kat k'dan zemin kattaki dar merdiven çıkış kapısına iniş rotası
   const buildStairExitPath = (fromFloor) => {
     const pts = [];
     for (let m = fromFloor; m >= 1; m--) {
       const s = m - 1, even = s % 2 === 0;
-      const sx = 0.5 * (even ? cx - 13 : cx - 10);
-      const szTop = 0.5 * (even ? zA0 + 7 : zB0 - 7);
-      const szBot = 0.5 * (even ? zA0 - 1 : zB0 + 1);
-      pts.push({ x: 0.5 * (cx - 6), y: 0.5 * flr(m), z: szTop, tol: 0.65 });
-      pts.push({ x: sx, y: 0.5 * flr(m), z: szTop, tol: 0.45 });
-      pts.push({ x: sx, y: 0.5 * flr(m - 1), z: szBot, tol: 0.45 });
+      const su = even ? stU0 + 0.5 : stU0 + 3.5;
+      const sdTop = even ? stD0 + 7 : stD1 - 7;
+      const sdBot = even ? stD0 - 1 : stD1 + 1;
+      pts.push({ x: f.wx(uc, sdTop), y: 0.5 * flr(m), z: f.wz(uc, sdTop), tol: 0.65 });
+      pts.push({ x: f.wx(su, sdTop), y: 0.5 * flr(m), z: f.wz(su, sdTop), tol: 0.45 });
+      pts.push({ x: f.wx(su, sdBot), y: 0.5 * flr(m - 1), z: f.wz(su, sdBot), tol: 0.45 });
     }
-    pts.push({ x: 0.5 * (cx - 8), y: 0.5, z: 0.5 * cz, tol: 0.6 });
+    pts.push({ x: f.wx(uc, dc), y: 0.5, z: f.wz(uc, dc), tol: 0.7 });
     pts.push({ x: doorPos.chokeX, y: 0.5, z: doorPos.chokeZ, choke: true, tol: 0.5 });
     pts.push({ x: doorPos.x, y: 0.5, z: doorPos.z, door: true, tol: 0.5 });
-    pts.push({ x: f.wx(u, -2), y: 0.5, z: f.wz(u, -2), outside: true, tol: 0.7 });
+    pts.push({ x: f.wx(uc, -2), y: 0.5, z: f.wz(uc, -2), outside: true, tol: 0.7 });
     return pts;
   };
 
-  // Katlar: TEKNOMARKET DÜZENİNDE ÇALIŞMA ALANLARI VE BİLGİSAYARLAR
-  // Geniş kavisli ada stantları, her masada teknomarketteki gibi son model RGB kasalı gaming bilgisayarları (desktop_pc) ve ince laptoplar (laptop)
+  // Canlı bilgisayar ekranı kuadı (office_pc ekran yüzeyi üzerine Z-fighting'siz oturtulur)
+  const addScreenAt = (su, sd, syTop, yawAngle, variant) => {
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.54), getLiveComputerScreenMaterial(variant));
+    scr.position.set(f.wx(su, sd) - Math.sin(yawAngle) * 0.015, syTop + 0.52, f.wz(su, sd) - Math.cos(yawAngle) * 0.015);
+    scr.rotation.y = yawAngle + Math.PI;
+    world.scene.add(scr); world.decor.push(scr);
+  };
+
+  // Katlar: Herkesin kendi kapalı beyaz duvarlı mini odası (poster, ataç, saksı, canlı PC + çalışan/sekreter/patron)
+  const wingR = Math.min(ru - 5, 22);
+  const inOffU = 9, outOffU = wingR;
   for (let k = 1; k < F; k++) {
     const r = flr(k);
     const floorExit = buildStairExitPath(k);
 
-    // Dış çeper çalışma masaları (yarıçap 12.5): teknomarket stantları
-    const stationCount = 10;
-    for (let i = 0; i < stationCount; i++) {
-      const ang = (i + 0.5) * (2 * Math.PI / stationCount);
-      if (Math.cos(ang) < -0.6) continue;                          // merdiven tarafı (batı) serbest geçiş için açık
-      const px = cx + Math.round(Math.cos(ang) * 12.5), pz = cz + Math.round(Math.sin(ang) * 12.5);
-      kit.put(px - 1, r, pz - 1, px + 1, r, pz + 1, P.BLACK);
-      kit.put(px - 1, r + 1, pz - 1, px + 1, r + 1, pz + 1, P.WHITE);   // modern çift renkli ada masa
-      const wx = 0.5 * (cx + Math.round(Math.cos(ang) * 8.8)), wz = 0.5 * (cz + Math.round(Math.sin(ang) * 8.8));
-      const yaw = Math.atan2(Math.cos(ang), Math.sin(ang));             // masaya (dışa) bakar
+    const slices = [
+      [-14, -5],
+      [-5, 4],
+      [4, 13]
+    ];
+    for (const side of [-1, 1]) {
+      const uA = side < 0 ? uc - outOffU : uc + inOffU;
+      const uB = side < 0 ? uc - inOffU : uc + outOffU;
+      const doorU = side < 0 ? uB : uA;
+      const wallBackU = side < 0 ? uA : uB;
+      slices.forEach(([dOff0, dOff1], si) => {
+        const od0 = dc + dOff0, od1 = dc + dOff1;
+        const dMid = Math.floor((od0 + od1) / 2);
+        f.b(uA, uB, od0, od0, r, r + 6, P.WHITE);
+        f.b(uA, uB, od1, od1, r, r + 6, P.WHITE);
+        f.b(doorU, doorU, od0, od1, r, r + 6, P.WHITE);
+        f.b(wallBackU, wallBackU, od0, od1, r, r + 6, P.WHITE);
+        f.clr(doorU, doorU, dMid - 1, dMid + 1, r, r + 4);
 
-      // Şirket ofisi düzeni: kurumsal kasasız monitörler (office_pc) ve laptoplar
-      kit.prop('office_pc', 0.5 * px, 0.5 * (r + 2), 0.5 * pz, { yaw });
-      const sideX = 0.5 * px + Math.cos(yaw) * 0.45, sideZ = 0.5 * pz - Math.sin(yaw) * 0.45;
-      if (i % 2 === 0) {
-        kit.prop('laptop', sideX, 0.5 * (r + 2), sideZ, { yaw: yaw + 0.15 });
-      } else {
-        kit.prop('phone', sideX, 0.5 * (r + 2), sideZ);
-      }
-      kit.prop('chair', wx, 0.5 * r, wz, { yaw, color: 0x0f172a });
-      world.workers.push({
-        x: wx, y: 0.5 * r, z: wz, yaw, pose: 'sit', style: 'office',
-        buildingId: bldId, doorPos,
-        exitPath: floorExit.map(p => ({ ...p }))
+        const deskU = side < 0 ? wallBackU + 3 : wallBackU - 3;
+        const chairU = side < 0 ? deskU + 2.5 : deskU - 2.5;
+        const faceYaw = f.dirYaw(side < 0 ? -1 : 1, 0);
+        f.b(deskU - 1, deskU + 1, dMid - 2, dMid + 2, r, r, P.BLACK);
+        f.b(deskU - 1, deskU + 1, dMid - 2, dMid + 2, r + 1, r + 1, P.WHITE);
+        f.prop('office_pc', deskU, dMid, r + 2, { yaw: faceYaw });
+        f.prop('paperclip_cup', deskU, dMid + (side < 0 ? -1.1 : 1.1), r + 2);
+        f.prop('plant', deskU + (side < 0 ? 0.8 : -0.8), dMid + (side < 0 ? 1.8 : -1.8), r);
+        f.prop('chair', chairU, dMid, r, { yaw: faceYaw, color: 0x0f172a });
+
+        addScreenAt(deskU, dMid, 0.5 * (r + 2), faceYaw, k + si + (side > 0 ? 1 : 0));
+
+        const poster = createPosterMesh((k * 3 + si + (side > 0 ? 2 : 0)) % 4);
+        poster.position.set(f.wx(deskU, od0 + 0.72), 0.5 * (r + 3) + 0.2, f.wz(deskU, od0 + 0.72));
+        poster.rotation.y = f.dirYaw(0, 1);
+        world.scene.add(poster); world.decor.push(poster);
+
+        if (k <= 4 || k === F - 1) {
+          world.workers.push({
+            x: f.wx(chairU, dMid), y: 0.5 * r, z: f.wz(chairU, dMid), yaw: faceYaw, pose: 'sit', style: 'office',
+            buildingId: bldId, doorPos,
+            exitPath: floorExit.map(p => ({ ...p }))
+          });
+        }
       });
     }
 
-    // Kulenin iç kısmında teknomarket orta ada demo masası (cx+3, cz): geniş toplantı & demo standı
-    const mx0 = cx + 1, mx1 = cx + 5, mz0 = cz - 2, mz1 = cz + 2;
-    kit.put(mx0, r, mz0, mx1, r + 1, mz1, P.BLACK);
-    kit.put(mx0, r + 1, mz0, mx1, r + 1, mz1, P.WHITE);
-    kit.prop('office_pc', 0.5 * (mx0 + 1), 0.5 * (r + 2), 0.5 * mz0, { yaw: 0 });
-    kit.prop('laptop', 0.5 * (mx1 - 1), 0.5 * (r + 2), 0.5 * mz0, { yaw: 0.1 });
-    kit.prop('office_pc', 0.5 * (mx0 + 1), 0.5 * (r + 2), 0.5 * mz1, { yaw: Math.PI });
-    kit.prop('laptop', 0.5 * (mx1 - 1), 0.5 * (r + 2), 0.5 * mz1, { yaw: Math.PI - 0.1 });
-
-    // Tavan spot lambaları
-    for (let a = 0; a < 8; a++) {
-      const px = cx + Math.round(Math.cos(a * Math.PI / 4) * 8), pz = cz + Math.round(Math.sin(a * Math.PI / 4) * 8);
-      kit.put(px, 8 * k + 7, pz, px, 8 * k + 7, pz, P.LAMP);
+    if (k === 1 || k === F - 1) {
+      f.b(uc - 2, uc + 2, dc - 10, dc - 9, r, r + 1, P.WOOD);
+      f.prop('coffee_machine', uc, dc - 9.5, r + 2, { yaw: f.yawOut() });
+      f.prop('mug', uc + 1.2, dc - 9.5, r + 2);
+      f.worker(uc - 1.5, dc - 7.8, r, f.yawIn(), 'stand', 'office');
     }
-  }
-  kit.put(cx, 8 * F + 2, cz, cx, 8 * F + 9, cz, P.IRON);
-  kit.put(cx, 8 * F + 10, cz, cx, 8 * F + 10, cz, T.top);   // çatı anteni
 
-  // PATRON: kulenin tüm katlarında yukarıdan aşağıya (ve tersi) 7/24 gezer.
-  const pt = (x, r, z, tol) => ({ x: 0.5 * x, y: 0.5 * r, z: 0.5 * z, ...(tol ? { tol } : {}) });
-  const route = [];
-  for (let k = 0; k < F; k++) {
-    const r = flr(k), evenK = k % 2 === 0;
-    if (k > 0) route.push(pt(cx, r, k % 2 === 1 ? cz + 6 : cz - 6));
-    if (k === 0) route.push(pt(cx - 7, r, cz + 3), pt(cx - 7, r, cz - 3), pt(cx - 7, r, cz - 7));
-    else route.push(pt(cx + 4, r, cz + 4), pt(cx + 4, r, cz - 4));
-    if (k < F - 1) {
-      if (evenK) {
-        if (k > 0) route.push(pt(cx - 2, r, cz - 6));
-        route.push(pt(cx - 13, r, zA0 - 1, 0.35));
-        route.push(pt(cx - 13, flr(k + 1), zA0 + 11));
-      } else {
-        if (k > 0) route.push(pt(cx - 2, r, cz + 4));
-        route.push(pt(cx - 10, r, zB0 + 1, 0.35));
-        route.push(pt(cx - 10, flr(k + 1), zB0 - 11));
+    if (k === F - 1) {
+      f.b(uc + 1, uc + 7, dc + 15, dc + 15, r, r + 6, P.WHITE);
+      const execArt = createArtPaintingMesh((cx + k) % 5, 2.5, 1.55);
+      execArt.position.set(f.wx(uc + 4, dc + 14.25), 0.5 * (r + 3) + 0.3, f.wz(uc + 4, dc + 14.25));
+      execArt.rotation.y = f.yawOut();
+      world.scene.add(execArt); world.decor.push(execArt);
+    }
+
+    for (let u = uc - wingR + 3; u <= uc + wingR - 3; u += 7) {
+      for (let d = dc - rd + 5; d <= dc + rd - 5; d += 7) {
+        f.b(u, u, d, d, 8 * k + 7, 8 * k + 7, P.LAMP);
       }
     }
   }
+  kit.put(cx, 8 * F + 2, cz, cx, 8 * F + 10, cz, P.IRON);
+  kit.put(cx, 8 * F + 11, cz, cx, 8 * F + 11, cz, T.top);
+
+  const pt = (uu, r, dd, tol) => ({ x: f.wx(uu, dd), y: 0.5 * r, z: f.wz(uu, dd), ...(tol ? { tol } : {}) });
+  const route = [];
+  for (let k = 0; k < F; k++) {
+    const r = flr(k), evenK = k % 2 === 0;
+    if (k > 0) route.push(pt(uc, r, evenK ? dc + 4 : dc - 4));
+    route.push(pt(uc - 4, r, dc - 4), pt(uc + 4, r, dc - 4), pt(uc + 4, r, dc + 4));
+    if (k < F - 1) {
+      const su = evenK ? stU0 + 0.5 : stU0 + 3.5;
+      const sdBot = evenK ? stD0 - 1 : stD1 + 1;
+      const sdTop = evenK ? stD0 + 7 : stD1 - 7;
+      route.push(pt(su, r, sdBot, 0.35));
+      route.push(pt(su, flr(k + 1), sdTop, 0.45));
+    }
+  }
   world.bosses.push({ route, name: T.name, buildingId: bldId, doorPos });
+  const secRoute = [
+    pt(uc - 4, flr(1), dc - 6),
+    pt(uc + 4, flr(1), dc - 6),
+    pt(uc + 4, flr(1), dc + 6),
+    pt(uc - 4, flr(1), dc + 6),
+    pt(uc, flr(2), dc),
+    pt(uc + 5, flr(2), dc - 5),
+    pt(uc - 5, flr(2), dc + 5)
+  ];
+  world.secretaries = world.secretaries || [];
+  world.secretaries.push({ route: secRoute, buildingId: bldId, doorPos });
 }

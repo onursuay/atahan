@@ -132,6 +132,7 @@ export class VoxelWorld {
     this.terrain = new Terrain(scene, physicsWorld);
     this.doors = new DoorSystem(scene, this);   // bina kapıları (menteşeli) ve AVM otomatik kapıları
     this.decor = [];                            // voxel olmayan süs nesneleri (ör. köprü kabloları); seviye silinince kaldırılır
+    this.secretaries = [];
     this.frostedBuildings = [];
     this.glassWindows = [];
     this.collapse = new CollapseSystem(this);
@@ -1087,7 +1088,7 @@ export class VoxelWorld {
     this.collapse.clear();
     if (this.bridge) { this.bridge.dispose(); this.bridge = null; }
     this.doors.clear();
-    this.decor.forEach(o => { this.scene.remove(o); o.traverse(m => { if (m.geometry) m.geometry.dispose(); }); });
+    this.decor.forEach(o => { this.scene.remove(o); o.traverse(m => { if (m.geometry && !m.userData?.sharedGeo) m.geometry.dispose(); }); });
     this.decor = [];
 
     // Uçuşan döküntüleri sil
@@ -1107,6 +1108,7 @@ export class VoxelWorld {
     this.residents = [];
     this.workers = [];
     this.bosses = [];
+    this.secretaries = [];
     this.guards = [];
     this.doctors = [];
     this.schoolChildren = [];
