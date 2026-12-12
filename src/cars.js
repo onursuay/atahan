@@ -534,7 +534,7 @@ export class CarManager {
   // refY: aracın şu anki yüksekliği. Üst geçit alanında iki yol vardır: tabliye (5.0 m) ve altındaki zemin/otoyol.
   // Araç hangisine daha yakınsa onun üstündedir (alttaki otoyoldan geçen araç tabliyeye çıkmaz).
   _roadY(x, z, refY = null) {
-    if ((Math.abs(z) < 4.5 || Math.abs(z + 760 * 0.75) < 4.5 || Math.abs(z - 760 * 0.75) < 4.5) && x > -9.2 && x < 193.7) return BRIDGE_Y;
+    if (Math.abs(z) < 4.5 && x > -9.2 && x < 193.7) return BRIDGE_Y;
     const ground = this.vw.terrain.heightAt(x, z);   // rampalarda basamaksız (sürekli) yükseklik
     let best = ground;
     if (Math.abs(z) < 4.9 && x > 286 * U - 0.5 && x < 325 * U) {   // tabliye (voxel); ramp ucu zaten 5.0

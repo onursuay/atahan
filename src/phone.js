@@ -649,10 +649,6 @@ export class PhoneSystem {
     if (vw.taxiDepot?.officePos) {
       spots.push({ id: 'taxi', icon: '🚕', name: 'Taksi Durağı', x: vw.taxiDepot.officePos.x, z: vw.taxiDepot.officePos.z, col: '#fde047' });
     }
-    // 9. Büyük Orman Milli Parkı
-    if (vw.terrain?.bounds && vw.terrain.bounds.maxX > 700) {
-      spots.push({ id: 'forest', icon: '🌲', name: 'Büyük Orman', x: 760, z: 0, col: '#22c55e' });
-    }
     return spots;
   }
 
@@ -837,10 +833,10 @@ export class PhoneSystem {
     ctx.fillRect(0, 0, W, H);
 
     const tb = this.ctx.voxelWorld?.terrain?.bounds;
-    const minX = tb ? Math.max(-780, Math.min(-520, tb.minX)) : -650;
-    const maxX = tb ? Math.min(1150, Math.max(480, tb.maxX)) : 1100;
-    const minZ = tb ? Math.max(-920, Math.min(-420, tb.minZ)) : -880;
-    const maxZ = tb ? Math.min(920, Math.max(460, tb.maxZ)) : 880;
+    const minX = tb ? Math.max(-680, Math.min(-520, tb.minX)) : -640;
+    const maxX = tb ? Math.min(580, Math.max(480, tb.maxX)) : 560;
+    const minZ = tb ? Math.max(-520, Math.min(-420, tb.minZ)) : -500;
+    const maxZ = tb ? Math.min(480, Math.max(460, tb.maxZ)) : 480;
     const toPx = (wx, wz) => [((wx - minX) / (maxX - minX)) * W, ((wz - minZ) / (maxZ - minZ)) * H];
     const toWorld = (px, pz) => [minX + (px / W) * (maxX - minX), minZ + (pz / H) * (maxZ - minZ)];
     canvas._toWorld = toWorld;

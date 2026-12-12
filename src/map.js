@@ -375,7 +375,7 @@ export class MapSystem {
 
     document.getElementById('lmap-reset-view').addEventListener('click', (e) => {
       e.stopPropagation();
-      this.largePan = { x: 140, z: 0 };
+      this.largePan = { x: -80, z: 0 };
       this.largeZoom = 1.0;
       this._drawLarge();
     });
@@ -546,16 +546,15 @@ export class MapSystem {
   }
 
   _getLocationName(x, z) {
-    if (x >= 540 && Math.abs(z) <= 520) return '🌲 Büyük Orman Milli Parkı & Doğa Gölü';
     if (x <= -530 && z <= -140) return '✈️ Uluslararası Havalimanı (Pist & Apron & Kule)';
     if (Math.abs(x - (-110)) < 24 && Math.abs(z - 20) < 24) return '🏠 Bizim Evimiz & Garajımız';
     if (x >= 262 && x <= 330 && z >= 148 && z <= 258) return '🏫 Şehir Koleji & Okul Kampüsü';
     if (x >= 320 && x <= 366 && z >= 38 && z <= 134) return '🏥 Devasa Şehir Hastanesi (Tıp Merkezi)';
-    if (x >= -580 && x <= 15 && Math.abs(z) <= 900) return '🏙️ Büyük Metropol Şehri & Bulvarlar';
+    if (x >= -580 && x <= 15 && Math.abs(z) <= 520) return '🏙️ Büyük Metropol Şehri & Bulvarlar';
     if (x >= 335 && x <= 503 && z >= 14 && z <= 186) return '🌳 Merkez Park (New York Tarzı)';
     if (x >= 370 && x <= 450 && z >= -148 && z <= -48) return '🏰 David Sterling Tepedeki Zengin Villası';
     if (x >= 242 && x <= 270 && z >= -95 && z <= -38) return '🏬 Büyük AVM (Alışveriş Merkezi)';
-    if (x >= -10 && x <= 194 && (Math.abs(z) < 22 || Math.abs(Math.abs(z) - 570) < 22)) return '🌉 Boğaz Asma Köprüsü';
+    if (x >= -10 && x <= 194 && Math.abs(z) < 22) return '🌉 Boğaz Asma Köprüsü';
     if (x >= 194 && x <= 540) return '🏝️ Doğu Adası (Lüks & Sosyal Yaşam)';
     return '🌊 Okyanus / Sahil Şeridi';
   }
@@ -650,17 +649,17 @@ export class MapSystem {
     ctx.fillStyle = '#090d16'; // Görünmez duvarın dışı (boşluk / harita dışı)
     ctx.fillRect(0, 0, width, height);
 
-    // Harita Sınırı: Aktif şehir + orman arazisine göre dinamik ölçeklenir (zoom=1 bütün haritayı tam ekrana sığdırır)
+    // Harita Sınırı: Orijinal şehir boyutuna göre dinamik ölçeklenir
     const tb = this.voxelWorld?.terrain?.bounds;
     if (tb && tb.maxX - tb.minX > 40) {
       this.worldBounds = {
-        minX: Math.max(-720, tb.minX - 30),
-        maxX: Math.min(1160, tb.maxX + 30),
-        minZ: Math.max(-920, tb.minZ - 30),
-        maxZ: Math.min(920, tb.maxZ + 30),
+        minX: Math.max(-700, tb.minX - 25),
+        maxX: Math.min(580, tb.maxX + 25),
+        minZ: Math.max(-540, tb.minZ - 25),
+        maxZ: Math.min(500, tb.maxZ + 25),
       };
     } else {
-      this.worldBounds = { minX: -720, maxX: 1120, minZ: -900, maxZ: 900 };
+      this.worldBounds = { minX: -680, maxX: 560, minZ: -520, maxZ: 480 };
     }
     rect(this.worldBounds.minX, this.worldBounds.minZ, this.worldBounds.maxX, this.worldBounds.maxZ, '#0284c7');
     rect(this.worldBounds.minX, this.worldBounds.minZ, this.worldBounds.maxX, this.worldBounds.maxZ, 'rgba(56, 189, 248, 0.12)');
@@ -674,23 +673,13 @@ export class MapSystem {
     ctx.strokeRect(Math.min(w0x, w1x), Math.min(w0z, w1z), Math.abs(w1x - w0x), Math.abs(w1z - w0z));
     ctx.setLineDash([]);
 
-    // 2. 5× Genişletilmiş Batı Adası, Doğu Adası ve Büyük Orman
-    rect(-577, -870, 15, 870, '#334155');       // Batı Ada (5× kuzey-güney)
-    rect(180, -810, 540, 810, '#334155');       // Doğu Ada (5× kuzey-güney)
-    rect(540, -510, 1095, 510, '#14532d');      // BÜYÜK ORMAN (Milli Park)
-    {
-      const [flx, flz] = pt(840, 0);
-      ctx.fillStyle = '#0ea5e9';
-      ctx.beginPath(); ctx.arc(flx, flz, Math.max(4, 28 * zoom), 0, Math.PI * 2); ctx.fill();
-      if (!isMini && zoom >= 0.8) {
-        ctx.fillStyle = '#bbf7d0'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText('🌲 BÜYÜK ORMAN', flx, flz - Math.max(12, 34 * zoom));
-      }
-    }
+    // 2. Batı Adası ve Doğu Adası (Orijinal boyut)
+    rect(-577, -510, 15, 465, '#334155');       // Batı Ada
+    rect(180, -405, 540, 405, '#334155');       // Doğu Ada
     rect(-486, 291, -276, 444, '#15803d'); // KRİSTAL VADİ SİTESİ
     rect(-472, 300, -460, 310, '#78350f');
-    rect(-635, -870, -577, 870, '#fef08a'); // Altın kumsal şeridi
-    rect(-585, -870, -577, 870, '#b45309'); // Ahşap kordon yolu
+    rect(-635, -510, -577, 465, '#fef08a'); // Altın kumsal şeridi
+    rect(-585, -510, -577, 465, '#b45309'); // Ahşap kordon yolu
 
     // Dinamik Şehir Yol Ağı & Tüm Göbekler (cityplan.js)
     ctx.strokeStyle = '#0f172a';
@@ -707,14 +696,6 @@ export class MapSystem {
       ctx.beginPath(); ctx.arc(gx, gz, Math.max(3, g.rOuter * U * zoom), 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#16a34a';
       ctx.beginPath(); ctx.arc(gx, gz, Math.max(1.5, g.rIsland * U * zoom), 0, Math.PI * 2); ctx.fill();
-    }
-    // Kuzey ve Güney Boğaz Köprüleri
-    for (const bz of [-570, 570]) {
-      const [bx0, bzy] = pt(-9, bz);
-      const [bx1] = pt(193.5, bz);
-      const bw2 = Math.max(3, 8 * zoom);
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(Math.min(bx0, bx1), bzy - bw2 / 2, Math.abs(bx1 - bx0), bw2);
     }
 
     // ══════════════════════════════════════════════════════════
@@ -995,18 +976,11 @@ export class MapSystem {
     const baseIcons = [
       { id: 'airp', icon: '✈️', name: 'Uluslararası Havalimanı', x: -480, z: -315, bg: '#3b0764', col: '#c084fc' },
       { id: 'home', icon: '🏠', name: 'Ana Ev & Garaj', x: -110, z: 20, bg: '#082f49', col: '#38bdf8' },
-      { id: 'forest', icon: '🌲', name: 'Büyük Orman Milli Parkı', x: 760, z: 0, bg: '#064e3b', col: '#22c55e' },
       { id: 'cpark', icon: '🌳', name: 'Merkez Park', x: 419, z: 100, bg: '#14532d', col: '#4ade80' },
       { id: 'villa', icon: '🏰', name: 'Tepedeki Zengin Villası', x: 400, z: -100, bg: '#422006', col: '#fde047' },
-      { id: 'bridge_m', icon: '🌉', name: 'Merkez Boğaz Köprüsü', x: 92, z: 0, bg: '#1e293b', col: '#94a3b8' },
-      { id: 'bridge_n', icon: '🌉', name: 'Kuzey Boğaz Köprüsü', x: 92, z: -570, bg: '#1e293b', col: '#94a3b8' },
-      { id: 'bridge_s', icon: '🌉', name: 'Güney Boğaz Köprüsü', x: 92, z: 570, bg: '#1e293b', col: '#94a3b8' },
+      { id: 'bridge_m', icon: '🌉', name: 'Boğaz Asma Köprüsü', x: 92, z: 0, bg: '#1e293b', col: '#94a3b8' },
       { id: 'hosp_c', icon: '🏥', name: 'Merkez Hastanesi', x: 257, z: 67, bg: '#7f1d1d', col: '#f87171' },
       { id: 'mall_c', icon: '🏬', name: 'Büyük AVM', x: 256, z: -66, bg: '#4c0519', col: '#fb7185' },
-      { id: 'mkt_n', icon: '🛒', name: 'Kuzey Mega Süpermarket', x: -43, z: -720, bg: '#14532d', col: '#4ade80' },
-      { id: 'mkt_s', icon: '🛒', name: 'Güney Mega Süpermarket', x: -43, z: 644, bg: '#14532d', col: '#4ade80' },
-      { id: 'bnk_n', icon: '🏦', name: 'Kuzey Yüksek Güvenlikli Banka', x: -142, z: -635, bg: '#1e3a8a', col: '#facc15' },
-      { id: 'bnk_s', icon: '🏦', name: 'Güney Yüksek Güvenlikli Banka', x: -142, z: 638, bg: '#1e3a8a', col: '#facc15' },
     ];
     const dynamicSpots = this.phoneSystem ? this.phoneSystem._collectGpsSpots() : [];
     const pois = [...baseIcons];
