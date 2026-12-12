@@ -514,6 +514,8 @@ export class VoxelWorld {
       const mesh = new ChunkGroup(this, list, this.materials[typeId], this.cubeGeo, geo, userData);
       mesh.castShadow = false; // update() içinde kameraya yakınlığa göre dinamik belirlenir (0 lag)
       mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
       for (let i = 0; i < list.length; i++) {
         const v = list[i];
         v.instanceIdx = i;
@@ -723,6 +725,7 @@ export class VoxelWorld {
     if (this.homeTV) this.homeTV.hitSphere(blastPos, blastRadius);   // yakındaki TV ekranı kırılır ve kararır
     if (this.props) this.props.impulse(blastPos, blastRadius, force);   // yakındaki eşyalar savrulur
     if (this.bridge) this.bridge.hitSphere(blastPos, blastRadius);   // köprü iplerini koparır
+    if (this.collapse?.damageChunkAt) this.collapse.damageChunkAt(blastPos, blastRadius, (force || 100) * 0.02);
     if (this.megaHighway) this.megaHighway.damageAt(blastPos, blastRadius, force);
     if (this.siteManager?.damageLightAt) this.siteManager.damageLightAt(blastPos, blastRadius);
 

@@ -40,7 +40,9 @@ export class WeaponSystem {
       { id: 19, type: 'cryo', name: 'Cryo Topu', ammo: Infinity, desc: 'Tıkla: buz patlaması, dondurup tuzla buz eder' },
       { id: 20, type: 'elemental', name: 'Elemental Robot', ammo: Infinity, desc: 'Sol Tık: Ateş Topu | Sağ Tık: Ejderha Nefesi | Space: Uçuş | Y: Alev Kılıcı | Tekerlek: Element' },
       { id: 21, type: 'hunting', name: 'Avcı Tüfeği', ammo: Infinity, desc: 'Uzun namlulu ahşap dipçikli güçlü avcı tüfeği — yüksek delici hasar' },
-      { id: 22, type: 'revolver', name: 'Kovboy Tabancası', ammo: Infinity, desc: 'Altıpatlar .44 kovboy tabancası — ağır kalibre mermi ve sert geri tepme' }
+      { id: 22, type: 'revolver', name: 'Kovboy Tabancası', ammo: Infinity, desc: 'Altıpatlar .44 kovboy tabancası — ağır kalibre mermi ve sert geri tepme' },
+      { id: 23, type: 'autoshotgun', name: 'Otomatik Pompalı', ammo: Infinity, desc: 'Tambur şarjörlü AA-12 otomatik pompalı — basılı tut, yakın mesafe seri saçma fırtınası' },
+      { id: 24, type: 'smg', name: 'Hafif Makineli (SMG)', ammo: Infinity, desc: 'MP5 taktik hafif makineli — yüksek atış hızı ve çevik kontrol' }
     ];
 
     this.cooldown = 0;

@@ -23,12 +23,14 @@ const GUNS = {
   ak47:        { kind: 'ak47',                spread: 0.016, power: 0.6,  radius: 0.45, carDmg: 2,  planeDmg: 2,  range: 140, sound: 'every', kick: 0.45, npcDmg: 48,  woundRadius: 0.13, goreChunks: 7,  canShred: true },
   sniper:      { kind: 'sniper',  iron: true, spread: 0.0,   power: 3.0,  radius: 0.7,  carDmg: 14, planeDmg: 25, range: 260, sound: 'every', kick: 1.0,  npcDmg: 185, woundRadius: 0.25, goreChunks: 22, canShred: true },
   hunting:     { kind: 'hunting', iron: true, spread: 0.002, power: 2.2,  radius: 0.55, carDmg: 9,  planeDmg: 12, range: 210, sound: 'every', kick: 0.92, npcDmg: 125, woundRadius: 0.19, goreChunks: 16, canShred: true },
-  revolver:    { kind: 'revolver', iron: true, spread: 0.003, power: 1.4, radius: 0.46, carDmg: 5,  planeDmg: 5,  range: 135, sound: 'every', kick: 0.85, npcDmg: 78,  woundRadius: 0.15, goreChunks: 11, canShred: true }
+  revolver:    { kind: 'revolver', iron: true, spread: 0.003, power: 1.4, radius: 0.46, carDmg: 5,  planeDmg: 5,  range: 135, sound: 'every', kick: 0.85, npcDmg: 78,  woundRadius: 0.15, goreChunks: 11, canShred: true },
+  autoshotgun: { kind: 'autoshotgun', iron: true, spread: 0.072, power: 0.72, radius: 0.40, carDmg: 3, planeDmg: 2, range: 52, pellets: 8, sound: 'every', kick: 0.82, npcDmg: 30, woundRadius: 0.125, goreChunks: 6, canShred: true },
+  smg:         { kind: 'smg', spread: 0.022, power: 0.42, radius: 0.36, carDmg: 1.5, planeDmg: 1.5, range: 110, sound: 'every', kick: 0.28, npcDmg: 28, woundRadius: 0.095, goreChunks: 5, canShred: true }
 };
 // Şarjör kapasitesi ve şarjör değiştirme süresi (sn). Diğer silahlar sınırsızdır.
-const MAG_SIZE = { minigun: 120, dualminigun: 240, pistol: 12, shotgun: 6, ak47: 30, sniper: 5, hunting: 5, revolver: 6 };
-const RELOAD_TIME = { minigun: 3.2, dualminigun: 3.4, pistol: 3.2, shotgun: 2.4, ak47: 3.5, sniper: 2.2, hunting: 2.3, revolver: 2.2 };
-const WEAPON_KIND = { 1: 'minigun', 5: 'pistol', 6: 'shotgun', 7: 'ak47', 8: 'sniper', 9: 'dualminigun', 21: 'hunting', 22: 'revolver' };
+const MAG_SIZE = { minigun: 120, dualminigun: 240, pistol: 12, shotgun: 6, ak47: 30, sniper: 5, hunting: 5, revolver: 6, autoshotgun: 12, smg: 32 };
+const RELOAD_TIME = { minigun: 3.2, dualminigun: 3.4, pistol: 3.2, shotgun: 2.4, ak47: 3.5, sniper: 2.2, hunting: 2.3, revolver: 2.2, autoshotgun: 2.6, smg: 2.0 };
+const WEAPON_KIND = { 1: 'minigun', 5: 'pistol', 6: 'shotgun', 7: 'ak47', 8: 'sniper', 9: 'dualminigun', 21: 'hunting', 22: 'revolver', 23: 'autoshotgun', 24: 'smg' };
 const SABER_SWING_TIME = 0.42;
 const SABER_REACH = 3.2;       // metre: kılıç etkisi
 const SABER_RADIUS = 0.42;
@@ -651,8 +653,40 @@ export class HandWeapons {
         B(0.014, 0.04, 0.018, steel, 0, -0.035, -0.01),
         // Kavisli klasik ceviz kovboy kabzası
         B(0.056, 0.18, 0.09, walnut, 0, -0.115, 0.095)
-      ], [0.21, -0.14, -0.54])
+      ], [0.21, -0.14, -0.54]),
+
+      // 23: AA-12 OTOMATİK POMPALI (Tambur şarjörlü, kalın siyah gövde, üst taşıma rayı, geniş namlu)
+      23: mk([
+        B(0.075, 0.115, 0.58, blackPoly, 0, 0.04, 0.04),
+        B(0.068, 0.08, 0.28, dark, 0, 0.04, 0.42),
+        B(0.046, 0.046, 0.42, steel, 0, 0.072, -0.44),
+        B(0.064, 0.060, 0.32, blackPoly, 0, 0.036, -0.34),
+        B(0.046, 0.025, 0.44, dark, 0, 0.112, -0.02),
+        B(0.044, 0.16, 0.07, blackPoly, 0, -0.09, 0.12),
+        new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.10, 14), dark),
+      ], [0.25, -0.22, -0.50]),
+
+      // 24: HAFİF MAKİNELİ MP5 (SMG) (Kompakt taktik gövde, kavisli dar şarjör, ön tutamak, üst nişangâh)
+      24: mk([
+        B(0.060, 0.095, 0.44, blackPoly, 0, 0.045, 0.02),
+        B(0.038, 0.038, 0.30, steel, 0, 0.064, -0.32),
+        B(0.056, 0.050, 0.22, dark, 0, 0.038, -0.24),
+        B(0.038, 0.15, 0.060, blackPoly, 0, -0.075, 0.14),
+        B(0.030, 0.11, 0.045, dark, 0, -0.055, -0.20), // ön tutamak
+        B(0.032, 0.22, 0.055, steel, 0, -0.14, -0.06),  // ince SMG şarjör
+        B(0.034, 0.036, 0.10, blackPoly, 0, 0.112, 0.02),
+        B(0.022, 0.022, 0.022, new THREE.MeshBasicMaterial({ color: 0xff2222 }), 0, 0.112, -0.01)
+      ], [0.24, -0.19, -0.48])
     };
+    // AA-12 tambur şarjör konumu ve kollar
+    const drum23 = this.gunModels[23].children[6];
+    if (drum23) { drum23.rotation.x = Math.PI / 2; drum23.position.set(0, -0.11, -0.08); }
+    for (const [wid, lz] of [[23, -0.32], [24, -0.20]]) {
+      const ra = this.makeArm(false), la = this.makeArm(true);
+      ra.position.set(0.02, -0.08, 0.14); ra.rotation.set(0.14, -0.12, 0);
+      la.position.set(-0.02, -0.03, lz); la.rotation.set(0.12, 0.40, -0.15);
+      this.gunModels[wid].add(ra, la);
+    }
 
     // Avcı Tüfeği (21) kollar & kurma kolu
     const huntRight = this.makeArm(false);
@@ -946,7 +980,10 @@ export class HandWeapons {
     }
     this._updateSniperBoltAndShell(dt);
     this._updateShotgunPumpAndShell(dt);
-    if (this.current === 7 && this.fireHeld) this.fireGun('ak47');
+    if ((this.current === 7 || this.current === 23 || this.current === 24) && this.fireHeld) {
+      const autoMap = { 7: 'ak47', 23: 'autoshotgun', 24: 'smg' };
+      this.fireGun(autoMap[this.current]);
+    }
 
     // Minigun (1) ve çift minigun (9): basılı tutunca namlular dönmeye başlar, hızlanınca ateş eder.
     // Çift minigunda iki el de aynı hızda, aynı sesle ve aynı hasarla ateş eder (her el kendi mermisini atar).
@@ -1283,6 +1320,26 @@ export class HandWeapons {
       }
     }
 
+    // Düşen bina kütlelerine çarpan mermi: düşerken bile parçalanabilsin
+    const collapseSys = this.voxelWorld.collapse;
+    if (collapseSys && collapseSys.rayHitChunk) {
+      const hitDist = hit ? origin.distanceTo(hit) : effRange;
+      const ch = collapseSys.rayHitChunk(origin, dir, hitDist);
+      if (ch) {
+        const dmgR = o.kind === 'shotgun' || o.kind === 'autoshotgun' ? 2.4 : (o.kind === 'minigun' || o.kind === 'rifle' || o.kind === 'smg' ? 1.8 : 1.4);
+        collapseSys.damageChunkAt(ch.chunk, ch.point, dmgR);
+        this._spawnTracer(muzzle, ch.point);
+        if (this.particleSystem && this.particleSystem.emit) {
+          this.particleSystem.emit(ch.point, 10, 0x999999, 6);
+        }
+        this.flashTimer = 0.04;
+        this.kick = Math.min(1, this.kick + 0.35);
+        this.flashLight.position.copy(muzzle);
+        this._shotSound(o);
+        return;
+      }
+    }
+
     // Mermi önce bir NPC'ye mi çarptı?
     if (this.npcs) {
       const hitDist = hit ? origin.distanceTo(hit) : effRange;
@@ -1471,7 +1528,7 @@ export class HandWeapons {
   }
 
   _updateGunReloadAnim(g) {
-    if (!this.reloading || !['pistol', 'ak47', 'shotgun', 'hunting', 'revolver'].includes(this.reloading.kind)) {
+    if (!this.reloading || !['pistol', 'ak47', 'shotgun', 'hunting', 'revolver', 'autoshotgun', 'smg'].includes(this.reloading.kind)) {
       this._resetMagVisuals();
       return;
     }
@@ -1772,10 +1829,11 @@ export class HandWeapons {
   // Tek atış silahlar (tabanca, pompalı, sniper, avcı tüfeği, kovboy tabancası) ve otomatik AK-47 buradan ateşler
   fireGun(kind) {
     const o = GUNS[kind];
-    const cd = { pistol: 0.22, shotgun: 0.85, sniper: 1.4, ak47: 0.1, hunting: 0.65, revolver: 0.34 }[kind];
+    const cd = { pistol: 0.22, shotgun: 0.85, sniper: 1.4, ak47: 0.1, hunting: 0.65, revolver: 0.34, autoshotgun: 0.24, smg: 0.075 }[kind];
     if (this.gunCooldown > 0 || this.reloading) return false;
     if (this.mag[kind] <= 0) { this.reload(); return false; }
     this.gunCooldown = cd;
+    window._reticleBloomT = 1.0;
     const pellets = o.pellets || 1;
     for (let i = 0; i < pellets; i++) this._fireMinigunBullet(null, i === 0 ? o : { ...o, sound: 'none' });
     this.kick = Math.min(1, (o.kick || 0.5));

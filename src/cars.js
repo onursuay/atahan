@@ -4,7 +4,7 @@ import { VOXEL_SIZE } from './config.js';
 import { TYPES, SPAWN_WEIGHTS, ZONE_NAMES, buildCar, glassMat, zoneOfLocal, randomLivery } from './carmodels.js';
 import { graphRoads, ringNodes, ROUNDABOUTS } from './cityplan.js';
 import { WORLD_BOUNDS } from './character.js';
-const BRIDGE_Y = 0.5; // köprü tabliyesi artık zeminle aynı hizada (üst yüz 0.5 m)
+const BRIDGE_Y = 1.0; // yükseltilmiş köprü tabliyesi üst yüzü (1.0 m)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // NPC ARABALAR: yol ağında (caddeler, sokaklar, otoyol, köprü) sağ şeritte giderler. Kavşaklarda düz devam eder
@@ -148,13 +148,47 @@ export class CarManager {
     }
   }
 
+  _initState(car, extra = {}) {
+    car.mesh = car.g;
+    car.fuel = extra.fuel ?? 100;
+    car.engineBroken = false;
+    car.hoodState = 0;
+    car._lightsBroken = false;
+    car.driftSlip = 0;
+    car.trunkAngle = 0;
+    car.trunkAngVel = 0;
+    car.trunkLatchBroken = false;
+    car.wasMoving = false;
+    car.airborne = false;
+    car._vertVel = 0;
+    car._shadowOn = true;
+    Object.assign(car, extra);
+    return car;
+  }
+
+  spawnCarAt({ kind = 'sedan', color = 0xffffff, livery = null, x = 0, y = 0, z = 0, heading = 0, permanent = true, isRental = null, fuel = 100 } = {}) {
+    const g = buildCar(kind, color, livery);
+    this.scene.add(g);
+    const T = TYPES[kind];
+    const fwd = new THREE.Vector3(Math.cos(heading), 0, Math.sin(heading));
+    const car = this._initState({
+      g, kind, T, zones: g.userData.zones, edge: null, s: 0, lane: 0,
+      speed: 0, target: 0, state: 'parked', turn: null, next: null,
+      smoke: 0, life: 0, permanent, isRental, pos: new THREE.Vector3(x, y, z), fwd, heading
+    }, { fuel });
+    g.traverse(o => { if (o.userData.person) o.visible = false; });
+    this._place(car, 0.016, -heading);
+    this.cars.push(car);
+    return car;
+  }
+
   // Sabit park etmiş araç: trafikte değil, kaybolmaz; binilebilir. p: { kind, color, livery, x, y, z, heading }
   _addParked(p) {
     const g = buildCar(p.kind, p.color, p.livery || null);
     this.scene.add(g);
     const T = TYPES[p.kind];
     const fwd = new THREE.Vector3(Math.cos(p.heading), 0, Math.sin(p.heading));
-    const car = { g, kind: p.kind, T, zones: g.userData.zones, edge: null, s: 0, lane: 0, speed: 0, target: 0, state: 'parked', turn: null, next: null, smoke: 0, life: 0, permanent: true, pos: new THREE.Vector3(p.x, p.y, p.z), fwd, heading: p.heading };
+    const car = this._initState({ g, kind: p.kind, T, zones: g.userData.zones, edge: null, s: 0, lane: 0, speed: 0, target: 0, state: 'parked', turn: null, next: null, smoke: 0, life: 0, permanent: true, pos: new THREE.Vector3(p.x, p.y, p.z), fwd, heading: p.heading });
     g.traverse(o => { if (o.userData.person) o.visible = false; });   // park etmiş araçta sürücü yok
     this._place(car, 1, -p.heading);
     this.cars.push(car);
@@ -193,7 +227,7 @@ export class CarManager {
       const g = buildCar(kind, color, randomLivery(kind, color));
       this.scene.add(g);
       const T = TYPES[kind];
-      const car = { g, kind, T, zones: g.userData.zones, edge: e, s, lane, speed: 0, target: rnd(T.speed[0], T.speed[1]), state: 'drive', turn: null, next: null, smoke: 0, life: 0, pos: pos.clone(), fwd: new THREE.Vector3(e.d[0], 0, e.d[1]) };
+      const car = this._initState({ g, kind, T, zones: g.userData.zones, edge: e, s, lane, speed: 0, target: rnd(T.speed[0], T.speed[1]), state: 'drive', turn: null, next: null, smoke: 0, life: 0, pos: pos.clone(), fwd: new THREE.Vector3(e.d[0], 0, e.d[1]) });
       this._chooseNext(car);
       this.cars.push(car);
       return true;
@@ -329,8 +363,39 @@ export class CarManager {
     const z = car.zones[name];
     if (!z || amt <= 0 || car.state === 'wreck') return;
     car.smoke = 0;
+    const ud = car.g.userData || {};
     if (z.state !== 'shattered') {
       z.hp -= amt;
+      if (name === 'front') {
+        if (z.hp <= z.max * 0.65 && !car._lightsBroken) {
+          car._lightsBroken = true;
+          if (ud.frontHeadlights) {
+            for (const hl of ud.frontHeadlights) {
+              if (hl.visible) { hl.visible = false; this._pieces(hl, car, 0xfef08a, 0.2); }
+            }
+          }
+          if (this.ps.createSpark) this.ps.createSpark(car.pos.clone().addScaledVector(car.fwd, car.T.len * 0.48).setY(car.pos.y + 0.7));
+        }
+        if (z.hp <= z.max * 0.65 && car.hoodState === 0 && ud.hoodPivot) {
+          car.hoodState = 1;
+          ud.hoodPivot.rotation.z = 0.24;
+          ud.hoodPivot.position.x -= 0.14;
+          if (ud.hoodCrumple) ud.hoodCrumple.visible = true;
+        }
+        if ((z.hp <= 0 || amt >= 9) && !car.engineBroken) {
+          car.engineBroken = true;
+          if (car.hoodState < 2 && ud.hoodOuter && ud.hoodOuter.visible) {
+            car.hoodState = 2;
+            ud.hoodOuter.visible = false;
+            ud.hoodDetached = true;
+            if (ud.hoodCrumple) { ud.hoodCrumple.visible = true; ud.hoodPivot.rotation.z = 0.36; }
+            this._pieces(ud.hoodOuter, car, ud.hoodOuter.material?.color?.getHex?.() || 0x111827, 0.45);
+          }
+        }
+      } else if (name === 'rear' && z.hp <= z.max * 0.55 && !car.trunkLatchBroken) {
+        car.trunkLatchBroken = true;
+        car.trunkAngVel = Math.max(car.trunkAngVel || 0, 3.6);
+      }
       let excess = 0;
       if (z.hp <= 0) { excess = -z.hp; z.hp = 0; this._shatter(car, name); }
       if (excess > 0 && iron) this._ironDamage(car, name, excess);     // güçlü silah panelden artan hasarı demire geçirir
@@ -456,12 +521,12 @@ export class CarManager {
       const car = this.cars[i];
       if (car === this.driven) continue;
 
-      // Mesafe denetimi: 200m'den uzaktaki araçların render'ını ve gölgesini kapat
+      // Mesafe denetimi: 140m'den uzaktaki araçların render'ını kapat; 22m dışında kabin detayını gizle, 42m dışında gölgeyi kapat
       const distFromPlayer = Math.hypot(car.pos.x - this.player.x, car.pos.z - this.player.z);
-      if (distFromPlayer > 200) {
+      if (distFromPlayer > 140) {
         if (car.g.visible) car.g.visible = false;
         // Oyuncudan çok uzaklaşan sürüşteki araçları sessizce oyuncu çevresine yeniden doğur (akıcı GTA tipi trafik)
-        if (distFromPlayer > 210 && car.state === 'drive' && !car.permanent && Math.random() < 0.08) {
+        if (distFromPlayer > 165 && car.state === 'drive' && !car.permanent && !car.gasAI && Math.random() < 0.08) {
           this.scene.remove(car.g);
           this.cars.splice(i, 1);
           this.respawn.push(0.2);
@@ -471,6 +536,16 @@ export class CarManager {
         if ((i + Math.floor(this.blinkT * 30)) % 2 !== 0) continue;
       } else {
         if (!car.g.visible) car.g.visible = true;
+        const ud = car.g.userData;
+        if (ud && ud.interior) {
+          const wantIn = distFromPlayer <= 22;
+          if (ud.interior.visible !== wantIn) ud.interior.visible = wantIn;
+        }
+        const wantShadow = distFromPlayer <= 42;
+        if (car._shadowOn !== wantShadow) {
+          car._shadowOn = wantShadow;
+          car.g.traverse(m => { if (m.isMesh && m.material !== glassMat && !m.userData.beam) m.castShadow = wantShadow; });
+        }
       }
       if (car.state === 'drive') {
         this._drive(car, dt);
@@ -484,7 +559,7 @@ export class CarManager {
       else if (car.state === 'jacking') {
         car.speed = 0;
       }
-      else if (car.state === 'parked') { car.life += dt; if (car.life > 150 && !car.permanent) { this.scene.remove(car.g); this.cars.splice(i, 1); this.respawn.push(3); continue; } }
+      else if (car.state === 'parked') { car.life += dt; if (car.life > 150 && !car.permanent) { this.scene.remove(car.g); this.cars.splice(i, 1); this.respawn.push(3); continue; } this._stepTrunk(car, dt, false, false); }
       else {
         car.life += dt;
         car.smoke -= dt;
@@ -565,15 +640,64 @@ export class CarManager {
     return { y: (hF + hR) / 2, pitch: Math.atan2(hF - hR, 2 * L) };
   }
 
+  // Akıllı & Kırık Kilitli Bagaj Fiziği: giderken asla açılmaz, durunca açılır; kilit kırıksa hızda/rampada havalanıp inince sert kapanır
+  _stepTrunk(car, dt, airborne, landed) {
+    const ud = car.g && car.g.userData;
+    if (!ud || !ud.trunkPivot) return;
+    const spdAbs = Math.abs(car.speed || 0);
+    if (!car.trunkLatchBroken) {
+      if (spdAbs > 0.55) ud.trunkOpen = false;
+      const target = ud.trunkOpen ? 1.08 : 0;
+      car.trunkAngle = (car.trunkAngle || 0) + (target - (car.trunkAngle || 0)) * Math.min(1, dt * 8);
+      car.trunkAngVel = 0;
+    } else {
+      let av = car.trunkAngVel || 0;
+      const a = car.trunkAngle || 0;
+      if (spdAbs > 13) av += Math.min(8, (spdAbs - 13) * 0.25) * dt;
+      if (airborne) av += 6.8 * dt;
+      if (landed || (car._braking && spdAbs > 9)) av -= 10.5 * dt;
+      av += (-4.2 * (a - 0.16) - 2.6 * av) * dt;
+      let nextA = a + av * dt;
+      if (nextA < 0) {
+        if (av < -1.8 && car === this.driven && sound.playIronHit) sound.playIronHit();
+        nextA = 0;
+        av = -av * 0.18;
+      } else if (nextA > 1.32) {
+        nextA = 1.32;
+        av = -av * 0.25;
+      }
+      car.trunkAngle = nextA;
+      car.trunkAngVel = av;
+    }
+    ud.trunkPivot.rotation.z = -car.trunkAngle;
+  }
+
   // Yüksekliği ve eğimi yüzeye oturtur; modeli yönelim + eğimle döndürür
   _place(car, dt, yaw) {
     const s = this._surface(car);
-    if (s.y > -Infinity) car.pos.y = Math.abs(s.y - car.pos.y) > 3 ? s.y : car.pos.y + (s.y - car.pos.y) * Math.min(1, dt * 30);
+    let airborne = false, landed = false;
+    if (s.y > -Infinity) {
+      const targetY = s.y;
+      const diff = targetY - car.pos.y;
+      if (Math.abs(diff) > 3) {
+        car.pos.y = targetY;
+      } else {
+        const nextY = car.pos.y + diff * Math.min(1, dt * 30);
+        car._vertVel = dt > 0.001 ? (nextY - car.pos.y) / dt : 0;
+        // Rampa/tepe aşımında veya ani yükseklik düşüşünde havalanma kontrolü
+        airborne = (car.pos.y - targetY > 0.22) || (car._vertVel > 2.2 && Math.abs(car.speed || 0) > 12);
+        landed = !!car.airborne && !airborne;
+        car.airborne = airborne;
+        car.pos.y = nextY;
+      }
+    }
     car.pitch = (car.pitch || 0) + (s.pitch - (car.pitch || 0)) * Math.min(1, dt * 12);
     car.g.position.copy(car.pos);
-    car.g.rotation.y = yaw;
+    car.g.rotation.y = yaw - (car === this.driven ? (car.driftSlip || 0) * 0.72 : 0);
     car.g.rotation.z = car.pitch + (car.tilt || 0);
     const ud = car.g.userData;
+    if (ud && ud.interior && car === this.driven && !ud.interior.visible) ud.interior.visible = true;
+    this._stepTrunk(car, dt || 0.016, airborne, landed);
     if (ud && dt > 0) {
       if (ud.wheelPivots) {
         const dRot = ((car.speed || 0) * Math.min(dt, 0.05)) / (ud.wr || 0.34);
@@ -827,28 +951,80 @@ export class CarManager {
     return car.pos.clone().addScaledVector(left, car.T.wid / 2 + 1.0).setY(car.pos.y);
   }
 
-  // WASD ile sürüş: W/S gaz ve fren-geri, A/D direksiyon, Boşluk el freni
+  // WASD ile sürüş: W/S gaz ve fren-geri, A/D direksiyon, Boşluk el freni + Drift/Donut + Benzin & Motor Arızası
   updateDriven(dt, input) {
     const car = this.driven;
     if (!car) return;
-    const T = car.T, engineDead = car.zones.front.state === 'shattered';
-    const maxSpeed = T.speed[1] * 1.4 * (engineDead ? 0.5 : 1), acc = T.speed[1] * 0.75 * (engineDead ? 0.5 : 1);
-    if (engineDead) { car.smoke -= dt; if (car.smoke <= 0) { car.smoke = 0.12; this.ps.createThrusterTrail(car.pos.clone().setY(car.pos.y + 1.0)); } }
-    if (input.forward) car.speed += acc * dt * (1 - Math.max(0, car.speed) / (maxSpeed * 1.05));
-    else if (input.backward) car.speed -= (car.speed > 0 ? 24 : 8) * dt;
-    else car.speed *= Math.exp(-0.45 * dt);
-    if (input.jump) car.speed *= Math.exp(-4 * dt);
-    car.speed = Math.max(-7, Math.min(maxSpeed, car.speed));
+    const T = car.T;
+    const ud = car.g.userData || {};
+    const engineDead = car.engineBroken || car.zones.front.state === 'shattered';
+    const outOfFuel = (car.fuel ?? 100) <= 0;
+    const stalled = engineDead || outOfFuel;
+    const maxSpeed = T.speed[1] * 1.42, acc = T.speed[1] * 0.82;
+    if (engineDead) {
+      car.smoke -= dt;
+      if (car.smoke <= 0) {
+        car.smoke = 0.11;
+        this.ps.createThrusterTrail(car.pos.clone().addScaledVector(car.fwd, T.len * 0.34).setY(car.pos.y + 0.95));
+      }
+    }
+    if (!stalled && input.forward) {
+      car.speed += acc * dt * (1 - Math.max(0, car.speed) / (maxSpeed * 1.05));
+    } else if (!stalled && input.backward) {
+      car.speed -= (car.speed > 0 ? 24 : 8.5) * dt;
+    } else {
+      if (stalled && (input.forward || input.backward) && (!this._stallMsgT || performance.now() > this._stallMsgT)) {
+        this._stallMsgT = performance.now() + 2600;
+        if (this.onCrashNotice) {
+          this.onCrashNotice(outOfFuel ? '⛽ Benzin bitti! Benzin istasyonuna git!' : '🔧 Motor önden büyük hasar aldı! Araç çalışmıyor!');
+        }
+      }
+      car.speed *= Math.exp(-(input.backward && car.speed > 0 ? 3.5 : 0.55) * dt);
+    }
+
+    // Yakıt tüketimi
+    if (!stalled && Math.abs(car.speed) > 0.4) {
+      car.fuel = Math.max(0, (car.fuel ?? 100) - dt * (input.forward ? 0.62 : 0.25));
+    }
+
+    const driftCap = T.drift ?? 0.45;
+    const handbrake = !!input.jump;
+    if (handbrake && !(input.forward && driftCap >= 0.60)) {
+      car.speed *= Math.exp(-(driftCap >= 0.60 ? 1.5 : 4.0) * dt);
+    }
+    car.speed = Math.max(-7.5, Math.min(maxSpeed, car.speed));
+
+    // Durunca bagaj otomatik açılır, hareket edince otomatik kapanır
+    if (Math.abs(car.speed) > 0.55) {
+      car.wasMoving = true;
+      if (!car.trunkLatchBroken && ud.trunkOpen) ud.trunkOpen = false;
+    } else if (car.wasMoving && Math.abs(car.speed) <= 0.14 && !car.trunkLatchBroken && ud.trunkPivot) {
+      car.wasMoving = false;
+      ud.trunkOpen = true;
+    }
 
     const steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    const sa = 0.62 / (1 + Math.abs(car.speed) / 11);
+    // Drift & Donut fiziği: hızlı spor/drift araçları çember çizebilir, cipler & ağır araçlar zor drift atar
+    const isDrifting = Math.abs(steer) > 0 && Math.abs(car.speed) > 6 && (handbrake || (driftCap >= 0.72 && Math.abs(car.speed) > 16)) && driftCap >= 0.30;
+    car.isDrifting = isDrifting;
+    const sa = (0.64 / (1 + Math.abs(car.speed) / 11)) * (1 + (isDrifting ? driftCap * (handbrake ? 1.45 : 0.70) : 0));
     const prevHeading = car.heading;
-    car.heading += steer * car.speed * Math.tan(sa) / (T.len * 0.62) * dt;
+    const turnSpeedEff = (handbrake && input.forward && driftCap >= 0.72 && Math.abs(car.speed) < 11) ? Math.max(8, Math.abs(car.speed)) : car.speed;
+    car.heading += steer * turnSpeedEff * Math.tan(sa) / (T.len * 0.62) * dt;
     car.lastHeadingDelta = car.heading - prevHeading;
     car.fwd.set(Math.cos(car.heading), 0, Math.sin(car.heading));
 
+    const targetSlip = isDrifting ? steer * (0.28 + 0.42 * driftCap) : 0;
+    car.driftSlip = (car.driftSlip || 0) + (targetSlip - (car.driftSlip || 0)) * Math.min(1, dt * (isDrifting ? 6.5 : 8.5));
+    if (isDrifting && Math.abs(car.driftSlip) > 0.18) {
+      car._driftSmokeT = (car._driftSmokeT || 0) - dt;
+      if (car._driftSmokeT <= 0) {
+        car._driftSmokeT = 0.055;
+        const rearCenter = car.pos.clone().addScaledVector(car.fwd, -T.len * 0.34).setY(car.pos.y + 0.2);
+        this.ps.createThrusterTrail(rearCenter);
+      }
+    }
     // İç kabin animasyonu: direksiyon simidi, el freni, vites kolu, 3 pedal, ayak & göstergeler
-    const ud = car.g.userData;
     if (ud.steeringWheel) {
       const targetSW = -steer * 0.72;
       ud.steeringWheel.rotation.z += (targetSW - ud.steeringWheel.rotation.z) * Math.min(1, dt * 12);
@@ -938,6 +1114,12 @@ export class CarManager {
         if (stats.hitIron || nv < plowMin * 0.5) car.speed = -car.speed * 0.2;
         else { car.speed = Math.sign(car.speed) * nv; advance = true; }
       } else {
+        if (impact >= 4.5) {
+          this._hurt(car, new THREE.Vector3(px, car.pos.y + 0.5, pz), impact * 0.48, false);
+          if (dir > 0 && impact >= 16) car.engineBroken = true;
+          if (this.onCrash && impact >= 6) this.onCrash(impact * 0.5);
+          if (this.ps.createSpark) this.ps.createSpark(new THREE.Vector3(px, car.pos.y + 0.6, pz));
+        }
         car.speed = -car.speed * 0.25;                    // yavaş çarpma: duvarı kırmaz, geri sekir
       }
       if (advance) { car.pos.x = nx; car.pos.z = nz; }
@@ -964,7 +1146,7 @@ export class CarManager {
     this.cars.forEach(c => {
       if (c.g) {
         this.scene.remove(c.g);
-        c.g.traverse(m => { if (m.geometry) m.geometry.dispose(); });
+        c.g.traverse(m => { if (m.geometry && !m.geometry.userData?.shared) m.geometry.dispose(); });
       }
     });
     this.cars = [];

@@ -456,17 +456,20 @@ export function getLiveComputerScreenMaterial(variant = 0) {
   return mat;
 }
 
-/** Her karede canlı bilgisayar ekranlarını ~6 FPS ile günceller (performans dostu). */
-export function updateLiveScreens(dt) {
-  for (const s of _liveScreens) {
+/** Her karede canlı bilgisayar ekranlarını ~4 FPS ile günceller (uzaktayken atlar). */
+let _liveAccum = 0;
+export function updateLiveScreens(dt, camPos = null, hasActiveRefPos = null) {
+  _liveAccum += dt;
+  if (_liveAccum < 0.25) return;
+  const stepDt = _liveAccum;
+  _liveAccum = 0;
+  for (let i = 0; i < _liveScreens.length; i++) {
+    const s = _liveScreens[i];
     if (!s) continue;
-    s.time += dt;
-    s.acc += dt;
-    if (s.acc >= 0.16) {
-      s.acc = 0;
-      drawScreenFrame(s.ctx, _liveScreens.indexOf(s), s.time);
-      s.tex.needsUpdate = true;
-    }
+    s.time += stepDt;
+    if (camPos && hasActiveRefPos && Math.hypot(hasActiveRefPos.x - camPos.x, hasActiveRefPos.z - camPos.z) > 120) continue;
+    drawScreenFrame(s.ctx, i, s.time);
+    s.tex.needsUpdate = true;
   }
 }
 

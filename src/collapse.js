@@ -73,8 +73,13 @@ export class CollapseSystem {
     this.cool = new Map();
     this.stab = null;         // sürmekte olan devrilme kontrolü
     this.recentBreaks = [];   // son kırılan ALT küpler: { x, y, z, t }
-    this._q = new THREE.Quaternion(); this._v = new THREE.Vector3(); this._ax = new THREE.Vector3();
+    this.heldChunk = null;
+    this.cam = null;
+    this.holdDist = 6.0;
+    this._q = new THREE.Quaternion(); this._qInv = new THREE.Quaternion(); this._v = new THREE.Vector3(); this._ax = new THREE.Vector3();
+    this._zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
   }
+  setCamera(cam) { this.cam = cam; }
 
   // Kaldırılan voxelin komşularını kontrol sırasına ekle
   queue(v) {
@@ -111,6 +116,7 @@ export class CollapseSystem {
     }
     this._processSeeds();
     this._checkTallBuildingCollapse();
+    this._stepHeldCamera();
     for (let i = this.chunks.length - 1; i >= 0; i--) {
       if (this._stepChunk(this.chunks[i], dt)) this.chunks.splice(i, 1);
     }
@@ -450,7 +456,9 @@ export class CollapseSystem {
     const n = list.length;
     let sx = 0, sy = 0, sz = 0, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
     const colMap = new Map();
+    const localMap = new Map();
     list.forEach(v => {
+      localMap.set(key(v.ix, v.iy, v.iz), v);
       sx += v.x; sy += v.y; sz += v.z;
       if (v.x < minX) minX = v.x; if (v.x > maxX) maxX = v.x;
       if (v.y < minY) minY = v.y; if (v.y > maxY) maxY = v.y;
@@ -470,7 +478,7 @@ export class CollapseSystem {
     });
 
     const c = {
-      list, meshes, n, cols, lowBy,
+      list, meshes, n, cols, lowBy, localMap,
       com: new THREE.Vector3(sx / n, sy / n, sz / n),
       ext: { minX, maxX, minY, maxY, minZ, maxZ },
       phase: opts.held ? 'held' : 'fall', t: 0, vy: 0, oy0: 0, oy1: 0, theta: 0, omega: 0,
@@ -907,7 +915,12 @@ export class CollapseSystem {
   }
 
   _stepFall(c, dt) {
-    c.vy = Math.min(32, c.vy + GRAVITY * 0.65 * dt);
+    // Yüksek yapılarda düşüş başlangıcı çok yavaş olur, yere indikçe kademeli hızlanır
+    const chunkH = Math.max(2, c.ext.maxY - c.ext.minY);
+    const hSlow = clamp(12 / Math.max(12, chunkH), 0.16, 1.0);
+    const speedRatio = clamp(c.vy / 14, 0, 1);
+    const effG = GRAVITY * (chunkH > 14 ? (0.16 + 0.34 * speedRatio) * hSlow : 0.65);
+    c.vy = Math.min(22 * Math.sqrt(hSlow) + 8, c.vy + effG * dt);
     const drop = c.vy * dt;
     if (c.theta === 0) {
       let minGap = Infinity;
@@ -1054,7 +1067,10 @@ export class CollapseSystem {
       const cs = Math.cos(c.theta), sn = Math.sin(c.theta);
       const sCom = Math.max(0.35, rs * cs + ry * sn);
       const k2 = (c.Lp * c.Lp + c.Hc * c.Hc) / 12;
-      c.omega += (TIP_G * sCom / (k2 + rs * rs + ry * ry)) * h;
+      const chunkH = Math.max(2, c.ext.maxY - c.ext.minY);
+      const hSlow = clamp(14 / Math.max(14, chunkH), 0.22, 1.0);
+      const tipScale = chunkH > 14 ? (0.24 + 0.76 * hSlow) : 1.0;
+      c.omega += (TIP_G * tipScale * sCom / (k2 + rs * rs + ry * ry)) * h;
       c.omega *= 1 - 0.05 * h;
       c.theta += c.omega * h;
 
@@ -1299,7 +1315,181 @@ export class CollapseSystem {
     c.settled = true;
   }
 
+  _invPlace(c, wx, wy, wz, out) {
+    if (c.phase === 'held' || c.phase === 'thrown') {
+      const m0 = c.com;
+      this._qInv.copy(c.holdQuat).invert();
+      out.set(wx - m0.x - c.holdOffset.x, wy - m0.y - c.holdOffset.y, wz - m0.z - c.holdOffset.z).applyQuaternion(this._qInv);
+      out.x += m0.x; out.y += m0.y; out.z += m0.z;
+    } else if (c.d && c.theta !== 0) {
+      this._ax.set(c.d[1], 0, -c.d[0]);
+      this._q.setFromAxisAngle(this._ax, c.theta).invert();
+      const P = c.P;
+      out.set(wx - P.x, wy - P.y - c.oy1, wz - P.z).applyQuaternion(this._q);
+      out.x += P.x; out.y += P.y - c.oy0; out.z += P.z;
+    } else {
+      out.set(wx, wy - c.oy0 - c.oy1, wz);
+    }
+    return out;
+  }
+
+  _invDir(c, dx, dy, dz, out) {
+    if (c.phase === 'held' || c.phase === 'thrown') {
+      this._qInv.copy(c.holdQuat).invert();
+      out.set(dx, dy, dz).applyQuaternion(this._qInv);
+    } else if (c.d && c.theta !== 0) {
+      this._ax.set(c.d[1], 0, -c.d[0]);
+      this._q.setFromAxisAngle(this._ax, c.theta).invert();
+      out.set(dx, dy, dz).applyQuaternion(this._q);
+    } else {
+      out.set(dx, dy, dz);
+    }
+    return out;
+  }
+
+  rayHitChunk(origin, dir, maxDist = 140) {
+    if (!this.chunks.length) return null;
+    const locO = new THREE.Vector3(), locD = new THREE.Vector3(), pt = new THREE.Vector3();
+    let best = null, bestD = maxDist;
+    for (const c of this.chunks) {
+      if (!c || c.settled || c.phase === 'sink' || !c.localMap) continue;
+      this._invPlace(c, origin.x, origin.y, origin.z, locO);
+      this._invDir(c, dir.x, dir.y, dir.z, locD);
+      const e = c.ext;
+      const limit = Math.min(bestD, 140);
+      for (let t = 0.4; t <= limit; t += 0.35) {
+        pt.copy(locO).addScaledVector(locD, t);
+        if (pt.x < e.minX - 0.4 || pt.x > e.maxX + 0.4 || pt.y < e.minY - 0.4 || pt.y > e.maxY + 0.4 || pt.z < e.minZ - 0.4 || pt.z > e.maxZ + 0.4) continue;
+        const v = c.localMap.get(key(Math.round(pt.x / S), Math.floor((pt.y - 0.02) / S), Math.round(pt.z / S)));
+        if (v && v.active) {
+          const worldPt = this._place(c, pt.x, pt.y, pt.z, new THREE.Vector3());
+          bestD = t;
+          best = { chunk: c, voxel: v, point: worldPt, dist: t };
+          break;
+        }
+      }
+    }
+    return best;
+  }
+
+  damageChunkAt(center, radius, power = 1, pushDir = null) {
+    if (!this.chunks.length) return 0;
+    const loc = new THREE.Vector3(), wp = new THREE.Vector3();
+    const r = Math.max(0.35, radius);
+    const r2 = r * r;
+    const vw = this.vw;
+    let total = 0;
+    for (const c of this.chunks) {
+      if (!c || c.settled || c.phase === 'sink' || !c.localMap) continue;
+      this._invPlace(c, center.x, center.y, center.z, loc);
+      const e = c.ext;
+      if (loc.x + r < e.minX - 0.5 || loc.x - r > e.maxX + 0.5 || loc.y + r < e.minY - 0.5 || loc.y - r > e.maxY + 0.5 || loc.z + r < e.minZ - 0.5 || loc.z - r > e.maxZ + 0.5) continue;
+      const x0 = Math.floor((loc.x - r) / S), x1 = Math.ceil((loc.x + r) / S);
+      const y0 = Math.floor((loc.y - r) / S), y1 = Math.ceil((loc.y + r) / S);
+      const z0 = Math.floor((loc.z - r) / S), z1 = Math.ceil((loc.z + r) / S);
+      const dirtyMeshes = new Set();
+      let brokenHere = 0;
+      for (let ix = x0; ix <= x1; ix++) {
+        for (let iy = y0; iy <= y1; iy++) {
+          for (let iz = z0; iz <= z1; iz++) {
+            const v = c.localMap.get(key(ix, iy, iz));
+            if (!v || !v.active) continue;
+            const d2 = (v.x - loc.x) ** 2 + (v.y - loc.y) ** 2 + (v.z - loc.z) ** 2;
+            if (d2 > r2) continue;
+            v.active = false;
+            vw.destroyedVoxels++;
+            brokenHere++;
+            if (v.mesh && v.instanceIdx >= 0) {
+              v.mesh.setMatrixAt(v.instanceIdx, this._zeroMat);
+              dirtyMeshes.add(v.mesh);
+            }
+            if (brokenHere <= 10 && vw.dynamicDebris.length < vw.maxDynamicDebris && Math.random() < 0.45) {
+              this._place(c, v.x, v.y, v.z, wp);
+              vw.spawnLooseVoxel(wp.x, wp.y, wp.z, v.type, center, 0.35, r, 10 + power * 4, pushDir);
+            }
+          }
+        }
+      }
+      if (brokenHere > 0) {
+        dirtyMeshes.forEach(m => { m.instanceMatrix.needsUpdate = true; });
+        total += brokenHere;
+        if (vw.particleSystem?.createDust) vw.particleSystem.createDust(center.clone());
+        sound.playBlockHit && sound.playBlockHit();
+        if (c.phase === 'tip') c.omega += clamp(power * 0.025, 0.01, 0.14);
+        else if (c.phase === 'fall') c.vy = Math.max(0.4, c.vy - 0.15);
+      }
+    }
+    return total;
+  }
+
+  pickChunk(cam) {
+    if (!cam || !this.chunks.length) return null;
+    const dir = new THREE.Vector3();
+    cam.getWorldDirection(dir);
+    const hit = this.rayHitChunk(cam.position, dir, 16);
+    if (!hit || hit.dist > 14) return null;
+    return { chunk: hit.chunk, point: hit.point, dist: hit.dist };
+  }
+
+  beginChunkGrab(cam) {
+    const pick = this.pickChunk(cam);
+    if (!pick) return false;
+    const c = pick.chunk;
+    this.heldChunk = c;
+    this.holdDist = clamp(pick.dist, 2.5, 16);
+    c.savedPhase = c.phase;
+    c.phase = 'held';
+    if (!c.holdQuat) c.holdQuat = new THREE.Quaternion();
+    if (!c.holdOffset) c.holdOffset = new THREE.Vector3();
+    if (c.d && c.theta !== 0) {
+      this._ax.set(c.d[1], 0, -c.d[0]);
+      c.holdQuat.setFromAxisAngle(this._ax, c.theta);
+      c.d = null; c.theta = 0; c.omega = 0;
+    }
+    const worldCom = this._place(c, c.com.x, c.com.y, c.com.z, new THREE.Vector3());
+    c.holdOffset.copy(worldCom).sub(c.com);
+    this._lastGrabTarget = worldCom.clone();
+    return true;
+  }
+
+  _stepHeldCamera() {
+    const c = this.heldChunk;
+    if (!c || !this.cam) return;
+    if (c.settled || !this.chunks.includes(c)) { this.heldChunk = null; return; }
+    const dir = new THREE.Vector3();
+    this.cam.getWorldDirection(dir);
+    const target = this.cam.position.clone().addScaledVector(dir, this.holdDist);
+    const prevOff = c.holdOffset.clone();
+    const desiredOff = target.clone().sub(c.com);
+    c.holdOffset.lerp(desiredOff, 0.25);
+    c._grabVel = c.holdOffset.clone().sub(prevOff).multiplyScalar(32);
+    c.phase = 'held';
+    this._pose(c);
+  }
+
+  adjustChunkDist(delta) {
+    this.holdDist = clamp(this.holdDist + delta * 1.4, 2.5, 22);
+  }
+
+  endChunkGrab() {
+    const c = this.heldChunk;
+    if (!c) return;
+    this.heldChunk = null;
+    const v = c._grabVel ? c._grabVel.clone().clampLength(0, 18) : new THREE.Vector3(0, -1, 0);
+    this.throwChunk(c, v, new THREE.Vector3((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4));
+  }
+
+  throwHeldChunk(cam) {
+    const c = this.heldChunk;
+    if (!c || !cam) return;
+    this.heldChunk = null;
+    const dir = new THREE.Vector3();
+    cam.getWorldDirection(dir);
+    this.throwChunk(c, dir.multiplyScalar(22), new THREE.Vector3(0.3, 0.4, 0.2));
+  }
+
   clear() {
+    this.heldChunk = null;
     this.seeds.clear();
     this.ok.clear();
     this.dirty.clear(); this.cool.clear(); this.stab = null;

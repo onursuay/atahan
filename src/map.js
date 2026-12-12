@@ -533,9 +533,9 @@ export class MapSystem {
       this.minimapEl.style.pointerEvents = 'auto';
     }
 
-    // Küçük haritayı akıcı 20 FPS ile güncelle (60 FPS oyun performansını korur)
+    // Küçük haritayı 10 FPS ile güncelle (CPU yükünü yarıya düşürür)
     this.miniTimer = (this.miniTimer || 0) + dt;
-    if (this.miniTimer >= 0.05) {
+    if (this.miniTimer >= 0.10) {
       this.miniTimer = 0;
       this._drawMini();
     }

@@ -497,8 +497,8 @@ export class MegaHighwaySystem {
       { x: 300.0, y: HWY_Y, z: HWY_Z - 12.8 }
     ], 7.0);
 
-    // Otoyol Giriş Tabelası (Başlangıç şehrinden ön yola çıkarken doğrudan görülür!)
-    this._placeGantrySign(-65.25, 0.5, 458, Math.PI * 0.5, 'ÖN OTOYOL GİRİŞİ ↑', 'KÖRFEZKENT ⇄ BOĞAZYAKA (8 ŞERİT)', '#0369a1');
+    // Otoyol Giriş Tabelası (Başlangıç şehrinden +Z yönüne çıkış yapan sürücülere doğru bakar!)
+    this._placeGantrySign(-65.25, 0.5, 458, Math.PI, 'ÖN OTOYOL GİRİŞİ ↑', 'KÖRFEZKENT ⇄ BOĞAZYAKA (8 ŞERİT)', '#0369a1');
 
     // B. Tek Şeritli İleri Sağa Kıvrılan Çıkış Rampaları + Üst Gantry Tabelalar
     const exits = [
@@ -521,32 +521,68 @@ export class MegaHighwaySystem {
         { x: ex.x + s * 102, y: GROUND_OUTER_Y, z: zStart + s * 102 }
       ], 5.8);
 
-      // Çıkıştan 48m önce üst otoyol tabelası
-      this._placeGantrySign(ex.x - s * 48, HWY_Y, HWY_Z + s * 8.2, 0, ex.t1, ex.t2, ex.bg);
+      // Çıkıştan 48m önce sürücüye tam yüzü dönük üst otoyol tabelası (ters dönük/ayna yazı olmaz!)
+      const signYaw = s > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
+      this._placeGantrySign(ex.x - s * 48, HWY_Y, HWY_Z + s * 8.2, signYaw, ex.t1, ex.t2, ex.bg);
     }
   }
 
   _placeGantrySign(x, baseY, z, rotY, title, sub, bg) {
-    const steel = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.72 });
+    const darkSteel = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.65 });
     const g = new THREE.Group();
     g.position.set(x, baseY, z);
     g.rotation.y = rotY;
-    for (const sz of [-6.8, 6.8]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 7.6, 0.45), steel);
-      post.position.set(0, 3.8, sz);
-      g.add(post);
+    // Lokal sistem: tabela ön yüzü +Z yönüne bakar; portallar X ekseninde (-6.8 .. +6.8) yolun iki yanındadır
+    for (const sx of [-6.8, 6.8]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.46, 7.8, 0.46), steel);
+      post.position.set(sx, 3.9, 0);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.35, 0.95), darkSteel);
+      foot.position.set(sx, 0.18, 0);
+      const gusset = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.22, 0.22), darkSteel);
+      gusset.position.set(sx - Math.sign(sx) * 0.55, 6.65, 0);
+      gusset.rotation.z = Math.sign(sx) * 0.65;
+      g.add(post, foot, gusset);
     }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 14.2), steel);
-    beam.position.set(0, 7.2, 0);
-    g.add(beam);
+    // Üst kafes taşıyıcı kirişler
+    const beamTop = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.34, 0.34), steel);
+    beamTop.position.set(0, 7.55, 0);
+    const beamLow = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.28, 0.28), steel);
+    beamLow.position.set(0, 6.85, 0);
+    g.add(beamTop, beamLow);
+    for (let bx = -5.6; bx <= 5.6; bx += 2.8) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.72, 0.16), darkSteel);
+      strut.position.set(bx, 7.2, 0);
+      g.add(strut);
+    }
 
+    // Tabela ön yüzeyi (tek yönlü net metin: asla ters görünmez) + arka alüminyum gövde + arka çelik destekler
     const tex = _makeSignTexture(title, sub, bg);
-    const boardMat = tex
+    const frontMat = tex
       ? new THREE.MeshBasicMaterial({ map: tex })
       : new THREE.MeshLambertMaterial({ color: 0x065f46 });
-    const board = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.5, 9.2), boardMat);
-    board.position.set(0, 6.4, 0);
-    g.add(board);
+    const frontPlane = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 2.65), frontMat);
+    frontPlane.position.set(0, 6.35, 0.46);
+    const backPlate = new THREE.Mesh(new THREE.BoxGeometry(9.46, 2.72, 0.14), darkSteel);
+    backPlate.position.set(0, 6.35, 0.38);
+    g.add(frontPlane, backPlate);
+
+    // Tabelanın arkasındaki yatay raylar, dikey nervürler ve çapraz destek kolları
+    for (const ry of [5.55, 7.15]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(9.1, 0.14, 0.16), steel);
+      rail.position.set(0, ry, 0.23);
+      g.add(rail);
+    }
+    for (const rx of [-3.6, -1.2, 1.2, 3.6]) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.4, 0.16), steel);
+      rib.position.set(rx, 6.35, 0.22);
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.44), darkSteel);
+      brace.position.set(rx, 7.15, 0.06);
+      const diag = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.35, 0.10), darkSteel);
+      diag.position.set(rx, 6.30, 0.05);
+      diag.rotation.x = 0.42;
+      g.add(rib, brace, diag);
+    }
     this.group.add(g);
   }
 
@@ -750,7 +786,7 @@ export class MegaHighwaySystem {
   }
 
   // ── 7. HER KARE GÜNCELLEME: ÇÖKEN TABLİYELER & OTOYOL TRAFİĞİ ──
-  update(dt) {
+  update(dt, camPos = null) {
     // 1. Çöken otoyol açıklıkları: belirli bir mesafe düştükten sonra fiziksel olarak durur!
     for (let i = this.collapsingSpans.length - 1; i >= 0; i--) {
       const sp = this.collapsingSpans[i];
@@ -790,7 +826,11 @@ export class MegaHighwaySystem {
           c.mesh.rotation.z = 0;
         }
       }
-      c.mesh.position.set(c.x, c.y, c.z);
+      if (camPos) {
+        const d2 = (c.x - camPos.x) * (c.x - camPos.x) + (c.z - camPos.z) * (c.z - camPos.z);
+        c.mesh.visible = d2 < 235 * 235;
+      }
+      if (c.mesh.visible) c.mesh.position.set(c.x, c.y, c.z);
     }
   }
 

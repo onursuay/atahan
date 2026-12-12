@@ -440,8 +440,8 @@ export class NPCManager {
 
     let skin = isOvertanned ? 0x6e2612 : rich ? 0xf1c27d : pick(SKINS);
     let hair = o.hair != null ? o.hair : isElder ? 0xe2e8f0 : isOvertanned ? 0xd97706 : (rich || style === 'mafia') ? 0x111827 : pick(HAIRS);
-    let shirt = isBeach ? skin : (rich || style === 'mafia') ? 0x0b0d12 : o.shirt != null ? o.shirt : style === 'soldier_ally' ? 0x3f6212 : style === 'soldier_enemy' ? 0x334155 : isElder ? pick([0x78350f, 0x475569, 0x1e3a8a, 0x6b7280]) : style === 'maid' ? 0x1f2937 : (style === 'guard' || style === 'cop') ? 0x1e3a8a : style === 'doctor' ? 0xf8fafc : style === 'nurse' ? 0x38bdf8 : style === 'child' ? pick([0xfacc15, 0xef4444, 0x3b82f6, 0xec4899, 0x10b981]) : style === 'secretary' ? pick([0xbe123c, 0x1e293b, 0x0f766e, 0x4338ca, 0xf8fafc]) : style === 'office' ? pick(isFemale ? FEM_OFFICE : OFFICE) : style === 'bank' ? 0x1d4ed8 : style === 'chef' ? 0xffffff : pick(isFemale ? FEM_SHIRTS : SHIRTS);
-    let pants = isOvertanned ? 0x84cc16 : isBeach ? (o.swimwear || pick(SWIM_COLORS)) : (rich || style === 'mafia') ? 0x0b0d12 : style === 'soldier_ally' ? 0x365314 : style === 'soldier_enemy' ? 0x1e293b : isElder ? 0x1e293b : style === 'maid' ? 0x1f2937 : (style === 'guard' || style === 'cop') ? 0x0f172a : style === 'doctor' ? 0x0f766e : style === 'nurse' ? 0x0284c7 : style === 'secretary' ? 0x111827 : style === 'child' ? pick([0x1e3a8a, 0x1e293b, 0x334155]) : style ? pick(DARK) : pick(PANTS);
+    let shirt = isBeach ? skin : (rich || style === 'mafia') ? 0x0b0d12 : style === 'suit' ? 0x1e293b : o.shirt != null ? o.shirt : style === 'soldier_ally' ? 0x3f6212 : style === 'soldier_enemy' ? 0x334155 : isElder ? pick([0x78350f, 0x475569, 0x1e3a8a, 0x6b7280]) : style === 'maid' ? 0x1f2937 : (style === 'guard' || style === 'cop') ? 0x1e3a8a : style === 'doctor' ? 0xf8fafc : style === 'nurse' ? 0x38bdf8 : style === 'child' ? pick([0xfacc15, 0xef4444, 0x3b82f6, 0xec4899, 0x10b981]) : style === 'secretary' ? pick([0xbe123c, 0x1e293b, 0x0f766e, 0x4338ca, 0xf8fafc]) : style === 'office' ? pick(isFemale ? FEM_OFFICE : OFFICE) : style === 'bank' ? 0x1d4ed8 : style === 'chef' ? 0xffffff : pick(isFemale ? FEM_SHIRTS : SHIRTS);
+    let pants = isOvertanned ? 0x84cc16 : isBeach ? (o.swimwear || pick(SWIM_COLORS)) : (rich || style === 'mafia' || style === 'suit') ? 0x0f172a : style === 'soldier_ally' ? 0x365314 : style === 'soldier_enemy' ? 0x1e293b : isElder ? 0x1e293b : style === 'maid' ? 0x1f2937 : (style === 'guard' || style === 'cop') ? 0x0f172a : style === 'doctor' ? 0x0f766e : style === 'nurse' ? 0x0284c7 : style === 'secretary' ? 0x111827 : style === 'child' ? pick([0x1e3a8a, 0x1e293b, 0x334155]) : style ? pick(DARK) : pick(PANTS);
 
     const head = new THREE.Mesh(GEO.head, mat(skin)); head.position.y = 1.38;
     const hairM = new THREE.Mesh(GEO.hair, mat(hair)); hairM.position.y = 1.58;
@@ -568,11 +568,19 @@ export class NPCManager {
       g.add(shades);
       headExtras.push(shades);
     }
-    if (style === 'mafia') {
+    if (style === 'mafia' || style === 'suit') {
       const shirtFront = new THREE.Mesh(boxGeo(0.14, 0.40, 0.02), mat(0xf8fafc)); shirtFront.position.set(0, 0.96, 0.125);
-      const tie = new THREE.Mesh(boxGeo(0.05, 0.30, 0.02), mat(0xdc2626)); tie.position.set(0, 0.94, 0.138);
+      const tie = new THREE.Mesh(boxGeo(0.05, 0.30, 0.02), mat(style === 'suit' ? 0x1d4ed8 : 0xdc2626)); tie.position.set(0, 0.94, 0.138);
       g.add(shirtFront, tie);
       bodyExtras.push(shirtFront, tie);
+    }
+    if (!rich && !o.fat && (o.watch || style === 'suit')) {
+      const watchBand = new THREE.Mesh(boxGeo(0.165, 0.055, 0.165), mat(0xfacc15));
+      watchBand.position.set(0, -0.40, 0);
+      const watchDial = new THREE.Mesh(boxGeo(0.075, 0.045, 0.025), mat(0x09090b));
+      watchDial.position.set(0, -0.40, 0.085);
+      rArm.add(watchBand, watchDial);
+      bodyExtras.push(watchBand, watchDial);
     }
     if (rich || o.fat) {
       // Şişman patron göbeği & lüks takım elbise detayları
@@ -748,6 +756,30 @@ export class NPCManager {
     };
     if (rec.cook) this._initCooking(rec, spec.dish);
     this.npcs.push(rec);
+  }
+
+  // Harici yöneticilerin (Oto Galeri, Benzin İstasyonu vb.) kontrol ettiği, tam fizik/ceset/loot uyumlu NPC doğurur
+  spawnCustomNPC(spec = {}) {
+    const k = spec.k || 1;
+    const body = this._makeBody(!!spec.rich, spec.style || 'office', spec);
+    body.g.scale.setScalar(SCALE * k);
+    const sx = spec.x ?? 0, sy = spec.y ?? 0.5, sz = spec.z ?? 0, syaw = spec.yaw ?? 0;
+    const sit = !!spec.sit, drop = sit ? Math.max(0, 0.62 * SCALE * k - 0.5) : 0;
+    body.g.position.set(sx, sy - drop, sz);
+    body.g.rotation.y = syaw;
+    this.scene.add(body.g);
+    const rec = {
+      ...body, group: body.g,
+      x: sx, y: sy, z: sz, vy: 0, heading: syaw,
+      turnTimer: 0, pause: 0, cycle: 0, grounded: true,
+      customControlled: true, sit, drop, k,
+      hp: spec.hp ?? 100,
+      cashValue: spec.cashValue ?? 180,
+      value: spec.value ?? 150,
+      dead: false, grabbed: false, thrownVel: null
+    };
+    this.npcs.push(rec);
+    return rec;
   }
 
   // Gerçekçi çok aşamalı mutfak hazırlığı: salata doğrama, düz tavada krep çevirme veya menemen yapımı
@@ -1703,10 +1735,51 @@ export class NPCManager {
       }
     }
 
-    const cullSq = CULL_DIST * CULL_DIST;
-    const nearSq = 45 * 45;
+    const cullSq = 88 * 88;
+    const nearSq = 36 * 36;
+    const shadowSq = 32 * 32;
     this._frameCounter = ((this._frameCounter || 0) + 1) % 120;
     const fCount = this._frameCounter;
+
+    const cullAuxList = (arr) => {
+      if (!arr || !arr.length) return;
+      for (let k = 0; k < arr.length; k++) {
+        const it = arr[k];
+        if (!it || !it.group) continue;
+        const d2 = (it.x - playerPos.x) * (it.x - playerPos.x) + (it.z - playerPos.z) * (it.z - playerPos.z);
+        const vis = !it.dead && d2 <= cullSq;
+        if (it.group.visible !== vis) it.group.visible = vis;
+        if (it.strollerGroup && it.strollerGroup.visible !== vis) it.strollerGroup.visible = vis;
+        const sh = vis && d2 <= shadowSq;
+        if (it.torso) it.torso.castShadow = sh;
+        if (it.head) it.head.castShadow = sh;
+      }
+    };
+    if (fCount % 4 === 0) {
+      cullAuxList(this.bakkalKids);
+      cullAuxList(this.marketShoppers);
+      cullAuxList(this.carOwners);
+      cullAuxList(this.hotelStaffNPCs);
+      cullAuxList(this.beachNPCs);
+      cullAuxList(this.strollers);
+      cullAuxList(this.playgroundKids);
+      cullAuxList(this.policeActorsList);
+      if (this.supermarketSpecialNPCs) {
+        for (const s of this.supermarketSpecialNPCs) {
+          const sx = s.x ?? s.momX ?? 0, sz = s.z ?? s.momZ ?? 0;
+          const d2 = (sx - playerPos.x) * (sx - playerPos.x) + (sz - playerPos.z) * (sz - playerPos.z);
+          const vis = d2 <= cullSq;
+          if (s.group) s.group.visible = !s.dead && vis;
+          if (s.momGroup) s.momGroup.visible = !s.momDead && vis;
+          if (s.kidGroup) s.kidGroup.visible = !s.kidDead && vis;
+        }
+      }
+      if (this.chatGroups) {
+        for (const cg of this.chatGroups) {
+          if (cg.members) cullAuxList(cg.members);
+        }
+      }
+    }
 
     for (let i = 0; i < this.npcs.length; i++) {
       const n = this.npcs[i];
@@ -1720,7 +1793,7 @@ export class NPCManager {
           this._step(n, dt);
         } else {
           // Sıradan başıboş gezen yaya oyuncudan çok uzaklaştıysa (>165m), oyuncu yakınına geri kazandır
-          if (!n.resident && !n.worker && !n.stroller && !n.chatGroup && !n.playgroundKid && !n.bankVisitor && !n.frozenShowcase && distSq > 165 * 165 && Math.random() < 0.05) {
+          if (!n.resident && !n.worker && !n.stroller && !n.chatGroup && !n.playgroundKid && !n.bankVisitor && !n.frozenShowcase && !n.customControlled && distSq > 165 * 165 && Math.random() < 0.05) {
             this.scene.remove(n.group);
             this.npcs.splice(i, 1);
             this.respawnQueue.push(0.3);
@@ -1740,11 +1813,15 @@ export class NPCManager {
       }
 
       if (!n.group.visible) n.group.visible = true;
+      const castSh = distSq <= shadowSq;
+      if (n.torso && n.torso.castShadow !== castSh) {
+        n.torso.castShadow = castSh;
+        if (n.head) n.head.castShadow = castSh;
+      }
 
-      // Yakındaki NPC'ler (< 45m) her kare akıcı 60 FPS güncellenir.
-      // Orta mesafedeki NPC'ler (45m - 120m) 2 karede bir güncellenir (gözle fark edilmez, CPU %50 rahatlar).
-      if (distSq < nearSq || (i + fCount) % 2 === 0) {
-        this._step(n, distSq < nearSq ? dt : dt * 2);
+      // Yakındaki NPC'ler (< 36m) her kare, orta mesafe (36m - 88m) 3 karede bir güncellenir
+      if (distSq < nearSq || (i + fCount) % 3 === 0) {
+        this._step(n, distSq < nearSq ? dt : dt * 3);
       }
     }
     this._updateCorpses(dt);
@@ -2706,6 +2783,13 @@ export class NPCManager {
   }
 
   _step(n, dt) {
+    if (n.customControlled && !n.grabbed && !n.thrownVel) {
+      if (n.group) {
+        n.group.position.set(n.x, n.y - (n.drop || 0), n.z);
+        n.group.rotation.y = n.heading || 0;
+      }
+      return;
+    }
     // Ahtapot koluyla kaldırılan binanın içindeki insanlar: oturduğu yerden kalkmış ve binanın içinde ayakta AFK bekler
     if (n.heldChunk && !n.heldChunk.settled) {
       n.lLeg.rotation.set(0, 0, 0); n.rLeg.rotation.set(0, 0, 0);
@@ -3829,11 +3913,22 @@ export class NPCManager {
     n.dead = true;
     const i = this.npcs.indexOf(n);
     if (i >= 0) this.npcs.splice(i, 1);
-    const lists = [this.policeActorsList, this.hotelStaffNPCs, this.marketShoppers, this.bakkalKids, this.carOwners, this.beachNPCs];
+    const lists = [this.policeActorsList, this.hotelStaffNPCs, this.marketShoppers, this.bakkalKids, this.carOwners, this.beachNPCs, this.strollers, this.playgroundKids];
     for (const arr of lists) {
       if (!arr) continue;
       const idx = arr.indexOf(n);
       if (idx >= 0) arr.splice(idx, 1);
+    }
+    if (this.supermarketSpecialNPCs) {
+      const si = this.supermarketSpecialNPCs.indexOf(n);
+      if (si >= 0) this.supermarketSpecialNPCs.splice(si, 1);
+    }
+    if (this.chatGroups) {
+      for (const cg of this.chatGroups) {
+        if (!cg.members) continue;
+        const mi = cg.members.indexOf(n);
+        if (mi >= 0) cg.members.splice(mi, 1);
+      }
     }
   }
 
@@ -4173,6 +4268,8 @@ export class NPCManager {
       fallT: 0,
       grabbed: false,
       settled: false,
+      cashValue: n.cashValue ?? (60 + Math.floor(Math.random() * 160)),
+      looted: false,
       swingX: 0, swingZ: 0, wX: 0, wZ: 0,
       limbPhys: { lArm: mkLimb(), rArm: mkLimb(), lLeg: mkLimb(), rLeg: mkLimb() }
     });
@@ -4241,6 +4338,32 @@ export class NPCManager {
     c.settled = false;
     c.fallT = 0.05;
     this.heldCorpse = null;
+  }
+
+  getCorpseLootPrompt(playerPos, maxDist = 2.6) {
+    if (!playerPos || !this.corpses.length) return null;
+    let best = null, bd = maxDist;
+    for (const c of this.corpses) {
+      if (c.obliterated || c.looted || !c.cashValue) continue;
+      const d = Math.hypot(c.x - playerPos.x, c.z - playerPos.z);
+      if (d < bd && Math.abs(c.y - playerPos.y) < 2.5) {
+        bd = d;
+        best = c;
+      }
+    }
+    return best ? { corpse: best, text: `[E] Parayı Al (+${best.cashValue} BR)` } : null;
+  }
+
+  tryLootCorpse(playerPos, addMoney, showNotice) {
+    const hit = this.getCorpseLootPrompt(playerPos);
+    if (!hit) return false;
+    const c = hit.corpse;
+    c.looted = true;
+    const val = c.cashValue || 100;
+    if (addMoney) addMoney(val, `+${val} ${CURRENCY_SHORT} (CESETTEN ALINDI)`);
+    if (sound.playMoneyPickup) sound.playMoneyPickup();
+    if (showNotice) showNotice(`💵 +${val} ${CURRENCY_SHORT} cesetten alındı!`);
+    return true;
   }
 
   throwHeldCorpse(camera) {

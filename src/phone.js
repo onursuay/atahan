@@ -649,6 +649,16 @@ export class PhoneSystem {
     if (vw.taxiDepot?.officePos) {
       spots.push({ id: 'taxi', icon: '🚕', name: 'Taksi Durağı', x: vw.taxiDepot.officePos.x, z: vw.taxiDepot.officePos.z, col: '#fde047' });
     }
+
+    // 9. Lüks Beyaz Oto Galeri & Kiralama
+    if (vw.dealershipData?.poiPos) {
+      spots.push({ id: 'dealer_white', icon: '🚗', name: 'Beyaz Oto Galeri & Kiralama', x: vw.dealershipData.poiPos.x, z: vw.dealershipData.poiPos.z, col: '#38bdf8' });
+    }
+
+    // 10. Benzin İstasyonları
+    for (const gs of (vw.gasStations || [])) {
+      spots.push({ id: 'gas_' + gs.id, icon: '⛽', name: gs.name, x: gs.roadPoint.x, z: gs.roadPoint.z, col: '#f87171' });
+    }
     return spots;
   }
 

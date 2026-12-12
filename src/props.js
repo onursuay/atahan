@@ -819,9 +819,17 @@ export class PropManager {
     this.group = new THREE.Group(); scene.add(this.group);
     this.kinds = {};
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const SMALL_NO_SHADOW = new Set([
+      'soap', 'chips', 'cola', 'iced_tea', 'brownie', 'pasta', 'rice', 'bread', 'bread_loaf',
+      'water_bottle', 'milk_carton', 'canned_food', 'cat_food', 'flour', 'pencil', 'book',
+      'mug', 'cup', 'plate', 'snack', 'bottle', 'detergent', 'shampoo', 'spray',
+      'ration_pack', 'ammo_box', 'bayonet', 'cash_register', 'phone', 'laptop', 'donut',
+      'egg_carton', 'cheese_pack', 'soda_can', 'sauce_jar', 'apple', 'orange', 'tomato'
+    ]);
     for (const [name, k] of Object.entries(KINDS)) {
       const mesh = new THREE.InstancedMesh(k.geo(), mat, CAP);
-      mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
+      const castSh = !SMALL_NO_SHADOW.has(name);
+      mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = castSh; mesh.receiveShadow = true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3).fill(1), 3);
       this.group.add(mesh);
@@ -1327,7 +1335,7 @@ export class PropManager {
   update(dt) {
     // Uyuyan eşyaların altındaki zemin/döşeme yok olduysa (kırıldıysa) uyandır: her karede 32 tanesi denetlenir
     const n = this.props.length;
-    for (let k = 0; k < 32 && n; k++) {
+    for (let k = 0; k < 16 && n; k++) {
       this.rr = ((this.rr || 0) + 1) % n;
       const p = this.props[this.rr];
       if (!p.broken && p.sleep && !p.held && !p.hung && !this._hasFloorSupport(p.pos.x, p.pos.y - p.half.y, p.pos.z, p.half)) {

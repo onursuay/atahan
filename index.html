@@ -72,6 +72,46 @@
       height: 18px;
     }
 
+    /* Silah türüne göre dinamik nişangah şekilleri */
+    /* 1) Pompalı & Otomatik Pompalı: SAÇMA KONİSİNİ gösteren iki eğri parantez (  ) */
+    #crosshair[data-reticle="brackets"]:not(.hand):not(.grab) {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border-left: 3px solid rgba(255, 255, 255, 0.94);
+      border-right: 3px solid rgba(255, 255, 255, 0.94);
+      border-top: 3px solid transparent;
+      border-bottom: 3px solid transparent;
+      filter: drop-shadow(0 0 2px #000);
+      transition: transform 0.08s ease-out;
+    }
+    #crosshair[data-reticle="brackets"]:not(.hand):not(.grab)::before {
+      width: 4px; height: 4px; border-radius: 50%;
+    }
+    #crosshair[data-reticle="brackets"]:not(.hand):not(.grab)::after { display: none; }
+
+    /* 2) SMG / Minigun / Roket / Ağır Silahlar: SAÇILMA / ETKİ ALANI çemberi ○ */
+    #crosshair[data-reticle="circle"]:not(.hand):not(.grab) {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2.2px solid rgba(255, 255, 255, 0.92);
+      filter: drop-shadow(0 0 2px #000);
+      transition: transform 0.08s ease-out;
+    }
+    #crosshair[data-reticle="circle"]:not(.hand):not(.grab)::before {
+      width: 3px; height: 3px; border-radius: 50%;
+    }
+    #crosshair[data-reticle="circle"]:not(.hand):not(.grab)::after { display: none; }
+
+    /* 3) Tabanca, Revolver, Avcı Tüfeği, Sniper: hassas nokta • */
+    #crosshair[data-reticle="dot"]:not(.hand):not(.grab)::before {
+      width: 5px; height: 5px; border-radius: 50%;
+    }
+    #crosshair[data-reticle="dot"]:not(.hand):not(.grab)::after { display: none; }
+
+    #crosshair.bloom { transform: translate(-50%, -50%) scale(1.32); }
+
     /* HUD Arayüzü */
     #hud {
       position: absolute;
@@ -734,12 +774,24 @@
         <button class="weapon-btn" data-weapon="20" id="w-btn-20"><span class="w-name">🔥 ELEMENTAL ROBOT</span><span class="w-ammo" id="w-ammo-20">∞</span></button>
         <button class="weapon-btn" data-weapon="21" id="w-btn-21"><span class="w-name">🦌 AVCI TÜFEĞİ</span><span class="w-ammo" id="w-ammo-21">∞</span></button>
         <button class="weapon-btn" data-weapon="22" id="w-btn-22"><span class="w-name">🤠 KOVBOY TABANCASI</span><span class="w-ammo" id="w-ammo-22">∞</span></button>
+        <button class="weapon-btn" data-weapon="23" id="w-btn-23"><span class="w-name">🔥 OTO POMPALI (AA-12)</span><span class="w-ammo" id="w-ammo-23">∞</span></button>
+        <button class="weapon-btn" data-weapon="24" id="w-btn-24"><span class="w-name">🔫 HAFİF MAKİNELİ (SMG)</span><span class="w-ammo" id="w-ammo-24">∞</span></button>
         <div class="w-hint" id="w-hint">TAB: silah menüsü</div>
       </div>
     </div>
   </div>
 
   <div id="weapon-now" style="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:41;pointer-events:none;font-size:13px;font-weight:700;color:#fff;text-shadow:2px 2px #000;background:rgba(0,0,0,.5);padding:5px 14px;border-radius:4px;letter-spacing:.5px"></div>
+  <div id="car-fuel-hud" style="display:none;position:fixed;right:20px;bottom:84px;z-index:41;pointer-events:none;background:rgba(15,23,42,.82);border:1px solid rgba(148,163,184,.45);border-radius:10px;padding:7px 12px;font-size:11px;font-weight:700;color:#f8fafc;min-width:155px;box-shadow:0 4px 16px rgba(0,0,0,.4)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+      <span id="car-fuel-label">⛽ YAKIT</span>
+      <span id="car-fuel-pct">100%</span>
+    </div>
+    <div style="width:100%;height:7px;background:#1e293b;border-radius:4px;overflow:hidden">
+      <div id="car-fuel-bar" style="width:100%;height:100%;background:linear-gradient(90deg,#22c55e,#84cc16);transition:width .12s"></div>
+    </div>
+    <div id="car-status-tag" style="margin-top:4px;font-size:10px;color:#38bdf8;display:none"></div>
+  </div>
   <div id="weapon-hint" style="position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:41;pointer-events:none;font-size:12px;color:#fff;text-shadow:2px 2px #000;background:rgba(0,0,0,.45);padding:6px 12px;border-radius:4px;opacity:0;transition:opacity .25s"></div>
   <style>#weapon-hint.on{opacity:1}</style>
   <div id="scope"></div>

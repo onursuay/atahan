@@ -738,7 +738,7 @@ export class Character {
   /** 3. şahıs görünümünde (ve karakter üstünde) tutulan aktif silah modelini ve iki-el / tek-el tutuşunu ayarlar */
   setHeldWeapon(idx) {
     this.heldWeaponIdx = idx;
-    this.twoHandedHeld = [0, 1, 6, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 19, 21].includes(idx);
+    this.twoHandedHeld = [0, 1, 6, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 19, 21, 23, 24].includes(idx);
     if (!this.heldWeaponGroup) return;
     while (this.heldWeaponGroup.children.length) this.heldWeaponGroup.remove(this.heldWeaponGroup.children[0]);
     while (this.leftHeldWeaponGroup.children.length) this.leftHeldWeaponGroup.remove(this.leftHeldWeaponGroup.children[0]);
@@ -811,6 +811,16 @@ export class Character {
       // Kovboy Tabancası
       g.add(B(0.055, 0.12, 0.16, 0x864c22, 0, 0.0, 0.06));
       g.add(B(0.055, 0.08, 0.36, 0x94a3b8, 0, 0.06, 0.25));
+    } else if (idx === 23) {
+      // Otomatik Pompalı (AA-12 tambur şarjör)
+      g.add(B(0.09, 0.15, 0.84, 0x1e293b, 0, 0.03, 0.34));
+      g.add(B(0.22, 0.22, 0.14, 0x0f172a, 0, -0.09, 0.24));
+      g.add(B(0.055, 0.055, 0.45, 0x475569, 0, 0.05, 0.72));
+    } else if (idx === 24) {
+      // Hafif Makineli (MP5 SMG)
+      g.add(B(0.075, 0.12, 0.56, 0x111827, 0, 0.04, 0.24));
+      g.add(B(0.05, 0.22, 0.07, 0x334155, 0, -0.10, 0.26));
+      g.add(B(0.04, 0.04, 0.28, 0x475569, 0, 0.05, 0.52));
     } else {
       // 10-15, 17-19 Özel Silahlar (Bilim-Kurgu / Ağır Top / Lazer)
       const colMap = { 10: 0x7e22ce, 11: 0x38bdf8, 12: 0xf97316, 13: 0x78350f, 14: 0x1e293b, 15: 0x94a3b8, 17: 0xec4899, 18: 0x22c55e, 19: 0x67e8f9 };

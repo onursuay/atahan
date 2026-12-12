@@ -804,7 +804,11 @@ export class FurnitureDesignManager {
   tryToggleTrunk(playerPos) {
     const car = this._getNearestCarRear(playerPos);
     if (!car) return false;
-    const ud = car.mesh.userData;
+    if (Math.abs(car.speed || 0) > 0.5 && !car.trunkLatchBroken) {
+      this.ctx.notify?.('🚗 Araç hareket halindeyken bagaj açılamaz!');
+      return true;
+    }
+    const ud = (car.mesh || car.g).userData;
     ud.trunkOpen = !ud.trunkOpen;
     sound.playDoorOpen && sound.playDoorOpen();
 
@@ -1312,14 +1316,7 @@ export class FurnitureDesignManager {
 
   update(dt) {
     this._stepGravityItems(Math.min(dt, 0.05));
-    // Araba bagaj kapaklarını yumuşak menteşe animasyonuyla aç/kapa
-    const cars = this.ctx.cars?.cars || [];
-    for (const c of cars) {
-      const ud = c?.mesh?.userData;
-      if (!ud?.trunkPivot) continue;
-      const target = ud.trunkOpen ? -1.10 : 0;
-      ud.trunkPivot.rotation.z += (target - ud.trunkPivot.rotation.z) * Math.min(1, dt * 8);
-    }
+    // (Araba bagaj menteşesi artık cars.js _stepTrunk içinde hız/hasar/kilit fiziğiyle yönetiliyor)
 
     // Nakliyeci kamyonu taşıma animasyonu
     if (this.truckJob) {
