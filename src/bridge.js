@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE } from './teardown.js';
+import { buildGreedyGeometry, ChunkGroup } from './chunkmesh.js';
 import { sound } from './audio.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -88,17 +89,19 @@ export class Bridge {
         byType.get(v.type.id).push(v);
       }
     }
+    // İki aşamalı döngü: tüm köprü küplerini eski çanklardan gizledikten sonra yeni ChunkGroup kur (komşu uyandırmasını önler)
+    for (const [, list] of byType) {
+      for (let i = 0; i < list.length; i++) w._hideVoxel(list[i]);
+    }
     for (const [typeId, list] of byType) {
-      const mesh = new THREE.InstancedMesh(w.cubeGeo, w.materials[typeId], list.length);
-      mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      list.forEach((v, i) => {
-        w._hideVoxel(v);                              // eski (bölge) örneğini gizle
-        this.dummy.position.set(v.x, v.y, v.z); this.dummy.updateMatrix();
-        mesh.setMatrixAt(i, this.dummy.matrix);
-        v.mesh = mesh; v.instanceIdx = i;
-      });
-      mesh.instanceMatrix.needsUpdate = true;
+      const geo = buildGreedyGeometry(list, w, S, PALETTE.GLASS.id);
+      const mesh = new ChunkGroup(w, list, w.materials[typeId], w.cubeGeo, geo, {});
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      for (let i = 0; i < list.length; i++) {
+        list[i].mesh = mesh;
+        list[i].instanceIdx = i;
+      }
       w.scene.add(mesh);
       this.groups.push({ mesh, list });
     }
@@ -304,10 +307,31 @@ export class Bridge {
     sound.playBridgeCreak && sound.playBridgeCreak();
   }
 
-  update(dt) {
+  update(dt, camPos = null) {
     this.time += dt;
+    let vis = true;
+    if (camPos && this.spec) {
+      const minX = Math.min(this.xs, this.xe);
+      const maxX = Math.max(this.xs, this.xe);
+      const clX = Math.max(minX, Math.min(maxX, camPos.x));
+      const d2 = (camPos.x - clX) * (camPos.x - clX) + camPos.z * camPos.z;
+      const streamD = this.world?.streamDist || 80;
+      const visR = streamD + 65;
+      vis = d2 <= visR * visR;
+      const sh = vis && d2 <= 55 * 55;
+      for (let i = 0; i < this.groups.length; i++) {
+        const m = this.groups[i].mesh;
+        if (m.visible !== vis) m.visible = vis;
+        if (m.castShadow !== sh) m.castShadow = sh;
+      }
+      if (this.group && this.group.visible !== vis) this.group.visible = vis;
+      for (let i = 0; i < this.ropes.length; i++) {
+        const rm = this.ropes[i].mesh;
+        if (rm && rm.visible !== vis) rm.visible = vis;
+      }
+    }
     if (this.chains.length) this._stepChains(dt);
-    if (this.sway.active) this._stepSway(dt);
+    if (this.sway.active && vis) this._stepSway(dt);
     if (this.dirty && this.time - this.dirtyT > 0.25) { this.dirty = false; this._evaluate(); }
   }
 }

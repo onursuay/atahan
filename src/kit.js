@@ -86,11 +86,13 @@ export class Kit {
     }
     const m = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), mat);
     m.position.set(x, y, z); m.rotation.y = rotY;
+    m.userData.farDecor = true;
     this.world.scene.add(m);
     this.world.decor.push(m);
     if (!isNeon) {
       const back = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), new THREE.MeshBasicMaterial({ color: 0x1b1d22 }));
       back.position.copy(m.position); back.rotation.y = rotY + Math.PI; back.translateZ(0.01);
+      back.userData.farDecor = true;
       this.world.scene.add(back);
       this.world.decor.push(back);
     }

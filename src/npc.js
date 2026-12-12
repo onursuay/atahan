@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sound } from './audio.js';
 import { VOXEL_SIZE } from './teardown.js';
 import { GROUND_Y, BEDROCK_Y } from './terrain.js';
@@ -494,44 +495,47 @@ export class NPCManager {
       }
     }
 
-    // ── YÜZ VE DETAYLAR (Gözler, Kaşlar, Küçük Burun, Ağız, Kulaklar, Ayakkabı, Kemer) ──
-    const faceGroup = new THREE.Group();
+    // ── YÜZ VE DETAYLAR (Tek birleştirilmiş Mesh + önbellekli — 11 draw call -> 1 draw call!) ──
+    const hasScar = !!(o.eyeScar || style === 'mafia');
+    const fKey = `${skin}_${hair}_${isFemale ? 1 : 0}_${hasScar ? 1 : 0}`;
+    if (!NPCManager._faceCache) {
+      NPCManager._faceCache = new Map();
+      NPCManager._faceMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    }
+    let fGeo = NPCManager._faceCache.get(fKey);
+    if (!fGeo) {
+      const parts = [];
+      const addF = (w, h, d, x, y, z, hex, rz = 0) => {
+        const g0 = new THREE.BoxGeometry(w, h, d);
+        if (rz) g0.rotateZ(rz);
+        g0.translate(x, y, z);
+        const col = new THREE.Color(hex);
+        const cnt = g0.attributes.position.count;
+        const arr = new Float32Array(cnt * 3);
+        for (let i = 0; i < cnt; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; }
+        g0.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+        parts.push(g0);
+      };
+      addF(0.064, 0.044, 0.02, -0.082, 0.02, 0.174, 0xffffff);
+      addF(0.064, 0.044, 0.02, 0.082, 0.02, 0.174, 0xffffff);
+      addF(0.032, 0.032, 0.022, -0.082, 0.018, 0.178, 0x18181b);
+      addF(0.032, 0.032, 0.022, 0.082, 0.018, 0.178, 0x18181b);
+      addF(0.072, 0.018, 0.02, -0.082, 0.075, 0.175, hair, 0.05);
+      addF(0.072, 0.018, 0.02, 0.082, 0.075, 0.175, hair, -0.05);
+      addF(0.034, 0.055, 0.03, 0, -0.014, 0.185, skin);
+      addF(0.088, 0.018, 0.02, 0, -0.082, 0.173, isFemale ? 0xbe123c : 0x9a3412);
+      if (isFemale) {
+        addF(0.068, 0.012, 0.015, -0.082, 0.044, 0.178, 0x09090b);
+        addF(0.068, 0.012, 0.015, 0.082, 0.044, 0.178, 0x09090b);
+      }
+      addF(0.03, 0.08, 0.055, -0.176, 0.01, 0, skin);
+      addF(0.03, 0.08, 0.055, 0.176, 0.01, 0, skin);
+      if (hasScar) addF(0.022, 0.16, 0.018, 0.082, 0.025, 0.180, 0x991b1b, -0.32);
+      fGeo = mergeGeometries(parts, false);
+      NPCManager._faceCache.set(fKey, fGeo);
+    }
+    const faceGroup = new THREE.Mesh(fGeo, NPCManager._faceMat);
     faceGroup.position.set(0, 1.38, 0);
-
-    // Gözler (Beyaz sklera + koyu gözbebeği)
-    const eyeWL = new THREE.Mesh(GEO.eyeWhite, mat(0xffffff)); eyeWL.position.set(-0.082, 0.02, 0.174);
-    const eyeWR = new THREE.Mesh(GEO.eyeWhite, mat(0xffffff)); eyeWR.position.set(0.082, 0.02, 0.174);
-    const pupilM = mat(0x18181b);
-    const eyePL = new THREE.Mesh(GEO.eyePupil, pupilM); eyePL.position.set(-0.082, 0.018, 0.178);
-    const eyePR = new THREE.Mesh(GEO.eyePupil, pupilM); eyePR.position.set(0.082, 0.018, 0.178);
-
-    // Kaşlar (Saç rengiyle uyumlu)
-    const browM = mat(hair);
-    const browL = new THREE.Mesh(GEO.eyebrow, browM); browL.position.set(-0.082, 0.075, 0.175); browL.rotation.z = 0.05;
-    const browR = new THREE.Mesh(GEO.eyebrow, browM); browR.position.set(0.082, 0.075, 0.175); browR.rotation.z = -0.05;
-
-    // Küçük Sevimli Burun
-    const nose = new THREE.Mesh(GEO.nose, mat(skin)); nose.position.set(0, -0.014, 0.185);
-
-    // Doğal Gülümseme / Ağız Çizgisi (kadınlarda belirgin ruj & kirpikler)
-    const mouth = new THREE.Mesh(GEO.mouth, mat(isFemale ? 0xbe123c : 0x9a3412)); mouth.position.set(0, -0.082, 0.173);
-    if (isFemale) {
-      const lashL = new THREE.Mesh(boxGeo(0.068, 0.012, 0.015), mat(0x09090b)); lashL.position.set(-0.082, 0.044, 0.178);
-      const lashR = new THREE.Mesh(boxGeo(0.068, 0.012, 0.015), mat(0x09090b)); lashR.position.set(0.082, 0.044, 0.178);
-      faceGroup.add(lashL, lashR);
-    }
-
-    // Kulaklar (Yan taraflar)
-    const earL = new THREE.Mesh(GEO.ear, mat(skin)); earL.position.set(-0.176, 0.01, 0);
-    const earR = new THREE.Mesh(GEO.ear, mat(skin)); earR.position.set(0.176, 0.01, 0);
-
-    faceGroup.add(eyeWL, eyeWR, eyePL, eyePR, browL, browR, nose, mouth, earL, earR);
-    if (o.eyeScar || style === 'mafia') {
-      const scar = new THREE.Mesh(boxGeo(0.022, 0.16, 0.018), mat(0x991b1b));
-      scar.position.set(0.082, 0.025, 0.180);
-      scar.rotation.z = -0.32;
-      faceGroup.add(scar);
-    }
     g.add(faceGroup);
     headExtras.push(head, hairM, faceGroup);
 
@@ -1689,7 +1693,7 @@ export class NPCManager {
     this._updatePlaygroundKids(dt);
     this._updatePoliceActors(dt);
     this._updateRobberyCash(dt);
-    this._updateLoot(dt);
+    this._updateLoot(dt, playerPos);
     this._assignMarketVisits(dt);
     this._updateGlassWindows(dt, playerPos);
 
@@ -1735,40 +1739,44 @@ export class NPCManager {
       }
     }
 
-    const cullSq = 88 * 88;
-    const nearSq = 36 * 36;
-    const shadowSq = 32 * 32;
+    const cullSq = 66 * 66;
+    const workerCullSq = 34 * 34;
+    const auxIndoorCullSq = 38 * 38;
+    const faceSq = 18 * 18;
+    const nearSq = 32 * 32;
+    const shadowSq = 26 * 26;
     this._frameCounter = ((this._frameCounter || 0) + 1) % 120;
     const fCount = this._frameCounter;
 
-    const cullAuxList = (arr) => {
+    const cullAuxList = (arr, limitSq = cullSq) => {
       if (!arr || !arr.length) return;
       for (let k = 0; k < arr.length; k++) {
         const it = arr[k];
         if (!it || !it.group) continue;
         const d2 = (it.x - playerPos.x) * (it.x - playerPos.x) + (it.z - playerPos.z) * (it.z - playerPos.z);
-        const vis = !it.dead && d2 <= cullSq;
+        const vis = !it.dead && d2 <= limitSq;
         if (it.group.visible !== vis) it.group.visible = vis;
         if (it.strollerGroup && it.strollerGroup.visible !== vis) it.strollerGroup.visible = vis;
         const sh = vis && d2 <= shadowSq;
         if (it.torso) it.torso.castShadow = sh;
         if (it.head) it.head.castShadow = sh;
+        if (it.faceGroup && !it._voxelBody) it.faceGroup.visible = vis && d2 <= faceSq;
       }
     };
     if (fCount % 4 === 0) {
-      cullAuxList(this.bakkalKids);
-      cullAuxList(this.marketShoppers);
-      cullAuxList(this.carOwners);
-      cullAuxList(this.hotelStaffNPCs);
-      cullAuxList(this.beachNPCs);
-      cullAuxList(this.strollers);
-      cullAuxList(this.playgroundKids);
-      cullAuxList(this.policeActorsList);
+      cullAuxList(this.bakkalKids, auxIndoorCullSq);
+      cullAuxList(this.marketShoppers, auxIndoorCullSq);
+      cullAuxList(this.carOwners, cullSq);
+      cullAuxList(this.hotelStaffNPCs, auxIndoorCullSq);
+      cullAuxList(this.beachNPCs, cullSq);
+      cullAuxList(this.strollers, cullSq);
+      cullAuxList(this.playgroundKids, cullSq);
+      cullAuxList(this.policeActorsList, cullSq);
       if (this.supermarketSpecialNPCs) {
         for (const s of this.supermarketSpecialNPCs) {
           const sx = s.x ?? s.momX ?? 0, sz = s.z ?? s.momZ ?? 0;
           const d2 = (sx - playerPos.x) * (sx - playerPos.x) + (sz - playerPos.z) * (sz - playerPos.z);
-          const vis = d2 <= cullSq;
+          const vis = d2 <= auxIndoorCullSq;
           if (s.group) s.group.visible = !s.dead && vis;
           if (s.momGroup) s.momGroup.visible = !s.momDead && vis;
           if (s.kidGroup) s.kidGroup.visible = !s.kidDead && vis;
@@ -1776,7 +1784,7 @@ export class NPCManager {
       }
       if (this.chatGroups) {
         for (const cg of this.chatGroups) {
-          if (cg.members) cullAuxList(cg.members);
+          if (cg.members) cullAuxList(cg.members, cullSq);
         }
       }
     }
@@ -1785,8 +1793,9 @@ export class NPCManager {
       const n = this.npcs[i];
       const dx = n.x - playerPos.x, dy = n.y - playerPos.y, dz = n.z - playerPos.z;
       const distSq = dx * dx + dy * dy + dz * dz;
+      const limSq = (n.worker || n.resident) && !n.evacPhase ? workerCullSq : cullSq;
 
-      if (distSq > cullSq) {
+      if (distSq > limSq) {
         if (n.group.visible) n.group.visible = false;
         // Kritik durumlar (fırlatılma, havada tutulma veya tahliye) her zaman güncellenir
         if (n.evacPhase || n.thrownVel || n.grabbed) {
@@ -1813,6 +1822,10 @@ export class NPCManager {
       }
 
       if (!n.group.visible) n.group.visible = true;
+      if (n.faceGroup && !n._voxelBody) {
+        const showFace = distSq <= faceSq;
+        if (n.faceGroup.visible !== showFace) n.faceGroup.visible = showFace;
+      }
       const castSh = distSq <= shadowSq;
       if (n.torso && n.torso.castShadow !== castSh) {
         n.torso.castShadow = castSh;
@@ -3228,6 +3241,10 @@ export class NPCManager {
     this.scene.add(mesh);
     const v = vel ? new THREE.Vector3(vel.x || 0, vel.y || 0, vel.z || 0) : new THREE.Vector3();
     const settled = !vel;
+    if (settled) {
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+    }
     this.lootItems.push({
       kind, mesh, x: pos.x, y: pos.y, z: pos.z,
       vx: v.x, vy: v.y, vz: v.z, value: Math.round(value || 100),
@@ -3296,20 +3313,23 @@ export class NPCManager {
       if (dx * dx + dz * dz <= hr2 && l.y >= y - 1.5) {
         if (!this._hasLootSupport(l.x, l.y, l.z)) {
           l.settled = false;
+          if (l.mesh) l.mesh.matrixAutoUpdate = true;
           l.vy = Math.min(l.vy || 0, -0.4);
         }
       }
     }
   }
 
-  _updateLoot(dt) {
+  _updateLoot(dt, playerPos = null) {
     if (!this.lootItems || !this.lootItems.length) return;
     const nLoot = this.lootItems.length;
+    const lootCullSq = 34 * 34;
     for (let k = 0; k < Math.min(16, nLoot); k++) {
       this._lootRR = ((this._lootRR || 0) + 1) % nLoot;
       const it = this.lootItems[this._lootRR];
       if (it && it.settled && !it.collected && !this._hasLootSupport(it.x, it.y, it.z)) {
         it.settled = false;
+        if (it.mesh) it.mesh.matrixAutoUpdate = true;
         it.vy = -0.35;
       }
     }
@@ -3339,6 +3359,14 @@ export class NPCManager {
         }
         l.mesh.position.set(l.x, l.y, l.z);
         l.mesh.rotation.y = l.rotY;
+        if (l.settled) {
+          l.mesh.matrixAutoUpdate = false;
+          l.mesh.updateMatrix();
+        }
+      }
+      if (l.mesh) {
+        const vis = !playerPos || ((l.x - playerPos.x) ** 2 + (l.z - playerPos.z) ** 2) <= lootCullSq;
+        if (l.mesh.visible !== vis) l.mesh.visible = vis;
       }
     }
   }

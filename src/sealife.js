@@ -139,6 +139,11 @@ export class SeaLife {
 
   update(dt, playerPos) {
     if (this.fishList.length === 0 && this.crabs.length === 0) return;
+    if (playerPos) {
+      const nearCoast = playerPos.x < -680 || Math.abs(playerPos.z) > 540;
+      if (this.group && this.group.visible !== nearCoast) this.group.visible = nearCoast;
+      if (!nearCoast) return;
+    }
     // 1. Minik Balıklar: Sığ sularda kıvrılarak yüzer, oyuncu yaklaşınca kaçar
     for (const f of this.fishList) {
       f.swimPhase += dt * f.tailSpeed;

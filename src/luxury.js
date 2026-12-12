@@ -33,85 +33,42 @@ export function createLuxuryBedMesh(duvetHex = 0x1e3a8a, frameHex = 0x18181b) {
   let merged = _bedGeoCache.get(key);
   if (!merged) {
     const geoms = [];
-    const S = 0.075;
     const lighterDuvet = new THREE.Color(duvetHex).lerp(new THREE.Color(0xffffff), 0.18).getHex();
     const trimHex = duvetHex === 0xd4af37 ? 0x1e293b : 0xd4af37;
 
-    // Ahşap/modern platform baza (28 × 4 × 30 mikro küp -> ~2.10m × 0.30m × 2.25m)
-    for (let ix = -13; ix <= 13; ix++) {
-      for (let iz = -14; iz <= 15; iz++) {
-        if ((Math.abs(ix) >= 12 && (iz <= -13 || iz >= 14))) {
-          addColorCube(geoms, S, S * 2, S, ix * S, S, iz * S, 0x09090b);
-        }
-        const isEdge = Math.abs(ix) === 13 || iz === -14 || iz === 15;
-        addColorCube(geoms, S, S, S, ix * S, S * 2.5, iz * S, isEdge ? frameHex : 0x27272a);
+    // Platform baza & köşe ayakları (~2.10 m × 1.15 m × 2.25 m, yalnızca ~20 kutu → ~240 üçgen!)
+    addColorCube(geoms, 2.02, 0.14, 2.18, 0, 0.17, 0, 0x27272a);
+    addColorCube(geoms, 2.10, 0.10, 2.24, 0, 0.15, 0, frameHex);
+    for (const sx of [-0.94, 0.94]) {
+      for (const sz of [-1.00, 1.00]) {
+        addColorCube(geoms, 0.14, 0.14, 0.14, sx, 0.07, sz, 0x09090b);
       }
     }
 
-    // Kapitone yüksek yatak başlığı (z = -14)
-    for (let ix = -13; ix <= 13; ix++) {
-      for (let iy = 3; iy <= 15; iy++) {
-        const border = Math.abs(ix) === 13 || iy === 15;
-        const tuft = !border && (Math.abs(ix) % 4 === 0 && iy % 3 === 0);
-        const col = border ? frameHex : tuft ? 0x3f3f46 : 0x52525b;
-        const depth = tuft ? S * 0.85 : S * 1.15;
-        addColorCube(geoms, S, S, depth, ix * S, iy * S + S * 0.5, -14 * S, col);
-      }
+    // Yüksek yatak başlığı & kenar çerçevesi (z ≈ -1.05)
+    addColorCube(geoms, 2.10, 0.96, 0.12, 0, 0.68, -1.04, 0x52525b);
+    addColorCube(geoms, 2.12, 0.08, 0.13, 0, 1.14, -1.04, frameHex);
+    for (const sx of [-1.00, 1.00]) {
+      addColorCube(geoms, 0.10, 0.96, 0.13, sx, 0.68, -1.04, frameHex);
     }
 
-    // Kalın ortopedik şilte
-    for (let ix = -11; ix <= 11; ix++) {
-      for (let iz = -13; iz <= 14; iz++) {
-        for (let iy = 3; iy <= 5; iy++) {
-          const bevel = (Math.abs(ix) === 11 || iz === 14) && iy === 5;
-          addColorCube(
-            geoms,
-            S, S, S,
-            ix * S, iy * S + S * 0.5, iz * S,
-            bevel ? 0xe5e7eb : 0xf8fafc
-          );
-        }
-      }
-    }
+    // Kalın ortopedik beyaz şilte
+    addColorCube(geoms, 1.78, 0.24, 2.08, 0, 0.34, 0.02, 0xf8fafc);
 
-    // Çift sıra kabarık yastıklar (sol + sağ, y = 6..7)
+    // Çift sıra kabarık yastıklar + altın/kontrast süs yastıkları
     for (const side of [-1, 1]) {
-      const cx = side * 5.5;
-      for (let dx = -4; dx <= 4; dx++) {
-        for (let dz = -12; dz <= -8; dz++) {
-          const edge = Math.abs(dx) === 4 || dz === -12 || dz === -8;
-          const h = edge ? S * 0.9 : S * 1.45;
-          addColorCube(geoms, S, h, S, (cx + dx) * S, 6 * S + h * 0.5, dz * S, edge ? 0xe2e8f0 : 0xffffff);
-        }
-      }
-      for (let dx = -2; dx <= 2; dx++) {
-        for (let dz = -7; dz <= -5; dz++) {
-          addColorCube(geoms, S, S * 1.2, S, (cx + dx) * S, 6.6 * S, dz * S, trimHex);
-        }
-      }
+      const cx = side * 0.41;
+      addColorCube(geoms, 0.66, 0.12, 0.36, cx, 0.50, -0.75, 0xffffff);
+      addColorCube(geoms, 0.40, 0.10, 0.22, cx, 0.52, -0.46, trimHex);
     }
 
-    // Katlanmış beyaz nevresim kenarı (iz = -5..-3)
-    for (let ix = -11; ix <= 11; ix++) {
-      for (let iz = -5; iz <= -3; iz++) {
-        addColorCube(geoms, S, S * 1.1, S, ix * S, 6.2 * S, iz * S, 0xf1f5f9);
-      }
-    }
-
-    // Kapitone yorgan ve ayak ucu şalı (iz = -2..14)
-    for (let ix = -12; ix <= 12; ix++) {
-      for (let iz = -2; iz <= 14; iz++) {
-        const drapeSide = Math.abs(ix) === 12 || iz === 14;
-        const isRunner = iz >= 9 && iz <= 12 && Math.abs(ix) <= 11;
-        const ripple = ((ix + iz) & 1) === 0;
-        const col = isRunner ? trimHex : (ripple ? duvetHex : lighterDuvet);
-        if (drapeSide) {
-          addColorCube(geoms, S, S * 2.2, S, ix * S, 5.1 * S, iz * S, duvetHex);
-        } else {
-          addColorCube(geoms, S, S * 1.15, S, ix * S, 6.35 * S, iz * S, col);
-        }
-      }
-    }
+    // Katlanmış beyaz nevresim kenarı + kapitone yorgan + ayak ucu şalı
+    addColorCube(geoms, 1.82, 0.10, 0.22, 0, 0.48, -0.30, 0xf1f5f9);
+    addColorCube(geoms, 1.88, 0.11, 1.24, 0, 0.485, 0.44, duvetHex);
+    addColorCube(geoms, 1.76, 0.04, 0.30, 0, 0.55, 0.78, trimHex);
+    addColorCube(geoms, 1.90, 0.20, 0.10, 0, 0.39, 1.04, lighterDuvet);
+    addColorCube(geoms, 0.08, 0.18, 1.26, -0.92, 0.40, 0.44, duvetHex);
+    addColorCube(geoms, 0.08, 0.18, 1.26, 0.92, 0.40, 0.44, duvetHex);
 
     merged = mergeGeometries(geoms, false);
     merged.computeVertexNormals();
@@ -119,7 +76,7 @@ export function createLuxuryBedMesh(duvetHex = 0x1e3a8a, frameHex = 0x18181b) {
   }
   const mesh = new THREE.Mesh(merged, _sharedVertexMat);
   mesh.userData.sharedGeo = true;
-  mesh.castShadow = true;
+  mesh.castShadow = false;
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -314,13 +271,20 @@ export function createMiniSafeMesh() {
   }
   const mesh = new THREE.Mesh(_safeGeoCache, _sharedVertexMat);
   mesh.userData.sharedGeo = true;
-  mesh.castShadow = true;
+  mesh.castShadow = false;
   mesh.receiveShadow = true;
   return mesh;
 }
 
+let _fridgeGlassGeoCache = null;
+let _fridgeGlassMatCache = null;
+
 /** İçi içecek, çikolata ve ambalajlı sandviç dolu yatak yanı lüks mini buzdolabı (0.54 m × 0.68 m × 0.50 m). */
 export function createMiniFridgeMesh() {
+  if (!_fridgeGlassGeoCache) {
+    _fridgeGlassGeoCache = new THREE.PlaneGeometry(0.43, 0.54);
+    _fridgeGlassMatCache = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.28, side: THREE.DoubleSide });
+  }
   const g = new THREE.Group();
   if (!_fridgeSolidGeoCache) {
     const bodyGeoms = [];
@@ -356,15 +320,13 @@ export function createMiniFridgeMesh() {
   }
   const solid = new THREE.Mesh(_fridgeSolidGeoCache, _sharedVertexMat);
   solid.userData.sharedGeo = true;
-  solid.castShadow = true;
+  solid.castShadow = false;
   solid.receiveShadow = true;
   g.add(solid);
 
   // Şeffaf cam kapak
-  const glass = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.43, 0.54),
-    new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
-  );
+  const glass = new THREE.Mesh(_fridgeGlassGeoCache, _fridgeGlassMatCache);
+  glass.userData.sharedGeo = true;
   glass.position.set(0, 0.35, 0.242);
   g.add(glass);
 

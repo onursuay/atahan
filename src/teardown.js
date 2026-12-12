@@ -117,7 +117,7 @@ function makeCubeTexture(def, colorOverride = null) {
 
 // Eski 0.5 m'lik küp için ayarlanmış sayılar (kırılan küp adedi, puan) yeni boyuta oranlanır
 const VOLUME_RATIO = Math.pow(0.5 / VOXEL_SIZE, 3); // 0.5 m küpte 1; küçüldükçe daha çok küp gerekir
-const CHUNK_SIZE = 24; // metre: Çank boyutu 24m'ye küçültüldü (Kullanıcı İsteği: Daha küçük çanklar sayesinde binalar silinmeden GPU yükü azalır)
+const CHUNK_SIZE = 36; // metre: Daha büyük çank boyutu draw call sayısını 2.25 kat düşürür, binalar silinmez
 const CHUNK_STREAM_DIST = 170; // metre: Optimize çank görüş mesafesi (GPU yükünü yarıya indirir, kasmayı önler)
 
 // Gerçek Dünya Mimari & Doğal Mikro-Voxel Renk Paleti (doygun plastik yerine doğal gerçekçi tonlar)
@@ -1157,7 +1157,7 @@ export class VoxelWorld {
   update(dt, camPos = null) {
     this.terrain.flush();
     this.collapse.update(dt);
-    if (this.bridge) this.bridge.update(dt);
+    if (this.bridge) this.bridge.update(dt, camPos);
     if (this._supportLossQueue && this._supportLossQueue.length > 0) {
       const qList = this._supportLossQueue;
       this._supportLossQueue = [];
@@ -1184,14 +1184,15 @@ export class VoxelWorld {
         const m = this.chunkMeshes[i];
         const u = m.userData;
         if (!u || !u.center) continue;
-        if (u.isLandmark) {
-          m.visible = true;
-          m.castShadow = false;
-          continue;
-        }
         const dx = u.center.x - camX;
         const dz = u.center.z - camZ;
         const d2 = dx * dx + dz * dz;
+        if (u.isLandmark) {
+          const lmD = Math.max(streamD + 45, streamD * 1.5);
+          m.visible = d2 <= lmD * lmD;
+          m.castShadow = false;
+          continue;
+        }
         if (d2 > maxDistSq) {
           m.visible = false;
         } else {
@@ -1204,6 +1205,30 @@ export class VoxelWorld {
             m.castShadow = d2 < shadowDistSq;
           }
           m.receiveShadow = shadowsOn;
+        }
+      }
+      // Bina içi dekor objelerini (yatak, buzdolabı, kasa, tablo, lambalar) mesafeye göre gizle
+      if (this.decor.length > 0) {
+        const nearD = Math.min(34, Math.max(24, streamD * 0.34));
+        const farD = Math.min(135, streamD + 12);
+        const nearSq = nearD * nearD, farSq = farD * farD;
+        for (let i = 0; i < this.decor.length; i++) {
+          const o = this.decor[i];
+          if (!o || o.isLight) continue;
+          const u = o.userData;
+          let ox = u._dx, oz = u._dz;
+          if (ox === undefined) {
+            ox = o.position.x;
+            oz = o.position.z;
+            if (o.isMesh && !u.dynamicDecor) {
+              u._dx = ox; u._dz = oz;
+              o.matrixAutoUpdate = false;
+              o.updateMatrix();
+            }
+          }
+          const dx = ox - camX, dz = oz - camZ;
+          const vis = (dx * dx + dz * dz) <= (u.farDecor ? farSq : nearSq);
+          if (o.visible !== vis) o.visible = vis;
         }
       }
     }

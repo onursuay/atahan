@@ -247,27 +247,10 @@ let _moneyBagMat = null;
 
 function _buildMoneyBagAsset() {
   if (_moneyBagGeo && _moneyBagMat) return { geo: _moneyBagGeo, mat: _moneyBagMat };
-  const U = 0.05; // 5x smaller than FINE (0.25m), 10x smaller than VOXEL_SIZE (0.5m)
   const boxes = [];
-  const canvasCols = [0x9c8663, 0x8f7a57, 0xa8926e, 0x7f6b49];
-  const seamCol = 0x6b5636;
-  const ropeCols = [0x5c3d1e, 0x4a2f15, 0x6e4a27];
-  const cashCols = [0x16a34a, 0x22c55e, 0x15803d];
-
-  // Bright green "$" 5x7 micro-cube bitmap (centered on front/back faces)
-  const DOLLAR = [
-    [0, 0, 1, 0, 0],
-    [0, 1, 1, 1, 1],
-    [1, 1, 1, 0, 0],
-    [0, 1, 1, 1, 0],
-    [0, 0, 1, 1, 1],
-    [1, 1, 1, 1, 0],
-    [0, 0, 1, 0, 0]
-  ];
-
-  const pushMicro = (ix, iy, iz, colHex) => {
-    const g = new THREE.BoxGeometry(U, U, U);
-    g.translate(ix * U, (iy + 0.5) * U, iz * U);
+  const addColorBox = (w, h, d, x, y, z, colHex) => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    g.translate(x, y, z);
     const col = new THREE.Color(colHex);
     const n = g.attributes.position.count;
     const arr = new Float32Array(n * 3);
@@ -280,104 +263,34 @@ function _buildMoneyBagAsset() {
     boxes.push(g);
   };
 
-  // Sculpt plump 11x14x9 micro-cube burlap money sack
-  const frontZ = new Map();
-  const backZ = new Map();
-  for (let iy = 0; iy <= 13; iy++) {
-    let rx, rz;
-    if (iy <= 8) {
-      // Heavy, bulging sack belly
-      const t = iy / 8;
-      const profile = Math.sin(Math.pow(t, 0.72) * Math.PI * 0.85) * 0.35 + 0.72;
-      rx = 5.1 * profile;
-      rz = 4.2 * profile;
-      if (iy === 0) { rx *= 0.86; rz *= 0.86; }
-    } else if (iy <= 10) {
-      // Pinched neck
-      rx = iy === 9 ? 2.5 : 2.1;
-      rz = iy === 9 ? 2.2 : 1.9;
-    } else {
-      // Ruffled flaring open top collar
-      const flare = (iy - 10) * 0.65;
-      rx = 2.4 + flare;
-      rz = 2.1 + flare * 0.85;
-    }
+  // Katmanlı şekillendirilmiş çuval gövdesi (~22 kutu -> ~264 üçgen, eskisi ~4.600 üçgendi!)
+  addColorBox(0.38, 0.06, 0.32, 0, 0.03, 0, 0x7f6b49);   // taban
+  addColorBox(0.48, 0.16, 0.40, 0, 0.13, 0, 0x8f7a57);   // alt göbek
+  addColorBox(0.50, 0.18, 0.42, 0, 0.28, 0, 0x9c8663);   // şişkin orta gövde
+  addColorBox(0.38, 0.11, 0.32, 0, 0.41, 0, 0xa8926e);   // omuz daralması
+  addColorBox(0.52, 0.32, 0.05, 0, 0.24, 0, 0x6b5636);   // yan dikiş şeridi
 
-    const maxX = Math.ceil(rx);
-    const maxZ = Math.ceil(rz);
-    for (let ix = -maxX; ix <= maxX; ix++) {
-      for (let iz = -maxZ; iz <= maxZ; iz++) {
-        const nx = ix / rx;
-        const nz = iz / rz;
-        // Slightly squircle cross-section for a heavy stuffed sack look
-        const d = Math.pow(Math.abs(nx), 2.3) + Math.pow(Math.abs(nz), 2.3);
-        if (d > 1.0) continue;
+  // Büzgülü ip boğumu + düğüm
+  addColorBox(0.24, 0.08, 0.20, 0, 0.49, 0, 0x4a2f15);
+  addColorBox(0.06, 0.09, 0.05, 0.02, 0.46, 0.11, 0x5c3d1e);
 
-        // Hollow upper collar with green cash stacks peeking out
-        if (iy >= 11 && d < 0.36) {
-          if (iy <= 12 && ((ix + iz) & 1) === 0) {
-            pushMicro(ix, iy, iz, cashCols[Math.abs(ix * 3 + iz) % cashCols.length]);
-          }
-          continue;
-        }
-        // Ruffled edges on top rim
-        if (iy === 13 && ((ix + iz) & 1) !== 0 && d > 0.62) continue;
+  // Üst fırfırlı yaka + içinden taşan yeşil para desteleri
+  addColorBox(0.34, 0.10, 0.05, 0, 0.58, 0.12, 0x9c8663);
+  addColorBox(0.34, 0.10, 0.05, 0, 0.58, -0.12, 0x8f7a57);
+  addColorBox(0.05, 0.10, 0.24, -0.145, 0.58, 0, 0xa8926e);
+  addColorBox(0.05, 0.10, 0.24, 0.145, 0.58, 0, 0x9c8663);
+  addColorBox(0.20, 0.12, 0.16, 0, 0.59, 0, 0x16a34a);
+  addColorBox(0.14, 0.05, 0.10, -0.02, 0.65, 0.01, 0x22c55e);
 
-        // Skip hidden interior micro-cubes for lean vertex count while keeping full outer shell
-        const isRopeRow = iy === 9 || iy === 10;
-        const innerCheck = Math.pow(Math.abs(ix) / Math.max(0.5, rx - 1.15), 2.3) +
-                           Math.pow(Math.abs(iz) / Math.max(0.5, rz - 1.15), 2.3);
-        if (iy >= 1 && iy <= 8 && innerCheck < 0.75) continue;
-
-        let col;
-        if (isRopeRow) {
-          col = ropeCols[Math.abs(ix + iz + iy) % ropeCols.length];
-        } else if (iy <= 8 && Math.abs(iz) <= 0 && Math.abs(ix) >= Math.floor(rx) - 1) {
-          col = seamCol; // stitched side seam
-        } else {
-          const h = Math.abs((ix * 73856093) ^ (iy * 19349663) ^ (iz * 83492791));
-          col = canvasCols[h % canvasCols.length];
-        }
-        pushMicro(ix, iy, iz, col);
-
-        if (iy >= 1 && iy <= 7 && Math.abs(ix) <= 2) {
-          const key = `${ix},${iy}`;
-          if (!frontZ.has(key) || iz > frontZ.get(key)) frontZ.set(key, iz);
-          if (!backZ.has(key) || iz < backZ.get(key)) backZ.set(key, iz);
-        }
-      }
-    }
-  }
-
-  // Rope knot & dangling ties at the pinched neck
-  for (const [kx, ky, kz, c] of [
-    [0, 9, 2, 0x4a2f15], [1, 9, 2, 0x6e4a27], [1, 8, 3, 0x5c3d1e], [-1, 8, 3, 0x5c3d1e],
-    [0, 9, -2, 0x4a2f15], [-1, 9, -2, 0x6e4a27]
-  ]) {
-    pushMicro(kx, ky, kz, c);
-  }
-
-  // Green money "$" emblem made of micro-cubes protruding on front (+z) and back (-z)
-  for (let row = 0; row < 7; row++) {
-    const iy = 7 - row; // rows 7 down to 1
-    for (let colIdx = 0; colIdx < 5; colIdx++) {
-      if (!DOLLAR[row][colIdx]) continue;
-      const ix = colIdx - 2; // -2..+2
-      const key = `${ix},${iy}`;
-      const fz = frontZ.get(key);
-      if (fz !== undefined) {
-        pushMicro(ix, iy, fz + 1, (row === 0 || row === 6) ? 0x15803d : 0x22c55e);
-      }
-      const bz = backZ.get(key);
-      if (bz !== undefined) {
-        // Mirror horizontally on back face so "$" reads properly from behind too
-        const mirrorKey = `${-ix},${iy}`;
-        const mbz = backZ.get(mirrorKey);
-        if (mbz !== undefined) {
-          pushMicro(-ix, iy, mbz - 1, (row === 0 || row === 6) ? 0x15803d : 0x22c55e);
-        }
-      }
-    }
+  // Ön (+z) ve arka (-z) yüzde belirgin yeşil "$" amblemi
+  for (const sgn of [1, -1]) {
+    const zf = sgn * 0.218;
+    addColorBox(0.032, 0.22, 0.02, 0, 0.26, zf, 0x15803d);               // dikey çizgi
+    addColorBox(0.13, 0.032, 0.02, 0, 0.34, zf, 0x22c55e);               // üst S bar
+    addColorBox(0.13, 0.032, 0.02, 0, 0.26, zf, 0x22c55e);               // orta S bar
+    addColorBox(0.13, 0.032, 0.02, 0, 0.18, zf, 0x22c55e);               // alt S bar
+    addColorBox(0.032, 0.08, 0.02, -0.049 * sgn, 0.30, zf, 0x22c55e);    // sol üst dik
+    addColorBox(0.032, 0.08, 0.02, 0.049 * sgn, 0.22, zf, 0x22c55e);     // sağ alt dik
   }
 
   _moneyBagGeo = mergeGeometries(boxes, false);
@@ -390,11 +303,11 @@ function _buildMoneyBagAsset() {
   return { geo: _moneyBagGeo, mat: _moneyBagMat };
 }
 
-// Para torbası: parçalanmayan, mini-küplerden örülmüş aşırı detaylı bütün çuval & yeşil para simgesi
+// Para torbası: parçalanmayan, hafif şekillendirilmiş çuval & yeşil para simgesi
 export function createMoneyBagMesh() {
   const { geo, mat } = _buildMoneyBagAsset();
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.castShadow = true;
+  mesh.castShadow = false;
   mesh.receiveShadow = true;
   return mesh;
 }

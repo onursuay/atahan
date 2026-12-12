@@ -229,6 +229,7 @@ export class Terrain {
   _breakCell(idx) {
     const CELL = this.cell, PX_PER_M = this.pxPerM;
     this.top[idx] = 0;
+    if (this._bedrockMesh && !this._bedrockMesh.visible) this._bedrockMesh.visible = true;
     // Dokudan sil: altından taban kayası görünür
     const b = this.bounds;
     const c = idx % b.cols, r = Math.floor(idx / b.cols);
@@ -421,21 +422,21 @@ export class Terrain {
     });
   }
 
-  // Üst katman yüzeyi: aynı yükseklikteki ardışık hücreler tek dörtgen (tepelerde basamaklı)
+  // Üst katman yüzeyi: aynı yükseklikteki komşu hücreleri 2B dikdörtgenlerde birleştir (açgözlü ağ)
   _buildTopMesh(tex) {
     const b = this.bounds;
     const CELL = this.cell;
     const planeW = b.cols * CELL, planeH = b.rows * CELL;
+    const visited = new Uint8Array(b.rows * b.cols);
+    const rm = this.rampMask;
     const pos = [], uv = [], idx = [];
     let v = 0;
     for (let r = 0; r < b.rows; r++) {
-      let c = 0;
-      while (c < b.cols) {
+      for (let c = 0; c < b.cols; c++) {
         const i0 = r * b.cols + c;
-        if (this.land[i0] !== 1) { c++; continue; }
-        const hq = this.hq[i0];
-        if (this.rampMask && this.rampMask[i0] === 1) {
-          // Rampa hücresi: her hücre kendi eğimli dörtgeni (köşe yükseklikleri sürekli profilden; komşularla pürüzsüz birleşir)
+        if (visited[i0] || this.land[i0] !== 1) continue;
+        if (rm && rm[i0] === 1) {
+          visited[i0] = 1;
           const rx0 = b.minX + c * CELL, rx1 = rx0 + CELL, rz0 = b.minZ + r * CELL, rz1 = rz0 + CELL;
           const y00 = GROUND_Y + this.rampProfile(rx0, rz0) + 0.004, y10 = GROUND_Y + this.rampProfile(rx1, rz0) + 0.004;
           const y11 = GROUND_Y + this.rampProfile(rx1, rz1) + 0.004, y01 = GROUND_Y + this.rampProfile(rx0, rz1) + 0.004;
@@ -444,13 +445,31 @@ export class Terrain {
           const rt0 = 1 - (rz0 - b.minZ) / planeH, rt1 = 1 - (rz1 - b.minZ) / planeH;
           uv.push(ru0, rt0, ru1, rt0, ru1, rt1, ru0, rt1);
           idx.push(v, v + 2, v + 1, v, v + 3, v + 2);
-          v += 4; c++;
+          v += 4;
           continue;
         }
-        let c2 = c;
-        while (c2 < b.cols && this.land[r * b.cols + c2] === 1 && this.hq[r * b.cols + c2] === hq && !(this.rampMask && this.rampMask[r * b.cols + c2] === 1)) c2++;
+        const hq = this.hq[i0];
+        let c2 = c + 1;
+        while (c2 < b.cols) {
+          const idx2 = r * b.cols + c2;
+          if (visited[idx2] || this.land[idx2] !== 1 || this.hq[idx2] !== hq || (rm && rm[idx2] === 1)) break;
+          c2++;
+        }
+        let r2 = r + 1;
+        outerRow: while (r2 < b.rows) {
+          const rowOff = r2 * b.cols;
+          for (let cc = c; cc < c2; cc++) {
+            const idx2 = rowOff + cc;
+            if (visited[idx2] || this.land[idx2] !== 1 || this.hq[idx2] !== hq || (rm && rm[idx2] === 1)) break outerRow;
+          }
+          r2++;
+        }
+        for (let rr = r; rr < r2; rr++) {
+          const rowOff = rr * b.cols;
+          for (let cc = c; cc < c2; cc++) visited[rowOff + cc] = 1;
+        }
         const x0 = b.minX + c * CELL, x1 = b.minX + c2 * CELL;
-        const z0 = b.minZ + r * CELL, z1 = z0 + CELL;
+        const z0 = b.minZ + r * CELL, z1 = b.minZ + r2 * CELL;
         const y = GROUND_Y + hq * CELL + 0.004;
         pos.push(x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1);
         const u0 = (x0 - b.minX) / planeW, u1 = (x1 - b.minX) / planeW;
@@ -458,7 +477,6 @@ export class Terrain {
         uv.push(u0, t0, u1, t0, u1, t1, u0, t1);
         idx.push(v, v + 2, v + 1, v, v + 3, v + 2);
         v += 4;
-        c = c2;
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -621,12 +639,13 @@ export class Terrain {
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0.0 }));
     mesh.receiveShadow = true;
+    mesh.visible = false;
     this._bedrockMesh = mesh;
     this.scene.add(mesh);
     this.objects.push(mesh);
   }
 
-  // Kıyıdaki yan yüzeyler: üst kısım (üst katman) malzeme renginde, alt kısım taban kayası renginde
+  // Kıyıdaki yan yüzeyler: üst kısım malzeme renginde, alt kısım taban kayası renginde (ardışık aynı kenarlar birleştirilir)
   _buildSides() {
     const b = this.bounds;
     const CELL = this.cell;
@@ -639,50 +658,119 @@ export class Terrain {
       idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
       v += 4;
     };
-    // Eğimli yan yüz: tabanı düz (ny), üstü iki köşede ta/tb yüksekliğinde
     const quadSloped = (ax, az, bx, bz, ny, ta, tb, color) => {
       pos.push(ax, ny, az, bx, ny, bz, bx, tb, bz, ax, ta, az);
       for (let i = 0; i < 4; i++) col.push(color.r, color.g, color.b);
       idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
       v += 4;
     };
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    for (let r = 0; r < b.rows; r++) {
-      for (let c = 0; c < b.cols; c++) {
-        const i = r * b.cols + c;
-        if (this.land[i] !== 1) continue;
-        const mi = this.matIdx[i];
-        const topColor = sideColors[mi] || (sideColors[mi] = new THREE.Color(this.matList[mi].color).multiplyScalar(0.8));
-        const top = this.topYIdx(i), bed = this.bedYIdx(i);
-        for (const [dc, dr] of dirs) {
-          const nc = c + dc, nr = r + dr;
-          const inside = nc >= 0 && nr >= 0 && nc < b.cols && nr < b.rows;
-          const n = inside ? nr * b.cols + nc : -1;
-          const open = !inside || this.land[n] !== 1;
-          const x0 = b.minX + c * CELL, z0 = b.minZ + r * CELL;
-          let ax, az, bx, bz;
-          if (dc === 1)  { ax = x0 + CELL; az = z0;        bx = x0 + CELL; bz = z0 + CELL; }
-          if (dc === -1) { ax = x0;        az = z0 + CELL; bx = x0;        bz = z0; }
-          if (dr === 1)  { ax = x0 + CELL; az = z0 + CELL; bx = x0;        bz = z0 + CELL; }
-          if (dr === -1) { ax = x0;        az = z0;        bx = x0 + CELL; bz = z0; }
+
+    const emitHorizontalRuns = (dr) => {
+      for (let r = 0; r < b.rows; r++) {
+        const nr = r + dr;
+        const rInside = nr >= 0 && nr < b.rows;
+        let runStone = null, runTop = null;
+        const z = b.minZ + (dr === 1 ? r + 1 : r) * CELL;
+        const flushRun = (run) => {
+          if (!run) return null;
+          const xStart = b.minX + run.c0 * CELL, xEnd = b.minX + run.c1 * CELL;
+          if (dr === 1) quad(xEnd, z, xStart, z, run.y0, run.y1, run.color);
+          else quad(xStart, z, xEnd, z, run.y0, run.y1, run.color);
+          return null;
+        };
+        const pushSeg = (cur, c, y0, y1, key, color) => {
+          if (cur && cur.c1 === c && cur.key === key) { cur.c1 = c + 1; return cur; }
+          flushRun(cur);
+          return { c0: c, c1: c + 1, y0, y1, key, color };
+        };
+        for (let c = 0; c < b.cols; c++) {
+          const i = r * b.cols + c;
+          if (this.land[i] !== 1) { runStone = flushRun(runStone); runTop = flushRun(runTop); continue; }
+          const mi = this.matIdx[i];
+          const topColor = sideColors[mi] || (sideColors[mi] = new THREE.Color(this.matList[mi].color).multiplyScalar(0.8));
+          const top = this.topYIdx(i), bed = this.bedYIdx(i);
+          const n = rInside ? nr * b.cols + c : -1;
+          const open = !rInside || this.land[n] !== 1;
           if (open) {
-            quad(ax, az, bx, bz, DEPTH_BELOW, bed, stone);
-            quad(ax, az, bx, bz, bed, top, topColor);
+            runStone = pushSeg(runStone, c, DEPTH_BELOW, bed, `s_${bed.toFixed(3)}`, stone);
+            runTop = pushSeg(runTop, c, bed, top, `t_${mi}_${bed.toFixed(3)}_${top.toFixed(3)}`, topColor);
           } else if (this.rampMask && this.rampMask[i] === 1) {
-            // Rampa kenarı: komşu rampa değilse (set yanı) aradaki eğimli dik yüzey (toprak set)
+            runStone = flushRun(runStone); runTop = flushRun(runTop);
             if (this.rampMask[n] !== 1) {
-              const ta = GROUND_Y + this.rampProfile(ax, az), tb = GROUND_Y + this.rampProfile(bx, bz), ny = this.topYIdx(n);
-              if (ny < Math.max(ta, tb) - 1e-6) quadSloped(ax, az, bx, bz, ny, ta, tb, topColor);
+              const x0 = b.minX + c * CELL;
+              const ax = dr === 1 ? x0 + CELL : x0, bx = dr === 1 ? x0 : x0 + CELL;
+              const ta = GROUND_Y + this.rampProfile(ax, z), tb = GROUND_Y + this.rampProfile(bx, z), ny = this.topYIdx(n);
+              if (ny < Math.max(ta, tb) - 1e-6) quadSloped(ax, z, bx, z, ny, ta, tb, topColor);
             }
           } else if (this.rampMask && this.rampMask[n] === 1) {
-            // rampaya bakan düz hücre: sürekliliği rampa tarafı çizer
-          } else if (this.topYIdx(n) < top - 1e-6) {
-            // Tepe basamağı: komşu hücre daha alçaksa aradaki dik yüzey
-            quad(ax, az, bx, bz, this.topYIdx(n), top, topColor);
+            runStone = flushRun(runStone); runTop = flushRun(runTop);
+          } else {
+            runStone = flushRun(runStone);
+            const ny = this.topYIdx(n);
+            if (ny < top - 1e-6) runTop = pushSeg(runTop, c, ny, top, `h_${mi}_${ny.toFixed(3)}_${top.toFixed(3)}`, topColor);
+            else runTop = flushRun(runTop);
           }
         }
+        flushRun(runStone);
+        flushRun(runTop);
       }
-    }
+    };
+
+    const emitVerticalRuns = (dc) => {
+      for (let c = 0; c < b.cols; c++) {
+        const nc = c + dc;
+        const cInside = nc >= 0 && nc < b.cols;
+        let runStone = null, runTop = null;
+        const x = b.minX + (dc === 1 ? c + 1 : c) * CELL;
+        const flushRun = (run) => {
+          if (!run) return null;
+          const zStart = b.minZ + run.r0 * CELL, zEnd = b.minZ + run.r1 * CELL;
+          if (dc === 1) quad(x, zStart, x, zEnd, run.y0, run.y1, run.color);
+          else quad(x, zEnd, x, zStart, run.y0, run.y1, run.color);
+          return null;
+        };
+        const pushSeg = (cur, r, y0, y1, key, color) => {
+          if (cur && cur.r1 === r && cur.key === key) { cur.r1 = r + 1; return cur; }
+          flushRun(cur);
+          return { r0: r, r1: r + 1, y0, y1, key, color };
+        };
+        for (let r = 0; r < b.rows; r++) {
+          const i = r * b.cols + c;
+          if (this.land[i] !== 1) { runStone = flushRun(runStone); runTop = flushRun(runTop); continue; }
+          const mi = this.matIdx[i];
+          const topColor = sideColors[mi] || (sideColors[mi] = new THREE.Color(this.matList[mi].color).multiplyScalar(0.8));
+          const top = this.topYIdx(i), bed = this.bedYIdx(i);
+          const n = cInside ? r * b.cols + nc : -1;
+          const open = !cInside || this.land[n] !== 1;
+          if (open) {
+            runStone = pushSeg(runStone, r, DEPTH_BELOW, bed, `s_${bed.toFixed(3)}`, stone);
+            runTop = pushSeg(runTop, r, bed, top, `t_${mi}_${bed.toFixed(3)}_${top.toFixed(3)}`, topColor);
+          } else if (this.rampMask && this.rampMask[i] === 1) {
+            runStone = flushRun(runStone); runTop = flushRun(runTop);
+            if (this.rampMask[n] !== 1) {
+              const z0 = b.minZ + r * CELL;
+              const az = dc === 1 ? z0 : z0 + CELL, bz = dc === 1 ? z0 + CELL : z0;
+              const ta = GROUND_Y + this.rampProfile(x, az), tb = GROUND_Y + this.rampProfile(x, bz), ny = this.topYIdx(n);
+              if (ny < Math.max(ta, tb) - 1e-6) quadSloped(x, az, x, bz, ny, ta, tb, topColor);
+            }
+          } else if (this.rampMask && this.rampMask[n] === 1) {
+            runStone = flushRun(runStone); runTop = flushRun(runTop);
+          } else {
+            runStone = flushRun(runStone);
+            const ny = this.topYIdx(n);
+            if (ny < top - 1e-6) runTop = pushSeg(runTop, r, ny, top, `h_${mi}_${ny.toFixed(3)}_${top.toFixed(3)}`, topColor);
+            else runTop = flushRun(runTop);
+          }
+        }
+        flushRun(runStone);
+        flushRun(runTop);
+      }
+    };
+
+    emitHorizontalRuns(1);
+    emitHorizontalRuns(-1);
+    emitVerticalRuns(1);
+    emitVerticalRuns(-1);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));

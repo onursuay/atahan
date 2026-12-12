@@ -125,9 +125,10 @@ export function buildGasStations(lm) {
     world.propSpawns.push({ kind: 'chip_bag', x: shelfX, y: 2.35, z: shelfZ + 0.5 });
     world.propSpawns.push({ kind: 'water_bottle', x: shelfX, y: 2.35, z: shelfZ - 0.5 });
 
-    const addM = (geo, mat, x, y, z) => {
+    const addM = (geo, mat, x, y, z, far = false) => {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(x, y, z);
+      if (far) m.userData.farDecor = true;
       world.scene.add(m);
       world.decor.push(m);
       return m;
@@ -145,10 +146,10 @@ export function buildGasStations(lm) {
     const hoseMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
 
     // Kanopi tavan ve ışıklı kenar bandı
-    addM(new THREE.BoxGeometry(canW, 0.55, canD), steelMat, canopyCX, 5.2, canopyCZ);
-    addM(new THREE.BoxGeometry(canW + 0.16, 0.72, canD + 0.16), brandMat, canopyCX, 5.45, canopyCZ);
+    addM(new THREE.BoxGeometry(canW, 0.55, canD), steelMat, canopyCX, 5.2, canopyCZ, true);
+    addM(new THREE.BoxGeometry(canW + 0.16, 0.72, canD + 0.16), brandMat, canopyCX, 5.45, canopyCZ, true);
     // Alt LED panel
-    addM(new THREE.BoxGeometry(canW - 1.2, 0.10, canD - 1.2), new THREE.MeshBasicMaterial({ color: 0xf8fafc }), canopyCX, 4.90, canopyCZ);
+    addM(new THREE.BoxGeometry(canW - 1.2, 0.10, canD - 1.2), new THREE.MeshBasicMaterial({ color: 0xf8fafc }), canopyCX, 4.90, canopyCZ, true);
 
     // Kanopi tabelası
     const signTex = makePetrolSignTex(st.name, st.accentStr);
@@ -162,6 +163,7 @@ export function buildGasStations(lm) {
       signBoard.position.set(canopyCX - canW * 0.5 - 0.12, 5.45, canopyCZ);
       signBoard.rotation.y = -Math.PI * 0.5;
     }
+    signBoard.userData.farDecor = true;
     world.scene.add(signBoard);
     world.decor.push(signBoard);
 
@@ -171,15 +173,15 @@ export function buildGasStations(lm) {
     for (const off of pumpOffsets) {
       const px = st.frontSide === 'z2' ? canopyCX + off : canopyCX;
       const pz = st.frontSide === 'z2' ? canopyCZ : canopyCZ + off;
-      addM(new THREE.BoxGeometry(0.45, 4.7, 0.45), steelMat, px, 2.75, pz);
+      addM(new THREE.BoxGeometry(0.45, 4.7, 0.45), steelMat, px, 2.75, pz, true);
       // Pompa beton adası
-      addM(new THREE.BoxGeometry(1.4, 0.24, 2.2), steelMat, px, 0.62, pz);
+      addM(new THREE.BoxGeometry(1.4, 0.24, 2.2), steelMat, px, 0.62, pz, true);
       // Pompa makinesi
-      addM(new THREE.BoxGeometry(0.75, 1.55, 0.88), brandMat, px, 1.48, pz);
-      addM(new THREE.BoxGeometry(0.80, 0.44, 0.68), new THREE.MeshBasicMaterial({ color: 0x0f172a }), px, 1.82, pz);
+      addM(new THREE.BoxGeometry(0.75, 1.55, 0.88), brandMat, px, 1.48, pz, true);
+      addM(new THREE.BoxGeometry(0.80, 0.44, 0.68), new THREE.MeshBasicMaterial({ color: 0x0f172a }), px, 1.82, pz, true);
       // Hortum
-      addM(new THREE.BoxGeometry(0.08, 0.95, 0.08), hoseMat, px + 0.44, 1.45, pz + 0.18);
-      addM(new THREE.BoxGeometry(0.08, 0.95, 0.08), hoseMat, px - 0.44, 1.45, pz - 0.18);
+      addM(new THREE.BoxGeometry(0.08, 0.95, 0.08), hoseMat, px + 0.44, 1.45, pz + 0.18, true);
+      addM(new THREE.BoxGeometry(0.08, 0.95, 0.08), hoseMat, px - 0.44, 1.45, pz - 0.18, true);
 
       const bay = st.frontSide === 'z2'
         ? { x: px + (off < 0 ? -2.3 : 2.3), z: pz, heading: Math.PI * 0.5 }
@@ -190,10 +192,11 @@ export function buildGasStations(lm) {
     // Yol kenarı fiyat totemi
     const totemX = st.frontSide === 'z2' ? (x2 - 3.2) * U : (x1 + 2.5) * U;
     const totemZ = st.frontSide === 'z2' ? (z2 - 2.0) * U : (z1 + 3.0) * U;
-    addM(new THREE.BoxGeometry(0.45, 6.2, 0.45), darkMat, totemX, 3.5, totemZ);
+    addM(new THREE.BoxGeometry(0.45, 6.2, 0.45), darkMat, totemX, 3.5, totemZ, true);
     const totemFace = new THREE.Mesh(new THREE.BoxGeometry(1.9, 3.0, 0.42), new THREE.MeshBasicMaterial({ map: makeTotemTex(st.name, st.accentStr) }));
     totemFace.position.set(totemX, 5.2, totemZ);
     if (st.frontSide === 'x1') totemFace.rotation.y = Math.PI * 0.5;
+    totemFace.userData.farDecor = true;
     world.scene.add(totemFace);
     world.decor.push(totemFace);
 

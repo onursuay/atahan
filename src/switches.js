@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
 
+const SW_CACHE = { geo: {}, mat: {} };
+function _swGeo(k, fn) { return SW_CACHE.geo[k] || (SW_CACHE.geo[k] = fn()); }
+function _swMat(k, fn) { return SW_CACHE.mat[k] || (SW_CACHE.mat[k] = fn()); }
+
 export class LightSwitchManager {
   constructor(scene, voxelWorld) {
     this.scene = scene;
@@ -17,40 +21,34 @@ export class LightSwitchManager {
     const group = new THREE.Group();
     const isLuxury = !!(opts.luxury || opts.style === 'luxury');
 
-    // 1. Anahtar Ön Çerçevesi (Lüks için fırçalanmış şampanya altını, standart için beyaz)
-    const plateGeo = new THREE.BoxGeometry(0.12, 0.16, 0.016);
-    const plateMat = new THREE.MeshStandardMaterial({
+    const plateGeo = _swGeo('plate', () => new THREE.BoxGeometry(0.12, 0.16, 0.016));
+    const plateMat = _swMat(isLuxury ? 'plateLux' : 'plateStd', () => new THREE.MeshStandardMaterial({
       color: isLuxury ? 0xd4af37 : 0xf8fafc,
       roughness: isLuxury ? 0.2 : 0.25,
       metalness: isLuxury ? 0.85 : 0.05
-    });
+    }));
     const plate = new THREE.Mesh(plateGeo, plateMat);
-    plate.castShadow = true;
     group.add(plate);
 
-    // 2. İç Yuva / Çerçeve Çıtası (Lüks için obsidyen cam, standart için açık antrasit)
-    const slotGeo = new THREE.BoxGeometry(0.064, 0.096, 0.018);
-    const slotMat = new THREE.MeshStandardMaterial({
+    const slotGeo = _swGeo('slot', () => new THREE.BoxGeometry(0.064, 0.096, 0.018));
+    const slotMat = _swMat(isLuxury ? 'slotLux' : 'slotStd', () => new THREE.MeshStandardMaterial({
       color: isLuxury ? 0x0f172a : 0x94a3b8,
       roughness: isLuxury ? 0.1 : 0.4,
       metalness: isLuxury ? 0.9 : 0.1
-    });
-    const slot = new THREE.Mesh(slotGeo, slotMat);
-    group.add(slot);
+    }));
+    group.add(new THREE.Mesh(slotGeo, slotMat));
 
-    // 3. Aç / Kapa Butonu (Lüks için altın dokunmatik tuş, standart için beyaz rocker)
-    const rockerGeo = new THREE.BoxGeometry(0.048, 0.076, 0.022);
-    const rockerMat = new THREE.MeshStandardMaterial({
+    const rockerGeo = _swGeo('rocker', () => new THREE.BoxGeometry(0.048, 0.076, 0.022));
+    const rockerMat = _swMat(isLuxury ? 'rockLux' : 'rockStd', () => new THREE.MeshStandardMaterial({
       color: isLuxury ? 0xfacc15 : 0xffffff,
       roughness: isLuxury ? 0.15 : 0.2,
       metalness: isLuxury ? 0.8 : 0.1
-    });
+    }));
     const rocker = new THREE.Mesh(rockerGeo, rockerMat);
     rocker.position.set(0, 0, 0.008);
     group.add(rocker);
 
-    // Küçük durum göstergesi (açıkken lüks için şık buz mavisi LED, standart için yeşil LED)
-    const indGeo = new THREE.BoxGeometry(0.012, 0.012, 0.024);
+    const indGeo = _swGeo('ind', () => new THREE.BoxGeometry(0.012, 0.012, 0.024));
     const indMat = new THREE.MeshBasicMaterial({ color: isLuxury ? 0x38bdf8 : 0x22c55e });
     const indicator = new THREE.Mesh(indGeo, indMat);
     indicator.position.set(0, 0.024, 0.012);
@@ -58,7 +56,12 @@ export class LightSwitchManager {
 
     group.position.set(x, y, z);
     group.rotation.y = rotY;
+    group.traverse(c => { if (c !== rocker) { c.matrixAutoUpdate = false; c.updateMatrix(); } });
+    group.matrixAutoUpdate = false;
+    group.updateMatrix();
+    group.updateMatrixWorld(true);
     this.scene.add(group);
+    if (this.vw?.decor) this.vw.decor.push(group);
 
     // Bağlı tavan lambaları ve dinamik ışıklar (PointLight)
     const pointLights = [];
@@ -72,24 +75,23 @@ export class LightSwitchManager {
     for (const lp of lampPositions) {
       const lampG = new THREE.Group();
 
-      // Askı kablosu / çubuğu
       const rodLen = lp.rodLen || 0.45;
-      const rodGeo = new THREE.CylinderGeometry(0.014, 0.014, rodLen, 8);
-      const rodMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8 });
+      const rodKey = `rod_${rodLen.toFixed(2)}`;
+      const rodGeo = _swGeo(rodKey, () => new THREE.CylinderGeometry(0.014, 0.014, rodLen, 6));
+      const rodMat = _swMat('rod', () => new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8 }));
       const rod = new THREE.Mesh(rodGeo, rodMat);
       rod.position.y = rodLen / 2;
 
-      // Abajur / Modern lamba kapağı
-      const shadeGeo = new THREE.CylinderGeometry(0.14, 0.28, 0.18, 16);
-      const shadeMat = new THREE.MeshStandardMaterial({
-        color: lp.shadeColor || 0x334155,
+      const shadeGeo = _swGeo('shade', () => new THREE.CylinderGeometry(0.14, 0.28, 0.18, 10));
+      const shCol = lp.shadeColor || 0x334155;
+      const shadeMat = _swMat(`sh_${shCol}`, () => new THREE.MeshStandardMaterial({
+        color: shCol,
         roughness: 0.3,
         metalness: 0.6
-      });
+      }));
       const shade = new THREE.Mesh(shadeGeo, shadeMat);
 
-      // Ampul
-      const bulbGeo = new THREE.SphereGeometry(0.09, 16, 16);
+      const bulbGeo = _swGeo('bulb', () => new THREE.SphereGeometry(0.09, 8, 6));
       const bulbMat = new THREE.MeshStandardMaterial({
         color: 0xfffbeb,
         emissive: 0xffedd5,
@@ -101,7 +103,12 @@ export class LightSwitchManager {
 
       lampG.add(rod, shade, bulb);
       lampG.position.set(lp.x, lp.y, lp.z);
+      lampG.traverse(c => { c.matrixAutoUpdate = false; c.updateMatrix(); });
+      lampG.matrixAutoUpdate = false;
+      lampG.updateMatrix();
+      lampG.updateMatrixWorld(true);
       this.scene.add(lampG);
+      if (this.vw?.decor) this.vw.decor.push(lampG);
 
       // Gerçek 3D Işık Kaynağı (Dinamik PointLight)
       const pl = new THREE.PointLight(0xffedd5, 1.8, 16, 1.6);
@@ -139,6 +146,8 @@ export class LightSwitchManager {
   _updateVisuals(sw) {
     // Tuş pozisyonu (açıkken yukarı eğik, kapalıyken aşağı eğik)
     sw.rocker.rotation.x = sw.on ? 0.24 : -0.24;
+    sw.rocker.updateMatrix();
+    sw.group.updateMatrixWorld(true);
     sw.indMat.color.setHex(sw.on ? 0x22c55e : 0xef4444);
 
     for (const pl of sw.pointLights) {

@@ -82,6 +82,7 @@ export function buildDealership(lm) {
   );
   signPlane.position.set(cx, 7.6, frontZ - 0.35);
   signPlane.rotation.y = Math.PI; // -Z yönünden (cadde-0'dan) gelen sürücülere dönük
+  signPlane.userData.farDecor = true;
   world.scene.add(signPlane);
   world.decor.push(signPlane);
 

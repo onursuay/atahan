@@ -780,7 +780,8 @@ export class FurnitureDesignManager {
     const cartProp = this._getNearestSupermarketCart(playerPos);
     if (!cartProp) return false;
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-    cartProp.sleep = false;
+    if (this.ctx.props?.wakeProp) this.ctx.props.wakeProp(cartProp);
+    else cartProp.sleep = false;
     cartProp.pitch = 0; cartProp.roll = 0;
     cartProp.restPitch = 0; cartProp.restRoll = 0;
     cartProp.vel.set(fx * 3.8, cartProp.vel.y, fz * 3.8);

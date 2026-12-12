@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ARAÇ TİPLERİ VE MODELLERİ (+x ileri; boyutlar metre)
@@ -71,9 +72,24 @@ const paintMat = (c) => {
 };
 const chromePbr = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.14, metalness: 0.92, envMapIntensity: 0.95 });
 const tireRubberMat = new THREE.MeshStandardMaterial({ color: 0x141820, roughness: 0.82, metalness: 0.06 });
-const wheelRimMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.18, metalness: 0.85, envMapIntensity: 0.85 });
-const brakeDiscMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.75 });
+const _wheelRimMergedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 0.80, envMapIntensity: 0.85 });
 const amberLightMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.7, roughness: 0.2 });
+let _taxiCheckerMat = null;
+function getTaxiCheckerMat() {
+  if (_taxiCheckerMat) return _taxiCheckerMat;
+  const cv = document.createElement('canvas');
+  cv.width = 160; cv.height = 16;
+  const ctx = cv.getContext('2d');
+  for (let i = 0; i < 10; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#111827' : '#f8fafc';
+    ctx.fillRect(i * 16, 0, 16, 16);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  _taxiCheckerMat = new THREE.MeshLambertMaterial({ map: tex });
+  return _taxiCheckerMat;
+}
 const _plateCache = new Map();
 const PLATE_CODES = ['34 ATA 01', '34 IST 77', '34 KGR 53', '34 BÖR 99', '06 ANK 34'];
 function getPlateMat(code) {
@@ -396,10 +412,9 @@ const BODY = {
     add(box(2.25, 0.60, T.wid - 0.20), glassMat, -0.18, 1.22, 0);
     add(box(1.92, 0.10, T.wid - 0.28), cabY, -0.18, 1.56, 0);
     add(box(1.08, 0.18, T.wid - 0.12), cabY, -1.52, 0.76, 0);
+    const chkMat = getTaxiCheckerMat();
     for (const sz of [-1, 1]) {
-      for (let i = 0; i < 10; i++) {
-        add(box(0.22, 0.09, 0.024), i % 2 === 0 ? darkMat : wht, -1.1 + i * 0.24, 0.64, sz * (T.wid / 2 + 0.015));
-      }
+      add(box(2.40, 0.09, 0.024), chkMat, 0.0, 0.64, sz * (T.wid / 2 + 0.015));
     }
     add(box(0.32, 0.16, 0.72), new THREE.MeshBasicMaterial({ color: 0xfef08a }), -0.15, 1.69, 0);
     add(box(0.34, 0.06, 0.74), darkMat, -0.15, 1.77, 0);
@@ -409,10 +424,9 @@ const BODY = {
     addHollowBody(add, T.len, 0.76, T.wid, 0.74, cabY, -1.35, 0.84);
     add(box(2.9, 0.64, T.wid - 0.16), glassMat, -0.45, 1.44, 0);
     add(box(2.8, 0.12, T.wid - 0.22), cabY, -0.45, 1.82, 0);
+    const chkMat = getTaxiCheckerMat();
     for (const sz of [-1, 1]) {
-      for (let i = 0; i < 11; i++) {
-        add(box(0.24, 0.10, 0.024), i % 2 === 0 ? darkMat : wht, -1.3 + i * 0.26, 0.78, sz * (T.wid / 2 + 0.015));
-      }
+      add(box(2.84, 0.10, 0.024), chkMat, 0.0, 0.78, sz * (T.wid / 2 + 0.015));
     }
     add(box(0.32, 0.16, 0.74), new THREE.MeshBasicMaterial({ color: 0xfef08a }), 0.1, 1.96, 0);
   },
@@ -422,10 +436,9 @@ const BODY = {
     add(box(T.len - 0.1, 0.10, T.wid - 0.1), cabY, 0, 1.98, 0);
     add(box(T.len * 0.78, 0.56, T.wid + 0.02), glassMat, 0.25, 1.46, 0);
     add(box(T.len - 0.2, 0.12, T.wid - 0.16), cabY, 0, 1.98, 0);
+    const chkMat = getTaxiCheckerMat();
     for (const sz of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        add(box(0.26, 0.10, 0.024), i % 2 === 0 ? darkMat : wht, -1.5 + i * 0.28, 0.74, sz * (T.wid / 2 + 0.015));
-      }
+      add(box(3.34, 0.10, 0.024), chkMat, 0.05, 0.74, sz * (T.wid / 2 + 0.015));
     }
     add(box(0.32, 0.16, 0.74), bas(0xfef08a), 0.6, 2.12, 0);
   },
@@ -596,14 +609,43 @@ export function buildCar(kind, color, livery = null) {
   const frontSteerPivots = [];
   const hasSportWheels = kind === 'sport' || kind === 'hyper' || kind === 'drift_jdm' || kind === 'muscle' || kind === 'bvm' || kind === 'merzedes';
   const tireW = hasSportWheels ? 0.32 : (kind === 'truck' ? 0.38 : 0.28);
-  const wk = `${T.wr.toFixed(2)}_${tireW.toFixed(2)}`;
+  const spokeCount = hasSportWheels ? 5 : 4;
+  const wk = `${T.wr.toFixed(2)}_${tireW.toFixed(2)}_${spokeCount}_${kind === 'merzedes' ? 1 : 0}`;
   let wg = _wheelGeoCache.get(wk);
   if (!wg) {
-    const tireGeo = new THREE.CylinderGeometry(T.wr, T.wr, tireW, 14); tireGeo.rotateX(Math.PI / 2); tireGeo.userData.shared = true;
-    const rimGeo = new THREE.CylinderGeometry(T.wr * 0.64, T.wr * 0.64, tireW + 0.015, 12); rimGeo.rotateX(Math.PI / 2); rimGeo.userData.shared = true;
-    const hubGeo = new THREE.CylinderGeometry(T.wr * 0.19, T.wr * 0.19, tireW + 0.04, 8); hubGeo.rotateX(Math.PI / 2); hubGeo.userData.shared = true;
-    const discGeo = new THREE.CylinderGeometry(T.wr * 0.48, T.wr * 0.48, tireW * 0.55, 10); discGeo.rotateX(Math.PI / 2); discGeo.userData.shared = true;
-    wg = { tireGeo, rimGeo, hubGeo, discGeo };
+    const tireGeo = new THREE.CylinderGeometry(T.wr, T.wr, tireW, 10);
+    tireGeo.rotateX(Math.PI / 2);
+    tireGeo.userData.shared = true;
+
+    const prepPart = (rawGeo, colHex) => {
+      const g = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo;
+      if (g !== rawGeo) rawGeo.dispose();
+      if (g.attributes.uv) g.deleteAttribute('uv');
+      const col = new THREE.Color(colHex);
+      const n = g.attributes.position.count;
+      const arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      return g;
+    };
+
+    const parts = [];
+    const rG = new THREE.CylinderGeometry(T.wr * 0.64, T.wr * 0.64, tireW + 0.015, 10); rG.rotateX(Math.PI / 2);
+    parts.push(prepPart(rG, 0xd1d5db));
+    const dG = new THREE.CylinderGeometry(T.wr * 0.48, T.wr * 0.48, tireW * 0.55, 8); dG.rotateX(Math.PI / 2);
+    parts.push(prepPart(dG, 0x94a3b8));
+    const hG = new THREE.CylinderGeometry(T.wr * 0.19, T.wr * 0.19, tireW + 0.04, 8); hG.rotateX(Math.PI / 2);
+    parts.push(prepPart(hG, kind === 'merzedes' ? 0xe2e8f0 : 0x111827));
+    for (let sp = 0; sp < spokeCount; sp++) {
+      const sG = new THREE.BoxGeometry(T.wr * 1.14, 0.045, tireW + 0.028);
+      sG.rotateZ((sp * Math.PI) / spokeCount);
+      parts.push(prepPart(sG, 0xd1d5db));
+    }
+    const rimSpokesGeo = mergeGeometries(parts, false);
+    for (const p of parts) p.dispose();
+    rimSpokesGeo.userData.shared = true;
+
+    wg = { tireGeo, rimSpokesGeo };
     _wheelGeoCache.set(wk, wg);
   }
   const caliperMat = lam(kind === 'merzedes' ? 0xe2e8f0 : 0xef4444);
@@ -616,17 +658,9 @@ export function buildCar(kind, color, livery = null) {
     const spinPivot = new THREE.Group();
     steerPivot.add(spinPivot);
     wheelPivots.push(spinPivot);
-    const tireM = new THREE.Mesh(wg.tireGeo, tireRubberMat); tireM.castShadow = true; spinPivot.add(tireM);
-    const rimM = new THREE.Mesh(wg.rimGeo, wheelRimMat); spinPivot.add(rimM);
-    const discM = new THREE.Mesh(wg.discGeo, brakeDiscMat); spinPivot.add(discM);
-    const hubM = new THREE.Mesh(wg.hubGeo, kind === 'merzedes' ? chromePbr : darkMat); spinPivot.add(hubM);
-    const spokeCount = hasSportWheels ? 5 : 4;
-    for (let sp = 0; sp < spokeCount; sp++) {
-      const spM = new THREE.Mesh(box(T.wr * 1.14, 0.045, tireW + 0.028), wheelRimMat);
-      spM.rotation.z = (sp * Math.PI) / spokeCount;
-      spinPivot.add(spM);
-    }
-    if (hasSportWheels || kind === 'police' || kind === 'suv') {
+    const tireM = new THREE.Mesh(wg.tireGeo, tireRubberMat); tireM.castShadow = false; spinPivot.add(tireM);
+    const rimM = new THREE.Mesh(wg.rimSpokesGeo, _wheelRimMergedMat); spinPivot.add(rimM);
+    if (hasSportWheels) {
       const calM = new THREE.Mesh(box(T.wr * 0.28, T.wr * 0.42, tireW + 0.01), caliperMat);
       calM.position.set(-sx * T.wr * 0.26, T.wr * 0.14, 0);
       steerPivot.add(calM);
@@ -940,9 +974,11 @@ export function buildCar(kind, color, livery = null) {
 
   // Gerçekçi insan boyutunda, kabin içine tam sığdırılmış sürücü & yolcu (uzuv dışarı taşmaz)
   let driverColors = null;
+  const personGroups = [];
   const person = (z, isDriver) => {
     const pg = new THREE.Group();
     pg.userData.person = true;
+    personGroups.push(pg);
     const availH = Math.max(0.46, CABIN.roofY - seatBaseY - 0.03);
     const skinCol = pick(skins), shirtCol = pick(shirts);
     if (isDriver) driverColors = { skin: skinCol, shirt: shirtCol };
@@ -1011,6 +1047,7 @@ export function buildCar(kind, color, livery = null) {
   const steel = lam(0x3b4350);
   const iron = (w, h, d, x, y, z) => {
     const m = add(box(w, h, d), steel, x, y, z, true);
+    m.visible = false;
     m.userData.iron = true;
     zones[zoneOfLocal(T, x, z)].iron.push(m);
   };
@@ -1020,8 +1057,10 @@ export function buildCar(kind, color, livery = null) {
   const cy = T.seatY - 0.03;
   for (const px of [T.seatX - 0.7, T.seatX + 0.5]) for (const pz of [-1, 1]) iron(0.07, 0.62, 0.07, px, cy, pz * (T.wid / 2 - 0.2));  // kafes direkleri
 
-  const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(T.len / 2 - 0.1, 0.62, 0); beam.userData.beam = true; beam.frustumCulled = false; g.add(beam);
+  const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(T.len / 2 - 0.1, 0.62, 0); beam.userData.beam = true; beam.frustumCulled = false; beam.visible = false; g.add(beam);
   g.userData.zones = zones;
+  g.userData.beamMesh = beam;
+  g.userData.personGroups = personGroups;
   g.userData.lights = extra.lights || null;
   g.userData.wheelPivots = wheelPivots;
   g.userData.frontSteerPivots = frontSteerPivots;
@@ -1058,7 +1097,9 @@ export function buildCar(kind, color, livery = null) {
   // Koyu renk boş bagaj havuzu & içine sığan kutuların render grubu
   const trunkWell = new THREE.Mesh(box(trunkD * 0.88, 0.05, trunkW * 0.88), trimDark);
   trunkWell.position.set(hingeX - trunkD * 0.48, 0.48, 0);
+  trunkWell.visible = false;
   g.add(trunkWell);
+  g.userData.trunkWell = trunkWell;
   const trunkItemsGroup = new THREE.Group();
   trunkItemsGroup.position.set(hingeX - trunkD * 0.48, 0.52, 0);
   g.add(trunkItemsGroup);

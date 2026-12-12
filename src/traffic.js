@@ -404,7 +404,7 @@ export function buildTraffic(lm) {
         const signGroup = new THREE.Group();
         const poleCubesCount = 54; // Y = 0'dan 3.50 m yüksekliğe kadar minik küpler
         const poleInst = new THREE.InstancedMesh(poleCubeGeo, sharedPoleMat, poleCubesCount);
-        poleInst.castShadow = true;
+        poleInst.castShadow = false;
         poleInst.receiveShadow = true;
         for (let py = 0; py < poleCubesCount; py++) {
           poleDummy.position.set(0, py * 0.065 - 3.48, 0);
@@ -417,7 +417,7 @@ export function buildTraffic(lm) {
         // 2. Büyütülmüş & Düzgün Yönlü Tabela Grubu
         const geo = (kind === 'dur') ? octGeo : circGeo;
         const signMesh = new THREE.Mesh(geo, [sharedRimMat, frontMaterials[kind], sharedBackMat]);
-        signMesh.castShadow = true;
+        signMesh.castShadow = false;
         signGroup.add(signMesh);
 
         // Arka Metal Montaj Kelepçesi
@@ -430,6 +430,7 @@ export function buildTraffic(lm) {
         signGroup.position.set(ix * S, 3.5, iz * S);
         signGroup.rotation.y = yaw;
 
+        signGroup.userData.farDecor = true;
         world.scene.add(signGroup);
         world.decor.push(signGroup);
 

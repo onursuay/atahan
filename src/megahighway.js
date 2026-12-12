@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VOXEL_SIZE } from './config.js';
 import { sound } from './audio.js';
 import { Kit } from './kit.js';
@@ -91,6 +92,9 @@ export class MegaHighwaySystem {
     this.ramps = [];         // Giriş ve tek şeritli ileri kıvrımlı çıkış rampaları
     this.hwyCars = [];       // Otoyolda akıcı giden araçlar
     this._instancedMeshes = [];
+    this._cullGroups = [];   // Rampalar, tabelalar, dış meydanlar için mesafe gizleme listesi
+    this._outerRoadGroup = null;
+    this._cullTimer = 999;   // İlk karede hemen gizleme çalışsın
 
     this._buildOuterMetropolis();
     this._buildElevatedHighway();
@@ -125,16 +129,22 @@ export class MegaHighwaySystem {
       );
       m.position.set((L.x0 + L.x1) * 0.5, GROUND_OUTER_Y - 1.25, (L.z0 + L.z1) * 0.5);
       m.receiveShadow = true;
+      m.matrixAutoUpdate = false;
+      m.updateMatrix();
       this.group.add(m);
     }
 
     // Dış metropol bulvar şeritleri (25× alan boyunca ana asfalt arterler)
+    const outerRoadG = new THREE.Group();
+    this._outerRoadGroup = outerRoadG;
     for (let gx = -12000; gx <= 14000; gx += 600) {
       if (gx > -5 && gx < 165) continue;
       const r = new THREE.Mesh(new THREE.PlaneGeometry(14, 22400), roadMat);
       r.rotation.x = -Math.PI / 2;
       r.position.set(gx, GROUND_OUTER_Y + 0.02, 0);
-      if (gx < -620 || gx > 565) this.group.add(r);
+      r.matrixAutoUpdate = false;
+      r.updateMatrix();
+      if (gx < -620 || gx > 565) outerRoadG.add(r);
     }
     for (let gz = -11000; gz <= 11000; gz += 600) {
       if (Math.abs(gz - HWY_Z) < 40) continue;
@@ -142,12 +152,20 @@ export class MegaHighwaySystem {
         const rxW = new THREE.Mesh(new THREE.PlaneGeometry(13200, 14), roadMat);
         rxW.rotation.x = -Math.PI / 2;
         rxW.position.set(-7200, GROUND_OUTER_Y + 0.02, gz);
+        rxW.matrixAutoUpdate = false;
+        rxW.updateMatrix();
         const rxE = new THREE.Mesh(new THREE.PlaneGeometry(15200, 14), roadMat);
         rxE.rotation.x = -Math.PI / 2;
         rxE.position.set(8200, GROUND_OUTER_Y + 0.02, gz);
-        this.group.add(rxW, rxE);
+        rxE.matrixAutoUpdate = false;
+        rxE.updateMatrix();
+        outerRoadG.add(rxW, rxE);
       }
     }
+    outerRoadG.matrixAutoUpdate = false;
+    outerRoadG.updateMatrix();
+    outerRoadG.updateMatrixWorld(true);
+    this.group.add(outerRoadG);
 
     // GPU-Instanced Gökdelenler, Bankalar, Şirket Binaları ve Konutlar (Yakın halka + 25× Dış metropol halkası)
     const placements = [];
@@ -222,6 +240,10 @@ export class MegaHighwaySystem {
       });
       im.instanceMatrix.needsUpdate = true;
       tm.instanceMatrix.needsUpdate = true;
+      im.matrixAutoUpdate = false;
+      im.updateMatrix();
+      tm.matrixAutoUpdate = false;
+      tm.updateMatrix();
       this.group.add(im, tm);
       this._instancedMeshes.push(im, tm);
     };
@@ -253,6 +275,8 @@ export class MegaHighwaySystem {
         d.position.set(x, GROUND_OUTER_Y + 4.1, z); d.updateMatrix(); crownIm.setMatrixAt(i, d.matrix);
       });
       trunkIm.instanceMatrix.needsUpdate = true; crownIm.instanceMatrix.needsUpdate = true;
+      trunkIm.matrixAutoUpdate = false; trunkIm.updateMatrix();
+      crownIm.matrixAutoUpdate = false; crownIm.updateMatrix();
       this.group.add(trunkIm, crownIm);
       this._instancedMeshes.push(trunkIm, crownIm);
     }
@@ -280,6 +304,7 @@ export class MegaHighwaySystem {
 
     const M = (c) => new THREE.MeshLambertMaterial({ color: c });
     for (const pl of PLAZAS) {
+      const plazaG = new THREE.Group();
       const specs = [
         { dx: -36, title: `${pl.city} BANKASI`, col: 0xf8fafc, trim: 0xfacc15, kind: 'bank' },
         { dx: -18, title: 'STARBEANS KAFE', col: 0x1e293b, trim: 0x00704a, kind: 'cafe' },
@@ -291,11 +316,14 @@ export class MegaHighwaySystem {
         const bx = pl.x + sp.dx, bz = pl.z;
         const bldg = new THREE.Mesh(new THREE.BoxGeometry(12, 6.5, 10), M(sp.col));
         bldg.position.set(bx, GROUND_OUTER_Y + 3.25, bz);
+        bldg.matrixAutoUpdate = false; bldg.updateMatrix();
         const roof = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.5, 10.6), M(sp.trim));
         roof.position.set(bx, GROUND_OUTER_Y + 6.75, bz);
+        roof.matrixAutoUpdate = false; roof.updateMatrix();
         const cnt = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.0, 0.9), M(sp.trim));
         cnt.position.set(bx, GROUND_OUTER_Y + 0.5, bz + 5.6);
-        this.group.add(bldg, roof, cnt);
+        cnt.matrixAutoUpdate = false; cnt.updateMatrix();
+        plazaG.add(bldg, roof, cnt);
         kit.sign(sp.title, { neon: true, color: sp.trim, fg: 0xffffff, w: 5.2, h: 0.9 }, bx, 4.6, bz + 5.2, 0);
 
         const cPos = { x: bx, y: GROUND_OUTER_Y, z: bz + 6.8 };
@@ -318,6 +346,11 @@ export class MegaHighwaySystem {
           vw.bankCurbs.push({ x: bx, z: bz + 9.5, entryX: bx, entryZ: bz + 5.5, heading: 0, name: sp.title });
         }
       }
+      plazaG.matrixAutoUpdate = false;
+      plazaG.updateMatrix();
+      plazaG.updateMatrixWorld(true);
+      this.group.add(plazaG);
+      this._cullGroups.push({ obj: plazaG, x: pl.x, z: pl.z, r: 90 });
       vw.parkedCars.push({ kind: 'sedan', color: 0x3b82f6, x: pl.x - 10, y: GROUND_OUTER_Y, z: pl.z + 11, heading: 0 });
       vw.parkedCars.push({ kind: 'sport', color: 0xfacc15, x: pl.x + 12, y: GROUND_OUTER_Y, z: pl.z + 11, heading: Math.PI });
     }
@@ -338,6 +371,55 @@ export class MegaHighwaySystem {
     const westGaps = [[-35, 35], [260, 340], [-2215, -2135], [2185, 2265]];
     const inGap = (gaps, a, b) => gaps.some(([g0, g1]) => b >= g0 && a <= g1);
 
+    // Paylaşılan + birleştirilmiş geometriler (35+ parça yerine açıklık başına 7 parça!)
+    const mkBox = (w, h, d, x, y, z) => {
+      const g = new THREE.BoxGeometry(w, h, d);
+      if (x || y || z) g.translate(x, y, z);
+      return g;
+    };
+    const mergeDispose = (geos) => {
+      const m = mergeGeometries(geos, false);
+      for (const g of geos) g.dispose();
+      return m;
+    };
+
+    const deckArmGeo = mergeDispose([
+      mkBox(SPAN_LEN + 0.1, 1.35, HWY_HALF_W * 2, 0, -0.68, 0),
+      mkBox(0.22, 0.2, 5.2, 0, 6.8, 0)
+    ]);
+    const asphaltGeo = mkBox(SPAN_LEN + 0.1, 0.08, HWY_HALF_W * 2 - 1.4, 0, -0.02, 0);
+    const yelGeo = mergeDispose([
+      mkBox(SPAN_LEN, 0.02, 0.22, 0, 0.03, -1.1),
+      mkBox(SPAN_LEN, 0.02, 0.22, 0, 0.03, 1.1)
+    ]);
+    const dashGeos = [];
+    for (const sideSign of [-1, 1]) {
+      for (const zOff of [4.6, 8.1, 11.6]) {
+        for (let lx = -SPAN_LEN * 0.4; lx <= SPAN_LEN * 0.4; lx += 12) {
+          dashGeos.push(mkBox(5.5, 0.02, 0.18, lx, 0.03, sideSign * zOff));
+        }
+      }
+    }
+    const dashesGeo = mergeDispose(dashGeos);
+    const lampsGeo = mergeDispose([
+      mkBox(0.6, 0.15, 0.8, 0, 6.68, -2.2),
+      mkBox(0.6, 0.15, 0.8, 0, 6.68, 2.2)
+    ]);
+    const poleGeo = new THREE.CylinderGeometry(0.16, 0.22, 6.2, 6);
+    poleGeo.translate(0, 3.8, 0);
+
+    const barrierGeos = {};
+    for (const eg of [false, true]) {
+      for (const wg of [false, true]) {
+        const parts = [mkBox(SPAN_LEN + 0.05, 1.15, 1.4, 0, 0.57, 0)];
+        if (eg) parts.push(mkBox(SPAN_LEN + 0.05, 1.05, 0.65, 0, 0.52, HWY_HALF_W - 0.35));
+        if (wg) parts.push(mkBox(SPAN_LEN + 0.05, 1.05, 0.65, 0, 0.52, -(HWY_HALF_W - 0.35)));
+        barrierGeos[`${eg ? 1 : 0}_${wg ? 1 : 0}`] = mergeDispose(parts);
+      }
+    }
+    const pBodyGeo = new THREE.BoxGeometry(2.6, HWY_Y + 3.0, 2.6);
+    const pCapGeo = new THREE.BoxGeometry(3.4, 1.1, 14.0);
+
     for (let i = 0; i < count; i++) {
       const x0 = HWY_X0 + i * SPAN_LEN;
       const x1 = x0 + SPAN_LEN;
@@ -346,66 +428,45 @@ export class MegaHighwaySystem {
       const spanGroup = new THREE.Group();
       spanGroup.position.set(cx, HWY_Y, HWY_Z);
 
-      // Ana asfalt tabliye + beton yan kirişler
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(SPAN_LEN + 0.1, 1.35, HWY_HALF_W * 2), slabSideMat);
-      deck.position.y = -0.68;
-      const asphalt = new THREE.Mesh(new THREE.BoxGeometry(SPAN_LEN + 0.1, 0.08, HWY_HALF_W * 2 - 1.4), roadMat);
-      asphalt.position.y = -0.02;
-      spanGroup.add(deck, asphalt);
+      const eastGuard = !inGap(eastGaps, x0, x1);
+      const westGuard = !inGap(westGaps, x0, x1);
+      const bGeo = barrierGeos[`${eastGuard ? 1 : 0}_${westGuard ? 1 : 0}`];
 
-      // Uzun orta beton bariyer (4 sağ / 4 sol yönü ayıran Jersey bariyeri)
-      const centerBarrier = new THREE.Mesh(new THREE.BoxGeometry(SPAN_LEN + 0.05, 1.15, 1.4), barrierMat);
-      centerBarrier.position.set(0, 0.57, 0);
-      spanGroup.add(centerBarrier);
+      const deckArm = new THREE.Mesh(deckArmGeo, slabSideMat);
+      const asphalt = new THREE.Mesh(asphaltGeo, roadMat);
+      const barrier = new THREE.Mesh(bGeo, barrierMat);
+      const yel = new THREE.Mesh(yelGeo, yellowMat);
+      const dashes = new THREE.Mesh(dashesGeo, whiteMat);
+      const pole = new THREE.Mesh(poleGeo, slabSideMat);
+      const lamps = new THREE.Mesh(lampsGeo, lampMat);
 
-      // 4 şerit doğu (+Z tarafı) & 4 şerit batı (-Z tarafı) kesik şerit çizgileri
-      for (const sideSign of [-1, 1]) {
-        // Sarı iç çizgi
-        const yel = new THREE.Mesh(new THREE.BoxGeometry(SPAN_LEN, 0.02, 0.22), yellowMat);
-        yel.position.set(0, 0.03, sideSign * 1.1);
-        spanGroup.add(yel);
-
-        // 3 şerit bölücü kesik beyaz çizgi (= her yönde 4 şerit!)
-        for (const zOff of [4.6, 8.1, 11.6]) {
-          for (let lx = -SPAN_LEN * 0.4; lx <= SPAN_LEN * 0.4; lx += 12) {
-            const dash = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.02, 0.18), whiteMat);
-            dash.position.set(lx, 0.03, sideSign * zOff);
-            spanGroup.add(dash);
-          }
-        }
-
-        // Dış güvenlik korkulukları (rampa bağlantı ağızlarında boşluk bırakılır)
-        const hasEastGap = sideSign === 1 && inGap(eastGaps, x0, x1);
-        const hasWestGap = sideSign === -1 && inGap(westGaps, x0, x1);
-        if (!hasEastGap && !hasWestGap) {
-          const guard = new THREE.Mesh(new THREE.BoxGeometry(SPAN_LEN + 0.05, 1.05, 0.65), barrierMat);
-          guard.position.set(0, 0.52, sideSign * (HWY_HALF_W - 0.35));
-          spanGroup.add(guard);
-        }
+      for (const m of [deckArm, asphalt, barrier, yel, dashes, pole, lamps]) {
+        m.matrixAutoUpdate = false;
+        m.updateMatrix();
       }
-
-      // Orta refüj çift kollu otoyol aydınlatma direği
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 6.2, 6), slabSideMat);
-      pole.position.set(0, 3.8, 0);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 5.2), slabSideMat);
-      arm.position.set(0, 6.8, 0);
-      const lL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.15, 0.8), lampMat);
-      lL.position.set(0, 6.68, -2.2);
-      const lR = lL.clone(); lR.position.z = 2.2;
-      spanGroup.add(pole, arm, lL, lR);
+      spanGroup.add(deckArm, asphalt, barrier, yel, dashes, pole, lamps);
+      spanGroup.matrixAutoUpdate = false;
+      spanGroup.updateMatrix();
+      spanGroup.updateMatrixWorld(true);
 
       this.group.add(spanGroup);
 
       // Her 50m ekleminde çift kalın yıkılabilir beton destek ayağı
       const spanPillarIndices = [];
       for (const pz of [-9.5, 9.5]) {
-        const pH = HWY_Y + 3.0; // -2.5m temelden tabliyeye kadar
-        const pMesh = new THREE.Mesh(new THREE.BoxGeometry(2.6, pH, 2.6), pillarMat);
+        const pMesh = new THREE.Mesh(pBodyGeo, pillarMat);
         pMesh.position.set(x0, (HWY_Y - 1.3 - 2.5) * 0.5, HWY_Z + pz);
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.1, 14.0), slabSideMat);
+        pMesh.matrixAutoUpdate = false;
+        pMesh.updateMatrix();
+        const cap = new THREE.Mesh(pCapGeo, slabSideMat);
         cap.position.set(x0, HWY_Y - 1.6, HWY_Z + pz * 0.55);
+        cap.matrixAutoUpdate = false;
+        cap.updateMatrix();
         const pg = new THREE.Group();
         pg.add(pMesh, cap);
+        pg.matrixAutoUpdate = false;
+        pg.updateMatrix();
+        pg.updateMatrixWorld(true);
         this.group.add(pg);
         spanPillarIndices.push(this.pillars.length);
         this.pillars.push({
@@ -436,7 +497,13 @@ export class MegaHighwaySystem {
     const guardMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
 
     const addSegRamp = (points, width = 6.2) => {
+      const rampG = new THREE.Group();
       const segs = [];
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const p of points) {
+        if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+        if (p.z < minZ) minZ = p.z; if (p.z > maxZ) maxZ = p.z;
+      }
       for (let i = 0; i < points.length - 1; i++) {
         const a = points[i], b = points[i + 1];
         const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
@@ -453,32 +520,46 @@ export class MegaHighwaySystem {
         g.rotation.z = pitch;
 
         const deck = new THREE.Mesh(new THREE.BoxGeometry(len3D + 0.6, 0.75, width), concreteMat);
-        deck.position.y = -0.38;
+        deck.position.y = -0.38; deck.matrixAutoUpdate = false; deck.updateMatrix();
         const top = new THREE.Mesh(new THREE.BoxGeometry(len3D + 0.6, 0.08, width - 0.8), roadMat);
-        top.position.y = -0.02;
-        const gL = new THREE.Mesh(new THREE.BoxGeometry(len3D + 0.6, 0.72, 0.35), guardMat);
-        gL.position.set(0, 0.34, -width * 0.5 + 0.18);
-        const gR = gL.clone(); gR.position.z = width * 0.5 - 0.18;
+        top.position.y = -0.02; top.matrixAutoUpdate = false; top.updateMatrix();
+        const guardGeo = new THREE.BoxGeometry(len3D + 0.6, 0.72, 0.35);
+        const gL = new THREE.Mesh(guardGeo, guardMat);
+        gL.position.set(0, 0.34, -width * 0.5 + 0.18); gL.matrixAutoUpdate = false; gL.updateMatrix();
+        const gR = new THREE.Mesh(guardGeo, guardMat);
+        gR.position.set(0, 0.34, width * 0.5 - 0.18); gR.matrixAutoUpdate = false; gR.updateMatrix();
         g.add(deck, top, gL, gR);
-        this.group.add(g);
+        g.matrixAutoUpdate = false; g.updateMatrix();
+        rampG.add(g);
 
         // Rampayı tutan ara ayaklar
         if (i % 2 === 1 && cy > 2.2) {
           const leg = new THREE.Mesh(new THREE.BoxGeometry(1.4, cy, 1.4), concreteMat);
           leg.position.set(cx, cy * 0.5 - 0.2, cz);
-          this.group.add(leg);
+          leg.matrixAutoUpdate = false; leg.updateMatrix();
+          rampG.add(leg);
         }
         segs.push({ x0: a.x, y0: a.y, z0: a.z, x1: b.x, y1: b.y, z1: b.z, halfW: width * 0.52 });
       }
+      rampG.matrixAutoUpdate = false;
+      rampG.updateMatrix();
+      rampG.updateMatrixWorld(true);
+      this.group.add(rampG);
+      const midX = (minX + maxX) * 0.5, midZ = (minZ + maxZ) * 0.5;
+      const r = Math.max(80, Math.hypot((maxX - minX) * 0.5, (maxZ - minZ) * 0.5) + 20);
+      this._cullGroups.push({ obj: rampG, x: midX, z: midZ, r });
       this.ramps.push({ segs });
     };
 
     // A0. Başlangıç Şehri Güney Bulvarı (s6-guney x=-65.25, z=440..465) -> Ön Otoyol Kesintisiz Bağlantı Caddesi!
     const conn = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.08, 30), roadMat);
     conn.position.set(-65.25, GROUND_OUTER_Y + 0.02, 452);
+    conn.matrixAutoUpdate = false; conn.updateMatrix();
     const connLine = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 26), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
     connLine.position.set(-65.25, GROUND_OUTER_Y + 0.03, 452);
+    connLine.matrixAutoUpdate = false; connLine.updateMatrix();
     this.group.add(conn, connLine);
+    this._cullGroups.push({ obj: conn, x: -65.25, z: 452, r: 30 }, { obj: connLine, x: -65.25, z: 452, r: 30 });
 
     // A. Başlangıç Şehri Ön Caddesinden (x=-65.25, z=452) -> Haritanın Önündeki Otoyola (HWY_Z=520) Tırmanış Rampası!
     addSegRamp([
@@ -528,8 +609,12 @@ export class MegaHighwaySystem {
   }
 
   _placeGantrySign(x, baseY, z, rotY, title, sub, bg) {
-    const steel = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.72 });
-    const darkSteel = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.65 });
+    if (!this._gantrySteelMat) {
+      this._gantrySteelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.72 });
+      this._gantryDarkSteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.65 });
+    }
+    const steel = this._gantrySteelMat;
+    const darkSteel = this._gantryDarkSteelMat;
     const g = new THREE.Group();
     g.position.set(x, baseY, z);
     g.rotation.y = rotY;
@@ -583,14 +668,28 @@ export class MegaHighwaySystem {
       diag.rotation.x = 0.42;
       g.add(rib, brace, diag);
     }
+    for (const ch of g.children) {
+      ch.matrixAutoUpdate = false;
+      ch.updateMatrix();
+    }
+    g.matrixAutoUpdate = false;
+    g.updateMatrix();
+    g.updateMatrixWorld(true);
     this.group.add(g);
+    this._cullGroups.push({ obj: g, x, z, r: 30 });
   }
 
   // ── 4. OTOYOLDA AKICI TRAFİK (TRAFİK SIKIŞIKLIĞI YOK, SAĞDAN AKIŞ, NADİR POLİS) ──
   _buildHighwayTraffic() {
     const palettes = [0xef4444, 0x3b82f6, 0xf8fafc, 0x1e293b, 0xf59e0b, 0x10b981, 0xa855f7];
+    const paletteMats = new Map();
+    for (const col of palettes) paletteMats.set(col, new THREE.MeshLambertMaterial({ color: col }));
     const cabMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
     const wheelMat = new THREE.MeshLambertMaterial({ color: 0x090d16 });
+    const bodyGeo = new THREE.BoxGeometry(4.4, 0.85, 1.85);
+    const cabGeo = new THREE.BoxGeometry(2.1, 0.62, 1.62);
+    const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 8);
+    wheelGeo.rotateX(Math.PI / 2);
 
     for (let i = 0; i < 60; i++) {
       const dir = i < 30 ? 1 : -1;
@@ -600,10 +699,10 @@ export class MegaHighwaySystem {
       const col = isRarePolice ? 0x1e293b : palettes[i % palettes.length];
 
       const carG = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.85, 1.85), new THREE.MeshLambertMaterial({ color: col }));
-      body.position.y = 0.65;
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.62, 1.62), cabMat);
-      cab.position.set(-0.2, 1.32, 0);
+      const body = new THREE.Mesh(bodyGeo, paletteMats.get(col));
+      body.position.y = 0.65; body.matrixAutoUpdate = false; body.updateMatrix();
+      const cab = new THREE.Mesh(cabGeo, cabMat);
+      cab.position.set(-0.2, 1.32, 0); cab.matrixAutoUpdate = false; cab.updateMatrix();
       carG.add(body, cab);
       if (isRarePolice) {
         const wDoor = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.72, 1.88), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
@@ -615,9 +714,9 @@ export class MegaHighwaySystem {
         carG.add(wDoor, barR, barB);
       }
       for (const wx of [-1.35, 1.35]) for (const wz of [-0.9, 0.9]) {
-        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.24, 8), wheelMat);
-        w.rotation.x = Math.PI / 2;
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
         w.position.set(wx, 0.32, wz);
+        w.matrixAutoUpdate = false; w.updateMatrix();
         carG.add(w);
       }
 
@@ -668,6 +767,8 @@ export class MegaHighwaySystem {
     if (sp && sp.intact) {
       sp.intact = false;
       sp.collapsing = true;
+      sp.mesh.matrixAutoUpdate = true;
+      sp.mesh.visible = true;
       sp.velY = -1.5;
       sp.rotVel = (p.spanIndex % 2 === 0 ? 1 : -1) * 0.28;
       this.collapsingSpans.push(sp);
@@ -679,6 +780,8 @@ export class MegaHighwaySystem {
       if (bothDown) {
         prev.intact = false;
         prev.collapsing = true;
+        prev.mesh.matrixAutoUpdate = true;
+        prev.mesh.visible = true;
         prev.velY = -1.2;
         prev.rotVel = -0.22;
         this.collapsingSpans.push(prev);
@@ -787,6 +890,33 @@ export class MegaHighwaySystem {
 
   // ── 7. HER KARE GÜNCELLEME: ÇÖKEN TABLİYELER & OTOYOL TRAFİĞİ ──
   update(dt, camPos = null) {
+    // 0. Mesafe bazlı görünürlük gizleme (uzaktaki otoyol açıklıkları/ayakları/dış binalar çizilmez)
+    this._cullTimer += dt;
+    const streamD = this.vw?.streamDist || 120;
+    if (camPos && this._cullTimer >= 0.15) {
+      this._cullTimer = 0;
+      const visR = Math.max(160, streamD + 85);
+      const dHwyZ = Math.abs(HWY_Z - camPos.z);
+      const showZSpan = dHwyZ <= visR;
+      for (const sp of this.spans) {
+        if (sp.collapsing) sp.mesh.visible = true;
+        else sp.mesh.visible = showZSpan && Math.abs(sp.cx - camPos.x) <= visR;
+      }
+      for (const p of this.pillars) {
+        p.mesh.visible = p.alive && showZSpan && Math.abs(p.x - camPos.x) <= visR;
+      }
+      for (const cg of this._cullGroups) {
+        const dx = cg.x - camPos.x, dz = cg.z - camPos.z;
+        const lim = visR + cg.r;
+        cg.obj.visible = (dx * dx + dz * dz) <= lim * lim;
+      }
+      const margin = Math.max(180, streamD + 60);
+      const inCoreDeep = camPos.x > (-720 + margin) && camPos.x < (620 - margin) && camPos.z > (-555 + margin) && camPos.z < (485 - margin);
+      const showOuter = !inCoreDeep;
+      for (const im of this._instancedMeshes) im.visible = showOuter;
+      if (this._outerRoadGroup) this._outerRoadGroup.visible = showOuter;
+    }
+
     // 1. Çöken otoyol açıklıkları: belirli bir mesafe düştükten sonra fiziksel olarak durur!
     for (let i = this.collapsingSpans.length - 1; i >= 0; i--) {
       const sp = this.collapsingSpans[i];
@@ -804,6 +934,8 @@ export class MegaHighwaySystem {
     }
 
     // 2. Otoyoldaki akıcı araçlar (trafik sıkışıklığı yok!)
+    const carR = Math.min(235, Math.max(140, streamD + 60));
+    const carR2 = carR * carR;
     for (const c of this.hwyCars) {
       const idx = Math.floor((c.x - HWY_X0) / SPAN_LEN);
       const sp = this.spans[idx];
@@ -828,7 +960,7 @@ export class MegaHighwaySystem {
       }
       if (camPos) {
         const d2 = (c.x - camPos.x) * (c.x - camPos.x) + (c.z - camPos.z) * (c.z - camPos.z);
-        c.mesh.visible = d2 < 235 * 235;
+        c.mesh.visible = d2 < carR2;
       }
       if (c.mesh.visible) c.mesh.position.set(c.x, c.y, c.z);
     }
@@ -836,17 +968,26 @@ export class MegaHighwaySystem {
 
   dispose() {
     this.scene.remove(this.group);
+    const geos = new Set();
+    const mats = new Set();
     this.group.traverse((obj) => {
-      if (obj.geometry) obj.geometry.dispose();
+      if (obj.geometry) geos.add(obj.geometry);
       if (obj.material) {
-        if (obj.material.map) obj.material.map.dispose();
-        obj.material.dispose();
+        if (Array.isArray(obj.material)) for (const m of obj.material) mats.add(m);
+        else mats.add(obj.material);
       }
     });
+    for (const g of geos) g.dispose();
+    for (const m of mats) {
+      if (m.map) m.map.dispose();
+      m.dispose();
+    }
     this.spans = [];
     this.pillars = [];
     this.ramps = [];
     this.hwyCars = [];
     this.landRects = [];
+    this._cullGroups = [];
+    this._instancedMeshes = [];
   }
 }

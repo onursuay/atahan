@@ -829,13 +829,21 @@ export class PropManager {
     for (const [name, k] of Object.entries(KINDS)) {
       const mesh = new THREE.InstancedMesh(k.geo(), mat, CAP);
       const castSh = !SMALL_NO_SHADOW.has(name);
-      mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = castSh; mesh.receiveShadow = true;
+      mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false; mesh.castShadow = castSh; mesh.receiveShadow = true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3).fill(1), 3);
       this.group.add(mesh);
       this.kinds[name] = { mesh, half: new THREE.Vector3(...k.half), tint: k.tint, mass: k.mass, shatterColor: k.shatterColor || 0xd6b98a };
     }
     this.props = [];
+    this.awakeProps = new Set();
+    this._cellSize = 24;
+    this._grid = new Map();
+    this._cullTimer = 999;
+    this._lastCullX = 1e9;
+    this._lastCullZ = 1e9;
+    this._cullDirty = true;
+    this._visStamp = 0;
     this.cables = [];
     this.cableGroup = new THREE.Group();
     scene.add(this.cableGroup);
@@ -845,12 +853,57 @@ export class PropManager {
   }
 
   clear() {
-    this.held = null; this.heldDebris = null; this.props = [];
+    this.held = null; this.heldDebris = null; this.props = []; this.awakeProps.clear();
+    this._grid.clear(); this._cullDirty = true; this._lastCullX = 1e9; this._lastCullZ = 1e9; this._cullTimer = 999;
     for (const c of this.cables) {
       if (c.line) { this.cableGroup.remove(c.line); c.line.geometry.dispose(); }
     }
     this.cables = [];
-    for (const k of Object.values(this.kinds)) k.mesh.count = 0;
+    for (const k of Object.values(this.kinds)) { k.mesh.count = 0; k.mesh.visible = false; }
+  }
+
+  _gridAdd(p) {
+    const cs = this._cellSize;
+    const key = `${Math.floor(p.pos.x / cs)},${Math.floor(p.pos.z / cs)}`;
+    let bucket = this._grid.get(key);
+    if (!bucket) { bucket = []; this._grid.set(key, bucket); }
+    bucket.push(p);
+    p._cellKey = key;
+  }
+
+  _gridRemove(p) {
+    if (!p._cellKey) return;
+    const bucket = this._grid.get(p._cellKey);
+    if (bucket) {
+      const idx = bucket.indexOf(p);
+      if (idx >= 0) bucket.splice(idx, 1);
+    }
+    p._cellKey = null;
+  }
+
+  _gridMove(p) {
+    const cs = this._cellSize;
+    const key = `${Math.floor(p.pos.x / cs)},${Math.floor(p.pos.z / cs)}`;
+    if (key === p._cellKey) return;
+    this._gridRemove(p);
+    let bucket = this._grid.get(key);
+    if (!bucket) { bucket = []; this._grid.set(key, bucket); }
+    bucket.push(p);
+    p._cellKey = key;
+  }
+
+  _composeMat(p) {
+    this.tmpE.set(p.pitch, p.yaw, p.roll, 'YXZ');
+    this.tmpQ.setFromEuler(this.tmpE);
+    p.mat.compose(p.pos, this.tmpQ, this.one);
+  }
+
+  wakeProp(p) {
+    if (!p || p.broken) return;
+    p.sleep = false;
+    p.still = 0;
+    this.awakeProps.add(p);
+    if (p._visStamp !== this._visStamp) this._cullDirty = true;
   }
 
   _linkCable(a, b, offA, offB, restLen) {
@@ -897,7 +950,7 @@ export class PropManager {
       kind = flavors[Math.floor(Math.random() * flavors.length)];
     }
     const k = this.kinds[kind];
-    if (!k || k.mesh.count >= CAP) return null;
+    if (!k) return null;
     if (this.vw && this.vw.terrain && !opts.hung) {
       const gy = this.vw.terrain.heightAt(x, z);
       if (isFinite(gy) && y < gy + k.half.y + 0.01 && y > gy - 0.9) {
@@ -906,15 +959,20 @@ export class PropManager {
     }
     const colHex = k.tint ? (opts.color ?? PALETTE_TINT[Math.floor(Math.random() * PALETTE_TINT.length)]) : (opts.color ?? k.shatterColor);
     const p = {
-      kind, k, idx: k.mesh.count++, pos: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(),
+      kind, k, idx: -1, pos: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(),
       yaw: opts.yaw || 0, roll: 0, pitch: 0,
       spin: 0, wx: 0, wz: 0, restPitch: 0, restRoll: 0, tipped: false,
       half: k.half.clone(), baseHalf: k.half, held: false, hung: !!opts.hung, sleep: !opts.awake, still: 0, grounded: false,
-      broken: false, thrown: false, color: colHex
+      broken: false, thrown: false, color: colHex,
+      mat: new THREE.Matrix4(),
+      colObj: k.tint ? new THREE.Color(colHex) : null,
+      _visStamp: 0, _cellKey: null
     };
-    if (k.tint) { const c = new THREE.Color(colHex); k.mesh.setColorAt(p.idx, c); k.mesh.instanceColor.needsUpdate = true; }
+    this._composeMat(p);
+    this._gridAdd(p);
+    this._cullDirty = true;
+    if (opts.awake) this.awakeProps.add(p);
     this.props.push(p);
-    this._upload(p);
 
     // Bilgisayar kurulumlarında fare ve (sadece ev PC'sinde) oyun kasası kabloyla bağlanır
     if (!opts.solo && (kind === 'desktop_pc' || kind === 'office_pc')) {
@@ -938,9 +996,14 @@ export class PropManager {
   }
 
   _upload(p) {
-    this.tmpE.set(p.pitch, p.yaw, p.roll, 'YXZ'); this.tmpQ.setFromEuler(this.tmpE);
-    this.tmpM.compose(p.pos, this.tmpQ, this.one);
-    p.k.mesh.setMatrixAt(p.idx, this.tmpM); p.k.mesh.instanceMatrix.needsUpdate = true;
+    this._composeMat(p);
+    if (!p.broken) this._gridMove(p);
+    if (p.idx >= 0 && p._visStamp === this._visStamp) {
+      p.k.mesh.setMatrixAt(p.idx, p.mat);
+      p.k.mesh.instanceMatrix.needsUpdate = true;
+    } else if (!p.broken) {
+      this._cullDirty = true;
+    }
   }
 
   // Eşyayı kırıp küçük voxel parçalarına ayırır (mermi, çekiç, patlama veya sert fırlatma çarpması)
@@ -948,6 +1011,8 @@ export class PropManager {
     if (!p || p.broken) return;
     p.broken = true;
     if (this.held === p) this.held = null;
+    this._gridRemove(p);
+    this._cullDirty = true;
     for (const c of this.cables) {
       if (!c.broken && (c.a === p || c.b === p)) {
         c.broken = true;
@@ -959,7 +1024,11 @@ export class PropManager {
     p.sleep = true;
     p.held = false;
     p.vel.set(0, 0, 0);
-    this._upload(p);
+    this._composeMat(p);
+    if (p.idx >= 0 && p._visStamp === this._visStamp) {
+      p.k.mesh.setMatrixAt(p.idx, p.mat);
+      p.k.mesh.instanceMatrix.needsUpdate = true;
+    }
 
     const vw = this.vw;
     const col = p.color || p.k.shatterColor || 0xd6b98a;
@@ -1040,7 +1109,7 @@ export class PropManager {
       const dx = p.pos.x - x, dz = p.pos.z - z;
       if (dx * dx + dz * dz <= hr2 && p.pos.y >= y - 1.5) {
         if (!this._hasFloorSupport(p.pos.x, p.pos.y - p.half.y, p.pos.z, p.half)) {
-          p.sleep = false; p.still = 0;
+          this.wakeProp(p);
           p.vel.y = Math.min(p.vel.y, -0.4);
           p.wx = (Math.random() - 0.5) * 4; p.wz = (Math.random() - 0.5) * 4;
           this._assignFallRestAngles(p, false);
@@ -1100,10 +1169,21 @@ export class PropManager {
   pick(camera, reach = 4.6) {
     const o = camera.position, d = new THREE.Vector3(); camera.getWorldDirection(d);
     let best = null;
-    for (const p of this.props) {
-      if (p.broken) continue;
-      const t = this._rayAabb(o, d, p, p.half);
-      if (t >= 0 && t <= reach && (!best || t < best.dist)) best = { prop: p, dist: t, isDebris: false };
+    const cs = this._cellSize;
+    const pad = reach + 2.0;
+    const cx0 = Math.floor((o.x - pad) / cs), cx1 = Math.floor((o.x + pad) / cs);
+    const cz0 = Math.floor((o.z - pad) / cs), cz1 = Math.floor((o.z + pad) / cs);
+    for (let cx = cx0; cx <= cx1; cx++) {
+      for (let cz = cz0; cz <= cz1; cz++) {
+        const bucket = this._grid.get(`${cx},${cz}`);
+        if (!bucket) continue;
+        for (let bi = 0; bi < bucket.length; bi++) {
+          const p = bucket[bi];
+          if (p.broken) continue;
+          const t = this._rayAabb(o, d, p, p.half);
+          if (t >= 0 && t <= reach && (!best || t < best.dist)) best = { prop: p, dist: t, isDebris: false };
+        }
+      }
     }
 
     // Yere düşen bina döküntüleri (dynamicDebris) de yerden alınabilir
@@ -1164,13 +1244,13 @@ export class PropManager {
     const mass = p.k?.mass || 1.0;
     if (mass > 80) return false; // Çok ağırsa tutamayız
 
-    p.held = true; p.hung = false; p.sleep = false; p.still = 0; p.tipped = false; p.thrown = false; p.steadyDrop = false;
+    p.held = true; p.hung = false; this.wakeProp(p); p.tipped = false; p.thrown = false; p.steadyDrop = false;
     p.half.copy(p.baseHalf);
     for (const c of this.cables) {
       if (c.broken) continue;
       if (c.a === p || c.b === p) {
         const other = c.a === p ? c.b : c.a;
-        other.sleep = false; other.still = 0; other.steadyDrop = false;
+        this.wakeProp(other); other.steadyDrop = false;
       }
     }
     this.held = p; this.cam = camera; this.holdDist = THREE.MathUtils.clamp(r.dist, 1.0, 3.4);
@@ -1199,7 +1279,7 @@ export class PropManager {
     }
     if (!this.held) return;
     const p = this.held;
-    p.held = false; p.sleep = false; p.still = 0;
+    p.held = false; this.wakeProp(p);
     const isCart = p.kind === 'shopping_cart' || p.kind === 'box_cart';
     const sp = Math.max(p.vel.length(), this.swipeSpeed || 0);
     const swiped = !isCart && sp > 5.0;
@@ -1239,7 +1319,7 @@ export class PropManager {
     const p = this.held;
     const d = new THREE.Vector3(); camera.getWorldDirection(d);
     const swiped = Math.max(p.vel.length(), this.swipeSpeed || 0) > 3.2;
-    p.held = false; p.sleep = false; p.still = 0; p.thrown = true;
+    p.held = false; this.wakeProp(p); p.thrown = true;
     const throwSpeed = 16 / Math.max(0.55, Math.sqrt(p.k.mass));
     p.vel.copy(d).multiplyScalar(throwSpeed);
     p.vel.y += 2.2;
@@ -1264,7 +1344,7 @@ export class PropManager {
       if (c.a === p || c.b === p) {
         const partner = c.a === p ? c.b : c.a;
         if (partner && !partner.broken) {
-          partner.sleep = false; partner.still = 0; partner.thrown = true; partner.steadyDrop = false;
+          this.wakeProp(partner); partner.thrown = true; partner.steadyDrop = false;
           partner.vel.copy(d).multiplyScalar(throwSpeed * 0.85);
           partner.vel.y += 1.6;
           partner.wx = (Math.random() - 0.5) * 10;
@@ -1323,7 +1403,7 @@ export class PropManager {
       }
       const k = (1 - d / (radius * 1.6)) * force / Math.max(0.5, p.k.mass);
       const dir = p.pos.clone().sub(center).normalize(); dir.y = Math.abs(dir.y) * 0.5 + 0.6;
-      p.vel.addScaledVector(dir, k * 0.12); p.hung = false; p.sleep = false; p.still = 0; p.thrown = true;
+      p.vel.addScaledVector(dir, k * 0.12); p.hung = false; this.wakeProp(p); p.thrown = true;
       p.spin = (Math.random() - 0.5) * 14;
       p.wx = (Math.random() - 0.5) * 16;
       p.wz = (Math.random() - 0.5) * 16;
@@ -1331,15 +1411,71 @@ export class PropManager {
     }
   }
 
+  _cullVisible(camPos) {
+    const streamD = this.vw?.streamDist || 80;
+    const r = Math.min(56, Math.max(36, streamD * 0.68));
+    const r2 = r * r;
+    const stamp = ++this._visStamp;
+    const allKinds = Object.values(this.kinds);
+    for (let i = 0; i < allKinds.length; i++) allKinds[i]._n = 0;
+
+    const pack = (p) => {
+      if (!p || p.broken || p._visStamp === stamp) return;
+      const k = p.k;
+      if (k._n >= CAP) return;
+      p._visStamp = stamp;
+      const slot = k._n++;
+      p.idx = slot;
+      k.mesh.setMatrixAt(slot, p.mat);
+      if (k.tint && p.colObj) k.mesh.setColorAt(slot, p.colObj);
+    };
+
+    const cs = this._cellSize;
+    const cx0 = Math.floor((camPos.x - r) / cs), cx1 = Math.floor((camPos.x + r) / cs);
+    const cz0 = Math.floor((camPos.z - r) / cs), cz1 = Math.floor((camPos.z + r) / cs);
+    for (let cx = cx0; cx <= cx1; cx++) {
+      for (let cz = cz0; cz <= cz1; cz++) {
+        const bucket = this._grid.get(`${cx},${cz}`);
+        if (!bucket) continue;
+        for (let i = 0; i < bucket.length; i++) {
+          const p = bucket[i];
+          const dx = p.pos.x - camPos.x, dz = p.pos.z - camPos.z;
+          if (dx * dx + dz * dz <= r2) pack(p);
+        }
+      }
+    }
+    for (const p of this.awakeProps) pack(p);
+    if (this.held) pack(this.held);
+
+    for (let i = 0; i < allKinds.length; i++) {
+      const k = allKinds[i];
+      const n = k._n;
+      k.mesh.count = n;
+      k.mesh.visible = n > 0;
+      if (n > 0) {
+        k.mesh.instanceMatrix.needsUpdate = true;
+        if (k.tint && k.mesh.instanceColor) k.mesh.instanceColor.needsUpdate = true;
+      }
+    }
+
+    const cabR2 = 38 * 38;
+    for (let i = 0; i < this.cables.length; i++) {
+      const c = this.cables[i];
+      if (!c.line || c.broken) continue;
+      const dx = c.a.pos.x - camPos.x, dz = c.a.pos.z - camPos.z;
+      c.line.visible = (dx * dx + dz * dz) <= cabR2;
+    }
+  }
+
   // ── Güncelleme ──
-  update(dt) {
-    // Uyuyan eşyaların altındaki zemin/döşeme yok olduysa (kırıldıysa) uyandır: her karede 32 tanesi denetlenir
+  update(dt, camPos = null) {
+    // Uyuyan eşyaların altındaki zemin/döşeme yok olduysa (kırıldıysa) uyandır: her karede 16 tanesi denetlenir
     const n = this.props.length;
     for (let k = 0; k < 16 && n; k++) {
       this.rr = ((this.rr || 0) + 1) % n;
       const p = this.props[this.rr];
       if (!p.broken && p.sleep && !p.held && !p.hung && !this._hasFloorSupport(p.pos.x, p.pos.y - p.half.y, p.pos.z, p.half)) {
-        p.sleep = false; p.still = 0;
+        this.wakeProp(p);
         p.wx = (Math.random() - 0.5) * 5; p.wz = (Math.random() - 0.5) * 5;
         this._assignFallRestAngles(p, true);
       }
@@ -1353,14 +1489,27 @@ export class PropManager {
       this.heldDebris.body.velocity.set(0, 0, 0);
       this.heldDebris.body.angularVelocity.set(0, 0, 0);
     }
-    for (const p of this.props) {
-      if (p.broken) continue;
-      if (p.sleep && !p.held) continue;
-      if (p.hung && !p.held) continue;
+    for (const p of this.awakeProps) {
+      if (p.broken || (p.sleep && !p.held) || (p.hung && !p.held)) {
+        this.awakeProps.delete(p);
+        continue;
+      }
       if (p.held) this._stepHeld(p, dt); else this._stepFree(p, dt);
       if (!p.broken) this._upload(p);
+      if (p.broken || (p.sleep && !p.held)) this.awakeProps.delete(p);
     }
     this._stepCables(dt);
+    if (camPos) {
+      this._cullTimer += dt;
+      const moved2 = (camPos.x - this._lastCullX) ** 2 + (camPos.z - this._lastCullZ) ** 2;
+      if (this._cullDirty || (this._cullTimer >= 0.20 && moved2 >= 9.0) || this._cullTimer >= 1.0) {
+        this._cullTimer = 0;
+        this._cullDirty = false;
+        this._lastCullX = camPos.x;
+        this._lastCullZ = camPos.z;
+        this._cullVisible(camPos);
+      }
+    }
   }
 
   _stepCables(dt) {

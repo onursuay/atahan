@@ -152,7 +152,7 @@ function init() {
   camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.35, 360);
 
   // 3. Renderer (Oyun her açılışta Düşük modda başlar — ayarlardan Ultra'ya çıkarılabilir)
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(0.8);
   renderer.autoClear = false; // silah modeli ikinci geçişte çizilir
@@ -474,6 +474,10 @@ function init() {
       getLightPool: () => lightPool,
       getParticles: () => particleSystem,
       getClouds: () => clouds,
+      getProps: () => props,
+      getCars: () => cars,
+      getNpcs: () => npcs,
+      getSeaLife: () => seaLife,
       onClose: () => {
         // Oyun sırasında ayarlar kapanınca fare kilidini geri al (ana menüdeyken değil)
         const mm = document.getElementById('main-menu');
@@ -506,21 +510,31 @@ function init() {
 
     if (sunLight && sunLight.shadow && sunLight.castShadow) {
       const sInt = settingsManager ? settingsManager.shadowUpdateInterval : 3;
-      if ((shadowFrame++ % sInt) === 0 || sunLight.shadow.needsUpdate) {
+      if ((shadowFrame++ % sInt) === 0) {
         sunLight.shadow.needsUpdate = true;
         renderer.shadowMap.needsUpdate = true;
       }
     }
 
+    const _t0 = performance.now();
     updateGame(dt);
     if (lightPool) lightPool.update(dt, camera.position);
+    const _t1 = performance.now();
     renderer.clear();
     if (storyManager && storyManager.splitScreenActive) {
       storyManager.renderSplitScreen(renderer, scene);
     } else {
-      if (!(settingsManager && settingsManager.renderScene())) renderer.render(scene, camera);
+      if (!(settingsManager && settingsManager.renderScene())) {
+        renderer.render(scene, camera);
+        window._lastDrawCalls = renderer.info.render.calls;
+        window._lastTriangles = renderer.info.render.triangles;
+      }
       handWeapons.render(renderer);
     }
+    const _t2 = performance.now();
+    const uMs = _t1 - _t0, rMs = _t2 - _t1;
+    window._updMs = window._updMs == null ? uMs : (window._updMs * 0.85 + uMs * 0.15);
+    window._renMs = window._renMs == null ? rMs : (window._renMs * 0.85 + rMs * 0.15);
   }
   requestAnimationFrame(animate);
 }
@@ -708,6 +722,7 @@ function updateWaves(dt) {
 }
 
 const doorActors = [];
+let _crosshairFrame = 0;
 let sunLight = null, ambientLight = null, hemiLight = null, sunMesh = null, waterMat = null, dayNight = null, clockT = 0;
 function updateGame(dt) {
   if (introActive && introWaiting) {
@@ -737,7 +752,7 @@ function updateGame(dt) {
     const sd = dayNight ? dayNight.dir : new THREE.Vector3(0.45, 0.72, 0.34);   // gündüz güneş, gece ay yönü (gece-gündüz döngüsü)
     sunLight.position.set(sx + sd.x * 118, sd.y * 118, sz + sd.z * 118);
   }
-  props.update(dt);
+  props.update(dt, camera ? camera.position : null);
   if (voxelWorld.traffic) voxelWorld.traffic.update(dt);
   if (dayNight) {
     dayNight.update(dt, camera.position, inCar ? cars.driven : null);
@@ -835,9 +850,12 @@ function updateGame(dt) {
   }
   // Birinci kişi: karakter her zaman baktığımız yöne dönük olsun (silah öne baksın)
   if (firstPerson && !inCar) character.mesh.rotation.y = cameraYaw + Math.PI;
-  // Nişangâh yakınlaştırması (yumuşak)
-  camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
-  camera.updateProjectionMatrix();
+  // Nişangâh yakınlaştırması (yumuşak; sadece değişim varken projeksiyon matrisini güncelle)
+  if (Math.abs(targetFov - camera.fov) > 0.01) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
+    if (Math.abs(targetFov - camera.fov) <= 0.01) camera.fov = targetFov;
+    camera.updateProjectionMatrix();
+  }
 
   // Teardown Voxel Dünyası ve Döküntü Fiziği (kamera pozisyonu culling & shadow LOD için iletilir)
   voxelWorld.update(dt, camera ? camera.position : null);
@@ -894,13 +912,23 @@ function updateGame(dt) {
     handWeapons.setFirstPerson(firstPerson && !inCar && !handsFree);
     handWeapons.root.visible = firstPerson && !inCar && !handsFree && !(storyManager && storyManager.weaponsLocked) && !introActive;
   }
-  // Otomatik (sürgülü) kapıları açan hareketliler: oyuncu (ya da sürdüğü araç), yayalar ve trafik
+  // Otomatik (sürgülü) kapıları açan hareketliler: yalnız yakındaki (65m) oyuncu, yayalar ve trafik
   doorActors.length = 0;
   doorActors.push({ x: character.mesh.position.x, y: character.mesh.position.y, z: character.mesh.position.z });
-  for (const n of npcs.npcs) doorActors.push({ x: n.x, y: n.y, z: n.z, npc: true });
-  for (const c of cars.cars) if (c.state === 'drive') doorActors.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z });
-  voxelWorld.doors.update(dt, doorActors);
-  updateCrosshair();
+  const dCamX = camera.position.x, dCamZ = camera.position.z, dLimSq = 65 * 65;
+  for (let i = 0; i < npcs.npcs.length; i++) {
+    const n = npcs.npcs[i];
+    const dx = n.x - dCamX, dz = n.z - dCamZ;
+    if (dx * dx + dz * dz <= dLimSq) doorActors.push({ x: n.x, y: n.y, z: n.z, npc: true });
+  }
+  for (let i = 0; i < cars.cars.length; i++) {
+    const c = cars.cars[i];
+    if (c.state !== 'drive') continue;
+    const dx = c.pos.x - dCamX, dz = c.pos.z - dCamZ;
+    if (dx * dx + dz * dz <= dLimSq) doorActors.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z });
+  }
+  voxelWorld.doors.update(dt, doorActors, camera.position);
+  if (rightHeld || ((_crosshairFrame++) % 3) === 0) updateCrosshair();
   updateFountains(dt);
   updateVitals(dt);
   updateWaves(dt);
@@ -1142,6 +1170,18 @@ function startIntro() {
     if (mapExpBtn) mapExpBtn.onclick = () => startMapByIndex(1);
     if (mapShowBtn) mapShowBtn.onclick = () => startMapByIndex(2);
 
+    window.__perfStats = () => ({
+      calls: window._lastDrawCalls ?? renderer?.info?.render?.calls ?? -1,
+      triangles: window._lastTriangles ?? renderer?.info?.render?.triangles ?? -1,
+      geometries: renderer?.info?.memory?.geometries ?? -1,
+      doorsTotal: voxelWorld?.doors?.doors?.length ?? 0,
+      doorsVisible: (voxelWorld?.doors?.doors || []).filter(d => d.root?.visible).length,
+      decorTotal: voxelWorld?.decor?.length ?? 0,
+      decorVisible: (voxelWorld?.decor || []).filter(d => d && d.visible).length,
+      chunksTotal: voxelWorld?.chunkMeshes?.length ?? 0,
+      chunksVisible: (voxelWorld?.chunkMeshes || []).filter(c => c.visible).length,
+      npcs: npcs?.npcs?.length ?? 0
+    });
     window.__startCity = () => startMapByIndex(0);
     window.__startStory = () => startMapByIndex(3);
     window.__startWar = () => startMapByIndex(4);
@@ -2676,6 +2716,18 @@ function setupEventListeners() {
     };
   }
   if (typeof window.__startExperiment !== 'function') {
+    window.__perfStats = () => ({
+      calls: window._lastDrawCalls ?? renderer?.info?.render?.calls ?? -1,
+      triangles: window._lastTriangles ?? renderer?.info?.render?.triangles ?? -1,
+      geometries: renderer?.info?.memory?.geometries ?? -1,
+      doorsTotal: voxelWorld?.doors?.doors?.length ?? 0,
+      doorsVisible: (voxelWorld?.doors?.doors || []).filter(d => d.root?.visible).length,
+      decorTotal: voxelWorld?.decor?.length ?? 0,
+      decorVisible: (voxelWorld?.decor || []).filter(d => d && d.visible).length,
+      chunksTotal: voxelWorld?.chunkMeshes?.length ?? 0,
+      chunksVisible: (voxelWorld?.chunkMeshes || []).filter(c => c.visible).length,
+      npcs: npcs?.npcs?.length ?? 0
+    });
     window.__startCity = () => startMapByIndex(0);
     window.__startStory = () => startMapByIndex(3);
     window.__startWar = () => startMapByIndex(4);

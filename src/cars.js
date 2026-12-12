@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
 import { VOXEL_SIZE } from './config.js';
-import { TYPES, SPAWN_WEIGHTS, ZONE_NAMES, buildCar, glassMat, zoneOfLocal, randomLivery } from './carmodels.js';
+import { TYPES, SPAWN_WEIGHTS, ZONE_NAMES, buildCar, glassMat, beamMat, zoneOfLocal, randomLivery } from './carmodels.js';
 import { graphRoads, ringNodes, ROUNDABOUTS } from './cityplan.js';
 import { WORLD_BOUNDS } from './character.js';
 const BRIDGE_Y = 1.0; // yükseltilmiş köprü tabliyesi üst yüzü (1.0 m)
@@ -424,6 +424,7 @@ export class CarManager {
   _shatter(car, name) {
     const z = car.zones[name];
     z.state = 'shattered'; z.hp = 0;
+    for (const m of z.iron) if (!m.userData.broken) m.visible = true;
     let cx = 0, cy = 0, cz = 0, n = 0;
     for (const m of z.parts) {
       if (!m.visible) continue;
@@ -521,9 +522,10 @@ export class CarManager {
       const car = this.cars[i];
       if (car === this.driven) continue;
 
-      // Mesafe denetimi: 140m'den uzaktaki araçların render'ını kapat; 22m dışında kabin detayını gizle, 42m dışında gölgeyi kapat
+      // Mesafe denetimi: görüş mesafesine bağlı uzak araçların render'ını kapat; 16m dışında kabin detayını gizle, 42m dışında gölgeyi kapat
+      const carCull = Math.min(115, Math.max(58, (this.vw?.streamDist || 80) * 0.80));
       const distFromPlayer = Math.hypot(car.pos.x - this.player.x, car.pos.z - this.player.z);
-      if (distFromPlayer > 140) {
+      if (distFromPlayer > carCull) {
         if (car.g.visible) car.g.visible = false;
         // Oyuncudan çok uzaklaşan sürüşteki araçları sessizce oyuncu çevresine yeniden doğur (akıcı GTA tipi trafik)
         if (distFromPlayer > 165 && car.state === 'drive' && !car.permanent && !car.gasAI && Math.random() < 0.08) {
@@ -538,8 +540,25 @@ export class CarManager {
         if (!car.g.visible) car.g.visible = true;
         const ud = car.g.userData;
         if (ud && ud.interior) {
-          const wantIn = distFromPlayer <= 22;
+          const wantIn = distFromPlayer <= 16;
           if (ud.interior.visible !== wantIn) ud.interior.visible = wantIn;
+        }
+        if (ud) {
+          if (ud.beamMesh) {
+            const wantBeam = beamMat.opacity > 0.01 && !car.dead && !car._lightsBroken && car.state === 'drive';
+            if (ud.beamMesh.visible !== wantBeam) ud.beamMesh.visible = wantBeam;
+          }
+          if (ud.trunkWell) {
+            const wantWell = car.trunkAngle > 0.02 || !!ud.trunkOpen;
+            if (ud.trunkWell.visible !== wantWell) ud.trunkWell.visible = wantWell;
+          }
+          if (ud.personGroups && car.state === 'drive') {
+            const wantPer = distFromPlayer <= 26;
+            for (let pi = 0; pi < ud.personGroups.length; pi++) {
+              const pg = ud.personGroups[pi];
+              if (pg.visible !== wantPer) pg.visible = wantPer;
+            }
+          }
         }
         const wantShadow = distFromPlayer <= 42;
         if (car._shadowOn !== wantShadow) {
@@ -696,7 +715,11 @@ export class CarManager {
     car.g.rotation.y = yaw - (car === this.driven ? (car.driftSlip || 0) * 0.72 : 0);
     car.g.rotation.z = car.pitch + (car.tilt || 0);
     const ud = car.g.userData;
-    if (ud && ud.interior && car === this.driven && !ud.interior.visible) ud.interior.visible = true;
+    if (ud && car === this.driven) {
+      if (ud.interior && !ud.interior.visible) ud.interior.visible = true;
+      if (ud.beamMesh) ud.beamMesh.visible = beamMat.opacity > 0.01 && !car._lightsBroken;
+      if (ud.trunkWell) ud.trunkWell.visible = car.trunkAngle > 0.02 || !!ud.trunkOpen;
+    }
     this._stepTrunk(car, dt || 0.016, airborne, landed);
     if (ud && dt > 0) {
       if (ud.wheelPivots) {

@@ -961,6 +961,8 @@ export class GraphicsSettings {
     if (!this.bloomActive || !this.composer) return false;
     try {
       this.composer.render();
+      const r = this.ctx.renderer?.info?.render;
+      if (r) { window._lastDrawCalls = r.calls; window._lastTriangles = r.triangles; }
       return true;
     } catch (e) {
       console.warn('Bloom çizim hatası, kapatıldı:', e);
@@ -1069,7 +1071,10 @@ export class GraphicsSettings {
       if (this.state.showFps) { this.fpsBadgeEl.textContent = txt; this.fpsBadgeEl.style.color = col; }
       if (this.isOpen) {
         const pf = this.panelEl.querySelector('#cpm-panel-fps');
-        if (pf) { pf.textContent = txt; pf.style.color = col; }
+        if (pf) {
+          pf.textContent = txt;
+          pf.style.color = col;
+        }
       }
     }
   }

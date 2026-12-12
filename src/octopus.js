@@ -567,7 +567,8 @@ export class OctopusSystem {
   _resetTentacle() {
     if (this.grabbedProp) {
       this.grabbedProp.held = false;
-      this.grabbedProp.sleep = false;
+      if (this.voxelWorld?.props?.wakeProp) this.voxelWorld.props.wakeProp(this.grabbedProp);
+      else this.grabbedProp.sleep = false;
       this.grabbedProp.vel.set(0, 0, 0);
       this.grabbedProp.wx = 0; this.grabbedProp.wz = 0; this.grabbedProp.spin = 0;
       this.grabbedProp.pitch = 0; this.grabbedProp.roll = 0;

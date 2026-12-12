@@ -140,17 +140,15 @@ export class PointLightPool {
   }
 
   update(dt, camPos) {
-    // Periyodik bakım: koparılan ışıkları listeden çıkar, gruba sonradan eklenmiş ışıkları yakala
+    // Periyodik bakım: koparılan ışıkları listeden çıkar (PointLight eklemeleri prototype.add üzerinden zaten yakalanır)
     this._pruneT += dt;
     if (this._pruneT > 2) {
       this._pruneT = 0;
       for (const n of this.sources) if (!this._attached(n)) this.sources.delete(n);
     }
     this._rescanT += dt;
-    if (this._rescanT > 4.0) {
-      this._rescanT = 0;
-      this.rescan();
-    }
+    if (this._rescanT < 0.05) return;
+    this._rescanT = 0;
 
     const k = this.proxies.length;
     if (k === 0 || !camPos) return;

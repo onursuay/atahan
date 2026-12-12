@@ -16,13 +16,22 @@ const DRAG_GAIN = 0.012;          // fare pikseli → metre
 const DOOR_HP = 14;               // tabanca 3 mermi ≈ 5 atışta kırar; patlama bir vuruşta
 const REACH = 3.8;                // sağ tıkla kapıyı tutma menzili (m)
 
+const CELL = 16;
+
 export class DoorSystem {
   constructor(scene, voxelWorld) {
     this.scene = scene; this.vw = voxelWorld;
     this.doors = [];
+    this.slidingDoors = [];
+    this.movingHinged = new Set();
+    this._grid = new Map();
+    this._qStamp = 1;
+    this._qOut = [];
+    this._cullT = 0;
+    this._boxCache = new Map();
     this.group = new THREE.Group();
+    this.group.matrixAutoUpdate = false;
     scene.add(this.group);
-    this.drag = null;             // { door, s, lastT } — sağ tıkla tutulan kapı
     this.woodMat = new THREE.MeshLambertMaterial({ color: 0x8a5a2b });
     this.darkMat = new THREE.MeshLambertMaterial({ color: 0x2b2118 });
     this.insetMat = new THREE.MeshLambertMaterial({ color: 0x6b4423 });   // kapı panelleri: kapıdan biraz koyu ahşap
@@ -32,9 +41,69 @@ export class DoorSystem {
     this.goldMat = new THREE.MeshLambertMaterial({ color: 0xd4a017 });
   }
 
+  _boxGeo(w, h, d) {
+    const k = `${w.toFixed(3)}_${h.toFixed(3)}_${d.toFixed(3)}`;
+    let g = this._boxCache.get(k);
+    if (!g) { g = new THREE.BoxGeometry(w, h, d); this._boxCache.set(k, g); }
+    return g;
+  }
+
+  _register(d) {
+    const isSV = d.kind === 'sliding' || d.kind === 'vault';
+    const bx = isSV ? d.sx : d.hx;
+    const bz = isSV ? d.sz : d.hz;
+    d._cx = bx + d.ax * d.width * 0.5;
+    d._cz = bz + d.az * d.width * 0.5;
+    d._qStamp = 0;
+    d.root.traverse(m => {
+      if (m.isMesh) m.castShadow = false;
+      m.matrixAutoUpdate = false;
+      m.updateMatrix();
+    });
+    this._pose(d);
+    this.doors.push(d);
+    if (d.kind === 'sliding') this.slidingDoors.push(d);
+    const pad = d.width + 1.2;
+    const gx0 = Math.floor((d._cx - pad) / CELL), gx1 = Math.floor((d._cx + pad) / CELL);
+    const gz0 = Math.floor((d._cz - pad) / CELL), gz1 = Math.floor((d._cz + pad) / CELL);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const key = `${gx},${gz}`;
+        let arr = this._grid.get(key);
+        if (!arr) { arr = []; this._grid.set(key, arr); }
+        arr.push(d);
+      }
+    }
+    return d;
+  }
+
+  _queryRect(x0, z0, x1, z1) {
+    const st = ++this._qStamp;
+    const out = this._qOut;
+    out.length = 0;
+    const gx0 = Math.floor(x0 / CELL), gx1 = Math.floor(x1 / CELL);
+    const gz0 = Math.floor(z0 / CELL), gz1 = Math.floor(z1 / CELL);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const arr = this._grid.get(`${gx},${gz}`);
+        if (!arr) continue;
+        for (let i = 0; i < arr.length; i++) {
+          const d = arr[i];
+          if (d._qStamp === st || d.broken) continue;
+          d._qStamp = st;
+          out.push(d);
+        }
+      }
+    }
+    return out;
+  }
+
   clear() {
     this.doors.forEach(d => { this.group.remove(d.root); });
     this.doors = [];
+    this.slidingDoors = [];
+    this.movingHinged.clear();
+    this._grid.clear();
     this.drag = null;
   }
 
@@ -47,34 +116,31 @@ export class DoorSystem {
     const iMat = insetColor ? new THREE.MeshLambertMaterial({ color: insetColor }) : (color ? new THREE.MeshLambertMaterial({ color: new THREE.Color(color).multiplyScalar(0.86) }) : this.insetMat);
     const hMat = handleColor ? new THREE.MeshLambertMaterial({ color: handleColor }) : (cabinet ? this.frameMat : this.darkMat);
 
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(width, height, th), pMat);
+    const panel = new THREE.Mesh(this._boxGeo(width, height, th), pMat);
     panel.position.set(width / 2, height / 2, 0);
-    panel.castShadow = true;
     const hw = cabinet ? Math.min(0.05, width * 0.12) : 0.14;
     const hh = cabinet ? Math.min(0.18, height * 0.28) : 0.06;
     const hd = cabinet ? th + 0.06 : 0.22;
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(hw, hh, hd), hMat);
+    const handle = new THREE.Mesh(this._boxGeo(hw, hh, hd), hMat);
     const hOff = cabinet ? Math.min(0.11, width * 0.2) : Math.min(0.25, width * 0.25);
     handle.position.set( Math.max(0.06, width - hOff), height * (cabinet ? 0.5 : 0.45), 0);
     root.add(panel, handle);
     // kapı üzerine kasnak çizgileri (panel görünümü)
     if (!cabinet) {
       for (const f of [0.25, 0.75]) {
-        const inset = new THREE.Mesh(new THREE.BoxGeometry(width * 0.7, height * 0.32, th + 0.03), iMat);
+        const inset = new THREE.Mesh(this._boxGeo(width * 0.7, height * 0.32, th + 0.03), iMat);
         inset.position.set(width / 2, height * f, 0);
         root.add(inset);
       }
     } else {
-      const inset = new THREE.Mesh(new THREE.BoxGeometry(width * 0.78, height * 0.76, th + 0.016), iMat);
+      const inset = new THREE.Mesh(this._boxGeo(width * 0.78, height * 0.76, th + 0.016), iMat);
       inset.position.set(width / 2, height * 0.5, 0);
       root.add(inset);
     }
     root.position.set(hx, y, hz);
     this.group.add(root);
     const d = { kind: 'hinged', cabinet, autoClose: !!autoClose, locked: false, root, hx, hz, ax, az, width, height, y, thick: th, minAngle, maxAngle, color: color || 0x8a5a2b, angle: 0, vel: 0, hp: cabinet ? 8 : DOOR_HP, broken: false };
-    this._pose(d);
-    this.doors.push(d);
-    return d;
+    return this._register(d);
   }
 
   // Site bina girişi için tek kanatlı, normal insandan biraz uzun demir çerçeveli cam kapı
@@ -101,9 +167,7 @@ export class DoorSystem {
     root.position.set(hx, y, hz);
     this.group.add(root);
     const d = { kind: 'hinged', cabinet: false, autoClose: !!autoClose, locked: !!locked, root, hx, hz, ax, az, width, height, y, thick: th, minAngle: -ANGLE_LIMIT, maxAngle: ANGLE_LIMIT, color: 0x334155, angle: 0, vel: 0, hp: DOOR_HP * 1.4, broken: false };
-    this._pose(d);
-    this.doors.push(d);
-    return d;
+    return this._register(d);
   }
 
   // Site daire kapısı: düz kahverengi gövde, tek kare kabartma çerçeve, kapı kolu ve daire numarası plakası (kilitli, kırılabilir)
@@ -114,15 +178,13 @@ export class DoorSystem {
     const frameMat = new THREE.MeshLambertMaterial({ color: 0x4b2918 });
     const handleMat = new THREE.MeshLambertMaterial({ color: 0xd4d4d8 });
 
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(width, height, th), bodyMat);
+    const panel = new THREE.Mesh(this._boxGeo(width, height, th), bodyMat);
     panel.position.set(width / 2, height / 2, 0);
-    panel.castShadow = true;
 
-    // Tek büyük kare çerçeve deseni (çift yüzlü)
     const sqW = width * 0.72, sqH = height * 0.68, bw = 0.055;
     const cy = height * 0.52;
     const mkBar = (w, h, x, yy) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, th + 0.02), frameMat);
+      const m = new THREE.Mesh(this._boxGeo(w, h, th + 0.02), frameMat);
       m.position.set(x, yy, 0);
       root.add(m);
     };
@@ -131,11 +193,10 @@ export class DoorSystem {
     mkBar(bw, sqH, width / 2 - sqW / 2, cy);
     mkBar(bw, sqH, width / 2 + sqW / 2, cy);
 
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, th + 0.10), handleMat);
+    const handle = new THREE.Mesh(this._boxGeo(0.16, 0.045, th + 0.10), handleMat);
     handle.position.set(width - 0.16, height * 0.46, 0);
     root.add(panel, handle);
 
-    // Daire numarası plakası (ör. NO: 12)
     if (typeof document !== 'undefined') {
       const cv = document.createElement('canvas');
       cv.width = 96; cv.height = 48;
@@ -158,9 +219,7 @@ export class DoorSystem {
     root.position.set(hx, y, hz);
     this.group.add(root);
     const d = { kind: 'hinged', cabinet: false, autoClose: false, locked: !!locked, root, hx, hz, ax, az, width, height, y, thick: th, minAngle: -ANGLE_LIMIT, maxAngle: ANGLE_LIMIT, color: 0x6b3e26, angle: 0, vel: 0, hp: DOOR_HP * 0.95, broken: false };
-    this._pose(d);
-    this.doors.push(d);
-    return d;
+    return this._register(d);
   }
 
   // Fırın kapağı: alt kenarından menteşeli, sağ tıkla aşağı doğru (0 -> 90°) açılır; ortası cam pencerelidir
@@ -191,9 +250,7 @@ export class DoorSystem {
     root.rotation.y = -Math.atan2(az, ax);
     this.group.add(root);
     const d = { kind: 'oven', root, pivot, hx, hz, sx: hx, sz: hz, ax, az, nx, nz, outZ, width, height, y, thick: th, angle: 0, vel: 0, maxAngle: 1.52, hp: 12, broken: false };
-    this._pose(d);
-    this.doors.push(d);
-    return d;
+    return this._register(d);
   }
 
   // Çekmece: sağ tıkla ileri-geri kayarak açılır, içindeki kaşık/çatal vb. eşyaları da beraberinde taşır
@@ -224,9 +281,7 @@ export class DoorSystem {
     root.rotation.y = -Math.atan2(az, ax);
     this.group.add(root);
     const d = { kind: 'drawer', root, hx, hz, sx: hx, sz: hz, ax, az, nx, nz, width, height, depth, y, thick: th, open: 0, maxOpen: depth * 0.78, vel: 0, color, hp: 9, broken: false };
-    this._pose(d);
-    this.doors.push(d);
-    return d;
+    return this._register(d);
   }
 
   // Sürgülü otomatik kapı: (sx,sz) kapı açıklığının başlangıcı; (ax,az) açıklık boyunca birim yön; iki kanat yarım genişlikte
@@ -265,9 +320,7 @@ export class DoorSystem {
     root.rotation.y = -Math.atan2(az, ax);
     this.group.add(root);
     const d = { kind: 'sliding', gate, root, a, b, sx, sz, ax, az, width, height, y, open: 0, target: 0, hold: 0, hp: DOOR_HP * (gate ? 6 : 1.5), broken: false, wasMoving: false };
-    this._pose(d);
-    this.doors.push(d);
-    return d;
+    return this._register(d);
   }
 
   // Market, Silahçı ve Kafe için çift kanatlı, ince camlı gerçekçi kapı (her iki kanat da normal kapı fiziğine sahiptir)
@@ -296,9 +349,7 @@ export class DoorSystem {
       root.position.set(hx, y, hz);
       this.group.add(root);
       const d = { kind: 'hinged', cabinet: false, autoClose: true, root, hx, hz, ax: lax, az: laz, width: halfW, height, y, thick: th + 0.02, minAngle: -ANGLE_LIMIT, maxAngle: ANGLE_LIMIT, color: 0xbae6fd, angle: 0, vel: 0, hp: DOOR_HP, broken: false };
-      this._pose(d);
-      this.doors.push(d);
-      return d;
+      return this._register(d);
     };
 
     const leftLeaf = makeLeaf(cx - ax * halfW, cz - az * halfW, ax, az);
@@ -388,8 +439,7 @@ export class DoorSystem {
     root.rotation.y = -Math.atan2(az, ax);
     this.group.add(root);
     const d = { kind: 'vault', root, sx, sz, ax, az, width, height, y, thick: th, hp: 100, maxHp: 100, broken: false };
-    this.doors.push(d);
-    return d;
+    return this._register(d);
   }
 
   // Kapı kanatlarının dünyadaki dikdörtgenleri: [başlangıç x, z, yön x, z, uzunluk, kalınlık]
@@ -419,19 +469,29 @@ export class DoorSystem {
   }
 
   _pose(d) {
+    if (d.kind === 'vault') {
+      d.root.updateMatrix();
+      d.root.updateMatrixWorld(true);
+      return;
+    }
     if (d.kind === 'hinged') {
       const c = Math.cos(d.angle), s = Math.sin(d.angle);
       const dx = d.ax * c + (-d.az) * s, dz = d.az * c + d.ax * s;
       d.root.rotation.y = -Math.atan2(dz, dx);
     } else if (d.kind === 'oven') {
       d.pivot.rotation.x = d.outZ * d.angle;
+      d.pivot.updateMatrix();
     } else if (d.kind === 'drawer') {
       d.root.position.set(d.hx + d.nx * d.open, d.y, d.hz + d.nz * d.open);
     } else {
       const half = d.width / 2, shift = d.open * half;
       d.a.position.set(half / 2 - shift, 0, 0.15);
       d.b.position.set(half + half / 2 + shift, 0, 0.15);
+      d.a.updateMatrix();
+      d.b.updateMatrix();
     }
+    d.root.updateMatrix();
+    d.root.updateMatrixWorld(true);
   }
 
   // Çekmece hareket ettiğinde içindeki eşyaları da birlikte kaydırır
@@ -473,8 +533,11 @@ export class DoorSystem {
   // Dairesel gövde (x,z,halfW), ayak yüksekliği feetY, boy bodyH kapıya giriyor mu?
   // closedGates: yayalar için araç kapıları açıkken de kapalı sayılır
   blocks(x, feetY, z, halfW, bodyH, closedGates = false) {
-    for (const d of this.doors) {
-      if (d.broken || d.kind === 'drawer' || !this._near(d, x, z, halfW)) continue;
+    const pad = halfW + 1.5;
+    const list = this._queryRect(x - pad, z - pad, x + pad, z + pad);
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i];
+      if (d.kind === 'drawer' || !this._near(d, x, z, halfW)) continue;
       const topY = d.kind === 'oven' ? d.y + d.height * Math.cos(d.angle) : d.y + d.height;
       if (feetY + bodyH < d.y || feetY > topY) continue;
       for (const r of this._rects(d, closedGates && d.gate)) if (this._rectDist(r, x, z) < halfW) return true;
@@ -484,8 +547,11 @@ export class DoorSystem {
 
   // Nokta bir kapının içinde mi? (araç köşe taraması). Kapıyı döndürür.
   doorAt(x, y, z, pad = 0.1) {
-    for (const d of this.doors) {
-      if (d.broken || !this._near(d, x, z, pad)) continue;
+    const qPad = pad + 1.5;
+    const list = this._queryRect(x - qPad, z - qPad, x + qPad, z + qPad);
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i];
+      if (!this._near(d, x, z, pad)) continue;
       if (y < d.y || y > d.y + d.height) continue;
       for (const r of this._rects(d)) if (this._rectDist(r, x, z) < pad + r[5] / 2) return d;
     }
@@ -494,7 +560,17 @@ export class DoorSystem {
 
   // Işın / parça: ilk vurulan kapıyı ve noktayı döndürür
   rayHit(origin, dir, maxDist) {
-    const near = this.doors.filter(d => !d.broken && this._near(d, origin.x + dir.x * maxDist / 2, origin.z + dir.z * maxDist / 2, maxDist / 2));
+    const x0 = Math.min(origin.x, origin.x + dir.x * maxDist) - 2;
+    const x1 = Math.max(origin.x, origin.x + dir.x * maxDist) + 2;
+    const z0 = Math.min(origin.z, origin.z + dir.z * maxDist) - 2;
+    const z1 = Math.max(origin.z, origin.z + dir.z * maxDist) + 2;
+    const cand = this._queryRect(x0, z0, x1, z1);
+    const mx = origin.x + dir.x * maxDist / 2, mz = origin.z + dir.z * maxDist / 2;
+    const near = [];
+    for (let i = 0; i < cand.length; i++) {
+      const d = cand[i];
+      if (this._near(d, mx, mz, maxDist / 2)) near.push(d);
+    }
     if (!near.length) return null;
     const p = new THREE.Vector3();
     for (let t = 0.16; t <= maxDist; t += 0.06) {
@@ -558,13 +634,16 @@ export class DoorSystem {
     }
     d.hp -= amt;
     if (d.hp <= 0) this.breakDoor(d);
-    else if (d.kind === 'hinged') d.vel += (Math.random() - 0.5) * 0.8;   // vurulan kapı titrer
+    else if (d.kind === 'hinged') { d.vel += (Math.random() - 0.5) * 0.8; this.movingHinged.add(d); }   // vurulan kapı titrer
     return true;
   }
 
   hitSphere(pt, r, amt, source = 'generic') {
-    for (const d of this.doors) {
-      if (d.broken || !this._near(d, pt.x, pt.z, r)) continue;
+    const pad = r + 2;
+    const list = this._queryRect(pt.x - pad, pt.z - pad, pt.x + pad, pt.z + pad);
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i];
+      if (!this._near(d, pt.x, pt.z, r)) continue;
       if (pt.y < d.y - r || pt.y > d.y + d.height + r) continue;
       for (const rc of this._rects(d)) {
         if (this._rectDist(rc, pt.x, pt.z) < r) {
@@ -577,10 +656,12 @@ export class DoorSystem {
 
   // Patlama: yakındaki kapılar kırılır (kasa kapısı sadece patlama/lazerle kırılır)
   explode(center, radius) {
-    for (const d of this.doors) {
-      if (d.broken) continue;
-      const cx = ((d.kind === 'sliding' || d.kind === 'vault') ? d.sx : d.hx) + d.ax * d.width / 2;
-      const cz = ((d.kind === 'sliding' || d.kind === 'vault') ? d.sz : d.hz) + d.az * d.width / 2;
+    const pad = radius + 4;
+    const list = this._queryRect(center.x - pad, center.z - pad, center.x + pad, center.z + pad);
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i];
+      const cx = d._cx;
+      const cz = d._cz;
       const dist = Math.hypot(cx - center.x, d.y + d.height / 2 - center.y, cz - center.z);
       const reach = radius + d.width / 2 + 1;
       if (dist < reach) {
@@ -696,60 +777,89 @@ export class DoorSystem {
     this._pose(d);
   }
 
-  endDrag() { this.drag = null; }
+  endDrag() {
+    if (this.drag?.door) this.movingHinged.add(this.drag.door);
+    this.drag = null;
+  }
 
   // ── Güncelleme ──
   // actors: [{x,y,z}] — otomatik kapıları açan oyuncu, yayalar ve araçlar
-  update(dt, actors) {
-    for (const d of this.doors) {
-      if (d.broken || d.kind === 'vault') continue;
-      if (d.kind === 'hinged' || d.kind === 'oven') {
-        if (d.kind === 'hinged' && d.locked) { d.angle = 0; d.vel = 0; continue; }
-        if (this.drag && this.drag.door === d) continue;                 // tutulurken fare belirler
-        if (d.kind === 'hinged' && d.autoClose && (Math.abs(d.angle) > 0.015 || Math.abs(d.vel) > 0.03)) {
-          d.vel += (-3.4 * d.angle - 2.6 * d.vel) * dt;
+  update(dt, actors, camPos = null) {
+    if (camPos) {
+      this._cullT += dt;
+      if (this._cullT >= 0.14) {
+        this._cullT = 0;
+        const cx = camPos.x, cz = camPos.z, maxSq = 40 * 40;
+        for (let i = 0; i < this.doors.length; i++) {
+          const d = this.doors[i];
+          if (d.broken) { d.root.visible = false; continue; }
+          const dx = d._cx - cx, dz = d._cz - cz;
+          const vis = (dx * dx + dz * dz) <= maxSq;
+          if (d.root.visible !== vis) d.root.visible = vis;
         }
-        if (Math.abs(d.vel) > 0.01 || (d.kind === 'hinged' && d.autoClose && Math.abs(d.angle) > 0.015)) {
-          const prev = d.angle;
-          d.vel *= Math.exp(-3.2 * dt);                                  // sürtünme: kapı durur
-          d.angle += d.vel * dt;
-          const lo = d.kind === 'oven' ? 0 : (d.minAngle ?? -ANGLE_LIMIT);
-          const hi = d.maxAngle ?? ANGLE_LIMIT;
-          if (d.angle < lo || d.angle > hi) {
-            d.angle = Math.max(lo, Math.min(hi, d.angle));
-            if (Math.abs(d.vel) > 1.2) sound.playDoorHit(Math.min(1, Math.abs(d.vel) / 4));
-            d.vel *= -0.25;
-          } else if (prev * d.angle <= 0 && prev !== 0 && Math.abs(d.vel) > 1.2) {
-            sound.playDoorHit(Math.min(1, Math.abs(d.vel) / 4));         // kapanma anında çarpar
-          }
-          if (d.autoClose && Math.abs(d.angle) < 0.025 && Math.abs(d.vel) < 0.06) {
-            d.angle = 0;
-            d.vel = 0;
-          } else if (Math.abs(d.vel) < 0.03 && !d.autoClose) {
-            d.vel = 0;
-          }
-          this._pose(d);
-        }
-      } else if (d.kind === 'sliding') {
-        const cx = d.sx + d.ax * d.width / 2, cz = d.sz + d.az * d.width / 2;
-        let near = false;
-        const reach = d.width * 0.5 + (d.gate ? 9 : 3.2);                // araç kapısı uzaktan açılır (araç hızlı gelir)
-        const reachSq = reach * reach;
-        for (const a of actors) {
-          if (d.gate && a.npc) continue;
-          if (Math.abs(a.y - d.y) >= 3.5) continue;
-          const dx = a.x - cx, dz = a.z - cz;
-          if (dx * dx + dz * dz < reachSq) { near = true; break; }
-        }
-        d.hold = near ? (d.gate ? 2.5 : 1.4) : Math.max(0, d.hold - dt);                  // yaklaşan yoksa 1.4 sn sonra kapanır
-        d.target = d.hold > 0 ? 1 : 0;
-        const prev = d.open;
-        d.open += Math.sign(d.target - d.open) * Math.min(Math.abs(d.target - d.open), dt * 1.3);
-        const moving = d.open !== prev;
-        if (moving && !d.wasMoving) sound.playDoorSlide();
-        d.wasMoving = moving;
-        if (moving) this._pose(d);
       }
+    }
+
+    for (const d of this.movingHinged) {
+      if (d.broken || d.kind === 'vault' || d.kind === 'sliding') { this.movingHinged.delete(d); continue; }
+      if (d.kind === 'hinged' && d.locked) { d.angle = 0; d.vel = 0; this.movingHinged.delete(d); continue; }
+      if (this.drag && this.drag.door === d) continue;                 // tutulurken fare belirler
+      if (d.kind === 'hinged' && d.autoClose && (Math.abs(d.angle) > 0.015 || Math.abs(d.vel) > 0.03)) {
+        d.vel += (-3.4 * d.angle - 2.6 * d.vel) * dt;
+      }
+      if (Math.abs(d.vel) > 0.01 || (d.kind === 'hinged' && d.autoClose && Math.abs(d.angle) > 0.015)) {
+        const prev = d.angle;
+        d.vel *= Math.exp(-3.2 * dt);                                  // sürtünme: kapı durur
+        d.angle += d.vel * dt;
+        const lo = d.kind === 'oven' ? 0 : (d.minAngle ?? -ANGLE_LIMIT);
+        const hi = d.maxAngle ?? ANGLE_LIMIT;
+        if (d.angle < lo || d.angle > hi) {
+          d.angle = Math.max(lo, Math.min(hi, d.angle));
+          if (Math.abs(d.vel) > 1.2) sound.playDoorHit(Math.min(1, Math.abs(d.vel) / 4));
+          d.vel *= -0.25;
+        } else if (prev * d.angle <= 0 && prev !== 0 && Math.abs(d.vel) > 1.2) {
+          sound.playDoorHit(Math.min(1, Math.abs(d.vel) / 4));         // kapanma anında çarpar
+        }
+        if (d.autoClose && Math.abs(d.angle) < 0.025 && Math.abs(d.vel) < 0.06) {
+          d.angle = 0;
+          d.vel = 0;
+          this.movingHinged.delete(d);
+        } else if (Math.abs(d.vel) < 0.03 && !d.autoClose) {
+          d.vel = 0;
+          this.movingHinged.delete(d);
+        }
+        this._pose(d);
+      } else {
+        this.movingHinged.delete(d);
+      }
+    }
+
+    for (let si = 0; si < this.slidingDoors.length; si++) {
+      const d = this.slidingDoors[si];
+      if (d.broken) continue;
+      const cx = d._cx, cz = d._cz;
+      if (camPos && d.open === 0 && d.hold === 0) {
+        const cdx = cx - camPos.x, cdz = cz - camPos.z;
+        if (cdx * cdx + cdz * cdz > 75 * 75) continue;
+      }
+      let near = false;
+      const reach = d.width * 0.5 + (d.gate ? 9 : 3.2);                // araç kapısı uzaktan açılır (araç hızlı gelir)
+      const reachSq = reach * reach;
+      for (let i = 0; i < actors.length; i++) {
+        const a = actors[i];
+        if (d.gate && a.npc) continue;
+        if (Math.abs(a.y - d.y) >= 3.5) continue;
+        const dx = a.x - cx, dz = a.z - cz;
+        if (dx * dx + dz * dz < reachSq) { near = true; break; }
+      }
+      d.hold = near ? (d.gate ? 2.5 : 1.4) : Math.max(0, d.hold - dt);                  // yaklaşan yoksa 1.4 sn sonra kapanır
+      d.target = d.hold > 0 ? 1 : 0;
+      const prev = d.open;
+      d.open += Math.sign(d.target - d.open) * Math.min(Math.abs(d.target - d.open), dt * 1.3);
+      const moving = d.open !== prev;
+      if (moving && !d.wasMoving) sound.playDoorSlide();
+      d.wasMoving = moving;
+      if (moving) this._pose(d);
     }
   }
 

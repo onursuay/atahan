@@ -1290,6 +1290,8 @@ export class CollapseSystem {
         if (!pr || pr.broken) continue;
         if (breakProps) {
           vw.props.breakProp(pr, contact || pr.pos);
+        } else if (vw.props.wakeProp) {
+          vw.props.wakeProp(pr);
         } else {
           pr.sleep = false;
         }
