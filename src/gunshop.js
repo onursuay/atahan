@@ -8,8 +8,10 @@ const WEAPONS_CATALOG = [
   { id: 'glock18',  name: '🔫 Glock-18 Otomatik',       price: 480,  slot: 5,  desc: 'Hızlı ateş modlu tabanca', upgrade: { reloadSpeedMult: 1.15 } },
   { id: 'mp5',      name: '🔫 MP5 Hafif Makineli',     price: 780,  slot: 7,  desc: 'Şehir içi seri atış silahı' },
   { id: 'shotgun',  name: '💥 M870 Taktik Pompalı',    price: 1150, slot: 6,  desc: 'Yakın mesafe ağır saçma gücü' },
+  { id: 'revolver', name: '🤠 Kovboy Tabancası (.44)',  price: 1850, slot: 22, desc: 'Altıpatlar kovboy tabancası — ağır kalibre ve güçlü etki' },
   { id: 'ak47',     name: '🔥 AK-47 Taarruz Tüfeği',   price: 1650, slot: 7,  desc: 'Güçlü tam otomatik tüfek' },
   { id: 'm4a1',     name: '🎯 M4A1 Taktik Karbina',    price: 2200, slot: 7,  desc: 'Dengeli yüksek isabetli karbina', upgrade: { magCapMult: 1.25 } },
+  { id: 'hunting',  name: '🦌 Avcı Tüfeği',             price: 2600, slot: 21, desc: 'Uzun namlulu ahşap dipçikli avcı tüfeği — yüksek delici güç' },
   { id: 'awp',      name: '🔭 AWP Keskin Nişancı',     price: 3100, slot: 8,  desc: 'Uzun menzil yüksek delici gücü' },
   { id: 'm249',     name: '⚙️ M249 Ağır Makineli',     price: 4400, slot: 1,  desc: 'Ağır baskı ateşi makineli' },
   { id: 'minigun',  name: '🌪️ M134 Minigun',           price: 6500, slot: 1,  desc: '6 namlulu döner makineli top' },
@@ -138,7 +140,7 @@ export class GunShopManager {
       this._robGuard = null;
       return false;
     }
-    const aggressiveWeapon = [1, 5, 6, 7, 8, 9, 17].includes(armedWeaponIdx);
+    const aggressiveWeapon = [1, 5, 6, 7, 8, 9, 17, 21, 22].includes(armedWeaponIdx);
     const threat = triedFire || (aggressiveWeapon && !this.isOpen());
     if (!threat) {
       this._robGuard = null;
@@ -400,6 +402,14 @@ function buildGunShopInterior(scene, decor, side) {
       addM(new THREE.BoxGeometry(0.70, 0.11, 0.08), wood, -0.25, -0.01, 0, 0, 0, 0, wg);
       addM(new THREE.BoxGeometry(0.85, 0.05, 0.05), steel, 0.32, 0.03, 0, 0, 0, 0, wg);
       addM(new THREE.BoxGeometry(0.30, 0.07, 0.07), wood, 0.18, -0.03, 0, 0, 0, 0, wg);
+    } else if (kind === 'hunting') {
+      addM(new THREE.BoxGeometry(0.95, 0.09, 0.07), wood, -0.15, -0.01, 0, 0, 0, 0, wg);
+      addM(new THREE.BoxGeometry(1.05, 0.04, 0.04), steel, 0.42, 0.03, 0, 0, 0, 0, wg);
+      addM(new THREE.BoxGeometry(0.36, 0.05, 0.05), dark, 0.04, 0.09, 0, 0, 0, 0, wg);
+    } else if (kind === 'revolver') {
+      addM(new THREE.BoxGeometry(0.45, 0.05, 0.05), steel, 0.15, 0.04, 0, 0, 0, 0, wg);
+      addM(new THREE.BoxGeometry(0.12, 0.10, 0.08), steel, -0.06, 0.03, 0, 0, 0, 0, wg);
+      addM(new THREE.BoxGeometry(0.10, 0.18, 0.06), wood, -0.14, -0.09, 0, 0, 0, -0.3, wg);
     } else {
       addM(new THREE.BoxGeometry(0.95, 0.14, 0.09), dark, 0, 0, 0, 0, 0, 0, wg);
       addM(new THREE.BoxGeometry(0.08, 0.22, 0.06), steel, 0.05, -0.15, 0, 0, 0, 0.1, wg);
@@ -408,9 +418,9 @@ function buildGunShopInterior(scene, decor, side) {
     g.add(wg);
   };
   const wallRows = [
-    [3.05, [['awp', -3.3], ['minigun', -1.1], ['plasma', 1.2], ['awp', 3.4]]],
+    [3.05, [['awp', -3.3], ['minigun', -1.1], ['plasma', 1.2], ['hunting', 3.4]]],
     [2.25, [['ak47', -3.3], ['m4', -1.1], ['ak47', 1.1], ['m4', 3.3]]],
-    [1.48, [['shotgun', -3.3], ['mp5', -1.1], ['shotgun', 1.1], ['mp5', 3.3]]]
+    [1.48, [['shotgun', -3.3], ['revolver', -1.1], ['shotgun', 1.1], ['mp5', 3.3]]]
   ];
   for (const [ry, items] of wallRows) {
     for (const [k, rx] of items) mkWallGun(k, rx, ry);

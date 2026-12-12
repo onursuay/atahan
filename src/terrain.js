@@ -14,14 +14,14 @@ export const GROUND_Y = 0.5;               // üst katmanın üst yüzü
 export const TOP_LAYER_THICKNESS = 0.5;
 export const BEDROCK_Y = GROUND_Y - TOP_LAYER_THICKNESS; // alt katmanın üst yüzü (çukur tabanı)
 
-const CELL = VOXEL_SIZE;  // hücre boyutu = voxel boyutu
-const PX_PER_M = 1 / CELL;  // üst katman dokusunun çözünürlüğü: hücre başına 1 piksel (hücreler zaten düz renklidir; büyük dünya için bellek ucuz)
 const DEPTH_BELOW = -2.5; // kıyıda görünen yan yüzeylerin alt sınırı
 
 export class Terrain {
   constructor(scene, physicsWorld) {
     this.scene = scene;
     this.physicsWorld = physicsWorld;
+    this.cell = VOXEL_SIZE;
+    this.pxPerM = 1 / VOXEL_SIZE;
     this.rects = [];      // { x0, z0, x1, z1, mat }
     this.objects = [];
     this.bodies = [];
@@ -88,6 +88,7 @@ export class Terrain {
   cellIndex(x, z) {
     const b = this.bounds;
     if (!b) return -1;
+    const CELL = this.cell;
     const c = Math.floor((x - b.minX) / CELL);
     const r = Math.floor((z - b.minZ) / CELL);
     if (c < 0 || r < 0 || c >= b.cols || r >= b.rows) return -1;
@@ -96,6 +97,7 @@ export class Terrain {
 
   cellCenter(idx) {
     const b = this.bounds;
+    const CELL = this.cell;
     const c = idx % b.cols, r = Math.floor(idx / b.cols);
     return { x: b.minX + (c + 0.5) * CELL, z: b.minZ + (r + 0.5) * CELL };
   }
@@ -108,7 +110,7 @@ export class Terrain {
   _h(i) {
     if (!this.hq) return 0;
     if (this.rampMask && this.rampMask[i] === 1) { const c = this.cellCenter(i); return this.rampProfile(c.x, c.z); }
-    return this.hq[i] * CELL;
+    return this.hq[i] * this.cell;
   }
   // Nokta sorgusu: rampada tam x'e göre (hücre içinde de pürüzsüz)
   _hAt(i, x, z) {
@@ -125,6 +127,7 @@ export class Terrain {
   // Alt katman (taban kayası) her kara hücresinde katıdır; üst katman yalnız sağlam hücrelerde.
   solidAt(x, feet, z, halfW) {
     if (!this.land) return false;
+    const CELL = this.cell;
     // Not: Eski metro tüneli için zeminde açılan görünmez boşluk kaldırıldı (metro sistemi oyundan çıkarılmıştı).
     // O boşluk yüzünden şehirde ev/başlangıç noktasının altındaki zemin "delikti" ve oyuncu yerin altına düşebiliyordu.
     const b = this.bounds;
@@ -162,6 +165,7 @@ export class Terrain {
   _overlaps(mask, x, z, halfW) {
     if (!mask) return false;
     const b = this.bounds;
+    const CELL = this.cell;
     const c0 = Math.floor((x - halfW - b.minX) / CELL);
     const c1 = Math.floor((x + halfW - 1e-4 - b.minX) / CELL);
     const r0 = Math.floor((z - halfW - b.minZ) / CELL);
@@ -186,6 +190,7 @@ export class Terrain {
   breakInSphere(center, radius, jagged = 0.25) {
     if (!this.top) return [];
     const b = this.bounds;
+    const CELL = this.cell;
     const rXZ = radius;
     const c0 = Math.max(0, Math.floor((center.x - rXZ - b.minX) / CELL));
     const c1 = Math.min(b.cols - 1, Math.floor((center.x + rXZ - b.minX) / CELL));
@@ -222,6 +227,7 @@ export class Terrain {
   }
 
   _breakCell(idx) {
+    const CELL = this.cell, PX_PER_M = this.pxPerM;
     this.top[idx] = 0;
     // Dokudan sil: altından taban kayası görünür
     const b = this.bounds;
@@ -252,9 +258,19 @@ export class Terrain {
     });
     minX = Math.floor(minX) - 1 - VOXEL_SIZE / 2; minZ = Math.floor(minZ) - 1 - VOXEL_SIZE / 2;
     maxX = Math.ceil(maxX) + 1;          maxZ = Math.ceil(maxZ) + 1;
+    const rawCols = Math.ceil((maxX - minX) / VOXEL_SIZE);
+    const rawRows = Math.ceil((maxZ - minZ) / VOXEL_SIZE);
+    if (rawCols * rawRows > 7500000) {
+      this.cell = 1.0;
+      this.pxPerM = 1.0;
+    } else {
+      this.cell = VOXEL_SIZE;
+      this.pxPerM = 1 / VOXEL_SIZE;
+    }
+    const CELL = this.cell, PX_PER_M = this.pxPerM;
     const cols = Math.ceil((maxX - minX) / CELL);
     const rows = Math.ceil((maxZ - minZ) / CELL);
-    this.bounds = { minX, minZ, maxX: minX + cols * CELL, maxZ: minZ + rows * CELL, cols, rows };
+    this.bounds = { minX, minZ, maxX: minX + cols * CELL, maxZ: minZ + rows * CELL, cols, rows, cell: CELL };
 
     this.land = new Uint8Array(cols * rows);
     this.top = new Uint8Array(cols * rows);
@@ -302,7 +318,7 @@ export class Terrain {
     });
     // Boyayıcılar (kıvrımlı yol, kumsal...): hücre hücre
     const api = {
-      minX, minZ, cols, rows,
+      minX, minZ, cols, rows, cell: CELL,
       idx: (x, z) => { const c = Math.floor((x - minX) / CELL), r = Math.floor((z - minZ) / CELL); return c < 0 || r < 0 || c >= cols || r >= rows ? -1 : r * cols + c; },
       set: (x, z, mat, mark = 0) => { const i = api.idx(x, z); if (i < 0) return; this.land[i] = 1; this.top[i] = 1; this.matIdx[i] = matId(mat); this.mark[i] = mark; },
       setIdx: (i, mat, mark = 0) => { this.land[i] = 1; this.top[i] = 1; this.matIdx[i] = matId(mat); this.mark[i] = mark; },
@@ -408,6 +424,7 @@ export class Terrain {
   // Üst katman yüzeyi: aynı yükseklikteki ardışık hücreler tek dörtgen (tepelerde basamaklı)
   _buildTopMesh(tex) {
     const b = this.bounds;
+    const CELL = this.cell;
     const planeW = b.cols * CELL, planeH = b.rows * CELL;
     const pos = [], uv = [], idx = [];
     let v = 0;
@@ -529,22 +546,26 @@ export class Terrain {
     if (this._topMesh && this._topMesh.material) {
       const m = this._topMesh.material;
       if (pbr) {
-        m.roughness = wet ? 0.22 : 0.68;
-        m.metalness = wet ? 0.28 : 0.08;
+        m.roughness = wet ? 0.44 : 0.88;
+        m.metalness = wet ? 0.08 : 0.0;
+        m.envMapIntensity = wet ? 0.45 : 0.18;
       } else {
         m.roughness = 0.96;
         m.metalness = 0.0;
+        m.envMapIntensity = 0.12;
       }
       m.needsUpdate = true;
     }
     if (this._bedrockMesh && this._bedrockMesh.material) {
-      this._bedrockMesh.material.roughness = pbr ? 0.80 : 0.96;
-      this._bedrockMesh.material.metalness = pbr ? 0.05 : 0.0;
+      this._bedrockMesh.material.roughness = pbr ? 0.88 : 0.96;
+      this._bedrockMesh.material.metalness = 0.0;
+      this._bedrockMesh.material.envMapIntensity = 0.15;
       this._bedrockMesh.material.needsUpdate = true;
     }
     if (this._sidesMesh && this._sidesMesh.material) {
-      this._sidesMesh.material.roughness = pbr ? 0.78 : 0.96;
-      this._sidesMesh.material.metalness = pbr ? 0.05 : 0.0;
+      this._sidesMesh.material.roughness = pbr ? 0.85 : 0.96;
+      this._sidesMesh.material.metalness = 0.0;
+      this._sidesMesh.material.envMapIntensity = 0.15;
       this._sidesMesh.material.needsUpdate = true;
     }
   }
@@ -552,6 +573,7 @@ export class Terrain {
   // Taban kayası yüzeyi: çukur kırılınca görünen koyu, çatlaklı taş (üst katmandan belirgin biçimde farklı)
   _buildBedrock() {
     const b = this.bounds;
+    const CELL = this.cell;
     const tile = document.createElement('canvas');
     tile.width = tile.height = 32;
     const t = tile.getContext('2d');
@@ -607,6 +629,7 @@ export class Terrain {
   // Kıyıdaki yan yüzeyler: üst kısım (üst katman) malzeme renginde, alt kısım taban kayası renginde
   _buildSides() {
     const b = this.bounds;
+    const CELL = this.cell;
     const pos = [], col = [], idx = [];
     let v = 0;
     const stone = new THREE.Color(0x3f3a36), sideColors = [];

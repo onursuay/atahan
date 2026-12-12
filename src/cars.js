@@ -534,7 +534,7 @@ export class CarManager {
   // refY: aracın şu anki yüksekliği. Üst geçit alanında iki yol vardır: tabliye (5.0 m) ve altındaki zemin/otoyol.
   // Araç hangisine daha yakınsa onun üstündedir (alttaki otoyoldan geçen araç tabliyeye çıkmaz).
   _roadY(x, z, refY = null) {
-    if (Math.abs(z) < 4.5 && x > -9.2 && x < 193.7) return BRIDGE_Y;
+    if ((Math.abs(z) < 4.5 || Math.abs(z + 760 * 0.75) < 4.5 || Math.abs(z - 760 * 0.75) < 4.5) && x > -9.2 && x < 193.7) return BRIDGE_Y;
     const ground = this.vw.terrain.heightAt(x, z);   // rampalarda basamaksız (sürekli) yükseklik
     let best = ground;
     if (Math.abs(z) < 4.9 && x > 286 * U - 0.5 && x < 325 * U) {   // tabliye (voxel); ramp ucu zaten 5.0
@@ -573,6 +573,29 @@ export class CarManager {
     car.g.position.copy(car.pos);
     car.g.rotation.y = yaw;
     car.g.rotation.z = car.pitch + (car.tilt || 0);
+    const ud = car.g.userData;
+    if (ud && dt > 0) {
+      if (ud.wheelPivots) {
+        const dRot = ((car.speed || 0) * Math.min(dt, 0.05)) / (ud.wr || 0.34);
+        for (let wi = 0; wi < ud.wheelPivots.length; wi++) {
+          ud.wheelPivots[wi].rotation.z -= dRot;
+        }
+      }
+      if (ud.frontSteerPivots) {
+        const targetSteer = car === this.driven ? (car._steerAngle || 0) : 0;
+        for (let wi = 0; wi < ud.frontSteerPivots.length; wi++) {
+          ud.frontSteerPivots[wi].rotation.y += (targetSteer - ud.frontSteerPivots[wi].rotation.y) * Math.min(1, dt * 12);
+        }
+      }
+      if (ud.brakeLightMat) {
+        const brk = car === this.driven ? !!car._braking : (car.atSignal || Math.abs(car.speed || 0) < 0.3);
+        ud.brakeLightMat.emissiveIntensity = brk ? 2.4 : 0.45;
+      }
+      if (ud.reverseLightMat) {
+        const rev = car === this.driven && !!car._reversing;
+        ud.reverseLightMat.emissiveIntensity = rev ? 2.2 : 0.0;
+      }
+    }
   }
 
   // Önündeki yolda başka araç varsa (araya girene de) durur; uzun bekleyen araç bir süre kontrolü bırakır
@@ -929,6 +952,9 @@ export class CarManager {
     // Yaya ezme
     if (Math.abs(car.speed) > 4 && this.vw.npcs) this.vw.npcs.hitSphere(car.pos.clone().addScaledVector(car.fwd, half * dir), 1.1);
 
+    car._steerAngle = ((input.left ? 1 : 0) - (input.right ? 1 : 0)) * 0.42;
+    car._braking = !!input.jump || (input.backward && car.speed > 0.3) || (input.forward && car.speed < -0.3) || Math.abs(car.speed) < 0.25;
+    car._reversing = car.speed < -0.25 || (!!input.backward && car.speed <= 0.1);
     this._place(car, dt, -car.heading);
     this.player.copy(car.pos);
   }

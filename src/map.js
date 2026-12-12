@@ -8,6 +8,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { WORLD_BOUNDS } from './character.js';
+import { graphRoads, ROUNDABOUTS, U } from './cityplan.js';
 
 export class MapSystem {
   constructor() {
@@ -16,6 +17,11 @@ export class MapSystem {
     this.playerZ = 0;
     this.playerYaw = 0;
     this.pulse = 0;
+    this.phoneSystem = null;
+    this.voxelWorld = null;
+    this.hoveredPoi = null;
+    this.customPin = null;
+    this._renderedPois = [];
 
     // Dünya sınırları ve Görünmez Okyanus Duvarı
     this.worldBounds = {
@@ -34,6 +40,7 @@ export class MapSystem {
 
     this.activeWaypoint = null;
     this.gpsPath = null; // [{x, z}, ...] Telefondan "Konum Bildir" ile çizilen kırmızı yol güzergahı
+    this.gangTargets = []; // Çete sniper görevi aktif hedefleri
 
     this._createDOM();
     this._bindEvents();
@@ -70,12 +77,13 @@ export class MapSystem {
             <button class="largemap-btn" id="lmap-zoom-out" title="Uzaklaş">➖ UZAKLAŞ</button>
             <button class="largemap-btn" id="lmap-find-player" title="Oyuncuya Odakla">🎯 BENİ BUL</button>
             <button class="largemap-btn" id="lmap-reset-view" title="Tüm Şehre Odakla">🌐 TÜM ŞEHİR</button>
+            <button class="largemap-btn" id="lmap-clear-route" title="Aktif Rotayı Temizle">❌ ROTAYI TEMİZLE</button>
             <button class="largemap-close" id="largemap-close-btn" title="Kapat (ESC / M)">✖ KAPAT</button>
           </div>
         </div>
         <div class="largemap-canvas-container">
           <canvas id="largemap-canvas" width="1000" height="700"></canvas>
-          <div class="largemap-drag-hint">🖱️ Haritayı kaydırmak için sürükleyin • Yakınlaşmak için tekerleği çevirin</div>
+          <div class="largemap-drag-hint">🖱️ Sürükle: Gez • Tekerlek: Yakınlaş • Sembole/Noktaya Tıkla: Navigasyon Rotası Çiz</div>
         </div>
         <div class="largemap-footer">
           <div class="largemap-location" id="largemap-loc-text">📍 Konum: Şehir Merkezi | X: 0, Z: 0</div>
@@ -348,39 +356,65 @@ export class MapSystem {
     // Kontrol Butonları
     document.getElementById('lmap-zoom-in').addEventListener('click', (e) => {
       e.stopPropagation();
-      this.largeZoom = Math.min(3.5, this.largeZoom * 1.35);
+      this.largeZoom = Math.min(22.0, this.largeZoom * 1.4);
       this._drawLarge();
     });
 
     document.getElementById('lmap-zoom-out').addEventListener('click', (e) => {
       e.stopPropagation();
-      this.largeZoom = Math.max(0.65, this.largeZoom / 1.35);
+      this.largeZoom = Math.max(0.45, this.largeZoom / 1.4);
       this._drawLarge();
     });
 
     document.getElementById('lmap-find-player').addEventListener('click', (e) => {
       e.stopPropagation();
       this.largePan = { x: this.playerX, z: this.playerZ };
-      this.largeZoom = 2.0;
+      this.largeZoom = 3.2;
       this._drawLarge();
     });
 
     document.getElementById('lmap-reset-view').addEventListener('click', (e) => {
       e.stopPropagation();
-      this.largePan = { x: -120, z: 0 };
+      this.largePan = { x: 140, z: 0 };
       this.largeZoom = 1.0;
       this._drawLarge();
     });
 
-    // Fare tekerleğiyle yakınlaşma
+    document.getElementById('lmap-clear-route')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.customPin = null;
+      this.phoneSystem?.clearGps?.();
+      this._drawLarge();
+    });
+
+    const getCanvasXY = (e) => {
+      const r = this.largeCanvas.getBoundingClientRect();
+      return [
+        (e.clientX - r.left) * (this.largeCanvas.width / r.width),
+        (e.clientY - r.top) * (this.largeCanvas.height / r.height),
+      ];
+    };
+    const pixelToWorld = (px, pz) => {
+      const w = this.largeCanvas.width, h = this.largeCanvas.height;
+      const baseSpan = Math.max(this.worldBounds.maxX - this.worldBounds.minX, this.worldBounds.maxZ - this.worldBounds.minZ);
+      const ppm = (Math.min(w, h) / baseSpan) * this.largeZoom;
+      return [this.largePan.x + (px - w / 2) / ppm, this.largePan.z + (pz - h / 2) / ppm];
+    };
+
+    // Fare tekerleğiyle imlece odaklanarak yakınlaşma (22× kadar)
     this.largeCanvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      const zoomFactor = e.deltaY < 0 ? 1.15 : 0.87;
-      this.largeZoom = Math.max(0.65, Math.min(3.5, this.largeZoom * zoomFactor));
+      const [mx, my] = getCanvasXY(e);
+      const [wxBefore, wzBefore] = pixelToWorld(mx, my);
+      const zoomFactor = e.deltaY < 0 ? 1.22 : 0.82;
+      this.largeZoom = Math.max(0.45, Math.min(22.0, this.largeZoom * zoomFactor));
+      const [wxAfter, wzAfter] = pixelToWorld(mx, my);
+      this.largePan.x += (wxBefore - wxAfter);
+      this.largePan.z += (wzBefore - wzAfter);
       this._drawLarge();
     }, { passive: false });
 
-    // Fareyle haritayı sürükleme (pan)
+    // Fareyle haritayı sürükleme (pan), POI üzerine gelince parlama & tıklayınca rota çizme
     this.largeCanvas.addEventListener('mousedown', (e) => {
       this.isDragging = true;
       this.dragStart = { x: e.clientX, y: e.clientY };
@@ -388,20 +422,54 @@ export class MapSystem {
     });
 
     window.addEventListener('mousemove', (e) => {
-      if (!this.isDragging || !this.isOpen) return;
-      const dx = e.clientX - this.dragStart.x;
-      const dy = e.clientY - this.dragStart.y;
-
-      const baseSpan = Math.max(this.worldBounds.maxX - this.worldBounds.minX, this.worldBounds.maxZ - this.worldBounds.minZ);
-      const ppm = (Math.min(this.largeCanvas.width, this.largeCanvas.height) / baseSpan) * this.largeZoom;
-
-      this.largePan.x = this.panStart.x - dx / ppm;
-      this.largePan.z = this.panStart.z - dy / ppm;
-      this._drawLarge();
+      if (!this.isOpen) return;
+      if (this.isDragging) {
+        const dx = e.clientX - this.dragStart.x;
+        const dy = e.clientY - this.dragStart.y;
+        const baseSpan = Math.max(this.worldBounds.maxX - this.worldBounds.minX, this.worldBounds.maxZ - this.worldBounds.minZ);
+        const ppm = (Math.min(this.largeCanvas.width, this.largeCanvas.height) / baseSpan) * this.largeZoom;
+        this.largePan.x = this.panStart.x - dx / ppm;
+        this.largePan.z = this.panStart.z - dy / ppm;
+        this._drawLarge();
+        return;
+      }
+      if (e.target === this.largeCanvas) {
+        const [mx, my] = getCanvasXY(e);
+        let best = null, bestD = 18;
+        for (const sp of this._renderedPois) {
+          const d = Math.hypot(mx - (sp._px ?? -999), my - (sp._pz ?? -999));
+          if (d < bestD) { bestD = d; best = sp; }
+        }
+        if ((this.hoveredPoi && this.hoveredPoi.id) !== (best && best.id)) {
+          this.hoveredPoi = best;
+          this.largeCanvas.style.cursor = best ? 'pointer' : 'crosshair';
+          this._drawLarge();
+        }
+      }
     });
 
-    window.addEventListener('mouseup', () => {
+    window.addEventListener('mouseup', (e) => {
+      if (!this.isDragging) return;
       this.isDragging = false;
+      if (!this.isOpen || e.target !== this.largeCanvas) return;
+      const moveDist = Math.hypot(e.clientX - this.dragStart.x, e.clientY - this.dragStart.y);
+      if (moveDist < 6 && this.phoneSystem) {
+        const [mx, my] = getCanvasXY(e);
+        let pick = null, bestD = 20;
+        for (const sp of this._renderedPois) {
+          const d = Math.hypot(mx - (sp._px ?? -999), my - (sp._pz ?? -999));
+          if (d < bestD) { bestD = d; pick = sp; }
+        }
+        if (pick) {
+          this.customPin = null;
+          this.phoneSystem.routeToPos(pick);
+        } else {
+          const [wx, wz] = pixelToWorld(mx, my);
+          this.customPin = { x: wx, z: wz };
+          this.phoneSystem.routeToPos({ x: wx, z: wz, name: 'İşaretlenen Konum' });
+        }
+        this._drawLarge();
+      }
     });
 
     // Klavye Kısayolları (M ve ESC)
@@ -418,6 +486,11 @@ export class MapSystem {
   toggleMap() {
     if (this.isOpen) this.closeMap();
     else this.openMap();
+  }
+
+  setContext({ phoneSystem, voxelWorld } = {}) {
+    if (phoneSystem !== undefined) this.phoneSystem = phoneSystem;
+    if (voxelWorld !== undefined) this.voxelWorld = voxelWorld;
   }
 
   openMap() {
@@ -473,16 +546,17 @@ export class MapSystem {
   }
 
   _getLocationName(x, z) {
+    if (x >= 540 && Math.abs(z) <= 520) return '🌲 Büyük Orman Milli Parkı & Doğa Gölü';
     if (x <= -530 && z <= -140) return '✈️ Uluslararası Havalimanı (Pist & Apron & Kule)';
     if (Math.abs(x - (-110)) < 24 && Math.abs(z - 20) < 24) return '🏠 Bizim Evimiz & Garajımız';
     if (x >= 262 && x <= 330 && z >= 148 && z <= 258) return '🏫 Şehir Koleji & Okul Kampüsü';
     if (x >= 320 && x <= 366 && z >= 38 && z <= 134) return '🏥 Devasa Şehir Hastanesi (Tıp Merkezi)';
-    if (x >= -420 && x <= -10 && Math.abs(z) <= 800) return '🏙️ Büyük Metropol Şehri & Bulvarlar';
+    if (x >= -580 && x <= 15 && Math.abs(z) <= 900) return '🏙️ Büyük Metropol Şehri & Bulvarlar';
     if (x >= 335 && x <= 503 && z >= 14 && z <= 186) return '🌳 Merkez Park (New York Tarzı)';
     if (x >= 370 && x <= 450 && z >= -148 && z <= -48) return '🏰 David Sterling Tepedeki Zengin Villası';
     if (x >= 242 && x <= 270 && z >= -95 && z <= -38) return '🏬 Büyük AVM (Alışveriş Merkezi)';
-    if (x >= -10 && x <= 194 && Math.abs(z) < 22) return '🌉 Boğaz Asma Köprüsü';
-    if (x >= 194 && x <= 520) return '🏝️ Doğu Adası (Lüks & Sosyal Yaşam)';
+    if (x >= -10 && x <= 194 && (Math.abs(z) < 22 || Math.abs(Math.abs(z) - 570) < 22)) return '🌉 Boğaz Asma Köprüsü';
+    if (x >= 194 && x <= 540) return '🏝️ Doğu Adası (Lüks & Sosyal Yaşam)';
     return '🌊 Okyanus / Sahil Şeridi';
   }
 
@@ -506,12 +580,12 @@ export class MapSystem {
       const w = c.width, h = c.height;
       ctx.clearRect(0, 0, w, h);
 
-      // Oyuncu merkezli yerel görünüm (zoom = 4.2: ~300m çevreyi gösterir)
-      this._renderWorldMap(ctx, w, h, 4.2, { x: this.playerX, z: this.playerZ }, true);
+      // Oyuncu merkezli yerel görünüm (zoom = 4.6)
+      this._renderWorldMap(ctx, w, h, 4.6, { x: this.playerX, z: this.playerZ }, true);
 
       // Radar mesafe halkaları (50m, 100m, 140m)
       const baseSpan = Math.max(this.worldBounds.maxX - this.worldBounds.minX, this.worldBounds.maxZ - this.worldBounds.minZ);
-      const ppm = (Math.min(w, h) / baseSpan) * 4.2;
+      const ppm = (Math.min(w, h) / baseSpan) * 4.6;
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
       ctx.lineWidth = 1;
       [50, 100, 140].forEach(r => {
@@ -576,22 +650,20 @@ export class MapSystem {
     ctx.fillStyle = '#090d16'; // Görünmez duvarın dışı (boşluk / harita dışı)
     ctx.fillRect(0, 0, width, height);
 
-    // Okyanus Suyu (Yalnızca görünmez duvar sınırları içinde çizilir)
-    this.worldBounds = { ...WORLD_BOUNDS };
-    rect(this.worldBounds.minX, this.worldBounds.minZ, this.worldBounds.maxX, this.worldBounds.maxZ, '#0284c7');
-
-    // Kıyı sığ su parıltısı
-    rect(this.worldBounds.minX, this.worldBounds.minZ, this.worldBounds.maxX, this.worldBounds.maxZ, 'rgba(56, 189, 248, 0.12)');
-
-    // 100× Dış Metropol Genişleme Karaları (Körfezkent & Boğazyaka Çevresi)
-    if (this.worldBounds.maxX > 1500) {
-      rect(-2750, -2200, -577, 2200, '#1e293b');
-      rect(-577, -2200, 20, -508, '#1e293b');
-      rect(-577, 472, 20, 2200, '#1e293b');
-      rect(540, -2200, 3150, 2200, '#1f2937');
-      rect(135, -2200, 540, -412, '#1f2937');
-      rect(135, 410, 540, 2200, '#1f2937');
+    // Harita Sınırı: Aktif şehir + orman arazisine göre dinamik ölçeklenir (zoom=1 bütün haritayı tam ekrana sığdırır)
+    const tb = this.voxelWorld?.terrain?.bounds;
+    if (tb && tb.maxX - tb.minX > 40) {
+      this.worldBounds = {
+        minX: Math.max(-720, tb.minX - 30),
+        maxX: Math.min(1160, tb.maxX + 30),
+        minZ: Math.max(-920, tb.minZ - 30),
+        maxZ: Math.min(920, tb.maxZ + 30),
+      };
+    } else {
+      this.worldBounds = { minX: -720, maxX: 1120, minZ: -900, maxZ: 900 };
     }
+    rect(this.worldBounds.minX, this.worldBounds.minZ, this.worldBounds.maxX, this.worldBounds.maxZ, '#0284c7');
+    rect(this.worldBounds.minX, this.worldBounds.minZ, this.worldBounds.maxX, this.worldBounds.maxZ, 'rgba(56, 189, 248, 0.12)');
 
     // Görünmez Duvar Sınır Çizgisi (Kesik çizgili neon sınır hattı)
     ctx.strokeStyle = '#38bdf8';
@@ -602,24 +674,48 @@ export class MapSystem {
     ctx.strokeRect(Math.min(w0x, w1x), Math.min(w0z, w1z), Math.abs(w1x - w0x), Math.abs(w1z - w0z));
     ctx.setLineDash([]);
 
-    // 2. Batı Şehir Adası (KÖRFEZKENT — Dağınık ahtapot kolu yarımadalar & sahil kordonu)
-    rect(-420, -480, 15, 455, '#334155');
-    const drawArm = (ax, az, bx, bz, rad, fill) => {
-      const [x0, z0] = pt(ax, az), [x1, z1] = pt(bx, bz);
-      ctx.strokeStyle = fill;
-      ctx.lineWidth = Math.max(4, rad * zoom);
-      ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(x0, z0); ctx.lineTo(x1, z1); ctx.stroke();
-    };
-    drawArm(-560, -420, -640, -380, 18, '#15803d');
-    drawArm(-560,  386, -670,  386, 22, '#94a3b8'); // Saat Kulesi Yarımadası
-    drawArm(-86,   455, -41,   512, 18, '#15803d');
-    drawArm(435,  -322, 504,  -322, 20, '#94a3b8'); // Deniz Feneri Burnu
-    drawArm(348,  -400, 386,  -458, 18, '#15803d');
-    rect(-482, 291, -276, 444, '#14532d'); // KRİSTAL VADİ SİTESİ
-    rect(-472, 300, -460, 310, '#78350f'); // Gizemli Kulübe
-    rect(-435, -600, -420, 480, '#fef08a'); // Sahil kumsalı
-    rect(-426, -600, -420, 480, '#b45309'); // Ahşap kordon yürüme yolu
+    // 2. 5× Genişletilmiş Batı Adası, Doğu Adası ve Büyük Orman
+    rect(-577, -870, 15, 870, '#334155');       // Batı Ada (5× kuzey-güney)
+    rect(180, -810, 540, 810, '#334155');       // Doğu Ada (5× kuzey-güney)
+    rect(540, -510, 1095, 510, '#14532d');      // BÜYÜK ORMAN (Milli Park)
+    {
+      const [flx, flz] = pt(840, 0);
+      ctx.fillStyle = '#0ea5e9';
+      ctx.beginPath(); ctx.arc(flx, flz, Math.max(4, 28 * zoom), 0, Math.PI * 2); ctx.fill();
+      if (!isMini && zoom >= 0.8) {
+        ctx.fillStyle = '#bbf7d0'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('🌲 BÜYÜK ORMAN', flx, flz - Math.max(12, 34 * zoom));
+      }
+    }
+    rect(-486, 291, -276, 444, '#15803d'); // KRİSTAL VADİ SİTESİ
+    rect(-472, 300, -460, 310, '#78350f');
+    rect(-635, -870, -577, 870, '#fef08a'); // Altın kumsal şeridi
+    rect(-585, -870, -577, 870, '#b45309'); // Ahşap kordon yolu
+
+    // Dinamik Şehir Yol Ağı & Tüm Göbekler (cityplan.js)
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineCap = 'round';
+    for (const r of graphRoads()) {
+      const [x1, z1] = pt(r.a[0], r.a[1]);
+      const [x2, z2] = pt(r.b[0], r.b[1]);
+      ctx.lineWidth = Math.max(1.5, (r.lanes > 1 ? 10 : 5) * zoom);
+      ctx.beginPath(); ctx.moveTo(x1, z1); ctx.lineTo(x2, z2); ctx.stroke();
+    }
+    for (const g of ROUNDABOUTS) {
+      const [gx, gz] = pt(g.cx * U, g.cz * U);
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.arc(gx, gz, Math.max(3, g.rOuter * U * zoom), 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#16a34a';
+      ctx.beginPath(); ctx.arc(gx, gz, Math.max(1.5, g.rIsland * U * zoom), 0, Math.PI * 2); ctx.fill();
+    }
+    // Kuzey ve Güney Boğaz Köprüleri
+    for (const bz of [-570, 570]) {
+      const [bx0, bzy] = pt(-9, bz);
+      const [bx1] = pt(193.5, bz);
+      const bw2 = Math.max(3, 8 * zoom);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(Math.min(bx0, bx1), bzy - bw2 / 2, Math.abs(bx1 - bx0), bw2);
+    }
 
     // ══════════════════════════════════════════════════════════
     // 3. ULUSLARARASI HAVALİMANI (Pist, Taksi Yolları, Apron, Terminal, Kule)
@@ -744,28 +840,29 @@ export class MapSystem {
     ctx.lineTo(b1x, b0z);
     ctx.stroke();
 
-    // Havadaki 8 Şeritli Otoyol & Çıkış Rampaları (z = -570, x = -1350..1450)
+    // Haritanın ÖNÜNDEKİ (Güney) 8 Şeritli Otoyol & Şehir Yolu Bağlantı Rampaları (z = 520, x = -4500..4500)
     if (this.worldBounds.maxX > 1500) {
-      rect(-1350, -586, 1450, -554, '#334155');
+      rect(-4500, 504, 4500, 536, '#334155');
       ctx.strokeStyle = '#facc15';
       ctx.lineWidth = Math.max(1, 1.5 * zoom);
-      const [h0x, h0z] = pt(-1350, -570), [h1x, h1z] = pt(1450, -570);
+      const [h0x, h0z] = pt(-4500, 520), [h1x, h1z] = pt(4500, 520);
       ctx.beginPath(); ctx.moveTo(h0x, h0z); ctx.lineTo(h1x, h1z); ctx.stroke();
 
-      // Başlangıç On-Ramp (-337.5, -358 -> -230, -557) & 6 Tek Şerit Çıkış Rampası
+      // Şehir yolu (s6-guney x=-65.25) -> Ön Otoyol (z=520) doğrudan bağlantı & Çıkış Rampaları
       const drawRamp = (x0, z0, x1, z1) => {
         const [rx0, rz0] = pt(x0, z0), [rx1, rz1] = pt(x1, z1);
         ctx.strokeStyle = '#64748b';
         ctx.lineWidth = Math.max(2, 4 * zoom);
         ctx.beginPath(); ctx.moveTo(rx0, rz0); ctx.lineTo(rx1, rz1); ctx.stroke();
       };
-      drawRamp(-337.5, -358, -230, -557);
-      drawRamp(-1020, -555, -918, -453);
-      drawRamp(245, -555, 347, -453);
-      drawRamp(925, -555, 1027, -453);
-      drawRamp(1025, -585, 923, -687);
-      drawRamp(335, -585, 233, -687);
-      drawRamp(-875, -585, -977, -687);
+      drawRamp(-65.25, 450, 25, 507);   // Körfezkent ana şehir yolu girişi
+      drawRamp(274.5, 412, 300, 507);   // Boğazyaka doğu şehir girişi
+      drawRamp(-3200, 534, -3098, 636);
+      drawRamp(-1400, 534, -1298, 636);
+      drawRamp(1200, 534, 1302, 636);
+      drawRamp(3200, 534, 3302, 636);
+      drawRamp(2200, 506, 2098, 404);
+      drawRamp(-2200, 506, -2302, 404);
     }
 
     // ══════════════════════════════════════════════════════════
@@ -893,58 +990,78 @@ export class MapSystem {
     }
 
     // ══════════════════════════════════════════════════════════
-    // 10. HARİTA SİMGELERİ (Yazı karmaşası yok: net & şık ikonlar!)
+    // 10. HARİTA SİMGELERİ (Üzerine gelince parlar; tıklanınca navigasyon başlatır!)
     // ══════════════════════════════════════════════════════════
-    const drawIconBadge = (ico, wx, wz, bg = '#0f172a', border = '#38bdf8', r = 10) => {
-      const [ix, iz] = pt(wx, wz);
-      const rad = Math.max(7, Math.min(13, r * Math.max(0.75, zoom)));
-      ctx.fillStyle = bg;
-      ctx.beginPath(); ctx.arc(ix, iz, rad, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = border; ctx.lineWidth = 1.6; ctx.stroke();
-      ctx.font = `${Math.round(rad * 1.15)}px sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(ico, ix, iz + 0.5);
-    };
-
-    // Kristal Vadi Sitesi: yan yana dizilmiş 3 bina simgesi
-    {
-      const [sx, sz] = pt(-456, 355);
-      const bw = Math.max(4, 6 * zoom), bh = Math.max(7, 10 * zoom);
-      ctx.fillStyle = '#4ade80';
-      for (let bi = -1; bi <= 1; bi++) {
-        ctx.fillRect(sx + bi * (bw + 2) - bw / 2, sz - bh / 2, bw, bh);
-        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1;
-        ctx.strokeRect(sx + bi * (bw + 2) - bw / 2, sz - bh / 2, bw, bh);
+    const baseIcons = [
+      { id: 'airp', icon: '✈️', name: 'Uluslararası Havalimanı', x: -480, z: -315, bg: '#3b0764', col: '#c084fc' },
+      { id: 'home', icon: '🏠', name: 'Ana Ev & Garaj', x: -110, z: 20, bg: '#082f49', col: '#38bdf8' },
+      { id: 'forest', icon: '🌲', name: 'Büyük Orman Milli Parkı', x: 760, z: 0, bg: '#064e3b', col: '#22c55e' },
+      { id: 'cpark', icon: '🌳', name: 'Merkez Park', x: 419, z: 100, bg: '#14532d', col: '#4ade80' },
+      { id: 'villa', icon: '🏰', name: 'Tepedeki Zengin Villası', x: 400, z: -100, bg: '#422006', col: '#fde047' },
+      { id: 'bridge_m', icon: '🌉', name: 'Merkez Boğaz Köprüsü', x: 92, z: 0, bg: '#1e293b', col: '#94a3b8' },
+      { id: 'bridge_n', icon: '🌉', name: 'Kuzey Boğaz Köprüsü', x: 92, z: -570, bg: '#1e293b', col: '#94a3b8' },
+      { id: 'bridge_s', icon: '🌉', name: 'Güney Boğaz Köprüsü', x: 92, z: 570, bg: '#1e293b', col: '#94a3b8' },
+      { id: 'hosp_c', icon: '🏥', name: 'Merkez Hastanesi', x: 257, z: 67, bg: '#7f1d1d', col: '#f87171' },
+      { id: 'mall_c', icon: '🏬', name: 'Büyük AVM', x: 256, z: -66, bg: '#4c0519', col: '#fb7185' },
+      { id: 'mkt_n', icon: '🛒', name: 'Kuzey Mega Süpermarket', x: -43, z: -720, bg: '#14532d', col: '#4ade80' },
+      { id: 'mkt_s', icon: '🛒', name: 'Güney Mega Süpermarket', x: -43, z: 644, bg: '#14532d', col: '#4ade80' },
+      { id: 'bnk_n', icon: '🏦', name: 'Kuzey Yüksek Güvenlikli Banka', x: -142, z: -635, bg: '#1e3a8a', col: '#facc15' },
+      { id: 'bnk_s', icon: '🏦', name: 'Güney Yüksek Güvenlikli Banka', x: -142, z: 638, bg: '#1e3a8a', col: '#facc15' },
+    ];
+    const dynamicSpots = this.phoneSystem ? this.phoneSystem._collectGpsSpots() : [];
+    const pois = [...baseIcons];
+    for (const ds of dynamicSpots) {
+      if (!pois.some(p => Math.hypot(p.x - ds.x, p.z - ds.z) < 22 && p.icon === ds.icon)) {
+        pois.push(ds);
       }
     }
+    if (!isMini) this._renderedPois = pois;
 
-    const MAP_ICONS = [
-      ['✈️', -640, -420, '#3b0764', '#c084fc'],
-      ['🏠', -110, 20, '#082f49', '#38bdf8'],
-      ['📜', -107, 114, '#422006', '#facc15'], // Tapu Dairesi Batı
-      ['📜', 288, -116, '#422006', '#facc15'], // Tapu Dairesi Doğu
-      ['☕', -177, 20, '#064e3b', '#4ade80'],
-      ['☕', 295, 122, '#064e3b', '#4ade80'],
-      ['🌯', 233, 336, '#7f1d1d', '#f97316'],  // Dürüm / Et Dönerci & Çarşı
-      ['🌯', -110, -180, '#7f1d1d', '#f97316'],
-      ['🏦', -47, -13, '#1e3a8a', '#facc15'],
-      ['🏦', -176, 69, '#1e3a8a', '#facc15'],
-      ['🏦', 255, -164, '#1e3a8a', '#facc15'],
-      ['🛒', -43, 75, '#14532d', '#4ade80'],   // Mega Gross Market
-      ['🏬', 256, -66, '#4c0519', '#fb7185'],
-      ['🏥', 343, 86, '#7f1d1d', '#f87171'],
-      ['🏫', 295, 205, '#422006', '#facc15'],
-      ['🚕', -82, 40, '#422006', '#facc15'],
-      ['🔫', -256, -183, '#450a0a', '#ef4444'],
-      ['🔫', -323, 213, '#450a0a', '#ef4444'],
-      ['🔫', 289, -306, '#450a0a', '#ef4444'],
-      ['🏰', 400, -100, '#422006', '#fde047'],
-      ['🏖️', -4, 210, '#083344', '#22d3ee'],
-      ['🌉', 92, 0, '#1e293b', '#94a3b8'],
-      ['🛣️', -265, -570, '#0f172a', '#facc15']  // Havada 8 Şerit Otoyol
-    ];
-    for (const [ico, ix, iz, bg, bd] of MAP_ICONS) {
-      drawIconBadge(ico, ix, iz, bg, bd, isMini ? 7.5 : 10);
+    for (const sp of pois) {
+      const [ix, iz] = pt(sp.x, sp.z);
+      if (!isMini) { sp._px = ix; sp._pz = iz; }
+      const isHov = !isMini && this.hoveredPoi && this.hoveredPoi.id === sp.id;
+      const baseR = isMini ? 7 : 9;
+      const rad = Math.max(6.5, Math.min(13, baseR * Math.max(0.75, Math.min(1.5, zoom * 0.7)))) * (isHov ? 1.35 : 1);
+      ctx.save();
+      if (isHov) {
+        ctx.shadowColor = sp.col || '#facc15';
+        ctx.shadowBlur = 18;
+      }
+      ctx.fillStyle = isHov ? 'rgba(255,255,255,0.22)' : (sp.bg || '#0f172a');
+      ctx.beginPath(); ctx.arc(ix, iz, rad, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = isHov ? '#fde047' : (sp.col || '#38bdf8');
+      ctx.lineWidth = isHov ? 2.6 : 1.5;
+      ctx.stroke();
+      ctx.font = `${Math.round(rad * 1.15)}px sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(sp.icon, ix, iz + 0.5);
+      ctx.restore();
+    }
+
+    if (this.customPin) {
+      const [cxp, czp] = pt(this.customPin.x, this.customPin.z);
+      ctx.save();
+      ctx.fillStyle = '#38bdf8';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cxp, czp, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#bae6fd'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('📍 HEDEF', cxp, czp + 12);
+      ctx.restore();
+    }
+
+    if (!isMini && this.hoveredPoi) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.90)';
+      const tip = `${this.hoveredPoi.icon} ${this.hoveredPoi.name}  •  Rota için tıkla`;
+      const tw = Math.min(width - 40, ctx.measureText(tip).width + 36);
+      ctx.fillRect((width - tw) / 2, 12, tw, 26);
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.4;
+      ctx.strokeRect((width - tw) / 2, 12, tw, 26);
+      ctx.fillStyle = '#fde047'; ctx.font = 'bold 12px Inter,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(tip, width / 2, 25);
+      ctx.restore();
     }
 
     // 10b. TELEFONDAN SEÇİLEN KIRMIZI YOL ROTASI (GPS)
@@ -958,6 +1075,20 @@ export class MapSystem {
         if (i === 0) ctx.moveTo(gx, gz); else ctx.lineTo(gx, gz);
       });
       ctx.stroke();
+    }
+
+    // 10c. ÇETE KESKİN NİŞANCI GÖREVİ HEDEFLERİ (🎯)
+    if (this.gangTargets && this.gangTargets.length) {
+      for (const gt of this.gangTargets) {
+        const [tx, tz] = pt(gt.x, gt.z);
+        const rPulse = Math.max(6, 10 * zoom) + Math.sin(this.pulse * 3) * 2.5;
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(tx, tz, rPulse, 0, Math.PI * 2); ctx.stroke();
+        ctx.font = `${Math.max(11, Math.round(12 * zoom))}px sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('🎯', tx, tz);
+      }
     }
 
     // ══════════════════════════════════════════════════════════
@@ -998,38 +1129,38 @@ export class MapSystem {
     // ══════════════════════════════════════════════════════════
     const [px, pz] = pt(this.playerX, this.playerZ);
 
-    // Yanıp sönen radar halkası
-    const ringR = Math.max(6, 12 * zoom) + Math.sin(this.pulse) * 4;
+    // Yanıp sönen radar halkası (küçültülmüş net boyut)
+    const ringR = (isMini ? 8 : Math.max(7, Math.min(12, 8 + zoom * 0.18))) + Math.sin(this.pulse) * 2.5;
     ctx.strokeStyle = 'rgba(239, 68, 68, 0.7)';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.arc(px, pz, Math.max(3, ringR), 0, Math.PI * 2); ctx.stroke();
 
-    // Dönen yön oku (Oyuncunun baktığı gerçek yön)
+    // Dönen yön oku (Oyuncunun baktığı gerçek yön — daha zarif ve küçük)
     ctx.save();
     ctx.translate(px, pz);
     ctx.rotate(-this.playerYaw);
 
-    const arrowSize = Math.max(7, 11 * zoom);
-    ctx.fillStyle = '#ef4444'; // Parlak kırmızı ok
-    ctx.strokeStyle = '#ffffff'; // Keskin beyaz kontur
-    ctx.lineWidth = 2;
+    const arrowSize = isMini ? 5.2 : Math.max(4.5, Math.min(8.0, 5.2 + zoom * 0.15));
+    ctx.fillStyle = '#ef4444';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(0, -arrowSize * 1.5); // Uç
-    ctx.lineTo(arrowSize * 0.9, arrowSize);
-    ctx.lineTo(0, arrowSize * 0.4); // Girinti
-    ctx.lineTo(-arrowSize * 0.9, arrowSize);
+    ctx.moveTo(0, -arrowSize * 1.45);
+    ctx.lineTo(arrowSize * 0.85, arrowSize * 0.9);
+    ctx.lineTo(0, arrowSize * 0.35);
+    ctx.lineTo(-arrowSize * 0.85, arrowSize * 0.9);
     ctx.closePath();
     ctx.fill(); ctx.stroke();
 
-    // Merkez parıltı noktası
     ctx.fillStyle = '#ffff55';
-    ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, 1.8, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // "SEN" etiketi
-    ctx.font = 'bold 9px sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.fillStyle = '#ef4444';
-    ctx.fillText('SEN', px, pz + arrowSize + 4);
+    if (!isMini) {
+      ctx.font = 'bold 8.5px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillStyle = '#ef4444';
+      ctx.fillText('SEN', px, pz + arrowSize + 3);
+    }
   }
 }

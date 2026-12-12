@@ -39,8 +39,42 @@ const beamGeo = (() => { const g = new THREE.ConeGeometry(2.1, 9, 10, 1, true); 
 
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
-export const glassMat = new THREE.MeshLambertMaterial({ color: 0x1e293b, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });
-const darkMat = lam(0x0f172a), lightMat = new THREE.MeshBasicMaterial({ color: 0xfff1a8 }), tailMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+export const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.08, metalness: 0.22, envMapIntensity: 0.95, transparent: true, opacity: 0.46, depthWrite: false, side: THREE.DoubleSide });
+const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.72, metalness: 0.12 }), lightMat = new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xfff1a8, emissiveIntensity: 1.35, roughness: 0.18 }), tailMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0xff2222, emissiveIntensity: 0.65, roughness: 0.25 });
+const paintMat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.22, metalness: 0.36, envMapIntensity: 0.80 });
+const chromePbr = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.14, metalness: 0.92, envMapIntensity: 0.95 });
+const tireRubberMat = new THREE.MeshStandardMaterial({ color: 0x141820, roughness: 0.82, metalness: 0.06 });
+const wheelRimMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.18, metalness: 0.85, envMapIntensity: 0.85 });
+const brakeDiscMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.75 });
+const amberLightMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.7, roughness: 0.2 });
+const _plateCache = new Map();
+const PLATE_CODES = ['34 ATA 01', '34 IST 77', '34 KGR 53', '34 BÖR 99', '06 ANK 34'];
+function getPlateMat(code) {
+  if (_plateCache.has(code)) return _plateCache.get(code);
+  const cv = document.createElement('canvas');
+  cv.width = 160; cv.height = 40;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 160, 40);
+  ctx.fillStyle = '#1d4ed8';
+  ctx.fillRect(0, 0, 22, 40);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('TR', 11, 29);
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(1.5, 1.5, 157, 37);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 21px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(code, 91, 27);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.1 });
+  _plateCache.set(code, mat);
+  return mat;
+}
 const skins = [0xe0ac86, 0xc68642, 0x8d5524, 0xf1c27d, 0xffdbac], shirts = [0xdc2626, 0x2563eb, 0x16a34a, 0xf59e0b, 0x9333ea];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -406,7 +440,7 @@ function addLivery(add, kind, T, lv) {
 export function buildCar(kind, color, livery = null) {
   const T = TYPES[kind], g = new THREE.Group();
   g.rotation.order = 'YZX';   // önce yönelim (y), sonra aracın kendi ekseninde eğim (z: rampada burun kalkar)
-  const body = lam(color);
+  const body = paintMat(color);
   const panels = [];          // bölgeye atanacak paneller
   const add = (geo, m, x, y, z, keep = false) => {
     const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.castShadow = true; g.add(mesh);
@@ -420,21 +454,73 @@ export function buildCar(kind, color, livery = null) {
   // Yan etekler: her aracın sol ve sağ bölgesinde kopabilecek en az bir panel olsun
   for (const sz of [-1, 1]) add(box(T.len * 0.45, 0.28, 0.06), body, 0, 0.42, sz * (T.wid / 2 - 0.03));
 
-  // Tekerlekler (bölgeye bağlı değil, her zaman kalır)
+  // Gerçekçi çok parçalı silindirik tekerlekler, jant kolları, fren diski & kaliper + çamurluk davlumbazı
   const wx = T.len * 0.31, wz = T.wid / 2;
-  const rimMat = lam(0xcbd5e1), caliperMat = lam(0xef4444), chromeMat = lam(0xe2e8f0);
+  const wheelPivots = [];
+  const frontSteerPivots = [];
+  const hasSportWheels = kind === 'sport' || kind === 'bvm' || kind === 'merzedes';
+  const tireW = hasSportWheels ? 0.30 : (kind === 'truck' || kind === 'garbage' ? 0.34 : 0.26);
+  const tireGeo = new THREE.CylinderGeometry(T.wr, T.wr, tireW, 18);
+  tireGeo.rotateX(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(T.wr * 0.64, T.wr * 0.64, tireW + 0.015, 14);
+  rimGeo.rotateX(Math.PI / 2);
+  const hubGeo = new THREE.CylinderGeometry(T.wr * 0.19, T.wr * 0.19, tireW + 0.04, 10);
+  hubGeo.rotateX(Math.PI / 2);
+  const discGeo = new THREE.CylinderGeometry(T.wr * 0.48, T.wr * 0.48, tireW * 0.55, 14);
+  discGeo.rotateX(Math.PI / 2);
+  const caliperMat = new THREE.MeshStandardMaterial({ color: kind === 'merzedes' ? 0xe2e8f0 : 0xef4444, roughness: 0.3, metalness: 0.6 });
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const hasSportWheels = kind === 'sport' || kind === 'bvm' || kind === 'merzedes';
-    add(box(T.wr * 2, T.wr * 2, hasSportWheels ? 0.32 : 0.28), darkMat, sx * wx, T.wr, sz * wz, true);
-    if (hasSportWheels) {
-      add(box(T.wr * 1.25, T.wr * 1.25, 0.34), rimMat, sx * wx, T.wr, sz * wz, true);
-      add(box(T.wr * 0.55, T.wr * 0.85, 0.35), kind === 'merzedes' ? chromeMat : caliperMat, sx * wx - sx * 0.08, T.wr + 0.04, sz * wz, true);
+    // Koyu çamurluk içi davlumbaz kemeri
+    add(box(T.wr * 2.15, T.wr * 1.15, 0.22), darkMat, sx * wx, T.wr * 1.38, sz * (wz - 0.08), true);
+    const steerPivot = new THREE.Group();
+    steerPivot.position.set(sx * wx, T.wr, sz * wz);
+    g.add(steerPivot);
+    if (sx > 0) frontSteerPivots.push(steerPivot);
+    const spinPivot = new THREE.Group();
+    steerPivot.add(spinPivot);
+    wheelPivots.push(spinPivot);
+    const tireM = new THREE.Mesh(tireGeo, tireRubberMat); tireM.castShadow = true; spinPivot.add(tireM);
+    const rimM = new THREE.Mesh(rimGeo, wheelRimMat); spinPivot.add(rimM);
+    const discM = new THREE.Mesh(discGeo, brakeDiscMat); spinPivot.add(discM);
+    const hubM = new THREE.Mesh(hubGeo, kind === 'merzedes' ? chromePbr : darkMat); spinPivot.add(hubM);
+    const spokeCount = hasSportWheels ? 5 : 4;
+    for (let sp = 0; sp < spokeCount; sp++) {
+      const spM = new THREE.Mesh(box(T.wr * 1.14, 0.045, tireW + 0.028), wheelRimMat);
+      spM.rotation.z = (sp * Math.PI) / spokeCount;
+      spinPivot.add(spM);
+    }
+    if (hasSportWheels || kind === 'police' || kind === 'suv') {
+      const calM = new THREE.Mesh(box(T.wr * 0.28, T.wr * 0.42, tireW + 0.01), caliperMat);
+      calM.position.set(-sx * T.wr * 0.26, T.wr * 0.14, 0);
+      steerPivot.add(calM);
     }
   }
 
-  // Farlar ve stoplar bölgenin parçasıdır
-  add(box(0.08, 0.2, 0.4), lightMat, T.len / 2, 0.62, 0.55); add(box(0.08, 0.2, 0.4), lightMat, T.len / 2, 0.62, -0.55);
-  add(box(0.08, 0.2, 0.4), tailMat, -T.len / 2, 0.62, 0.55); add(box(0.08, 0.2, 0.4), tailMat, -T.len / 2, 0.62, -0.55);
+  // Ön LED/halojen farlar, sinyaller, arka dinamik fren & geri vites lambaları
+  const brakeLightMat = new THREE.MeshStandardMaterial({ color: 0xff1e1e, emissive: 0xff1111, emissiveIntensity: 0.4, roughness: 0.2 });
+  const reverseLightMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xffffff, emissiveIntensity: 0.0, roughness: 0.2 });
+  const plateCode = PLATE_CODES[Math.floor(Math.random() * PLATE_CODES.length)];
+  const plateMat = getPlateMat(plateCode);
+  const hlY = kind === 'truck' || kind === 'garbage' ? 0.85 : 0.62;
+  const tlY = kind === 'truck' || kind === 'garbage' ? 0.72 : 0.64;
+  for (const sz of [-1, 1]) {
+    add(box(0.09, 0.18, 0.36), lightMat, T.len / 2 - 0.01, hlY, sz * (T.wid * 0.32));
+    add(box(0.09, 0.12, 0.12), amberLightMat, T.len / 2 - 0.01, hlY - 0.06, sz * (T.wid * 0.43));
+    add(box(0.09, 0.17, 0.34), brakeLightMat, -T.len / 2 + 0.01, tlY, sz * (T.wid * 0.32));
+    add(box(0.095, 0.07, 0.14), reverseLightMat, -T.len / 2 + 0.01, tlY - 0.06, sz * (T.wid * 0.24));
+    add(box(0.08, 0.06, 0.10), amberLightMat, -T.len / 2 + 0.01, tlY + 0.06, sz * (T.wid * 0.42));
+  }
+  // Ön ve arka Türk plakaları
+  add(box(0.03, 0.13, 0.48), plateMat, T.len / 2 + 0.005, hlY - 0.22, 0, true);
+  add(box(0.03, 0.13, 0.48), plateMat, -T.len / 2 - 0.005, tlY - 0.18, 0, true);
+  // Köpekbalığı anten ve tüm bineklerde silecek & egzoz dokunuşları
+  if (kind !== 'sport' && kind !== 'bvm') {
+    add(box(0.18, 0.07, 0.06), darkMat, -0.55, (kind === 'van' || kind === 'ambulance' ? 2.15 : kind === 'suv' || kind === 'police' ? 1.56 : 1.44), 0);
+  }
+  if (kind === 'sedan' || kind === 'taxi_yellow' || kind === 'taxi_turq' || kind === 'suv' || kind === 'police' || kind === 'pickup') {
+    add(box(0.16, 0.07, 0.07), chromePbr, -T.len / 2 + 0.02, 0.32, -T.wid * 0.28);
+    add(box(0.16, 0.07, 0.07), chromePbr, -T.len / 2 + 0.02, 0.32, T.wid * 0.28);
+  }
 
   // Kabin içi ölçütleri (tavan baş mesafesi geniş: 1. şahıs kafa asla tavana değmez)
   const CABIN = {
@@ -643,6 +729,24 @@ export function buildCar(kind, color, livery = null) {
   colPivot.add(stalkL, stalkR);
   interior.add(colPivot);
 
+  // Orta multimedya / radyo ekranı ve iç dikiz aynası + ön cam silecekleri
+  const radioScreenMat = new THREE.MeshStandardMaterial({ color: 0x0b1322, emissive: 0x0ea5e9, emissiveIntensity: 0.15, roughness: 0.15 });
+  const screenY = Math.min(CABIN.roofY - 0.24, seatBaseY + 0.50);
+  const screenBezel = new THREE.Mesh(box(0.04, 0.13, 0.24), trimDark);
+  screenBezel.position.set(dashX - 0.06, screenY, 0);
+  const screenGlass = new THREE.Mesh(box(0.015, 0.105, 0.21), radioScreenMat);
+  screenGlass.position.set(dashX - 0.075, screenY, 0);
+  interior.add(screenBezel, screenGlass);
+  const rvMirror = new THREE.Mesh(box(0.04, 0.055, 0.18), darkMat);
+  rvMirror.position.set(dashX - 0.10, CABIN.roofY - 0.07, 0);
+  interior.add(rvMirror);
+  for (const wzOffset of [-0.28, 0.24]) {
+    const wiper = new THREE.Mesh(box(0.03, 0.02, 0.42), darkMat);
+    wiper.position.set(dashX + 0.10, CABIN.floorY + cabH * 0.50, wzOffset);
+    wiper.rotation.x = 0.14;
+    interior.add(wiper);
+  }
+
   // Hareketli direksiyon simidi
   const swPivot = new THREE.Group();
   swPivot.position.set(swX, swY, driverZ);
@@ -746,6 +850,12 @@ export function buildCar(kind, color, livery = null) {
   const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(T.len / 2 - 0.1, 0.62, 0); beam.userData.beam = true; beam.frustumCulled = false; g.add(beam);
   g.userData.zones = zones;
   g.userData.lights = extra.lights || null;
+  g.userData.wheelPivots = wheelPivots;
+  g.userData.frontSteerPivots = frontSteerPivots;
+  g.userData.brakeLightMat = brakeLightMat;
+  g.userData.reverseLightMat = reverseLightMat;
+  g.userData.radioScreenMat = radioScreenMat;
+  g.userData.wr = T.wr;
   g.userData.steeringWheel = wheelTurn;
   g.userData.shifter = shifterPivot;
   g.userData.handbrake = hbPivot;

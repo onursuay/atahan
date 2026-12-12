@@ -159,7 +159,8 @@ export const PALETTE = {
   SLATE:         { id: 32, color: 0x45505e, name: 'Antrasit Panel', canBreakWithHammer: true },
   WARM_GRAY:     { id: 33, color: 0x9c968e, name: 'Sıcak Mimari Gri', canBreakWithHammer: true },
   PEACH:         { id: 34, color: 0xd99e84, name: 'Sıcak Somon / Pastel Ten', canBreakWithHammer: true },
-  FROSTED_GLASS: { id: 35, color: 0xb6d6eb, name: 'Buzlu Gökdelen Camı', canBreakWithHammer: true, isGlass: true, frosted: true }
+  FROSTED_GLASS: { id: 35, color: 0xb6d6eb, name: 'Buzlu Gökdelen Camı', canBreakWithHammer: true, isGlass: true, frosted: true },
+  VAULT_IRON:    { id: 36, color: 0xb4becb, name: 'Kasa Çeliği', canBreakWithHammer: false, isIron: true, isVaultIron: true }
 };
 PALETTE.STEEL = PALETTE.IRON; // Geriye dönük uyumluluk (Çelik = Demir)
 
@@ -183,7 +184,8 @@ export const MATERIAL_HARDNESS = {
   [PALETTE.BLUE.id]: 1.3, [PALETTE.NAVY.id]: 1.3, [PALETTE.ORANGE.id]: 1.3, [PALETTE.DGREEN.id]: 1.3, [PALETTE.RED.id]: 1.3, [PALETTE.YELLOW.id]: 1.2,
   [25]: 0.3, [26]: 0.3,
   [28]: 1.3, [29]: 1.2, [30]: 1.5, [31]: 1.3, [32]: 1.6, [33]: 1.4, [34]: 1.2,
-  [35]: 0.3
+  [35]: 0.3,
+  [36]: Infinity
 };
 
 export class VoxelWorld {
@@ -229,7 +231,9 @@ export class VoxelWorld {
     this.warSoldiers = [];
     this.collapse = new CollapseSystem(this);
     this.props = null;                          // tutulabilir eşyalar (props.js): patlama onları savurur
+    this.furniture = null;                      // mobilya ve market kutuları
     this.bridge = null;                         // asma köprü sistemi (ipler, sallanma, kopma); seviye kurulumunda oluşur
+    this._supportLossQueue = [];                // yıkılan zemin/raf altı destek kaybı bildirimleri
 
     // Dinamik Fırlayan Fizik Parçacık Küpleri (Teardown döküntüleri)
     this.dynamicDebris = [];
@@ -253,7 +257,8 @@ export class VoxelWorld {
 
       const isGlass = matDef.id === PALETTE.GLASS.id || !!matDef.isGlass;
       const isFrosted = !!matDef.frosted;
-      const isIron = matDef.isIron || matDef.id === PALETTE.IRON.id;
+      const isVaultIron = !!matDef.isVaultIron || matDef.id === PALETTE.VAULT_IRON.id;
+      const isIron = matDef.isIron || matDef.id === PALETTE.IRON.id || isVaultIron;
       const isGold = matDef.id === PALETTE.GOLD.id;
       const isWood = matDef.isWood || matDef.id === PALETTE.WOOD.id;
       const isRoof = matDef.id === PALETTE.ROOF.id;
@@ -261,24 +266,29 @@ export class VoxelWorld {
       const isBrick = matDef.id === PALETTE.BRICK.id;
       const isStone = matDef.id === PALETTE.STONE.id || matDef.id === PALETTE.SLATE?.id;
 
-      let roughness = 0.68;
-      let metalness = 0.05;
-      if (isIron) { roughness = 0.20; metalness = 0.88; }
-      else if (isGold) { roughness = 0.18; metalness = 0.92; }
-      else if (isGlass) { roughness = 0.05; metalness = 0.15; }
-      else if (isRoof) { roughness = 0.35; metalness = 0.08; }
-      else if (isWood) { roughness = 0.58; metalness = 0.03; }
-      else if (isAsphalt) { roughness = 0.55; metalness = 0.06; }
-      else if (isBrick) { roughness = 0.62; metalness = 0.04; }
-      else if (isStone) { roughness = 0.52; metalness = 0.08; }
+      let roughness = 0.86;
+      let metalness = 0.01;
+      let envMapIntensity = 0.20;
+      if (isVaultIron) { roughness = 0.14; metalness = 0.94; envMapIntensity = 1.0; }
+      else if (isIron) { roughness = 0.20; metalness = 0.88; envMapIntensity = 0.95; }
+      else if (isGold) { roughness = 0.18; metalness = 0.92; envMapIntensity = 0.95; }
+      else if (isGlass) { roughness = 0.06; metalness = 0.14; envMapIntensity = 0.85; }
+      else if (isRoof) { roughness = 0.72; metalness = 0.03; envMapIntensity = 0.28; }
+      else if (isWood) { roughness = 0.82; metalness = 0.0; envMapIntensity = 0.22; }
+      else if (isAsphalt) { roughness = 0.82; metalness = 0.01; envMapIntensity = 0.22; }
+      else if (isBrick) { roughness = 0.84; metalness = 0.01; envMapIntensity = 0.20; }
+      else if (isStone) { roughness = 0.78; metalness = 0.02; envMapIntensity = 0.24; }
 
       // PBR profilini kaydet; oyun açılışında klasik mat görünümde başlar (parlama yok)
       this._pbrProfiles[matDef.id] = {
         roughness,
         metalness,
+        envMapIntensity,
         isGlass,
+        isMetallic: isIron || isGold,
+        isVaultIron,
         isLamp: !!matDef.isLamp,
-        lampEmissiveIntensity: 2.2
+        lampEmissiveIntensity: 1.8
       };
 
       const tex = makeCubeTexture(matDef);
@@ -289,8 +299,8 @@ export class VoxelWorld {
         color: 0xffffff,
         map: tex,
         vertexColors: !matDef.isLamp,
-        roughness: isFrosted ? 0.94 : (isGlass ? 0.25 : 0.88),
-        metalness: isIron || isGold ? 0.22 : 0.0,
+        roughness: isFrosted ? 0.94 : (isVaultIron ? 0.22 : (isGlass ? 0.25 : 0.88)),
+        metalness: isVaultIron ? 0.78 : ((isIron || isGold) ? 0.22 : 0.0),
         transparent: isGlass,
         opacity: isFrosted ? 0.94 : (isGlass ? 0.58 : 1.0),
         ...(matDef.isLamp ? { emissive: new THREE.Color(matDef.emissive || 0xffe4a0), emissiveIntensity: 0.9, roughness: 0.5 } : {})
@@ -299,21 +309,29 @@ export class VoxelWorld {
   }
 
   // Ayarlar menüsünden PBR / Yansıma kalitesini canlı aç/kapat
-  setPBRMode(enabled, wet = false) {
+  setPBRMode(enabled, wet = false, tier = 'high') {
     this._pbrEnabled = !!enabled;
+    const tierScale = tier === 'veryHigh' ? 1.0 : (tier === 'high' ? 0.78 : 0.52);
     for (const idStr of Object.keys(this.materials)) {
       const id = Number(idStr);
       const mat = this.materials[id];
       const prof = this._pbrProfiles[id];
       if (!mat || !prof) continue;
       if (enabled) {
-        mat.roughness = wet && !prof.isGlass && !prof.isLamp ? Math.max(0.18, prof.roughness * 0.45) : prof.roughness;
+        if (wet && !prof.isGlass && !prof.isLamp && !prof.isMetallic) {
+          mat.roughness = Math.max(0.42, prof.roughness * 0.58);
+          mat.envMapIntensity = Math.min(0.55, prof.envMapIntensity * 1.8);
+        } else {
+          mat.roughness = prof.roughness;
+          mat.envMapIntensity = prof.envMapIntensity * tierScale;
+        }
         mat.metalness = prof.metalness;
         if (prof.isGlass) mat.opacity = 0.68;
-        if (prof.isLamp) { mat.roughness = 0.1; mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 1.4); }
+        if (prof.isLamp) { mat.roughness = 0.14; mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 1.4); }
       } else {
-        mat.roughness = prof.isGlass ? 0.35 : 0.94;
-        mat.metalness = (id === PALETTE.IRON.id || id === PALETTE.GOLD.id) ? 0.12 : 0.0;
+        mat.roughness = prof.isGlass ? 0.35 : (prof.isVaultIron ? 0.22 : 0.94);
+        mat.metalness = prof.isVaultIron ? 0.78 : ((id === PALETTE.IRON.id || id === PALETTE.GOLD.id) ? 0.12 : 0.0);
+        mat.envMapIntensity = prof.isVaultIron ? 0.75 : 0.15;
         if (prof.isGlass) mat.opacity = 0.62;
         if (prof.isLamp) mat.roughness = 0.5;
       }
@@ -619,10 +637,24 @@ export class VoxelWorld {
     }
   }
 
+  notifySupportLost(x, y, z, r = 1.6) {
+    if (!this._supportLossQueue) this._supportLossQueue = [];
+    // Aynı bölgede biriken bildirimleri birleştir
+    for (let i = 0; i < this._supportLossQueue.length; i++) {
+      const q = this._supportLossQueue[i];
+      if (Math.abs(q.x - x) < 1.5 && Math.abs(q.y - y) < 1.5 && Math.abs(q.z - z) < 1.5) {
+        q.r = Math.max(q.r, r);
+        return;
+      }
+    }
+    this._supportLossQueue.push({ x, y, z, r });
+  }
+
   // Her voxel kaldırması buradan geçer. Çukur kenarı küpü yok olursa altındaki zemin hücresi de kırılır.
   _kill(v) {
     if (!v.active) return;
     v.active = false;
+    this.notifySupportLost(v.x, v.y, v.z, 1.4);
     if (v.groundCell === undefined) {
       this.destroyedVoxels++;
       this.collapse.queue(v); // bağlantısı kopan parçalar düşer
@@ -720,6 +752,7 @@ export class VoxelWorld {
           const distSq = dx * dx + dy * dy + dz * dz;
 
           if (distSq <= r2) {
+            if (v.type.isVaultIron && blastRadius < 3.2) continue;
             this._kill(v);
             removedCount++;
 
@@ -943,7 +976,14 @@ export class VoxelWorld {
       this.particleSystem.createVoxelImpact(hitPoint, null, hitMaterial, 7);
     }
 
-    if (hitMaterial.isIron) {
+    if (hitMaterial.isVaultIron) {
+      // Kasa Çeliği (Banka kasa duvarı/kubbesi): kurşunla ASLA kırılmaz, sadece kıvılcım çıkarır!
+      sound.playIronHit();
+      if (this.particleSystem?.createMetalSparks) {
+        this.particleSystem.createMetalSparks(hitPoint, null, 14);
+      }
+      return { success: false, removedCount: 0, material: hitMaterial };
+    } else if (hitMaterial.isIron) {
       // Demir: tabanca biraz hasar verir — sadece 1-2 voxel kırar
       const ironBreak = Math.max(1, Math.round(gunPower * 1.5 * VOLUME_RATIO));
       for (let i = 0; i < Math.min(candidates.length, ironBreak); i++) {
@@ -1013,6 +1053,10 @@ export class VoxelWorld {
           if (!v || !v.active) continue;
           const dx = v.x - point.x, dy = v.y - point.y, dz = v.z - point.z;
           if (dx * dx + dy * dy + dz * dz > r2) continue;
+          if (v.type.isVaultIron && !(stats && stats.allowVault)) {
+            if (stats) stats.hitIron = true;
+            continue;
+          }
           if (stats) {
             const hd = MATERIAL_HARDNESS[v.type.id] ?? 1.0;
             if (hd === Infinity && stats.skipIron) { stats.hitIron = true; continue; }
@@ -1111,6 +1155,16 @@ export class VoxelWorld {
     this.terrain.flush();
     this.collapse.update(dt);
     if (this.bridge) this.bridge.update(dt);
+    if (this._supportLossQueue && this._supportLossQueue.length > 0) {
+      const qList = this._supportLossQueue;
+      this._supportLossQueue = [];
+      for (let i = 0; i < qList.length; i++) {
+        const s = qList[i];
+        if (this.props && this.props.wakeInSphere) this.props.wakeInSphere(s.x, s.y, s.z, s.r);
+        if (this.npcs && this.npcs.wakeLootInSphere) this.npcs.wakeLootInSphere(s.x, s.y, s.z, s.r);
+        if (this.furniture && this.furniture.wakeInSphere) this.furniture.wakeInSphere(s.x, s.y, s.z, s.r);
+      }
+    }
 
     // Minecraft Tarzı Chunk LOD & Distance Streaming: Sis sınırının (300m) ötesindeki chunk'ları çizimden çıkar
     // Oyuncu yaklaştıkça sisten yumuşakça yüklenir, uzaklaşınca geçici olarak silinir (0 kasma)
@@ -1217,6 +1271,8 @@ export class VoxelWorld {
     this.officeBuildings = [];
     this.residents = [];
     this.workers = [];
+    this.warSoldiers = [];
+    this.warSmokeEmitters = [];
     this.bosses = [];
     this.secretaries = [];
     this.guards = [];

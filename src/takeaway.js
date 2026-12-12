@@ -123,43 +123,11 @@ export class TakeawayManager {
 
   _createDOM() {
     if (typeof document === 'undefined') return;
-    if (!document.getElementById('takeaway-hud')) {
-      const hud = document.createElement('div');
-      hud.id = 'takeaway-hud';
-      hud.style.cssText = [
-        'position:fixed', 'top:58px', 'right:18px', 'z-index:9992',
-        'display:flex', 'gap:8px', 'align-items:center',
-        'pointer-events:auto', 'user-select:none'
-      ].join(';');
-
-      const mkBtn = (id, emoji, label, bg) => {
-        const b = document.createElement('button');
-        b.id = id;
-        b.type = 'button';
-        b.style.cssText = [
-          'display:flex', 'align-items:center', 'gap:5px',
-          'padding:5px 10px', 'border-radius:10px',
-          `background:${bg}`, 'border:1.5px solid rgba(255,255,255,0.28)',
-          'color:#f8fafc', 'font:700 12px system-ui,sans-serif',
-          'cursor:pointer', 'box-shadow:0 4px 14px rgba(0,0,0,0.45)',
-          'backdrop-filter:blur(6px)', 'transition:transform .14s, opacity .18s'
-        ].join(';');
-        b.innerHTML = `<span style="font-size:15px">${emoji}</span><span>${label}</span><span class="tw-badge" style="min-width:17px;padding:1px 5px;border-radius:99px;background:rgba(15,23,42,0.85);font-size:11px;text-align:center;">0</span>`;
-        return b;
-      };
-
-      this._bagBtn = mkBtn('tw-bag-btn', '🛍️', 'Paket', 'rgba(120,53,15,0.88)');
-      this._coffeeBtn = mkBtn('tw-coffee-btn', '☕', 'Kahve', 'rgba(6,78,59,0.88)');
-      this._bagBtn.title = 'Paketi Çıkar (Araçta [2])';
-      this._coffeeBtn.title = 'Kahveyi Çıkar (Araçta [1])';
-
-      this._bagBtn.addEventListener('click', (e) => { e.stopPropagation(); this.onBagIconClick(); });
-      this._coffeeBtn.addEventListener('click', (e) => { e.stopPropagation(); this.onCoffeeIconClick(); });
-
-      hud.append(this._bagBtn, this._coffeeBtn);
-      document.body.appendChild(hud);
-      this._hudEl = hud;
-    }
+    const oldHud = document.getElementById('takeaway-hud');
+    if (oldHud) oldHud.remove();
+    this._bagBtn = null;
+    this._coffeeBtn = null;
+    this._hudEl = null;
 
     if (!document.getElementById('takeaway-red-warn')) {
       const warn = document.createElement('div');
@@ -217,15 +185,18 @@ export class TakeawayManager {
   }
 
   _syncHUD() {
-    if (!this._bagBtn || !this._coffeeBtn) return;
-    const bagCount = this.bags.length + (this.heldFood ? 1 : 0);
-    const cofCount = this.coffees.length + (this.heldCoffee ? 1 : 0);
-    this._bagBtn.querySelector('.tw-badge').textContent = String(bagCount);
-    this._coffeeBtn.querySelector('.tw-badge').textContent = String(cofCount);
-    this._bagBtn.style.opacity = bagCount > 0 ? '1' : '0.68';
-    this._coffeeBtn.style.opacity = cofCount > 0 ? '1' : '0.68';
-    this._bagBtn.style.borderColor = this.heldFood ? '#facc15' : 'rgba(255,255,255,0.28)';
-    this._coffeeBtn.style.borderColor = this.heldCoffee ? '#38bdf8' : 'rgba(255,255,255,0.28)';
+    if (this._bagBtn && this._coffeeBtn) {
+      const bagCount = this.bags.length + (this.heldFood ? 1 : 0);
+      const cofCount = this.coffees.length + (this.heldCoffee ? 1 : 0);
+      const bagBadge = this._bagBtn.querySelector('.tw-badge');
+      const cofBadge = this._coffeeBtn.querySelector('.tw-badge');
+      if (bagBadge) bagBadge.textContent = String(bagCount);
+      if (cofBadge) cofBadge.textContent = String(cofCount);
+      this._bagBtn.style.opacity = bagCount > 0 ? '1' : '0.68';
+      this._coffeeBtn.style.opacity = cofCount > 0 ? '1' : '0.68';
+      this._bagBtn.style.borderColor = this.heldFood ? '#facc15' : 'rgba(255,255,255,0.28)';
+      this._coffeeBtn.style.borderColor = this.heldCoffee ? '#38bdf8' : 'rgba(255,255,255,0.28)';
+    }
     this._syncOnFootGear();
   }
 

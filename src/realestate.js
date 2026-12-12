@@ -10,7 +10,9 @@ export const ACHIEVEMENT_DEFS = [
   { id: 'first_takeaway', title: '🛍️ İlk Paket Servis', desc: 'Restoran veya kafeden paket servis siparişi aldın.' },
   { id: 'painter_done', title: '🎨 Boya Ustası', desc: 'Evi Boya ekibiyle dairenin odalarını boyattın.' },
   { id: 'interior_designer', title: '🛋️ İç Mimar', desc: 'Alet çantası ile evine mobilya ve TV yerleştirdin.' },
-  { id: 'bank_heist', title: '💰 Kasa Ustası', desc: 'Bir banka kasasını başarıyla açtın.' }
+  { id: 'bank_heist', title: '💰 Kasa Ustası', desc: 'Bir banka kasasını başarıyla açtın.' },
+  { id: 'forex_trader', title: '💱 Döviz Yatırımcısı', desc: 'Döviz veya Altın alım-satımından ilk kez kâr elde ettin.' },
+  { id: 'silent_sniper', title: '🎯 Hayalet Keskin Nişancı', desc: 'Çete sözleşmesindeki 5 hedefi fark edilmeden keskin nişancı tüfeğiyle indirdin!' }
 ];
 
 // Oda fotoğrafları için prosedürel mimari görsel üretici
@@ -77,10 +79,14 @@ function _renderPropertyPhoto(prop, photoIdx) {
 
 export class RealEstateManager {
   constructor(ctx) {
-    this.ctx = ctx; // { scene, camera, voxelWorld, character, handWeapons, weaponSystem, selectWeapon, takeawayManager, getMoney, spendMoney, notify, lockPointer, getOwnedFurniture, openHomeDesign }
+    this.ctx = ctx; // { scene, camera, renderer, voxelWorld, character, handWeapons, weaponSystem, selectWeapon, takeawayManager, getMoney, spendMoney, notify, lockPointer, getOwnedFurniture, openHomeDesign }
     this.deeds = [];            // Sahip olunan tapular & anahtarlar [{ prop, acquiredAt }]
     this.pendingPickup = null;  // Memurun tezgaha koyduğu tapu + anahtar { office, prop, group }
     this.achievements = new Set();
+    this._photoCache = new Map();
+    this._photoRT = null;
+    this._photoCam = null;
+    this._photoBuf = null;
     this.activeProp = null;
     this.photoIdx = 0;
     this.cinematic = null;      // Evin kapısını ilk kez açınca oynayan 1. şahıs sinematiği
@@ -100,10 +106,10 @@ export class RealEstateManager {
       btn.id = 'inventory-hud-btn';
       btn.type = 'button';
       btn.style.cssText = [
-        'position:fixed', 'top:58px', 'right:180px', 'z-index:9993',
-        'padding:6px 12px', 'border-radius:10px',
+        'position:fixed', 'top:378px', 'right:12px', 'z-index:24',
+        'padding:5px 10px', 'border-radius:10px',
         'background:rgba(15,23,42,0.9)', 'border:1.5px solid #38bdf8',
-        'color:#f8fafc', 'font:800 12px system-ui,sans-serif',
+        'color:#f8fafc', 'font:800 11.5px system-ui,sans-serif',
         'cursor:pointer', 'box-shadow:0 4px 16px rgba(0,0,0,0.5)',
         'pointer-events:auto'
       ].join(';');
@@ -273,6 +279,109 @@ export class RealEstateManager {
     this._renderPropDetail(this.activeProp);
   }
 
+  _capturePropertyPhoto(prop, photoIdx) {
+    const key = `${prop.id}_${photoIdx}`;
+    if (this._photoCache.has(key)) return this._photoCache.get(key);
+    const { renderer, scene, voxelWorld, character } = this.ctx || {};
+    if (!renderer || !scene || !prop.bounds) {
+      return _renderPropertyPhoto(prop, photoIdx);
+    }
+
+    const W = 480, H = 270;
+    if (!this._photoRT) {
+      this._photoRT = new THREE.WebGLRenderTarget(W, H);
+      this._photoCam = new THREE.PerspectiveCamera(46, W / H, 0.25, 520);
+      this._photoBuf = new Uint8Array(W * H * 4);
+    }
+    const cam = this._photoCam;
+    const b = prop.bounds;
+    const cx = (b.minX + b.maxX) * 0.5;
+    const cz = (b.minZ + b.maxZ) * 0.5;
+    const isExt = photoIdx === 0;
+    let label = 'DIŞ CEPHE (KUŞ BAKIŞI)';
+
+    if (isExt) {
+      const bw = Math.max(10, b.maxX - b.minX);
+      const bd = Math.max(10, b.maxZ - b.minZ);
+      const topY = prop.block && prop.block !== 'VİLLA #1' && prop.block !== 'ŞEHİR BLOK'
+        ? Math.max(b.maxY || 8, 22)
+        : (b.maxY || 8);
+      const span = Math.max(22, Math.hypot(bw, bd) * 0.92 + (topY - (b.minY || 0.5)) * 0.65);
+      cam.position.set(cx + span * 0.85, Math.max(14, topY + span * 0.58), cz + span * 0.92);
+      cam.lookAt(cx, ((b.minY || 0.5) + topY) * 0.45, cz);
+    } else {
+      const rooms = prop.rooms && prop.rooms.length ? prop.rooms : [b];
+      const rm = rooms[(photoIdx - 1) % rooms.length];
+      label = (rm.name || `ODA ${photoIdx}`).toUpperCase();
+      const ry = (b.minY ?? 0.5);
+      cam.position.set(rm.minX + 0.75, ry + 1.85, rm.minZ + 0.75);
+      cam.lookAt(rm.maxX - 0.55, ry + 1.15, rm.maxZ - 0.55);
+    }
+    cam.updateMatrixWorld();
+
+    const savedVis = [];
+    const chunks = voxelWorld?.chunkMeshes || [];
+    const maxD2 = 175 * 175;
+    for (let i = 0; i < chunks.length; i++) {
+      const m = chunks[i];
+      const u = m.userData;
+      if (!u || !u.center) continue;
+      const dx = u.center.x - cx, dz = u.center.z - cz;
+      if (dx * dx + dz * dz <= maxD2 && !m.visible) {
+        savedVis.push(m);
+        m.visible = true;
+      }
+    }
+
+    const prevCharVis = character?.mesh ? character.mesh.visible : null;
+    if (character?.mesh) character.mesh.visible = false;
+    const fog = scene.fog;
+    const prevFogNear = fog ? fog.near : 0;
+    const prevFogFar = fog ? fog.far : 0;
+    if (fog) {
+      fog.near = Math.max(prevFogNear, 140);
+      fog.far = Math.max(prevFogFar, 480);
+    }
+
+    const prevTarget = renderer.getRenderTarget();
+    let url = '';
+    try {
+      renderer.setRenderTarget(this._photoRT);
+      renderer.clear();
+      renderer.render(scene, cam);
+      renderer.readRenderTargetPixels(this._photoRT, 0, 0, W, H, this._photoBuf);
+
+      const cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      const ctx2 = cv.getContext('2d');
+      const imgData = ctx2.createImageData(W, H);
+      const src = this._photoBuf, dst = imgData.data;
+      for (let y = 0; y < H; y++) {
+        const srcRow = (H - 1 - y) * W * 4;
+        const dstRow = y * W * 4;
+        dst.set(src.subarray(srcRow, srcRow + W * 4), dstRow);
+      }
+      ctx2.putImageData(imgData, 0, 0);
+      ctx2.fillStyle = 'rgba(15,23,42,0.82)';
+      ctx2.fillRect(0, 0, W, 30);
+      ctx2.fillStyle = '#38bdf8';
+      ctx2.font = 'bold 12.5px system-ui,sans-serif';
+      ctx2.textAlign = 'left';
+      ctx2.fillText(`${prop.title} • ${label}`, 12, 20);
+      url = cv.toDataURL('image/jpeg', 0.88);
+    } catch (err) {
+      url = _renderPropertyPhoto(prop, photoIdx);
+    } finally {
+      renderer.setRenderTarget(prevTarget);
+      if (fog) { fog.near = prevFogNear; fog.far = prevFogFar; }
+      if (character?.mesh && prevCharVis !== null) character.mesh.visible = prevCharVis;
+      for (let i = 0; i < savedVis.length; i++) savedVis[i].visible = false;
+    }
+
+    this._photoCache.set(key, url);
+    return url;
+  }
+
   _renderDeedList() {
     const body = this._deedEl?.querySelector('#deed-body');
     if (!body) return;
@@ -285,7 +394,7 @@ export class RealEstateManager {
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;">
         ${props.map((p, idx) => `
           <div style="background:#1e293b;border:1px solid ${p.owned ? '#22c55e' : '#334155'};border-radius:12px;overflow:hidden;display:flex;flex-direction:column;">
-            <img src="${_renderPropertyPhoto(p, 0)}" style="width:100%;height:110px;object-fit:cover;display:block;"/>
+            <img src="${this._capturePropertyPhoto(p, 0)}" style="width:100%;height:110px;object-fit:cover;display:block;"/>
             <div style="padding:10px;flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:6px;">
               <div>
                 <div style="font-weight:800;font-size:13px;color:#f8fafc;">${p.title}</div>
@@ -312,7 +421,7 @@ export class RealEstateManager {
     const body = this._deedEl?.querySelector('#deed-body');
     if (!body) return;
     const bal = this.ctx.getMoney ? this.ctx.getMoney() : 0;
-    const imgUrl = _renderPropertyPhoto(prop, this.photoIdx);
+    const imgUrl = this._capturePropertyPhoto(prop, this.photoIdx);
     body.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:12px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -436,6 +545,7 @@ export class RealEstateManager {
       ['weapons', '🔫 Silahlar'],
       ['deeds', '📜 Tapu & Anahtar'],
       ['furniture', '🛋️ Mobilya & Aletler'],
+      ['forex', '💱 Döviz Portföyü'],
       ['ach', '🏆 Başarımlar']
     ];
     tabsEl.innerHTML = TABS.map(([id, lbl]) => `
@@ -512,6 +622,26 @@ export class RealEstateManager {
           ${items.length ? items.map(it => `<div style="background:#1e293b;padding:9px;border-radius:9px;font-size:12px;">📦 ${it.name} ${it.placed ? '✅ Yerleştirildi' : '(Kutuda)'}</div>`).join('') : '<div style="color:#94a3b8;">Henüz eşya satın almadın.</div>'}
         </div>
       `;
+    } else if (this.invTab === 'forex') {
+      const fx = this.ctx.forexManager;
+      if (!fx) {
+        bodyEl.innerHTML = '<div style="color:#94a3b8;padding:18px;text-align:center;">Döviz piyasası verisi hazır değil.</div>';
+      } else {
+        const pf = fx.getPortfolioSummary('bureau');
+        bodyEl.innerHTML = `
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;">
+            <div style="background:#1e293b;padding:10px;border-radius:10px;font-size:12px;">Toplam Portföy<br><b style="font-size:15px;color:#38bdf8;">${pf.totalValue.toLocaleString('tr-TR')} BR</b></div>
+            <div style="background:#1e293b;padding:10px;border-radius:10px;font-size:12px;">Anlık Kâr/Zarar<br><b style="font-size:15px;color:${pf.unrealizedPnL >= 0 ? '#4ade80' : '#f87171'};">${pf.unrealizedPnL >= 0 ? '+' : ''}${pf.unrealizedPnL.toLocaleString('tr-TR')} BR</b></div>
+            <div style="background:#1e293b;padding:10px;border-radius:10px;font-size:12px;">Gerçekleşen K/Z<br><b style="font-size:15px;color:${pf.realizedProfit >= 0 ? '#fde047' : '#f87171'};">${pf.realizedProfit >= 0 ? '+' : ''}${pf.realizedProfit.toLocaleString('tr-TR')} BR</b></div>
+          </div>
+          ${pf.items.length ? pf.items.map(it => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;margin-bottom:6px;border-radius:9px;background:#1e293b;font-size:12px;">
+              <span>${it.sym} <b>${it.code}</b> — ${it.qty} adet <span style="color:#94a3b8;">(Ort. Maliyet: ${it.avgCost.toFixed(2)} BR)</span></span>
+              <span><b>${it.value.toLocaleString('tr-TR')} BR</b> <span style="color:${it.pnl >= 0 ? '#4ade80' : '#f87171'};">(${it.pnl >= 0 ? '+' : ''}${it.pnl} BR)</span></span>
+            </div>
+          `).join('') : '<div style="color:#94a3b8;padding:14px;text-align:center;">Henüz elinde döviz veya altın yok. Telefondaki 💱 Döviz uygulamasından ya da şehirdeki Döviz Bürolarından alabilirsin!</div>'}
+        `;
+      }
     } else if (this.invTab === 'ach') {
       bodyEl.innerHTML = ACHIEVEMENT_DEFS.map(a => {
         const done = this.achievements.has(a.id);
@@ -590,6 +720,7 @@ export class RealEstateManager {
     this.pendingPickup = null;
     this.cinematic = null;
     this._clerkSeq = null;
+    if (this._photoCache) this._photoCache.clear();
     this.toggleInventory(false);
   }
 }

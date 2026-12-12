@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { sound } from './audio.js';
 import { graphRoads } from './cityplan.js';
 import { PAINT_SWATCHES } from './painters.js';
+import { CURRENCIES } from './forex.js';
 
 const FOOD_MENU = [
   { id: 'doner', name: '🌯 Et Döner Menü', price: 120, props: ['wrap', 'ayran'], heal: 30 },
@@ -13,9 +14,9 @@ const FOOD_MENU = [
 
 export class PhoneSystem {
   constructor(ctx) {
-    this.ctx = ctx; // { scene, voxelWorld, cars, props, character, getMoney, spendMoney, healPlayer, notify, enterCar, exitCar, mapSystem, realEstateManager, painterCrewManager }
+    this.ctx = ctx; // { scene, voxelWorld, cars, props, character, getMoney, spendMoney, healPlayer, notify, enterCar, exitCar, mapSystem, realEstateManager, painterCrewManager, forexManager }
     this.isOpen = false;
-    this.activeApp = 'home'; // 'home' | 'taxi' | 'food' | 'gps' | 'paint'
+    this.activeApp = 'home'; // 'home' | 'taxi' | 'food' | 'gps' | 'paint' | 'forex'
     this.taxiJob = null;     // { state: 'walk_to_cab'|'coming'|'waiting'|'driving'|'arrived'|'leaving', cab, driverMesh, dest, fare, startPos }
     this.inTaxi = false;
     this.gpsTarget = null;   // { x, z, label }
@@ -24,6 +25,7 @@ export class PhoneSystem {
     this._gpsSpots = [];
     this._gps3dGroup = null;
     this._gpsLastDraw = 0;
+    this._lastFxTick = -1;
     this.paintDraft = { propId: null, step: 0, colors: {} };
     this._createDOM();
   }
@@ -159,6 +161,10 @@ export class PhoneSystem {
       this._renderPaintApp(b);
       return;
     }
+    if (this.activeApp === 'forex') {
+      this._renderForexApp(b);
+      return;
+    }
     if (this.activeApp === 'home') {
       const grid = document.createElement('div');
       grid.className = 'gp-app-grid';
@@ -187,7 +193,14 @@ export class PhoneSystem {
       pTile.innerHTML = '<div style="font-size:26px;">🎨</div><div>Evi Boya</div><div style="font-size:10px;opacity:.85;">Oda Boya Ekibi</div>';
       pTile.onclick = () => this.setApp('paint');
 
-      grid.append(tTile, fTile, gTile, pTile);
+      const fxTile = document.createElement('button');
+      fxTile.type = 'button';
+      fxTile.className = tTile.className;
+      fxTile.style.background = 'linear-gradient(135deg,#15803d,#b45309)';
+      fxTile.innerHTML = '<div style="font-size:26px;">💱</div><div>Döviz & Altın</div><div style="font-size:10px;opacity:.85;">Canlı Kur Al-Sat</div>';
+      fxTile.onclick = () => this.setApp('forex');
+
+      grid.append(tTile, fTile, gTile, pTile, fxTile);
       b.appendChild(grid);
 
       const hint = document.createElement('div');
@@ -552,6 +565,12 @@ export class PhoneSystem {
         if (gc) this._drawGpsCanvas(gc);
       }
     }
+    if (this.isOpen && this.activeApp === 'forex' && this.ctx.forexManager) {
+      if (this._lastFxTick !== this.ctx.forexManager.tickVersion) {
+        this._lastFxTick = this.ctx.forexManager.tickVersion;
+        this._render();
+      }
+    }
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -577,6 +596,11 @@ export class PhoneSystem {
     // 2. Tapu Daireleri
     for (const o of (vw.deedOffices || [])) {
       spots.push({ id: 'deed_' + spots.length, icon: '📜', name: o.name || o.label || 'Tapu Dairesi', x: o.counterX ?? o.x ?? 0, z: o.counterZ ?? o.z ?? 0, col: '#facc15' });
+    }
+
+    // 2b. Döviz Büroları
+    for (const fb of (vw.forexBureaus || [])) {
+      spots.push({ id: 'fx_' + spots.length, icon: '💱', name: fb.name || 'Döviz Bürosu', x: fb.counterX ?? fb.x ?? 0, z: fb.counterZ ?? fb.z ?? 0, col: '#facc15' });
     }
 
     // 3. Kafeler
@@ -611,6 +635,11 @@ export class PhoneSystem {
       spots.push({ id: 'gun_' + spots.length, icon: '🔫', name: gs.name || 'Silah Dünyası', x: gs.sellerX ?? 0, z: gs.sellerZ ?? 0, col: '#94a3b8' });
     }
 
+    // 6b. Terk Edilmiş Çete Binası
+    if (vw.gangHideout) {
+      spots.push({ id: 'gang_hq', icon: '🏚️', name: vw.gangHideout.name || 'Terk Edilmiş Çete Binası', x: vw.gangHideout.entryX ?? vw.gangHideout.x, z: vw.gangHideout.entryZ ?? vw.gangHideout.z, col: '#ef4444' });
+    }
+
     // 7. Kristal Vadi Site Ana Giriş Kapısı
     if (vw.siteManager) {
       spots.push({ id: 'site_gate', icon: '🏘️', name: 'Kristal Vadi Sitesi', x: -423.75, z: 291, col: '#a78bfa' });
@@ -619,6 +648,10 @@ export class PhoneSystem {
     // 8. Taksi Durağı
     if (vw.taxiDepot?.officePos) {
       spots.push({ id: 'taxi', icon: '🚕', name: 'Taksi Durağı', x: vw.taxiDepot.officePos.x, z: vw.taxiDepot.officePos.z, col: '#fde047' });
+    }
+    // 9. Büyük Orman Milli Parkı
+    if (vw.terrain?.bounds && vw.terrain.bounds.maxX > 700) {
+      spots.push({ id: 'forest', icon: '🌲', name: 'Büyük Orman', x: 760, z: 0, col: '#22c55e' });
     }
     return spots;
   }
@@ -803,7 +836,11 @@ export class PhoneSystem {
     ctx.fillStyle = '#0b1322';
     ctx.fillRect(0, 0, W, H);
 
-    const minX = -520, maxX = 480, minZ = -420, maxZ = 460;
+    const tb = this.ctx.voxelWorld?.terrain?.bounds;
+    const minX = tb ? Math.max(-780, Math.min(-520, tb.minX)) : -650;
+    const maxX = tb ? Math.min(1150, Math.max(480, tb.maxX)) : 1100;
+    const minZ = tb ? Math.max(-920, Math.min(-420, tb.minZ)) : -880;
+    const maxZ = tb ? Math.min(920, Math.max(460, tb.maxZ)) : 880;
     const toPx = (wx, wz) => [((wx - minX) / (maxX - minX)) * W, ((wz - minZ) / (maxZ - minZ)) * H];
     const toWorld = (px, pz) => [minX + (px / W) * (maxX - minX), minZ + (pz / H) * (maxZ - minZ)];
     canvas._toWorld = toWorld;
@@ -1108,6 +1145,132 @@ export class PhoneSystem {
       act.append(editBtn, okBtn);
       wrap.appendChild(act);
     }
+
+    b.appendChild(wrap);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // CANLI DÖVİZ & ALTIN BORSASI UYGULAMASI (MOBİL MAKAS %2.4)
+  // ═══════════════════════════════════════════════════════════════════════════
+  _renderForexApp(b) {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:8px;color:#f8fafc;';
+    const top = document.createElement('div');
+    top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
+    top.innerHTML = '<div style="font-weight:800;font-size:13px;color:#fde047;">💱 Döviz & Altın Piyasası</div>';
+    const back = document.createElement('button');
+    back.type = 'button'; back.textContent = '← Ana Ekran';
+    back.style.cssText = 'background:#334155;color:#fff;border:none;border-radius:6px;padding:4px 8px;font-size:11px;cursor:pointer;';
+    back.onclick = () => this.setApp('home');
+    top.appendChild(back);
+    wrap.appendChild(top);
+
+    const fx = this.ctx.forexManager;
+    if (!fx) {
+      wrap.innerHTML += '<div style="padding:12px;color:#94a3b8;font-size:12px;">Döviz piyasası şu an kapalı.</div>';
+      b.appendChild(wrap);
+      return;
+    }
+    this._lastFxTick = fx.tickVersion;
+
+    const newsTicker = document.createElement('div');
+    newsTicker.style.cssText = 'padding:5px 8px;border-radius:7px;background:rgba(250,204,21,0.12);border:1px solid rgba(250,204,21,0.3);font-size:10px;color:#fef08a;line-height:1.35;';
+    newsTicker.textContent = fx.news[0]?.text || 'Piyasalar açık.';
+    wrap.appendChild(newsTicker);
+
+    const pf = fx.getPortfolioSummary('phone');
+    const pfBar = document.createElement('div');
+    pfBar.style.cssText = 'display:flex;justify-content:space-between;padding:6px 8px;border-radius:8px;background:#1e293b;font-size:10.5px;';
+    pfBar.innerHTML = `<span>Portföy: <b>${pf.totalValue.toLocaleString('tr-TR')} BR</b></span><span style="color:${pf.unrealizedPnL >= 0 ? '#4ade80' : '#f87171'};">K/Z: <b>${pf.unrealizedPnL >= 0 ? '+' : ''}${pf.unrealizedPnL.toLocaleString('tr-TR')} BR</b></span>`;
+    wrap.appendChild(pfBar);
+
+    const tabs = document.createElement('div');
+    tabs.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:4px;';
+    for (const c of CURRENCIES) {
+      const q = fx.getQuote(c.code, 'phone');
+      const sel = fx.selectedCode === c.code;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.style.cssText = `padding:5px 4px;border-radius:7px;border:1.5px solid ${sel ? '#facc15' : '#334155'};background:${sel ? 'rgba(250,204,21,0.16)' : '#1e293b'};color:#fff;font-size:10px;font-weight:800;cursor:pointer;`;
+      const up = q.changePct >= 0;
+      btn.innerHTML = `${c.sym} ${c.code} <span style="color:${up ? '#4ade80' : '#f87171'};">${up ? '▲' : '▼'}${Math.abs(q.changePct).toFixed(1)}%</span>`;
+      btn.onclick = () => { fx.selectedCode = c.code; this._render(); };
+      tabs.appendChild(btn);
+    }
+    wrap.appendChild(tabs);
+
+    const q = fx.getQuote(fx.selectedCode, 'phone');
+    const h = fx.holdings[q.code]?.qty || 0;
+    const card = document.createElement('div');
+    card.style.cssText = 'padding:8px;border-radius:9px;background:#1e293b;border:1px solid #334155;display:flex;flex-direction:column;gap:6px;';
+    card.innerHTML = `
+      <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800;">
+        <span style="color:${q.color};">${q.sym} ${q.name}</span>
+        <span>Elde: <b>${h}</b></span>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;">
+        <span>Alış: <b style="color:#4ade80;">${q.buyPrice.toFixed(2)} BR</b></span>
+        <span>Satış: <b style="color:#f87171;">${q.sellPrice.toFixed(2)} BR</b></span>
+      </div>
+    `;
+    const chCanvas = document.createElement('canvas');
+    chCanvas.id = 'gp-fx-chart';
+    chCanvas.width = 270;
+    chCanvas.height = 86;
+    chCanvas.style.cssText = 'width:100%;border-radius:6px;border:1px solid #334155;';
+    card.appendChild(chCanvas);
+    fx.drawChartCanvas(chCanvas, q.code, 'phone');
+
+    const errEl = document.createElement('div');
+    errEl.style.cssText = 'display:none;color:#fca5a5;font-size:10.5px;font-weight:700;text-align:center;';
+
+    const actRow = document.createElement('div');
+    actRow.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:4px;';
+    const mkTradeBtn = (lbl, bg, fn) => {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = lbl;
+      btn.style.cssText = `padding:6px 2px;border:none;border-radius:6px;background:${bg};color:#fff;font-size:10px;font-weight:900;cursor:pointer;`;
+      btn.onclick = () => {
+        const res = fn();
+        if (res && !res.ok) {
+          errEl.textContent = `❌ ${res.error}`;
+          errEl.style.display = 'block';
+        } else {
+          this._render();
+        }
+      };
+      return btn;
+    };
+    const bal = this.ctx.getMoney ? this.ctx.getMoney() : 0;
+    const maxBuy = Math.max(1, Math.floor(bal / q.buyPrice));
+    actRow.append(
+      mkTradeBtn('+1 AL', '#15803d', () => fx.buy(q.code, 1, 'phone')),
+      mkTradeBtn('+10 AL', '#16a34a', () => fx.buy(q.code, 10, 'phone')),
+      mkTradeBtn('MAX AL', '#0284c7', () => fx.buy(q.code, maxBuy, 'phone')),
+      mkTradeBtn('-1 SAT', '#b91c1c', () => fx.sell(q.code, 1, 'phone')),
+      mkTradeBtn('-10 SAT', '#dc2626', () => fx.sell(q.code, 10, 'phone')),
+      mkTradeBtn('TÜMÜNÜ SAT', '#991b1b', () => fx.sell(q.code, Math.max(0.0001, h), 'phone'))
+    );
+    card.append(actRow, errEl);
+    wrap.appendChild(card);
+
+    const goBureau = document.createElement('button');
+    goBureau.type = 'button';
+    goBureau.textContent = '📍 En Yakın Döviz Bürosuna Git (%1.2 Düşük Komisyon)';
+    goBureau.style.cssText = 'padding:7px;border:none;border-radius:8px;background:#0f766e;color:#fff;font-size:10.5px;font-weight:800;cursor:pointer;';
+    goBureau.onclick = () => {
+      const bureaus = this.ctx.voxelWorld?.forexBureaus || [];
+      if (!bureaus.length || !this.ctx.character) return;
+      const p = this.ctx.character.mesh.position;
+      let best = bureaus[0], bestD = Infinity;
+      for (const b0 of bureaus) {
+        const d = Math.hypot(p.x - b0.counterX, p.z - b0.counterZ);
+        if (d < bestD) { bestD = d; best = b0; }
+      }
+      this.setApp('gps');
+      this.routeToPos({ x: best.counterX, z: best.counterZ, name: best.name });
+    };
+    wrap.appendChild(goBureau);
 
     b.appendChild(wrap);
   }

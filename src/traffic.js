@@ -362,9 +362,9 @@ export function buildTraffic(lm) {
   const sharedRimMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.5, metalness: 0.6 });
   const sharedBackMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.6, metalness: 0.5 });
   const sharedBracketMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7, metalness: 0.6 });
-  // Teardown tarzı 1/4 küpler için metalik direk materyali
-  const sharedPoleMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.75 });
-  const poleCubeGeo = new THREE.BoxGeometry(0.125, 0.125, 0.125); // Normal 0.5m küpün tam 1/4'ü!
+  // Daha küçük Teardown tarzı mini demir küpler (0.065m) için metalik direk materyali
+  const sharedPoleMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.78 });
+  const poleCubeGeo = new THREE.BoxGeometry(0.065, 0.065, 0.065);
 
   // Tabelanın Ön Yüzey Materyalleri
   const frontMaterials = {};
@@ -376,13 +376,16 @@ export function buildTraffic(lm) {
     });
   }
 
-  // Geometriler (Sekizgen DUR için 8 dilim, Yuvarlak diğer tabelalar için 32 dilim)
-  const octGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.024, 8);
+  // Geometriler: daha büyük & dikey düzeltilmiş (rotateZ(PI/2) yan dönmeyi düzeltir!)
+  const octGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.032, 8, 1, false, Math.PI / 8);
   octGeo.rotateX(Math.PI / 2);
-  const circGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.024, 32);
+  octGeo.rotateZ(Math.PI / 2);
+  const circGeo = new THREE.CylinderGeometry(0.56, 0.56, 0.032, 32);
   circGeo.rotateX(Math.PI / 2);
+  circGeo.rotateZ(Math.PI / 2);
 
   let n = 0, signs = 0;
+  const poleDummy = new THREE.Object3D();
   for (const r of ROADS) {
     if (!r.graph || r.lanes !== 1 || r.name === 'site') continue;
     for (const sg of paintSegments(r)) {
@@ -397,35 +400,34 @@ export function buildTraffic(lm) {
         const ix = Math.round(px * U / S), iz = Math.round(pz * U / S);
         const kind = signKinds[n % signKinds.length];
 
-        // 1. TEARDOWN TARZI 1/4 BOYUTUNDA SEVİMLİ MİNİ VOXEL DİREK
-        // Kullanıcı İsteği: "Tear Down'daki gibi tabelalar yap. Tabelaların küplerini normalinden dörtte biri kadar küçült ama sadece onları."
-        // Normal 0.5 m'lik kalın küpler yerine tam 1/4 (0.125 m) Teardown voxel küpleri dizilir!
+        // 1. Daha küçük (0.065m) demir küplerden oluşan direk (tek InstancedMesh ile yüksek FPS)
         const signGroup = new THREE.Group();
-        const poleGroup = new THREE.Group();
-        const poleCubesCount = 26; // Y = 0'dan 3.25 m yüksekliğe kadar
+        const poleCubesCount = 54; // Y = 0'dan 3.50 m yüksekliğe kadar minik küpler
+        const poleInst = new THREE.InstancedMesh(poleCubeGeo, sharedPoleMat, poleCubesCount);
+        poleInst.castShadow = true;
+        poleInst.receiveShadow = true;
         for (let py = 0; py < poleCubesCount; py++) {
-          const miniCube = new THREE.Mesh(poleCubeGeo, sharedPoleMat);
-          miniCube.position.set(0, py * 0.125 - 3.25, 0);
-          miniCube.castShadow = true;
-          miniCube.receiveShadow = true;
-          poleGroup.add(miniCube);
+          poleDummy.position.set(0, py * 0.065 - 3.48, 0);
+          poleDummy.updateMatrix();
+          poleInst.setMatrixAt(py, poleDummy.matrix);
         }
-        signGroup.add(poleGroup);
+        poleInst.instanceMatrix.needsUpdate = true;
+        signGroup.add(poleInst);
 
-        // 2. Gerçekçi Kompakt Tabela Grubu
+        // 2. Büyütülmüş & Düzgün Yönlü Tabela Grubu
         const geo = (kind === 'dur') ? octGeo : circGeo;
         const signMesh = new THREE.Mesh(geo, [sharedRimMat, frontMaterials[kind], sharedBackMat]);
         signMesh.castShadow = true;
         signGroup.add(signMesh);
 
-        // Arka Metal Montaj Kelepçesi ve Cıvatalar
-        const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.08), sharedBracketMat);
-        bracket.position.set(0, 0, -0.04);
+        // Arka Metal Montaj Kelepçesi
+        const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.09), sharedBracketMat);
+        bracket.position.set(0, 0, -0.048);
         signGroup.add(bracket);
 
-        // Konumlandırma: Direğin üst ucu (y = 3.3m), caddedeki sürücüye doğru bakar
-        const yaw = r.ns ? (side > 0 ? 0 : Math.PI) : (side > 0 ? Math.PI / 2 : -Math.PI / 2);
-        signGroup.position.set(ix * S, 3.3, iz * S);
+        // Konumlandırma: Direğin üst ucu (y = 3.5m), caddedeki sürücüye doğru bakar
+        const yaw = r.ns ? (side > 0 ? 0 : Math.PI) : (side > 0 ? -Math.PI / 2 : Math.PI / 2);
+        signGroup.position.set(ix * S, 3.5, iz * S);
         signGroup.rotation.y = yaw;
 
         world.scene.add(signGroup);

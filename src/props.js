@@ -13,7 +13,7 @@ import { VOXEL_SIZE } from './teardown.js';
 const S = VOXEL_SIZE;
 const GRAV = 22;
 const EPS = 1e-4;
-const CAP = 2200;                 // tür başına en çok eşya
+const CAP = 4500;                 // tür başına en çok eşya
 
 const parts = (list) => mergeGeometries(list.map(([w, h, d, x, y, z, c]) => {
   const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z);
@@ -424,6 +424,23 @@ const KINDS = {
     [0.08, 0.03, 0.04, 0.02, 0.15, 0, 0x0e7490]
   ]) },
 
+  soap: { half: [0.095, 0.055, 0.055], tint: true, mass: 0.22, shatterColor: 0xf472b6, geo: () => parts([
+    [0.18, 0.10, 0.10, 0, 0, 0, 0xffffff],
+    [0.06, 0.106, 0.106, 0, 0, 0, 0xf8fafc]
+  ]) },
+
+  milk_carton: { half: [0.06, 0.14, 0.06], tint: false, mass: 0.5, shatterColor: 0xf8fafc, geo: () => parts([
+    [0.11, 0.22, 0.11, 0, -0.02, 0, 0xf8fafc],
+    [0.114, 0.08, 0.114, 0, 0.0, 0, 0x38bdf8],
+    [0.09, 0.05, 0.09, 0, 0.11, 0, 0xf8fafc],
+    [0.03, 0.02, 0.03, 0.02, 0.14, 0.02, 0x1d4ed8]
+  ]) },
+
+  bread_loaf: { half: [0.16, 0.08, 0.08], tint: false, mass: 0.4, shatterColor: 0xd97706, geo: () => parts([
+    [0.30, 0.13, 0.15, 0, -0.01, 0, 0xc27803],
+    [0.24, 0.04, 0.11, 0, 0.06, 0, 0xd99b52]
+  ]) },
+
   spray: { half: [0.05, 0.18, 0.05], tint: true, mass: 0.28, shatterColor: 0x64748b, geo: () => parts([
     [0.08, 0.26, 0.08, 0, -0.02, 0, 0x334155],
     [0.075, 0.12, 0.082, 0, -0.02, 0, 0xf59e0b],
@@ -481,16 +498,17 @@ const KINDS = {
     [0.10, 0.07, 0.14, 0.08, 0.08, 0.06, 0x8b5cf6]        // Mor böğürtlenli bonbon
   ]) },
 
-  tv_box: { half: [0.42, 0.26, 0.08], tint: false, mass: 3.2, shatterColor: 0xd4a373, geo: () => parts([
-    // Kutu gövdesi
-    [0.82, 0.50, 0.15, 0, 0, 0, 0xd4a373],
-    [0.83, 0.04, 0.05, 0, 0.24, 0, 0xb08968],
-    // Ön yüzeydeki TV ekranı silüeti ve logolar
-    [0.64, 0.36, 0.008, 0, 0, 0.078, 0x1e293b],
-    [0.14, 0.04, 0.008, 0, -0.20, 0.078, 0x475569],
+  tv_box: { half: [0.83, 0.51, 0.10], tint: false, mass: 4.5, shatterColor: 0xd4a373, geo: () => parts([
+    // Geniş 4K TV kutusu gövdesi
+    [1.64, 1.00, 0.19, 0, 0, 0, 0xd4a373],
+    [1.65, 0.06, 0.07, 0, 0.48, 0, 0xb08968],
+    // Ön yüzeydeki büyük TV ekranı silüeti ve logolar
+    [1.36, 0.76, 0.012, 0, 0.02, 0.10, 0x0f172a],
+    [1.28, 0.68, 0.008, 0, 0.02, 0.106, 0x1d4ed8],
+    [0.30, 0.06, 0.012, 0, -0.40, 0.10, 0x475569],
     // Taşıma kulpu delikleri
-    [0.09, 0.035, 0.16, -0.30, 0.12, 0, 0x3d2b1f],
-    [0.09, 0.035, 0.16, 0.30, 0.12, 0, 0x3d2b1f]
+    [0.14, 0.05, 0.20, -0.62, 0.22, 0, 0x3d2b1f],
+    [0.14, 0.05, 0.20, 0.62, 0.22, 0, 0x3d2b1f]
   ]) },
 
   camping_tent_bag: { half: [0.22, 0.10, 0.10], tint: false, mass: 2.0, shatterColor: 0x15803d, geo: () => parts([
@@ -984,6 +1002,45 @@ export class PropManager {
     return count;
   }
 
+  // Eşyanın YALNIZ alt ayağının altında (feetY - 0.14 .. feetY + 0.03) zemin/voxel/raf desteği var mı?
+  _hasFloorSupport(x, feetY, z, h) {
+    const vw = this.vw, t = vw.terrain;
+    const hw = Math.max(h.x, h.z);
+    if (t && t.solidAt(x, feetY - 0.05, z, hw)) return true;
+    if (vw.shelves) {
+      for (const sh of vw.shelves) {
+        if (x + h.x > sh.x0 && x - h.x < sh.x1 && z + h.z > sh.z0 && z - h.z < sh.z1) {
+          if (feetY >= sh.y - 0.08 && feetY <= sh.y + 0.05) return true;
+        }
+      }
+    }
+    const ix0 = Math.floor((x - h.x + EPS) / S + 0.5), ix1 = Math.floor((x + h.x - EPS) / S + 0.5);
+    const iz0 = Math.floor((z - h.z + EPS) / S + 0.5), iz1 = Math.floor((z + h.z - EPS) / S + 0.5);
+    const iy0 = Math.floor((feetY - 0.14) / S), iy1 = Math.floor((feetY + 0.03) / S);
+    for (let ix = ix0; ix <= ix1; ix++) for (let iy = iy0; iy <= iy1; iy++) for (let iz = iz0; iz <= iz1; iz++) {
+      const v = vw.voxels.get(`${ix},${iy},${iz}`);
+      if (v && v.active) return true;
+    }
+    return false;
+  }
+
+  wakeInSphere(x, y, z, r = 2.0) {
+    const hr = r + 2.2;
+    const hr2 = hr * hr;
+    for (const p of this.props) {
+      if (p.broken || !p.sleep || p.held || p.hung) continue;
+      const dx = p.pos.x - x, dz = p.pos.z - z;
+      if (dx * dx + dz * dz <= hr2 && p.pos.y >= y - 1.5) {
+        if (!this._hasFloorSupport(p.pos.x, p.pos.y - p.half.y, p.pos.z, p.half)) {
+          p.sleep = false; p.still = 0;
+          p.vel.y = Math.min(p.vel.y, -0.4);
+          p.wx = (Math.random() - 0.5) * 4; p.wz = (Math.random() - 0.5) * 4;
+          this._assignFallRestAngles(p, false);
+        }
+      }
+    }
+  }
+
   // Kutu (merkez p, yarı boyut h) voxel/zemin/kapıya/rafa giriyor mu?
   _solid(x, y, z, h) {
     const vw = this.vw, t = vw.terrain;
@@ -1110,6 +1167,16 @@ export class PropManager {
     }
     this.held = p; this.cam = camera; this.holdDist = THREE.MathUtils.clamp(r.dist, 1.0, 3.4);
     this.swipeSpeed = 0;
+    const isCart = p.kind === 'shopping_cart' || p.kind === 'box_cart';
+    if (isCart) {
+      const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
+      const camYaw = Math.atan2(fwd.x, fwd.z);
+      this.grabYawOffset = p.yaw - camYaw;
+      p.pitch = 0; p.roll = 0; p.restPitch = 0; p.restRoll = 0;
+      p.wx = 0; p.wz = 0; p.spin = 0; p.tipped = false;
+    } else {
+      this.grabYawOffset = null;
+    }
     sound.playWoodHit && sound.playWoodHit();
     return true;
   }
@@ -1125,8 +1192,9 @@ export class PropManager {
     if (!this.held) return;
     const p = this.held;
     p.held = false; p.sleep = false; p.still = 0;
+    const isCart = p.kind === 'shopping_cart' || p.kind === 'box_cart';
     const sp = Math.max(p.vel.length(), this.swipeSpeed || 0);
-    const swiped = sp > 5.0;
+    const swiped = !isCart && sp > 5.0;
     if (swiped) {
       if (sp > 6.5) p.thrown = true;
       p.steadyDrop = false;
@@ -1135,7 +1203,7 @@ export class PropManager {
       p.spin = (Math.random() - 0.5) * 8;
       this._assignFallRestAngles(p, true);
     } else {
-      // Normal bırakma: döndürmeden sabit ve dik şekilde olduğu yere bırak
+      // Normal bırakma (veya market arabası): döndürmeden/ters çevirmeden dik bırak
       p.vel.set(0, 0, 0);
       p.wx = 0; p.wz = 0; p.spin = 0;
       p.pitch = 0; p.roll = 0;
@@ -1144,6 +1212,7 @@ export class PropManager {
       p.steadyDrop = true;
     }
     this.swipeSpeed = 0;
+    this.grabYawOffset = null;
     this.held = null;
   }
 
@@ -1201,6 +1270,12 @@ export class PropManager {
 
   // Eşya düştüğünde veya çarptığında dimdik durmak yerine yan/sırtüstü/yüzüstü devrilerek oturacağı açıyı hesaplar
   _assignFallRestAngles(p, forceTip = false) {
+    if (p.kind === 'shopping_cart' || p.kind === 'box_cart') {
+      p.restPitch = 0; p.restRoll = 0;
+      p.pitch = 0; p.roll = 0;
+      p.wx = 0; p.wz = 0; p.tipped = false;
+      return;
+    }
     const bh = p.baseHalf;
     // Uzun/yüksek eşyalar (sandalye, şişe, kahve, saksı, oyuncak ayı, kıyafet) yan devrilir (±90 derece)
     // Yassı eşyalar (kumanda, pizza kutusu, kitap, telefon, tepsi) hafif eğik/ters veya çarpık düşer
@@ -1250,14 +1325,14 @@ export class PropManager {
 
   // ── Güncelleme ──
   update(dt) {
-    // Uyuyan eşyaların altındaki zemin/döşeme yok olduysa (kırıldıysa) uyandır: her karede birkaçı denetlenir
+    // Uyuyan eşyaların altındaki zemin/döşeme yok olduysa (kırıldıysa) uyandır: her karede 32 tanesi denetlenir
     const n = this.props.length;
-    for (let k = 0; k < 6 && n; k++) {
+    for (let k = 0; k < 32 && n; k++) {
       this.rr = ((this.rr || 0) + 1) % n;
       const p = this.props[this.rr];
-      if (!p.broken && p.sleep && !p.held && !p.hung && !this._solid(p.pos.x, p.pos.y - 0.06, p.pos.z, p.half)) {
+      if (!p.broken && p.sleep && !p.held && !p.hung && !this._hasFloorSupport(p.pos.x, p.pos.y - p.half.y, p.pos.z, p.half)) {
         p.sleep = false; p.still = 0;
-        p.wx = (Math.random() - 0.5) * 6; p.wz = (Math.random() - 0.5) * 6;
+        p.wx = (Math.random() - 0.5) * 5; p.wz = (Math.random() - 0.5) * 5;
         this._assignFallRestAngles(p, true);
       }
     }
@@ -1354,16 +1429,29 @@ export class PropManager {
 
   _stepHeld(p, dt) {
     const cam = this.cam, d = new THREE.Vector3(); cam.getWorldDirection(d);
-    const target = cam.position.clone().addScaledVector(d, this.holdDist); target.y -= 0.15;
+    const isCart = p.kind === 'shopping_cart' || p.kind === 'box_cart';
+    const target = cam.position.clone().addScaledVector(d, this.holdDist);
+    target.y -= isCart ? 0.35 : 0.15;
+    if (isCart) {
+      const gy = this.vw?.terrain ? this.vw.terrain.heightAt(target.x, target.z) : 0.5;
+      const floorY = Number.isFinite(gy) ? gy : 0.5;
+      target.y = Math.max(floorY + p.half.y + 0.02, Math.min(target.y, floorY + p.half.y + 0.9));
+    }
     const want = target.sub(p.pos);
     if (want.length() > 7) { this.endGrab(); return; }
     p.vel.copy(want.multiplyScalar(14));
     const sp = p.vel.length(); if (sp > 22) p.vel.multiplyScalar(22 / sp);
     this.swipeSpeed = Math.max(p.vel.length(), (this.swipeSpeed || 0) * Math.exp(-7 * dt));
     this._move(p, dt, false);
-    // Elde tutarken kamera yönüne döner (sabit tutarken eğilmez)
-    const yawT = Math.atan2(d.x, d.z) + Math.PI;
-    p.yaw += Math.atan2(Math.sin(yawT - p.yaw), Math.cos(yawT - p.yaw)) * Math.min(1, dt * 8);
+    if (isCart && this.grabYawOffset != null) {
+      // Market arabaları tutulduğu açıdan doğrudan düz tutulur — ters çevrilmez!
+      const camYaw = Math.atan2(d.x, d.z);
+      const yawT = camYaw + this.grabYawOffset;
+      p.yaw += Math.atan2(Math.sin(yawT - p.yaw), Math.cos(yawT - p.yaw)) * Math.min(1, dt * 12);
+    } else {
+      const yawT = Math.atan2(d.x, d.z) + Math.PI;
+      p.yaw += Math.atan2(Math.sin(yawT - p.yaw), Math.cos(yawT - p.yaw)) * Math.min(1, dt * 8);
+    }
     p.pitch = 0;
     p.roll = 0;
   }

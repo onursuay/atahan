@@ -92,9 +92,9 @@ function makeFrame(kit, world, box, front) {
 
 // ═══════════════════════════════════ BANKA ═══════════════════════════════════
 const BANKS = {
-  mavi: { name: 'MAVİ BANK', wall: P.BLUE, trim: P.NAVY, sign: [0x1d4ed8, 0xffffff], accent: P.LAMP_BLUE },
-  turuncu: { name: 'TURUNCU BANK', wall: P.ORANGE, trim: P.WHITE, sign: [0xea580c, 0xffffff], accent: P.LAMP_ORANGE },
-  yesil: { name: 'YEŞİL KREDİ', wall: P.DGREEN, trim: P.WHITE, sign: [0x15803d, 0xffffff], accent: P.LAMP_GREEN }
+  mavi: { name: 'İŞ BANKASI ŞUBESİ', wall: P.BLUE, trim: P.NAVY, sign: [0x1d4ed8, 0xffffff], accent: P.LAMP_BLUE },
+  turuncu: { name: 'HALK KREDİ BANKASI', wall: P.ORANGE, trim: P.WHITE, sign: [0xea580c, 0xffffff], accent: P.LAMP_ORANGE },
+  yesil: { name: 'ZİRAAT ŞUBESİ', wall: P.DGREEN, trim: P.WHITE, sign: [0x15803d, 0xffffff], accent: P.LAMP_GREEN }
 };
 function bank(f, theme) {
   const T = BANKS[theme], u0 = 2, u1 = f.W - 3, d0 = 4, d1 = f.D - 2, H = 14;
@@ -127,13 +127,27 @@ function bank(f, theme) {
   f.sign(T.name, { bg: T.sign[0], fg: T.sign[1], w: 8.5, h: 1.5 }, mid, 11.4);
   for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (a * a + b * b <= 5) f.b(mid + a, mid + a, d0 - 1, d0 - 1, H + 5 + b, H + 5 + b, P.GOLD);
   f.b(mid, mid, d0 - 1, d0 - 1, H + 4, H + 4, P.GOLD);
-  f.b(u0 - 2, u0 - 2, d0 - 3, d0 - 3, 1, 3, P.BLACK); f.b(u0 - 2, u0 - 2, d0 - 2, d0 - 2, 2, 3, P.LAMP_GREEN);
+  // Dış cephe 7/24 ATM sırası (2-3 adet ATM: ışıklı ekran, tuş paneli, para haznesi ve ATM tabelası)
+  for (const au of [u0 - 1, u1 + 1]) {
+    if (au < 1 || au > f.W - 2) continue;
+    f.b(au - 1, au + 1, d0 - 3, d0 - 2, 1, 5, P.SLATE);
+    f.b(au, au, d0 - 3, d0 - 3, 3, 4, T.accent);
+    f.b(au - 1, au + 1, d0 - 4, d0 - 2, 6, 6, T.wall);
+    f.kit.sign('ATM 7/24', { bg: T.sign[0], fg: 0xfacc15, w: 1.5, h: 0.42 }, f.wx(au, d0 - 4) + f.out[0] * 0.35, 3.0, f.wz(au, d0 - 4) + f.out[1] * 0.35, f.rot);
+  }
+  // Giriş X-Ray Güvenlik Dedektör Kemeri & Sıramatik Kiosku
+  f.b(mid - 3, mid - 3, d0 + 3, d0 + 3, 1, 5, P.BLACK);
+  f.b(mid + 2, mid + 2, d0 + 3, d0 + 3, 1, 5, P.BLACK);
+  f.b(mid - 3, mid + 2, d0 + 3, d0 + 3, 6, 6, P.SLATE);
+  f.b(mid, mid, d0 + 3, d0 + 3, 6, 6, P.LAMP_GREEN);
+  f.b(u1 - 3, u1 - 2, d0 + 3, d0 + 3, 1, 3, P.SLATE);
+  f.b(u1 - 3, u1 - 3, d0 + 3, d0 + 3, 3, 3, P.LAMP_BLUE);
 
-  // İç: halı, ince gişe tezgahı, şirket ofis PC'leri (kasasız), şifreli duvar kasası, torba askısı
+  // İç: halı, derinde gişe tezgahı (kapının hemen önünde değil!), şirket ofis PC'leri, şifreli duvar kasası, torba askısı
   const world = f.world, gb = f.box;
   f.b(mid - 2, mid + 1, d0 + 1, d1 - 10, 1, 1, P.ROOF);
   // Gişe bankosu + yan GTA güvenlik kapısı
-  const gy = d1 - 12;
+  const gy = d1 - 11;
   f.b(u0 + 2, u1 - 4, gy, gy, 1, 2, P.WHITE); f.b(u0 + 2, u1 - 4, gy, gy, 3, 3, P.WHITE);
   const gDoor = f.map(u1 - 3, gy);
   const gStep = f.map(u1 - 2, gy);
@@ -154,11 +168,22 @@ function bank(f, theme) {
   f.b(bagU - 1, bagU + 1, rearD, rearD, 1, 4, P.WOOD);
   f.b(bagU, bagU, rearD, rearD, 3, 3, P.GOLD);
 
-  // Dev Arka Kasa Odası (Vault): ağır çelik kasa kapısı, altın külçeleri, elmaslar ve ağzına kadar para çantalarıyla dolu hazine odası
+  // Dev Arka Kasa Odası (Vault): kırılmaz çelik kasa duvarları & parlak demir kubbe/kafes içi altın külçeleri, elmaslar ve para çantaları
   const vd0 = d1 - 7, vd1 = d1 - 1;
-  f.b(u0 + 3, u1 - 3, vd0, vd1, 1, 8, P.IRON);
+  f.b(u0 + 3, u1 - 3, vd0, vd1, 1, 8, P.VAULT_IRON);
   f.clr(u0 + 4, u1 - 4, vd0 + 1, vd1 - 1, 1, 7);
   f.b(u0 + 4, u1 - 4, vd0 + 1, vd1 - 1, 8, 8, P.LAMP);
+  // Kasa içi parlayan Demir Kubbe / Çelik Kafes (küçük demir küpler, kasa kapısıyla aynı güçte)
+  for (let u = u0 + 5; u <= u1 - 5; u += 2) {
+    f.b(u, u, vd0 + 1, vd0 + 1, 1, 5, P.VAULT_IRON);
+    f.b(u, u, vd1 - 1, vd1 - 1, 1, 5, P.VAULT_IRON);
+  }
+  f.clr(mid - 2, mid + 1, vd0 + 1, vd0 + 1, 1, 4);
+  f.b(u0 + 5, u1 - 5, vd0 + 1, vd1 - 1, 5, 5, P.VAULT_IRON);
+  f.clr(u0 + 6, u1 - 6, vd0 + 2, vd1 - 2, 5, 5);
+  f.b(mid - 3, mid + 2, vd0 + 2, vd1 - 2, 6, 6, P.VAULT_IRON);
+  f.clr(mid - 2, mid + 1, vd0 + 3, vd1 - 3, 6, 6);
+  f.b(mid - 1, mid, vd0 + 3, vd1 - 3, 7, 7, P.VAULT_IRON);
   // Büyük çelik kasa kapısı ve altın çerçeve
   f.clr(mid - 2, mid + 1, vd0, vd0, 1, 6);
   f.b(mid - 3, mid - 3, vd0 - 1, vd0, 1, 7, P.GOLD);

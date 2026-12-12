@@ -25,6 +25,8 @@ export class DayNight {
     this.timeMode = 'day';       // 'day' | 'sunset' | 'night' | 'auto'
     this.season = 'summer';      // 'summer' | 'autumn' | 'winter'
     this.weather = 'clear';      // 'clear' | 'snow' | 'rain' | 'fog'
+    this.warMode = false;        // Savaş haritası gri & dumanlı atmosfer
+    this.warSkyCol = new THREE.Color(0x6b7280);
     this.flareEnabled = false;   // BAŞLANGIÇTA KAPALI: parlama/lens flare yok (ayarlardan açılır)
     this.lightingTier = 'classic'; // 'classic' | 'ideal' | 'high' | 'veryHigh'
     this.drawDistance = 180;
@@ -155,9 +157,14 @@ export class DayNight {
     if (drawDistance !== undefined) this.drawDistance = drawDistance;
     this.apply(true, this._lastCam);
   }
+  setWarAtmosphere(active) {
+    this.warMode = !!active;
+    this.apply(true, this._lastCam);
+  }
   get isNight() { return this.d < 0.5; }
   // "☀️ GÜNDÜZ" / "🌅 GÜN BATIMI" / "🌙 GECE"
   label() {
+    if (this.warMode) return '⚔️ CEPHE SİSİ';
     if (!this.autoCycle) {
       if (this.timeMode === 'sunset') return '🌅 GÜN BATIMI';
       if (this.timeMode === 'night') return '🌙 GECE';
@@ -193,6 +200,9 @@ export class DayNight {
     } else if (this.weather === 'fog') {
       sky.lerp(this.fogSkyCol, 0.65 * d + 0.15);
     }
+    if (this.warMode) {
+      sky.copy(this.warSkyCol);
+    }
 
     if (this.scene) {
       if (this.scene.background && this.scene.background.copy) this.scene.background.copy(sky);
@@ -200,11 +210,16 @@ export class DayNight {
         if (this.scene.fog.color && this.scene.fog.color.copy) this.scene.fog.color.copy(sky);
         const dist = this.drawDistance || 180;
         let nearFactor = 0.7, farFactor = 1.12;
-        if (this.weather === 'fog') { nearFactor = 0.08; farFactor = 0.36; }
-        else if (this.weather === 'snow') { nearFactor = 0.25; farFactor = 0.68; }
-        else if (this.weather === 'rain') { nearFactor = 0.32; farFactor = 0.76; }
-        this.scene.fog.near = Math.max(12, dist * nearFactor);
-        this.scene.fog.far = Math.max(55, dist * farFactor);
+        if (this.warMode) {
+          this.scene.fog.near = 16;
+          this.scene.fog.far = 130;
+        } else {
+          if (this.weather === 'fog') { nearFactor = 0.08; farFactor = 0.36; }
+          else if (this.weather === 'snow') { nearFactor = 0.25; farFactor = 0.68; }
+          else if (this.weather === 'rain') { nearFactor = 0.32; farFactor = 0.76; }
+          this.scene.fog.near = Math.max(12, dist * nearFactor);
+          this.scene.fog.far = Math.max(55, dist * farFactor);
+        }
       }
     }
 
@@ -216,26 +231,26 @@ export class DayNight {
     const weatherDim = this.weather === 'rain' ? 0.68 : (this.weather === 'fog' ? 0.78 : (this.weather === 'snow' ? 0.88 : 1.0));
 
     if (this.ambient) {
-      if (isUltra) this.ambient.intensity = (0.20 + 0.14 * d) * (0.9 + 0.1 * weatherDim);
-      else if (isHigh) this.ambient.intensity = (0.24 + 0.18 * d) * (0.9 + 0.1 * weatherDim);
-      else if (isMed) this.ambient.intensity = 0.28 + 0.24 * d;
-      else this.ambient.intensity = 0.28 + 0.20 * d; // Gerçekçi doğal kontrastlı ortam ışığı
+      if (isUltra) this.ambient.intensity = (0.14 + 0.08 * d) * (0.9 + 0.1 * weatherDim);
+      else if (isHigh) this.ambient.intensity = (0.18 + 0.12 * d) * (0.9 + 0.1 * weatherDim);
+      else if (isMed) this.ambient.intensity = 0.22 + 0.16 * d;
+      else this.ambient.intensity = 0.24 + 0.20 * d; // Gerçekçi doğal kontrastlı ortam ışığı
       if (this.ambient.color && this.ambient.color.copy) this.ambient.color.copy(this.ambNight).lerp(this.ambDay, d);
     }
 
     if (this.hemi) {
       if (isUltra) {
-        this.hemi.intensity = (0.22 + 0.56 * d) * weatherDim;
+        this.hemi.intensity = (0.16 + 0.32 * d) * weatherDim;
         this.hemi.color.setHex(this.season === 'winter' ? 0xdbeafe : (this.season === 'autumn' ? 0xffe4c4 : 0x93c5fd));
         this.hemi.groundColor.setHex(this.season === 'winter' ? 0xcbd5e1 : (this.season === 'autumn' ? 0x7c4a21 : 0x4b5539));
       } else if (isHigh) {
-        this.hemi.intensity = (0.14 + 0.36 * d) * weatherDim;
+        this.hemi.intensity = (0.14 + 0.30 * d) * weatherDim;
         this.hemi.color.setHex(0xa5c8ff);
         this.hemi.groundColor.setHex(0x475540);
       } else if (isMed) {
-        this.hemi.intensity = 0.08 + 0.16 * d;
+        this.hemi.intensity = 0.12 + 0.24 * d;
       } else {
-        this.hemi.intensity = 0.14 + 0.28 * d;
+        this.hemi.intensity = 0.14 + 0.24 * d;
         this.hemi.color.setHex(this.season === 'winter' ? 0xdbeafe : 0xa5c8ff);
         this.hemi.groundColor.setHex(0x63584b);
       }
@@ -249,8 +264,8 @@ export class DayNight {
     const el = THREE.MathUtils.degToRad(sunUp ? 12 + 46 * k : 12 + 44 * k), az = sunUp ? AZ : AZ + Math.PI;
     this.dir.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
     if (this.sun) {
-      const sunMax = isUltra ? 2.15 : (isHigh ? 1.75 : (isMed ? 1.4 : 1.05));
-      const moonMax = isUltra ? 0.85 : (isHigh ? 0.72 : 0.55);
+      const sunMax = isUltra ? 1.58 : (isHigh ? 1.40 : (isMed ? 1.22 : 1.00));
+      const moonMax = isUltra ? 0.65 : (isHigh ? 0.58 : 0.48);
       this.sun.intensity = (sunUp ? sunMax * smooth((d - 0.45) / 0.55) : moonMax * (1 - smooth(d / 0.45))) * weatherDim;
       if (this.sun.color && this.sun.color.copy) {
         this.sun.color.copy(sunUp ? this.sunOrange.clone().lerp(this.sunWhite, smooth((d - 0.5) / 0.4)) : this.moonCol);
@@ -272,7 +287,7 @@ export class DayNight {
         }
       });
     }
-    if (this.starMat) this.starMat.opacity = Math.pow(night, 2) * (this.weather === 'clear' ? 1 : 0.25);
+    if (this.starMat) this.starMat.opacity = this.warMode ? 0 : Math.pow(night, 2) * (this.weather === 'clear' ? 1 : 0.25);
     // Lambalar: akşam yanar (1. aşama), gece iyice parlar (2. aşama)
     const on = smooth(night / 0.5), full = smooth((night - 0.5) / 0.5);
     this.lampFactor = Math.min(1, on * 0.55 + full * 0.45);
@@ -280,18 +295,28 @@ export class DayNight {
     for (const m of this.lampMats) m.emissiveIntensity = (0.2 + 1.0 * on + 1.1 * full) * lampBoost;
     this.poolMat.opacity = 0.9 * this.lampFactor;
     beamMat.opacity = 0.16 * this.lampFactor;
+    if (this.sun && this.warMode) {
+      this.sun.intensity = 0.68;
+      if (this.sun.color) this.sun.color.setHex(0xcfd6de);
+    }
+    if (this.ambient && this.warMode) this.ambient.intensity = 0.30;
+    if (this.hemi && this.warMode) {
+      this.hemi.intensity = 0.26;
+      this.hemi.color.setHex(0x8c95a3);
+      this.hemi.groundColor.setHex(0x474540);
+    }
     if (camPos) {
-      this.sunMesh.position.copy(camPos).addScaledVector(this.dir, 190); this.sunMesh.visible = sunUp && d > 0.35 && this.weather !== 'rain'; this.sunMesh.lookAt(camPos);
-      this.moonMesh.position.copy(camPos).addScaledVector(this.dir, 190); this.moonMesh.visible = !sunUp && d < 0.65 && this.weather !== 'rain'; this.moonMesh.lookAt(camPos);
+      this.sunMesh.position.copy(camPos).addScaledVector(this.dir, 190); this.sunMesh.visible = !this.warMode && sunUp && d > 0.35 && this.weather !== 'rain'; this.sunMesh.lookAt(camPos);
+      this.moonMesh.position.copy(camPos).addScaledVector(this.dir, 190); this.moonMesh.visible = !this.warMode && !sunUp && d < 0.65 && this.weather !== 'rain'; this.moonMesh.lookAt(camPos);
       this.stars.position.copy(camPos);
 
-      // Güneş parlaması & Lens Flare: YALNIZ ayarlardan açıldığında görünür (başlangıçta tamamen kapalı!)
-      if (this.flareGroup && this.flareEnabled && sunUp && d > 0.38 && this.weather !== 'rain' && this.weather !== 'fog') {
-        const flareStrength = dusk > 0.15 ? 1.0 : 0.68;
+      // Güneş parlaması & Lens Flare: YALNIZ ayarlardan açıldığında görünür (dengeli, göz almaz)
+      if (this.flareGroup && !this.warMode && this.flareEnabled && sunUp && d > 0.38 && this.weather !== 'rain' && this.weather !== 'fog') {
+        const flareStrength = dusk > 0.15 ? 0.85 : 0.55;
         const sunPos = this.sunMesh.position;
         this.sunHalo.position.copy(sunPos);
         this.sunHalo.lookAt(camPos);
-        this.sunHaloMat.opacity = 0.82 * flareStrength;
+        this.sunHaloMat.opacity = 0.38 * flareStrength;
 
         // Lens flare halkaları (Güneş ile kamera arasında sıralanır)
         const d1 = new THREE.Vector3().copy(sunPos).lerp(camPos, 0.35);
@@ -300,7 +325,7 @@ export class DayNight {
         this.lensDisc1.position.copy(d1); this.lensDisc1.lookAt(camPos);
         this.lensDisc2.position.copy(d2); this.lensDisc2.lookAt(camPos);
         this.lensDisc3.position.copy(d3); this.lensDisc3.lookAt(camPos);
-        this.lensDiscMat1.opacity = 0.48 * flareStrength;
+        this.lensDiscMat1.opacity = 0.22 * flareStrength;
         this.flareGroup.visible = true;
       } else if (this.flareGroup) {
         this.flareGroup.visible = false;

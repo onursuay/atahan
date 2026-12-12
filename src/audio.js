@@ -220,8 +220,10 @@ class SoundEngine {
     pistol:  { crack: [0.045, 0.55, 2400], body: [0.13, 0.5, 4200, 350],  thump: [0.10, 0.45, 240, 70],  tail: [0.45, 0.14, 1400] },
     shotgun: { crack: [0.060, 0.70, 1800], body: [0.30, 0.85, 3000, 160], thump: [0.26, 0.75, 130, 34],  tail: [0.80, 0.28, 900] },
     ak47:    { crack: [0.040, 0.50, 2800], body: [0.11, 0.55, 3400, 300], thump: [0.10, 0.50, 190, 60],  tail: [0.35, 0.13, 1300] },
-    sniper:  { crack: [0.070, 0.85, 2200], body: [0.38, 0.90, 3200, 140], thump: [0.40, 0.85, 95, 26],   tail: [1.50, 0.34, 800] },
-    minigun: { crack: [0.030, 0.40, 3000], body: [0.08, 0.50, 3200, 350], thump: [0.08, 0.45, 170, 55],  tail: [0.14, 0.05, 1400] }
+    sniper:   { crack: [0.070, 0.85, 2200], body: [0.38, 0.90, 3200, 140], thump: [0.40, 0.85, 95, 26],   tail: [1.50, 0.34, 800] },
+    hunting:  { crack: [0.065, 0.80, 2100], body: [0.32, 0.84, 3000, 160], thump: [0.30, 0.78, 110, 30],  tail: [1.15, 0.28, 860] },
+    revolver: { crack: [0.055, 0.74, 2500], body: [0.20, 0.72, 3600, 220], thump: [0.16, 0.62, 165, 48],  tail: [0.68, 0.22, 1150] },
+    minigun:  { crack: [0.030, 0.40, 3000], body: [0.08, 0.50, 3200, 350], thump: [0.08, 0.45, 170, 55],  tail: [0.14, 0.05, 1400] }
   };
 
   playGunShot(kind = 'pistol') {
@@ -571,7 +573,23 @@ class SoundEngine {
   // Okul zili tınısı: neşeli melodi ("DİNG DONG DİNG DONG")
   playSchoolBell() {}
   playMetroChime() {}
-  playMeow() {}
+  playMeow() {
+    if (this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520 + Math.random() * 60, now);
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.11);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.32);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.08, now + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.35);
+  }
   playCashRegister() {}
   playDialogBeep() {}
   playPhoneRing() {}

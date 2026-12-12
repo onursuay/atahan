@@ -3,7 +3,6 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CAR PARKING MULTIPLAYER TARZI CANLI AYARLAR & GRAFİK / HAVA DURUMU SİSTEMİ
@@ -268,7 +267,7 @@ const UI_SPEC = {
     { type: 'preset' },
     { type: 'range', key: 'resolution', label: 'ÇÖZÜNÜRLÜK', min: 0.5, max: 2, step: 0.05, fmt: v => `${Math.round(v * 100)}%` },
     { type: 'range', key: 'drawDistance', label: 'GÖRÜŞ MESAFESİ', min: 80, max: 360, step: 10, fmt: v => `${v} m` },
-    { type: 'range', key: 'brightness', label: '☀️ PARLAKLIK', min: 0.5, max: 1.8, step: 0.05, fmt: v => `${Math.round(v * 100)}%` },
+    { type: 'range', key: 'brightness', label: '☀️ PARLAKLIK', min: 0.65, max: 1.30, step: 0.05, fmt: v => `${Math.round(v * 100)}%` },
     { type: 'seg', key: 'fpsLimit', label: 'FPS LİMİTİ', opts: [[30, '30'], [60, '60'], [0, 'Sınırsız']] },
     { type: 'toggle', key: 'cinematicTone', label: '🎬 Sinematik Renk (HDR)' },
     { type: 'toggle', key: 'showFps', label: '📊 FPS Göstergesi' }
@@ -843,14 +842,12 @@ export class GraphicsSettings {
     const { renderer } = this.ctx;
     if (!renderer) return;
     const prev = renderer.toneMapping;
-    const bright = Math.max(0.5, Math.min(1.8, Number(this.state.brightness) || 1.0));
-    if (this.state.cinematicTone) {
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = (this._getLightingTier() === 'veryHigh' ? 1.12 : 1.06) * bright;
-    } else {
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.04 * bright;
-    }
+    const bright = Math.max(0.65, Math.min(1.30, Number(this.state.brightness) || 1.0));
+    const baseExp = this.state.cinematicTone
+      ? (this._getLightingTier() === 'veryHigh' ? 1.02 : 0.98)
+      : 0.96;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = Math.min(1.24, Math.max(0.60, baseExp * bright));
     if (prev !== renderer.toneMapping) this._recompileSceneMaterials();
   }
 
@@ -858,7 +855,42 @@ export class GraphicsSettings {
     if (this._env !== undefined) return this._env;
     try {
       const pm = new THREE.PMREMGenerator(this.ctx.renderer);
-      this._env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+      const envScene = new THREE.Scene();
+      // Doğal dış mekan gökyüzü + sıcak ufuk + koyu zemin ortamı (parlak beyaz stüdyo kutusu yerine GTA tarzı gerçekçi yansıma)
+      const skyGeo = new THREE.SphereGeometry(20, 24, 16);
+      const pos = skyGeo.attributes.position;
+      const cols = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const ny = pos.getY(i) / 20;
+        if (ny >= 0) {
+          const t = Math.pow(ny, 0.55);
+          cols[i * 3] = 0.58 * (1 - t) + 0.28 * t;
+          cols[i * 3 + 1] = 0.72 * (1 - t) + 0.54 * t;
+          cols[i * 3 + 2] = 0.86 * (1 - t) + 0.92 * t;
+        } else {
+          const t = Math.min(1, -ny * 1.4);
+          cols[i * 3] = 0.36 * (1 - t) + 0.14 * t;
+          cols[i * 3 + 1] = 0.36 * (1 - t) + 0.15 * t;
+          cols[i * 3 + 2] = 0.38 * (1 - t) + 0.17 * t;
+        }
+      }
+      skyGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      const skyMesh = new THREE.Mesh(
+        skyGeo,
+        new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })
+      );
+      envScene.add(skyMesh);
+      const sunDot = new THREE.Mesh(
+        new THREE.SphereGeometry(1.1, 12, 8),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.25, 1.9) })
+      );
+      sunDot.position.set(11, 10, 7);
+      envScene.add(sunDot);
+      this._env = pm.fromScene(envScene, 0.04).texture;
+      skyGeo.dispose();
+      skyMesh.material.dispose();
+      sunDot.geometry.dispose();
+      sunDot.material.dispose();
       pm.dispose();
     } catch (e) {
       console.warn('Yansıma ortam haritası oluşturulamadı:', e);
@@ -872,21 +904,22 @@ export class GraphicsSettings {
     const r = this.state.reflections;
     const pbr = r !== 'off';
     const wet = this.state.weather === 'rain';
-    if (voxelWorld && voxelWorld.setPBRMode) voxelWorld.setPBRMode(pbr, wet);
+    if (voxelWorld && voxelWorld.setPBRMode) voxelWorld.setPBRMode(pbr, wet, r);
     const waterMat = getWaterMat && getWaterMat();
     if (waterMat) {
-      if (r === 'veryHigh' || r === 'high') { waterMat.roughness = 0.06; waterMat.metalness = 0.5; }
-      else if (r === 'ideal') { waterMat.roughness = 0.3; waterMat.metalness = 0.2; }
-      else { waterMat.roughness = 0.88; waterMat.metalness = 0.0; }
+      if (r === 'veryHigh') { waterMat.roughness = 0.10; waterMat.metalness = 0.30; }
+      else if (r === 'high') { waterMat.roughness = 0.18; waterMat.metalness = 0.22; }
+      else if (r === 'ideal') { waterMat.roughness = 0.32; waterMat.metalness = 0.12; }
+      else { waterMat.roughness = 0.85; waterMat.metalness = 0.0; }
       waterMat.needsUpdate = true;
     }
     if (scene) {
-      const env = (r === 'veryHigh' || r === 'high') ? this._envMap() : null;
-      if (scene.environment !== env) {
-        scene.environment = env;
-        if ('environmentIntensity' in scene) scene.environmentIntensity = 0.35;
-        this._recompileSceneMaterials();
-      }
+      const env = pbr ? this._envMap() : null;
+      const targetIntensity = r === 'veryHigh' ? 0.24 : (r === 'high' ? 0.16 : (r === 'ideal' ? 0.08 : 0.0));
+      const changed = scene.environment !== env;
+      scene.environment = env;
+      if ('environmentIntensity' in scene) scene.environmentIntensity = targetIntensity;
+      if (changed) this._recompileSceneMaterials();
     }
   }
 
@@ -905,7 +938,7 @@ export class GraphicsSettings {
         const { renderer, scene, camera } = this.ctx;
         this.composer = new EffectComposer(renderer);
         this.composer.addPass(new RenderPass(scene, camera));
-        this.bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.35, 0.35, 0.85);
+        this.bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.22, 0.35, 1.15);
         this.composer.addPass(this.bloomPass);
         this.composer.addPass(new OutputPass());
       } catch (e) {
@@ -915,9 +948,10 @@ export class GraphicsSettings {
         return;
       }
     }
-    this.bloomPass.strength = b === 'high' ? 0.6 : 0.32;
-    this.bloomPass.radius = b === 'high' ? 0.5 : 0.35;
-    this.bloomPass.threshold = 0.85;
+    // Eşik >= 1.08: yalnızca gerçekten ışık yayan lambalar, farlar ve güneş parlar; güneşli beton bembeyaz olmaz
+    this.bloomPass.strength = b === 'high' ? 0.34 : 0.22;
+    this.bloomPass.radius = b === 'high' ? 0.42 : 0.32;
+    this.bloomPass.threshold = b === 'high' ? 1.08 : 1.15;
     this._sizeComposer();
     this.bloomActive = true;
   }

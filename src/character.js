@@ -738,7 +738,7 @@ export class Character {
   /** 3. şahıs görünümünde (ve karakter üstünde) tutulan aktif silah modelini ve iki-el / tek-el tutuşunu ayarlar */
   setHeldWeapon(idx) {
     this.heldWeaponIdx = idx;
-    this.twoHandedHeld = [0, 1, 6, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 19].includes(idx);
+    this.twoHandedHeld = [0, 1, 6, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 19, 21].includes(idx);
     if (!this.heldWeaponGroup) return;
     while (this.heldWeaponGroup.children.length) this.heldWeaponGroup.remove(this.heldWeaponGroup.children[0]);
     while (this.leftHeldWeaponGroup.children.length) this.leftHeldWeaponGroup.remove(this.leftHeldWeaponGroup.children[0]);
@@ -802,6 +802,15 @@ export class Character {
       // Elemental Eldiven
       g.add(B(0.20, 0.20, 0.24, 0xf97316, 0, 0, 0.06));
       g.add(B(0.10, 0.10, 0.10, 0xfacc15, 0, 0.06, 0.18, true));
+    } else if (idx === 21) {
+      // Avcı Tüfeği
+      g.add(B(0.07, 0.11, 0.72, 0x864c22, 0, 0, 0.16));
+      g.add(B(0.045, 0.045, 0.88, 0x475569, 0, 0.05, 0.56));
+      g.add(B(0.05, 0.05, 0.24, 0x1e293b, 0, 0.11, 0.20));
+    } else if (idx === 22) {
+      // Kovboy Tabancası
+      g.add(B(0.055, 0.12, 0.16, 0x864c22, 0, 0.0, 0.06));
+      g.add(B(0.055, 0.08, 0.36, 0x94a3b8, 0, 0.06, 0.25));
     } else {
       // 10-15, 17-19 Özel Silahlar (Bilim-Kurgu / Ağır Top / Lazer)
       const colMap = { 10: 0x7e22ce, 11: 0x38bdf8, 12: 0xf97316, 13: 0x78350f, 14: 0x1e293b, 15: 0x94a3b8, 17: 0xec4899, 18: 0x22c55e, 19: 0x67e8f9 };

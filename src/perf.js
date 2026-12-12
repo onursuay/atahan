@@ -147,7 +147,7 @@ export class PointLightPool {
       for (const n of this.sources) if (!this._attached(n)) this.sources.delete(n);
     }
     this._rescanT += dt;
-    if (this._rescanT > 1.5) {
+    if (this._rescanT > 4.0) {
       this._rescanT = 0;
       this.rescan();
     }

@@ -24,7 +24,7 @@ const DIRS = [
 ];
 const FLIP = [true, false, true, false, false, true];
 const NRM = DIRS;
-const OFF = 4096; // indeks kaydırma (negatif koordinatlar için)
+const OFF = 32768; // indeks kaydırma (negatif koordinatlar ve 5× geniş dünya için)
 
 const _zeroScale = new THREE.Matrix4().makeScale(0, 0, 0);
 
@@ -59,7 +59,7 @@ export function buildGreedyGeometry(list, vw, S, glassId) {
       if (d < 2) { plane = v.ix; u = v.iz; w = v.iy; }
       else if (d < 4) { plane = v.iy; u = v.ix; w = v.iz; }
       else { plane = v.iz; u = v.ix; w = v.iy; }
-      const k = d * 100000 + (plane + OFF);
+      const k = d * 1000000 + (plane + OFF);
       let arr = planes.get(k);
       if (!arr) { arr = []; planes.set(k, arr); }
       arr.push(u, w);
@@ -73,8 +73,8 @@ export function buildGreedyGeometry(list, vw, S, glassId) {
   const UV_SCALE = 0.25; // her dikişsiz doku 4x4 küp üzerine yayılır (daha ince detay)
 
   for (const [k, arr] of planes) {
-    const d = Math.floor(k / 100000);
-    const plane = (k % 100000) - OFF;
+    const d = Math.floor(k / 1000000);
+    const plane = (k % 1000000) - OFF;
     let minU = Infinity, maxU = -Infinity, minW = Infinity, maxW = -Infinity;
     for (let i = 0; i < arr.length; i += 2) {
       const u = arr[i], w = arr[i + 1];

@@ -38,7 +38,9 @@ export class WeaponSystem {
       { id: 17, type: 'plasma', name: 'Plazma Lazeri', ammo: Infinity, desc: 'Basılı tut: binaları eriten kesintisiz gök plazması' },
       { id: 18, type: 'nuke', name: 'Mini Nuke', ammo: Infinity, desc: 'Tıkla: taktik nükleer roket, devasa patlama ve krater' },
       { id: 19, type: 'cryo', name: 'Cryo Topu', ammo: Infinity, desc: 'Tıkla: buz patlaması, dondurup tuzla buz eder' },
-      { id: 20, type: 'elemental', name: 'Elemental Robot', ammo: Infinity, desc: 'Sol Tık: Ateş Topu | Sağ Tık: Ejderha Nefesi | Space: Uçuş | Y: Alev Kılıcı | Tekerlek: Element' }
+      { id: 20, type: 'elemental', name: 'Elemental Robot', ammo: Infinity, desc: 'Sol Tık: Ateş Topu | Sağ Tık: Ejderha Nefesi | Space: Uçuş | Y: Alev Kılıcı | Tekerlek: Element' },
+      { id: 21, type: 'hunting', name: 'Avcı Tüfeği', ammo: Infinity, desc: 'Uzun namlulu ahşap dipçikli güçlü avcı tüfeği — yüksek delici hasar' },
+      { id: 22, type: 'revolver', name: 'Kovboy Tabancası', ammo: Infinity, desc: 'Altıpatlar .44 kovboy tabancası — ağır kalibre mermi ve sert geri tepme' }
     ];
 
     this.cooldown = 0;

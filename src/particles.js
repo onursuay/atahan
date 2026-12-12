@@ -618,6 +618,32 @@ export class ParticleSystem {
     }
   }
 
+  createBattleSmoke(position, scale = 1.6) {
+    if (this.particles.length > this.maxParticles) return;
+    const cols = [0x26292e, 0x373c44, 0x4b5563, 0x1f242b];
+    const mat = new THREE.MeshBasicMaterial({
+      color: cols[Math.floor(Math.random() * cols.length)],
+      transparent: true,
+      opacity: 0.72,
+    });
+    const mesh = new THREE.Mesh(geoExplosionSmoke, mat);
+    mesh.position.copy(position);
+    const s = scale * (0.75 + Math.random() * 0.6);
+    mesh.scale.setScalar(s);
+    this.scene.add(mesh);
+    const maxLife = 2.6 + Math.random() * 1.4;
+    this.particles.push({
+      mesh,
+      velocity: new THREE.Vector3((Math.random() - 0.5) * 1.2, 3.2 + Math.random() * 2.4, (Math.random() - 0.5) * 1.2),
+      gravity: 0.15,
+      rotSpeed: (Math.random() - 0.5) * 1.6,
+      life: maxLife,
+      maxLife,
+      scaleSpeed: 0.75 * scale,
+      fade: true,
+    });
+  }
+
   clear() {
     this.particles.forEach(p => {
       this.scene.remove(p.mesh);

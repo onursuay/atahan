@@ -104,6 +104,10 @@ export class NPCManager {
     this.marketShoppers = [];
     this.carOwners = [];
     this.beachNPCs = [];
+    if (this._warTracers) {
+      this._warTracers.forEach(tr => this.scene.remove(tr.mesh));
+      this._warTracers = [];
+    }
     this.strollers = [];
     this.chatGroups = [];
     this.playgroundKids = [];
@@ -117,6 +121,119 @@ export class NPCManager {
     this._marketPickT = 2.0;
     this.maxNPCs = NPC_COUNT;
     this.frozen = false;
+    this.heldCorpse = null;
+    this.corpseHoldDist = 2.2;
+    this._corpseCam = null;
+    this._gorePool = null;
+    this._initGorePool();
+  }
+
+  _initGorePool() {
+    if (!this.scene) return;
+    const CAP = 360;
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const matP = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0.04 });
+    const im = new THREE.InstancedMesh(geo, matP, CAP);
+    im.frustumCulled = false;
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const zMat = new THREE.Matrix4().makeScale(0, 0, 0);
+    const col = new THREE.Color(0xb91c1c);
+    for (let i = 0; i < CAP; i++) {
+      im.setMatrixAt(i, zMat);
+      im.setColorAt(i, col);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    this.scene.add(im);
+    this._gorePool = {
+      mesh: im,
+      cap: CAP,
+      cursor: 0,
+      items: Array.from({ length: CAP }, () => ({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s: 0.08, life: 0, settled: false, rx: 0, ry: 0 }))
+    };
+  }
+
+  _spawnGorePixels(worldPos, dir, count, colors) {
+    const pool = this._gorePool;
+    if (!pool || !worldPos) return;
+    const cList = colors && colors.length ? colors : BLOOD;
+    const cTmp = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      const it = pool.items[pool.cursor];
+      const idx = pool.cursor;
+      pool.cursor = (pool.cursor + 1) % pool.cap;
+      const spd = 2.5 + Math.random() * 5.5;
+      const dx = (dir ? dir.x * 0.65 : 0) + (Math.random() - 0.5) * 1.4;
+      const dy = (dir ? dir.y * 0.45 : 0) + 0.4 + Math.random() * 1.1;
+      const dz = (dir ? dir.z * 0.65 : 0) + (Math.random() - 0.5) * 1.4;
+      it.active = true;
+      it.settled = false;
+      it.x = worldPos.x + (Math.random() - 0.5) * 0.16;
+      it.y = worldPos.y + (Math.random() - 0.5) * 0.16;
+      it.z = worldPos.z + (Math.random() - 0.5) * 0.16;
+      it.vx = dx * spd;
+      it.vy = dy * spd;
+      it.vz = dz * spd;
+      it.s = 0.055 + Math.random() * 0.045;
+      it.life = 8 + Math.random() * 6;
+      it.rx = Math.random() * 3;
+      it.ry = Math.random() * 3;
+      cTmp.setHex(cList[i % cList.length]);
+      pool.mesh.setColorAt(idx, cTmp);
+    }
+    if (pool.mesh.instanceColor) pool.mesh.instanceColor.needsUpdate = true;
+  }
+
+  _updateGorePixels(dt) {
+    const pool = this._gorePool;
+    if (!pool) return;
+    const m4 = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    const eul = new THREE.Euler();
+    const scl = new THREE.Vector3();
+    const terrain = this.voxelWorld?.terrain;
+    let dirty = false;
+    for (let i = 0; i < pool.cap; i++) {
+      const it = pool.items[i];
+      if (!it.active) continue;
+      dirty = true;
+      it.life -= dt;
+      if (it.life <= 0) {
+        it.active = false;
+        m4.makeScale(0, 0, 0);
+        pool.mesh.setMatrixAt(i, m4);
+        continue;
+      }
+      if (!it.settled) {
+        it.vy -= 22 * dt;
+        it.x += it.vx * dt;
+        it.y += it.vy * dt;
+        it.z += it.vz * dt;
+        it.rx += dt * 7;
+        it.ry += dt * 6;
+        const gy = terrain ? terrain.heightAt(it.x, it.z) : 0.5;
+        const floorY = Number.isFinite(gy) ? gy : 0.5;
+        if (it.y <= floorY + 0.03) {
+          it.y = floorY + 0.015;
+          if (Math.abs(it.vy) > 3.2) {
+            it.vy = -it.vy * 0.25;
+            it.vx *= 0.45;
+            it.vz *= 0.45;
+          } else {
+            it.settled = true;
+            it.vx = it.vy = it.vz = 0;
+          }
+        }
+      }
+      pos.set(it.x, it.y, it.z);
+      eul.set(it.settled ? 0 : it.rx, it.ry, 0);
+      q.setFromEuler(eul);
+      scl.set(it.settled ? it.s * 1.45 : it.s, it.settled ? it.s * 0.28 : it.s, it.settled ? it.s * 1.45 : it.s);
+      m4.compose(pos, q, scl);
+      pool.mesh.setMatrixAt(i, m4);
+    }
+    if (dirty) pool.mesh.instanceMatrix.needsUpdate = true;
   }
 
   setMaxNPCs(n) {
@@ -139,8 +256,18 @@ export class NPCManager {
   }
 
   reset() {
+    this.heldCorpse = null;
+    this._corpseCam = null;
     this.npcs.forEach(n => this.scene.remove(n.group));
     this.corpses.forEach(c => this.scene.remove(c.group)); this.corpses = [];
+    if (this._gorePool) {
+      const zMat = new THREE.Matrix4().makeScale(0, 0, 0);
+      for (let i = 0; i < this._gorePool.cap; i++) {
+        this._gorePool.items[i].active = false;
+        this._gorePool.mesh.setMatrixAt(i, zMat);
+      }
+      this._gorePool.mesh.instanceMatrix.needsUpdate = true;
+    }
     this.npcs = [];
     this.respawnQueue = [];
     this.residentQueue = [];
@@ -155,6 +282,10 @@ export class NPCManager {
     this.marketShoppers = [];
     this.carOwners = [];
     this.beachNPCs = [];
+    if (this._warTracers) {
+      this._warTracers.forEach(tr => this.scene.remove(tr.mesh));
+      this._warTracers = [];
+    }
     if (this.strollers) {
       this.strollers.forEach(s => {
         if (s.group) this.scene.remove(s.group);
@@ -212,7 +343,8 @@ export class NPCManager {
     for (const d of this.voxelWorld.dogs || []) this.dogs.addFree(d.x, d.y, d.z, d.bounds);   // köpek parkındaki serbest köpekler
     for (const m of this.voxelWorld.marketCats || []) this.cats.addMarketCats(m.x, m.y, m.z); // market kedileri
     const isExperimentMap = (this.playerPos && this.playerPos.x > 5000) || (this.voxelWorld.terrain?.bounds?.minX > 5000);
-    const roamCount = isExperimentMap ? 4 : this.maxNPCs;
+    const isWarMap = !!(this.voxelWorld.warSoldiers && this.voxelWorld.warSoldiers.length > 0);
+    const roamCount = (isExperimentMap || isWarMap) ? 0 : this.maxNPCs;
     for (let i = 0; i < roamCount; i++) this._spawn();
     for (const r of this.voxelWorld.residents || []) this._spawnResident(r);
     for (const w of this.voxelWorld.workers || []) this._spawnWorker(w);     // şirket kuleleri, banka, restoran çalışanları
@@ -225,7 +357,7 @@ export class NPCManager {
     for (const bk of this.voxelWorld.bakkalKids || []) this._spawnBakkalKid(bk);
     for (const ms of this.voxelWorld.marketShoppers || []) this._spawnMarketShopper(ms);
     for (const co of this.voxelWorld.carOwners || []) this._spawnCarOwner(co);
-    if (!isExperimentMap) {
+    if (!isExperimentMap && !isWarMap) {
       this._spawnBeachLife();                                                  // SAHİL YAŞAMI: Güneşlenenler, yüzenler, sörfçüler, İzmir bombacısı, simitçi, pamuk şekerci!
       this._spawnStrollers();                                                  // BEBEK ARABASI VE ANNE: Tekerlekli arabada oturan bebek ve gezdiren annesi
       this._spawnChatGroups();                                                 // PARKTA SOHBET EDENLER: Bankta ikililer ve çemberde konuşan 4-5 kişilik gruplar
@@ -314,15 +446,22 @@ export class NPCManager {
     const head = new THREE.Mesh(GEO.head, mat(skin)); head.position.y = 1.38;
     const hairM = new THREE.Mesh(GEO.hair, mat(hair)); hairM.position.y = 1.58;
     const torso = new THREE.Mesh(GEO.torso, mat(shirt)); torso.position.y = 0.95;
-    const mkArm = (x) => {
+    let lArmMesh = null, rArmMesh = null, lLegMesh = null, rLegMesh = null;
+    const mkArm = (x, isL) => {
       const p = new THREE.Group(); p.position.set(x, 1.2, 0);
-      const m = new THREE.Mesh(GEO.arm, mat(isBeach ? skin : shirt)); m.position.y = -0.22; p.add(m); return p;
+      const m = new THREE.Mesh(GEO.arm, mat(isBeach ? skin : shirt)); m.position.y = -0.22; p.add(m);
+      if (isL) lArmMesh = m; else rArmMesh = m;
+      return p;
     };
-    const mkLeg = (x) => {
+    const mkLeg = (x, isL) => {
       const p = new THREE.Group(); p.position.set(x, 0.62, 0);
-      const m = new THREE.Mesh(GEO.leg, mat(pants)); m.position.y = -0.28; p.add(m); return p;
+      const m = new THREE.Mesh(GEO.leg, mat(pants)); m.position.y = -0.28; p.add(m);
+      if (isL) lLegMesh = m; else rLegMesh = m;
+      return p;
     };
-    const lArm = mkArm(-0.27), rArm = mkArm(0.27), lLeg = mkLeg(-0.1), rLeg = mkLeg(0.1);
+    const lArm = mkArm(-0.27, true), rArm = mkArm(0.27, false), lLeg = mkLeg(-0.1, true), rLeg = mkLeg(0.1, false);
+    const headExtras = [];
+    const bodyExtras = [];
     g.add(head, hairM, torso, lArm, rArm, lLeg, rLeg);
     if (isFemale && !isOvertanned) {
       const hStyle = (style === 'secretary' || Math.random() < 0.5) ? 0 : (Math.random() < 0.5 ? 1 : 2);
@@ -351,6 +490,7 @@ export class NPCManager {
         const hem = new THREE.Mesh(boxGeo(0.45, 0.14, 0.25), mat(pants));
         hem.position.set(0, 0.64, 0);
         g.add(hem);
+        bodyExtras.push(hem);
       }
     }
 
@@ -393,6 +533,7 @@ export class NPCManager {
       faceGroup.add(scar);
     }
     g.add(faceGroup);
+    headExtras.push(head, hairM, faceGroup);
 
     // Ayakkabılar ve Kemer (Sahildekiler hariç)
     if (!isBeach) {
@@ -404,6 +545,7 @@ export class NPCManager {
       const belt = new THREE.Mesh(GEO.belt, mat(0x18181b)); belt.position.set(0, 0.65, 0);
       const buckle = new THREE.Mesh(GEO.buckle, mat(0xfacc15)); buckle.position.set(0, 0.65, 0.115);
       g.add(belt, buckle);
+      bodyExtras.push(shoeL, shoeR, belt, buckle);
     }
 
     // Kızlar için sütyen / bikini üstü
@@ -411,6 +553,7 @@ export class NPCManager {
       const bra = new THREE.Mesh(boxGeo(0.44, 0.22, 0.24), mat(pants));
       bra.position.set(0, 1.05, 0.01);
       g.add(bra);
+      bodyExtras.push(bra);
     }
 
     // Aşırı bronzlaşmış adam: parlak beyaz güneş gözlüğü ve kapkara bronz ten
@@ -418,15 +561,18 @@ export class NPCManager {
       const shades = new THREE.Mesh(boxGeo(0.32, 0.08, 0.04), mat(0xffffff));
       shades.position.set(0, 1.4, 0.175);
       g.add(shades);
+      headExtras.push(shades);
     } else if (isSunbather) {
       const shades = new THREE.Mesh(boxGeo(0.3, 0.07, 0.02), mat(0x050505));
       shades.position.set(0, 1.4, 0.175);
       g.add(shades);
+      headExtras.push(shades);
     }
     if (style === 'mafia') {
       const shirtFront = new THREE.Mesh(boxGeo(0.14, 0.40, 0.02), mat(0xf8fafc)); shirtFront.position.set(0, 0.96, 0.125);
       const tie = new THREE.Mesh(boxGeo(0.05, 0.30, 0.02), mat(0xdc2626)); tie.position.set(0, 0.94, 0.138);
       g.add(shirtFront, tie);
+      bodyExtras.push(shirtFront, tie);
     }
     if (rich || o.fat) {
       // Şişman patron göbeği & lüks takım elbise detayları
@@ -438,22 +584,28 @@ export class NPCManager {
       const shades = new THREE.Mesh(boxGeo(0.3, 0.07, 0.02), mat(0x050505)); shades.position.set(0, 1.4, 0.175);
       const watch = new THREE.Mesh(boxGeo(0.16, 0.05, 0.16), mat(0xfacc15)); watch.position.set(0, -0.42, 0); rArm.add(watch);
       g.add(belly, shirtFront, tie, shades);
+      headExtras.push(shades);
+      bodyExtras.push(belly, shirtFront, tie);
     }
     if (style === 'doctor') {
       const steth = new THREE.Mesh(boxGeo(0.24, 0.28, 0.03), mat(0x1e293b)); steth.position.set(0, 0.95, 0.125); g.add(steth);
       const chestPiece = new THREE.Mesh(boxGeo(0.06, 0.06, 0.02), mat(0x94a3b8)); chestPiece.position.set(0.04, 0.82, 0.135); g.add(chestPiece);
+      bodyExtras.push(steth, chestPiece);
     } else if (style === 'nurse') {
       const ncap = new THREE.Mesh(boxGeo(0.28, 0.09, 0.22), mat(0xffffff)); ncap.position.set(0, 1.62, 0.06); g.add(ncap);
       const ncross = new THREE.Mesh(boxGeo(0.08, 0.08, 0.02), mat(0xef4444)); ncross.position.set(0, 1.62, 0.18); g.add(ncross);
+      headExtras.push(ncap, ncross);
     } else if (style === 'child') {
       const backpack = new THREE.Mesh(boxGeo(0.3, 0.38, 0.16), mat(pick([0xdc2626, 0x2563eb, 0x7c3aed, 0x059669, 0xf59e0b])));
       backpack.position.set(0, 0.95, -0.18); g.add(backpack);
+      bodyExtras.push(backpack);
     }
-    if (o.hat === 'chef' || style === 'chef') { const hat = new THREE.Mesh(boxGeo(0.34, 0.3, 0.34), mat(0xffffff)); hat.position.y = 1.78; g.add(hat); }
+    if (o.hat === 'chef' || style === 'chef') { const hat = new THREE.Mesh(boxGeo(0.34, 0.3, 0.34), mat(0xffffff)); hat.position.y = 1.78; g.add(hat); headExtras.push(hat); }
     else if (o.hat === 'cap') {                                  // beyzbol şapkası (dükkânın rengi)
       const hc = o.hatColor ?? shirt;
       const cap = new THREE.Mesh(boxGeo(0.38, 0.11, 0.38), mat(hc)); cap.position.y = 1.65; g.add(cap);
       const brim = new THREE.Mesh(boxGeo(0.3, 0.03, 0.14), mat(hc)); brim.position.set(0, 1.59, 0.25); g.add(brim);
+      headExtras.push(cap, brim);
     }
     if (o.skate) for (const leg of [lLeg, rLeg]) {              // paten: bot + bıçak
       const blade = new THREE.Mesh(boxGeo(0.07, 0.05, 0.3), mat(0x9ca3af)); blade.position.set(0, -0.6, 0.03); leg.add(blade);
@@ -467,6 +619,8 @@ export class NPCManager {
     if (style === 'maid') {                                      // hizmetçi: koyu elbise, beyaz önlük, beyaz bone
       const apron = new THREE.Mesh(boxGeo(0.34, 0.46, 0.02), mat(0xffffff)); apron.position.set(0, 0.92, 0.12); g.add(apron);
       const cap = new THREE.Mesh(boxGeo(0.38, 0.08, 0.38), mat(0xffffff)); cap.position.y = 1.62; g.add(cap);
+      headExtras.push(cap);
+      bodyExtras.push(apron);
       // Bahçe/çalı budama makası (kontrol yapan hizmetçi çalıları keserken eline alır)
       shears = new THREE.Group();
       const pivot = new THREE.Mesh(boxGeo(0.055, 0.03, 0.055), mat(0x1f2937));
@@ -505,6 +659,8 @@ export class NPCManager {
       const helmCol = style === 'soldier_ally' ? 0x365314 : 0x1e293b;
       const helm = new THREE.Mesh(boxGeo(0.42, 0.18, 0.42), mat(helmCol)); helm.position.y = 1.62; g.add(helm);
       const vest = new THREE.Mesh(boxGeo(0.48, 0.42, 0.30), mat(style === 'soldier_ally' ? 0x4d7c0f : 0x0f172a)); vest.position.y = 0.96; g.add(vest);
+      headExtras.push(helm);
+      bodyExtras.push(vest);
       const rifle = new THREE.Mesh(boxGeo(0.06, 0.09, 0.78), mat(0x18181b)); rifle.position.set(-0.04, -0.36, 0.36);
       const bayonetB = new THREE.Mesh(boxGeo(0.02, 0.03, 0.24), mat(0xe2e8f0)); bayonetB.position.set(-0.04, -0.35, 0.84);
       rArm.add(rifle, bayonetB);
@@ -514,8 +670,11 @@ export class NPCManager {
       const brim = new THREE.Mesh(boxGeo(0.32, 0.03, 0.12), mat(0x0b0d12)); brim.position.set(0, 1.58, 0.24); g.add(brim);
       const badge = new THREE.Mesh(boxGeo(0.08, 0.08, 0.02), mat(0xfacc15)); badge.position.set(0.14, 1.0, 0.126); g.add(badge);
       const radio = new THREE.Mesh(boxGeo(0.06, 0.12, 0.05), mat(0x111827)); radio.position.set(-0.14, 1.02, 0.13); g.add(radio);
+      headExtras.push(cap, brim);
+      bodyExtras.push(badge, radio);
       if (style === 'guard') {
         const band = new THREE.Mesh(boxGeo(0.17, 0.1, 0.17), mat(0xfacc15)); band.position.set(0, -0.12, 0); lArm.add(band);
+        bodyExtras.push(band);
       }
     }
     let briefcase = null, tablet = null;
@@ -540,6 +699,7 @@ export class NPCManager {
     if (style === 'bank' || style === 'office') {
       const tie = new THREE.Mesh(boxGeo(0.05, 0.3, 0.02), mat(style === 'bank' ? 0xfacc15 : 0x1d4ed8));
       tie.position.set(0, 0.95, 0.126); g.add(tie);
+      bodyExtras.push(tie);
       // Kahverengi şirket çantası (gece mesai bitiminde binayı sakince boşaltırken ellerinde taşırlar)
       briefcase = new THREE.Group();
       const bBody = new THREE.Mesh(boxGeo(0.075, 0.24, 0.34), mat(0x6b3e1b));
@@ -556,7 +716,14 @@ export class NPCManager {
     // Performans optimizasyonu: 8-12 minik parça yerine sadece gövde ve kafa gölge düşürür (aynı silüet, %85 daha az shadow draw call)
     torso.castShadow = true;
     head.castShadow = true;
-    return { g, lArm, rArm, lLeg, rLeg, head, hairM, briefcase, tablet, shears, shearsBladeL, shearsBladeR, isFemale, colors: [shirt, pants, skin, hair] };
+    return {
+      g, lArm, rArm, lLeg, rLeg,
+      head, hairM, torso, faceGroup,
+      lArmMesh, rArmMesh, lLegMesh, rLegMesh,
+      headExtras, bodyExtras, style,
+      briefcase, tablet, shears, shearsBladeL, shearsBladeR, isFemale,
+      colors: [shirt, pants, skin, hair]
+    };
   }
 
   // Çalışan (masasında oturan ya da tezgâhta ayakta duran): bina hasar alınca veya gece olunca sandalyesinden kalkıp binayı boşaltır
@@ -910,6 +1077,8 @@ export class NPCManager {
   /** Silah ateşi duyulduğunda çalışanları yerinde korkudan titremeye geçirir (duvar/zeminden geçmez!); müşteriler kaçar. */
   notifyShotNear(pos) {
     if (!pos) return;
+    if (this.dogs && this.dogs.alertGunshot) this.dogs.alertGunshot(pos);
+    if (this.cats && this.cats.alertGunshot) this.cats.alertGunshot(pos);
     const zones = this.voxelWorld.robberyZones || [];
     let hitZone = null;
     for (const z of zones) {
@@ -977,24 +1146,127 @@ export class NPCManager {
 
   _updateWarSoldiers(dt) {
     const ps = this.particleSystem;
+    if (!this._warTracers) this._warTracers = [];
+    for (let i = this._warTracers.length - 1; i >= 0; i--) {
+      const tr = this._warTracers[i];
+      tr.life -= dt;
+      if (tr.life <= 0) {
+        this.scene.remove(tr.mesh);
+        this._warTracers.splice(i, 1);
+      }
+    }
+    const spawnTracer = (a, b, isShotgun) => {
+      if (this._warTracers.length > 22) return;
+      const dir = new THREE.Vector3().subVectors(b, a);
+      const len = Math.max(0.5, Math.min(85, dir.length()));
+      if (!this._tracerGeo) {
+        this._tracerGeo = new THREE.CylinderGeometry(0.032, 0.032, 1, 5);
+        this._tracerGeo.rotateX(Math.PI / 2);
+      }
+      if (!this._tracerMat) {
+        this._tracerMat = new THREE.MeshBasicMaterial({ color: isShotgun ? 0xf97316 : 0xfde047 });
+      }
+      const m = new THREE.Mesh(this._tracerGeo, this._tracerMat);
+      m.position.copy(a).addScaledVector(dir.normalize(), len * 0.5);
+      m.scale.set(1, 1, len);
+      m.lookAt(b);
+      this.scene.add(m);
+      this._warTracers.push({ mesh: m, life: 0.09 });
+    };
+
+    const liveAlly = [];
+    const liveEnemy = [];
     for (const n of this.npcs) {
       if (!n.soldier || n.dead) continue;
+      if (n.faction === 'enemy') liveEnemy.push(n);
+      else liveAlly.push(n);
+    }
+
+    for (const n of this.npcs) {
+      if (!n.soldier || n.dead) continue;
+      const foes = n.faction === 'enemy' ? liveAlly : liveEnemy;
+      let target = null, bestD = 96;
+      for (let f = 0; f < foes.length; f++) {
+        const foe = foes[f];
+        const d = Math.hypot(foe.x - n.x, foe.z - n.z);
+        if (d < bestD) { bestD = d; target = foe; }
+      }
+      if (target) {
+        const aimAngle = Math.atan2(target.x - n.x, target.z - n.z);
+        n.heading = aimAngle;
+        n.group.rotation.y = aimAngle;
+        // Hafif siper içi hareket / taktik adım
+        n.strafeT = (n.strafeT || 0) - dt;
+        if (n.strafeT <= 0) {
+          n.strafeT = 1.4 + Math.random() * 2.2;
+          n.strafeDir = (Math.random() < 0.5 ? -1 : 1) * (Math.random() < 0.7 ? 1 : 0);
+        }
+        if (n.strafeDir && n.bounds) {
+          const sx = n.x + Math.cos(aimAngle) * n.strafeDir * 1.15 * dt;
+          const sz = n.z - Math.sin(aimAngle) * n.strafeDir * 1.15 * dt;
+          if (Math.abs(sx) < 145 && Math.abs(sz) < 145 && !this._solid(sx, n.y, sz)) {
+            n.x = sx; n.z = sz;
+            n.group.position.x = sx; n.group.position.z = sz;
+          }
+        }
+      }
+
       n.fireTimer -= dt;
-      if (n.fireTimer <= 0) {
-        n.fireTimer = 0.9 + Math.random() * 2.1;
+      if (n.fireTimer <= 0 && target) {
+        n.fireTimer = 0.65 + Math.random() * 1.35;
         n.lArm.rotation.x = -1.1; n.rArm.rotation.x = -1.15;
-        const muzzle = new THREE.Vector3(n.x + Math.sin(n.heading) * 0.9, n.y + 1.55, n.z + Math.cos(n.heading) * 0.9);
-        if (ps && ps.createSpark && n.group.visible) ps.createSpark(muzzle);
-        if (Math.hypot(n.x - this.playerPos.x, n.z - this.playerPos.z) < 75) {
-          sound.playGunShot(Math.random() < 0.2 ? 'shotgun' : 'ak47');
+        const fx = Math.sin(n.heading), fz = Math.cos(n.heading);
+        const muzzle = new THREE.Vector3(n.x + fx * 0.9, n.y + 1.55, n.z + fz * 0.9);
+        const endPos = new THREE.Vector3(
+          target.x + (Math.random() - 0.5) * 1.4,
+          target.y + 1.15 + (Math.random() - 0.5) * 0.5,
+          target.z + (Math.random() - 0.5) * 1.4
+        );
+        const isShotgun = Math.random() < 0.25;
+        if (n.group.visible) {
+          if (ps && ps.createSpark) ps.createSpark(muzzle);
+          spawnTracer(muzzle, endPos, isShotgun);
+        }
+        if (Math.hypot(n.x - this.playerPos.x, n.z - this.playerPos.z) < 92) {
+          sound.playGunShot(isShotgun ? 'shotgun' : 'ak47');
+        }
+        // Gerçek hasar ve asker ölümü (karşılıklı gerçek cephe çatışması)
+        if (Math.random() < (isShotgun ? 0.24 : 0.16)) {
+          target.warHp = (target.warHp ?? 100) - (isShotgun ? 42 : 28);
+          if (target.warHp <= 0 && !target.dead) {
+            this.killNpc(target, muzzle, {
+              bullet: true,
+              woundRadius: isShotgun ? 0.28 : 0.18,
+              goreChunks: isShotgun ? 8 : 5,
+            });
+          }
         }
       }
     }
+
     if (this.voxelWorld.warSoldiers && this.voxelWorld.warSoldiers.length > 0) {
-      this._warBoomT = (this._warBoomT || 3.5) - dt;
+      // Cephe topçu atışı & takviye birlikler
+      this._warBoomT = (this._warBoomT || 3.2) - dt;
       if (this._warBoomT <= 0) {
-        this._warBoomT = 3.5 + Math.random() * 5.0;
-        sound.playExplosion(0.42);
+        this._warBoomT = 3.2 + Math.random() * 4.5;
+        const bx = (Math.random() - 0.5) * 32;
+        const bz = (Math.random() - 0.5) * 110;
+        const bPos = new THREE.Vector3(bx, 1.0, bz);
+        if (ps && ps.createExplosion) ps.createExplosion(bPos, 2.2);
+        sound.playExplosion(0.55);
+      }
+      this._warReinfT = (this._warReinfT || 2.5) - dt;
+      if (this._warReinfT <= 0) {
+        this._warReinfT = 2.5;
+        const specs = this.voxelWorld.warSoldiers;
+        if (liveAlly.length < 10) {
+          const allySpecs = specs.filter(s => s.faction !== 'enemy');
+          if (allySpecs.length) this._spawnWarSoldier(allySpecs[Math.floor(Math.random() * allySpecs.length)]);
+        }
+        if (liveEnemy.length < 10) {
+          const enemySpecs = specs.filter(s => s.faction === 'enemy');
+          if (enemySpecs.length) this._spawnWarSoldier(enemySpecs[Math.floor(Math.random() * enemySpecs.length)]);
+        }
       }
     }
   }
@@ -1476,8 +1748,9 @@ export class NPCManager {
       }
     }
     this._updateCorpses(dt);
-    this.dogs.update(dt, playerPos, null);
-    this.cats.update(dt, playerPos);
+    this._updateGorePixels(dt);
+    this.dogs.update(dt, playerPos, null, this.voxelWorld);
+    this.cats.update(dt, playerPos, this.voxelWorld);
     this._updateBakkalKids(dt);
     this._updateMarketShoppers(dt);
     this._updateSupermarketSpecialNPCs(dt);
@@ -1508,6 +1781,7 @@ export class NPCManager {
 
   _updateBakkalKids(dt) {
     for (const kid of this.bakkalKids) {
+      if (kid.dead) continue;
       kid.cycle += dt * 8;
       const walk = () => {
         kid.lLeg.rotation.x = Math.sin(kid.cycle) * 0.55;
@@ -1616,6 +1890,7 @@ export class NPCManager {
 
   _updateMarketShoppers(dt) {
     for (const sh of this.marketShoppers) {
+      if (sh.dead) continue;
       sh.cycle += dt * 7;
       const walk = () => {
         sh.lLeg.rotation.x = Math.sin(sh.cycle) * 0.55;
@@ -1775,9 +2050,11 @@ export class NPCManager {
       kid.g.position.set(spec.startPos.x + 0.6, spec.startPos.y, spec.startPos.z - 0.2);
       this.scene.add(kid.g);
 
+      const momRec = { ...mom, group: mom.g, k: 1, x: spec.startPos.x, y: spec.startPos.y, z: spec.startPos.z, value: 100 };
+      const kidRec = { ...kid, group: kid.g, k: 0.62, x: spec.startPos.x + 0.6, y: spec.startPos.y, z: spec.startPos.z - 0.2, value: 80 };
       this.supermarketSpecialNPCs.push({
         type: 'mom_and_kid',
-        mom, kid, momGroup: mom.g, kidGroup: kid.g, cart, spec,
+        mom: momRec, kid: kidRec, momGroup: mom.g, kidGroup: kid.g, cart, spec,
         x: spec.startPos.x, y: spec.startPos.y, z: spec.startPos.z,
         phase: 'go_to_candy', timer: 0, cycle: 0
       });
@@ -1786,6 +2063,8 @@ export class NPCManager {
 
   _updateSupermarketSpecialNPCs(dt) {
     for (const s of this.supermarketSpecialNPCs) {
+      if (s.dead) continue;
+      if (s.type === 'mom_and_kid' && s.mom?.dead && s.kid?.dead) continue;
       s.cycle += dt * 6.5;
 
       if (s.type === 'stock_worker') {
@@ -2076,6 +2355,7 @@ export class NPCManager {
   _updateHotelStaffNPCs(dt) {
     if (!this.hotelStaffNPCs || this.hotelStaffNPCs.length === 0) return;
     for (const h of this.hotelStaffNPCs) {
+      if (h.dead) continue;
       h.cycle += dt * 6.0;
 
       if (h.type === 'doorman_entrance') {
@@ -2250,7 +2530,7 @@ export class NPCManager {
   _updateCarOwners(dt) {
     for (let i = this.carOwners.length - 1; i >= 0; i--) {
       const o = this.carOwners[i];
-      if (o.done) continue;
+      if (o.done || o.dead) continue;
       o.cycle += dt * 7;
       const target = o.spec.carPos;
       const dx = target.x - o.x, dz = target.z - o.z;
@@ -2821,6 +3101,7 @@ export class NPCManager {
   _updatePoliceActors(dt) {
     if (!this.policeActorsList) return;
     for (const p of this.policeActorsList) {
+      if (p.dead) continue;
       p.cycle += dt;
       if (p.role === 'desk') {
         p.lArm.rotation.x = -1.15 + Math.sin(p.cycle * 6) * 0.09;
@@ -2900,8 +3181,54 @@ export class NPCManager {
     return { value: item.value, kind: item.kind, label: lbl };
   }
 
+  _hasLootSupport(x, y, z) {
+    const vw = this.voxelWorld;
+    if (!vw) return true;
+    const t = vw.terrain;
+    if (t) {
+      const gy = t.heightAt(x, z);
+      if (Number.isFinite(gy) && y <= gy + 0.14) return true;
+    }
+    const S = 0.5;
+    const iy0 = Math.floor((y - 0.16) / S), iy1 = Math.floor((y + 0.02) / S);
+    const pts = [[0, 0], [-0.14, 0], [0.14, 0], [0, -0.14], [0, 0.14]];
+    for (const [ox, oz] of pts) {
+      const ix = Math.floor((x + ox) / S + 0.5), iz = Math.floor((z + oz) / S + 0.5);
+      for (let iy = iy0; iy <= iy1; iy++) {
+        const v = vw.voxels.get(`${ix},${iy},${iz}`);
+        if (v && v.active) return true;
+      }
+    }
+    return false;
+  }
+
+  wakeLootInSphere(x, y, z, r = 2.0) {
+    if (!this.lootItems || !this.lootItems.length) return;
+    const hr = r + 2.4;
+    const hr2 = hr * hr;
+    for (const l of this.lootItems) {
+      if (l.collected || !l.settled) continue;
+      const dx = l.x - x, dz = l.z - z;
+      if (dx * dx + dz * dz <= hr2 && l.y >= y - 1.5) {
+        if (!this._hasLootSupport(l.x, l.y, l.z)) {
+          l.settled = false;
+          l.vy = Math.min(l.vy || 0, -0.4);
+        }
+      }
+    }
+  }
+
   _updateLoot(dt) {
     if (!this.lootItems || !this.lootItems.length) return;
+    const nLoot = this.lootItems.length;
+    for (let k = 0; k < Math.min(16, nLoot); k++) {
+      this._lootRR = ((this._lootRR || 0) + 1) % nLoot;
+      const it = this.lootItems[this._lootRR];
+      if (it && it.settled && !it.collected && !this._hasLootSupport(it.x, it.y, it.z)) {
+        it.settled = false;
+        it.vy = -0.35;
+      }
+    }
     for (let i = this.lootItems.length - 1; i >= 0; i--) {
       const l = this.lootItems[i];
       if (l.collected) { this.lootItems.splice(i, 1); continue; }
@@ -2916,9 +3243,9 @@ export class NPCManager {
         l.x += l.vx * dt;
         l.z += l.vz * dt;
         const ny = l.y + l.vy * dt;
-        const gy = this.voxelWorld.terrain.topYAt(l.x, l.z);
-        const floorY = gy > -Infinity ? Math.max(0.55, gy + 0.04) : 0.55;
-        if (this._solid(l.x, ny - 0.04, l.z, 0.25) || ny <= floorY) {
+        const gy = this.voxelWorld.terrain.heightAt(l.x, l.z);
+        const floorY = Number.isFinite(gy) ? gy + 0.04 : 0.04;
+        if (this._hasLootSupport(l.x, ny, l.z) || ny <= floorY) {
           l.y = Math.max(floorY, l.y);
           l.vx = 0; l.vy = 0; l.vz = 0;
           l.settled = true;
@@ -3470,134 +3797,581 @@ export class NPCManager {
     n.heading += (Math.random() < 0.5 ? 1 : -1) * (0.8 + Math.random());
   }
 
+  // ── HEDEF LİSTESİ & MİNİ-PİKSEL VOXEL PARÇALAMA ──
+  _allLiveTargets() {
+    const out = [];
+    const seen = new Set();
+    const push = (n) => {
+      if (!n || n.dead || !n.group || !n.group.visible || seen.has(n)) return;
+      seen.add(n);
+      out.push(n);
+    };
+    for (const n of this.npcs) push(n);
+    for (const n of this.policeActorsList || []) push(n);
+    for (const n of this.hotelStaffNPCs || []) push(n);
+    for (const n of this.marketShoppers || []) push(n);
+    for (const n of this.bakkalKids || []) push(n);
+    for (const n of this.carOwners || []) { if (!n.done) push(n); }
+    for (const n of this.beachNPCs || []) push(n);
+    for (const n of this.strollers || []) push(n);
+    for (const n of this.playgroundKids || []) push(n);
+    for (const s of this.supermarketSpecialNPCs || []) {
+      if (s.type === 'mom_and_kid') { push(s.mom); push(s.kid); }
+      else push(s);
+    }
+    for (const g of this.chatGroups || []) {
+      for (const m of g.members || []) push(m);
+    }
+    return out;
+  }
+
+  _removeFromLists(n) {
+    n.dead = true;
+    const i = this.npcs.indexOf(n);
+    if (i >= 0) this.npcs.splice(i, 1);
+    const lists = [this.policeActorsList, this.hotelStaffNPCs, this.marketShoppers, this.bakkalKids, this.carOwners, this.beachNPCs];
+    for (const arr of lists) {
+      if (!arr) continue;
+      const idx = arr.indexOf(n);
+      if (idx >= 0) arr.splice(idx, 1);
+    }
+  }
+
+  _ensureVoxelBody(n) {
+    if (n._voxelBody || !n.group) return n._voxelBody || null;
+    if (!NPCManager._miniGeo) {
+      NPCManager._miniGeo = new THREE.BoxGeometry(1, 1, 1);
+      NPCManager._miniMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0.04 });
+      NPCManager._zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+    }
+    const cols = n.colors || [0x3b82f6, 0x1e293b, 0xf1c27d, 0x2c1b12];
+    const [shirt, pants, skin, hair] = cols;
+    const style = n.style || '';
+    const isCop = style === 'cop' || style === 'guard';
+    const isSoldier = style === 'soldier_ally' || style === 'soldier_enemy';
+    const capCol = style === 'cop' ? 0x1e3a8a : style === 'guard' ? 0x0b0d12 : style === 'soldier_ally' ? 0x365314 : style === 'soldier_enemy' ? 0x1e293b : hair;
+
+    const buildPart = (parent, nx, ny, nz, sx, sy, sz, cx, cy, cz, colorFn) => {
+      const total = nx * ny * nz;
+      const im = new THREE.InstancedMesh(NPCManager._miniGeo, NPCManager._miniMat, total);
+      im.frustumCulled = false;
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      const alive = new Uint8Array(total);
+      const lx = new Float32Array(total);
+      const ly = new Float32Array(total);
+      const lz = new Float32Array(total);
+      const baseCols = new Uint32Array(total);
+      const m4 = new THREE.Matrix4();
+      const pos = new THREE.Vector3();
+      const q = new THREE.Quaternion();
+      const scl = new THREE.Vector3(sx, sy, sz);
+      const cTmp = new THREE.Color();
+      let idx = 0;
+      for (let iy = 0; iy < ny; iy++) {
+        for (let iz = 0; iz < nz; iz++) {
+          for (let ix = 0; ix < nx; ix++) {
+            const x = cx + (ix - (nx - 1) / 2) * sx;
+            const y = cy + (iy - (ny - 1) / 2) * sy;
+            const z = cz + (iz - (nz - 1) / 2) * sz;
+            alive[idx] = 1;
+            lx[idx] = x; ly[idx] = y; lz[idx] = z;
+            const hex = colorFn(ix, iy, iz, nx, ny, nz);
+            baseCols[idx] = hex;
+            pos.set(x, y, z);
+            m4.compose(pos, q, scl);
+            im.setMatrixAt(idx, m4);
+            cTmp.setHex(hex);
+            im.setColorAt(idx, cTmp);
+            idx++;
+          }
+        }
+      }
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      parent.add(im);
+      return { parent, im, alive, lx, ly, lz, baseCols, sx, sy, sz, total, remaining: total };
+    };
+
+    const parts = {};
+    parts.head = buildPart(n.group, 5, 5, 5, 0.068, 0.068, 0.068, 0, 1.38, 0, (ix, iy, iz) => {
+      if (iy === 4) return (isCop || isSoldier) ? capCol : hair;
+      if (iz === 0 && iy >= 2) return (isCop || isSoldier) ? capCol : hair;
+      if (iz === 4) {
+        if (iy === 3 && (ix === 1 || ix === 3)) return 0x18181b;
+        if (iy === 1 && ix >= 1 && ix <= 3) return n.isFemale ? 0xbe123c : 0x7c2d12;
+      }
+      return skin;
+    });
+    parts.torso = buildPart(n.group, 6, 8, 4, 0.068, 0.068, 0.068, 0, 0.95, 0, (ix, iy, iz) => {
+      if (iz === 3 && (style === 'bank' || style === 'office' || style === 'mafia') && (ix === 2 || ix === 3) && iy >= 2 && iy <= 6) {
+        return style === 'bank' ? 0xfacc15 : style === 'mafia' ? 0xdc2626 : 0x1d4ed8;
+      }
+      if (isCop && iz === 3 && ix === 4 && iy === 5) return 0xfacc15;
+      if (isSoldier && iy >= 2 && iy <= 6) return style === 'soldier_ally' ? 0x4d7c0f : 0x0f172a;
+      return shirt;
+    });
+    if (n.lArm) parts.lArm = buildPart(n.lArm, 2, 7, 2, 0.072, 0.072, 0.072, 0, -0.22, 0, (_ix, iy) => iy <= 2 ? skin : shirt);
+    if (n.rArm) parts.rArm = buildPart(n.rArm, 2, 7, 2, 0.072, 0.072, 0.072, 0, -0.22, 0, (_ix, iy) => iy <= 2 ? skin : shirt);
+    if (n.lLeg) parts.lLeg = buildPart(n.lLeg, 2, 8, 2, 0.085, 0.070, 0.085, 0, -0.28, 0, (_ix, iy) => iy <= 1 ? 0x18181b : pants);
+    if (n.rLeg) parts.rLeg = buildPart(n.rLeg, 2, 8, 2, 0.085, 0.070, 0.085, 0, -0.28, 0, (_ix, iy) => iy <= 1 ? 0x18181b : pants);
+
+    // Orijinal kutu parçaları ve göz/şapka katmanlarını gizle (asla havada göz veya şapka kalmasın!)
+    const hideObj = (obj) => { if (obj) obj.visible = false; };
+    hideObj(n.head); hideObj(n.hairM); hideObj(n.torso); hideObj(n.faceGroup);
+    hideObj(n.lArmMesh); hideObj(n.rArmMesh); hideObj(n.lLegMesh); hideObj(n.rLegMesh);
+    if (n.headExtras) n.headExtras.forEach(hideObj);
+    if (n.bodyExtras) n.bodyExtras.forEach(hideObj);
+
+    n._voxelBody = parts;
+    return parts;
+  }
+
+  _carveVoxelParts(n, worldPt, woundRadius, dir, goreCount = 8) {
+    const parts = this._ensureVoxelBody(n);
+    if (!parts) return { carvedTotal: 0, headRatio: 1, torsoRatio: 1, totalRatio: 1 };
+    n.group.updateMatrixWorld(true);
+    const kScale = SCALE * (n.k || 1);
+    const localR = Math.max(0.06, woundRadius / kScale);
+    const localBleedR = localR + 0.095;
+    const locPt = new THREE.Vector3();
+    const wPos = new THREE.Vector3();
+    const bloodCol = new THREE.Color();
+    let carvedTotal = 0;
+    const goreColors = [];
+
+    for (const [partName, part] of Object.entries(parts)) {
+      if (!part || part.remaining <= 0) continue;
+      locPt.copy(worldPt);
+      part.parent.worldToLocal(locPt);
+      let mDirty = false, cDirty = false;
+      for (let i = 0; i < part.total; i++) {
+        if (!part.alive[i]) continue;
+        const dx = part.lx[i] - locPt.x;
+        const dy = part.ly[i] - locPt.y;
+        const dz = part.lz[i] - locPt.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d <= localR) {
+          part.alive[i] = 0;
+          part.remaining--;
+          carvedTotal++;
+          part.im.setMatrixAt(i, NPCManager._zeroMat);
+          mDirty = true;
+          goreColors.push(part.baseCols[i], BLOOD[i % BLOOD.length]);
+        } else if (d <= localBleedR) {
+          bloodCol.setHex(BLOOD[i % BLOOD.length]);
+          part.im.setColorAt(i, bloodCol);
+          cDirty = true;
+        }
+      }
+      // Uzvun veya kafanın çoğu koptuysa kalan yüzen pikselleri de fırlat
+      const detachThreshold = partName === 'head' ? 0.45 : (partName === 'torso' ? 0.0 : 0.34);
+      if (detachThreshold > 0 && part.remaining > 0 && (part.remaining / part.total) < detachThreshold) {
+        for (let i = 0; i < part.total; i++) {
+          if (!part.alive[i]) continue;
+          part.alive[i] = 0;
+          part.remaining--;
+          carvedTotal++;
+          part.im.setMatrixAt(i, NPCManager._zeroMat);
+          goreColors.push(part.baseCols[i], BLOOD[i % BLOOD.length]);
+        }
+        mDirty = true;
+      }
+      if (mDirty) part.im.instanceMatrix.needsUpdate = true;
+      if (cDirty && part.im.instanceColor) part.im.instanceColor.needsUpdate = true;
+    }
+
+    wPos.copy(worldPt);
+    this._spawnGorePixels(wPos, dir, Math.min(28, goreCount + Math.min(12, carvedTotal)), goreColors);
+
+    let remAll = 0, totAll = 0;
+    for (const part of Object.values(parts)) {
+      if (!part) continue;
+      remAll += part.remaining;
+      totAll += part.total;
+    }
+    return {
+      carvedTotal,
+      headRatio: parts.head ? parts.head.remaining / parts.head.total : 0,
+      torsoRatio: parts.torso ? parts.torso.remaining / parts.torso.total : 0,
+      totalRatio: totAll > 0 ? remAll / totAll : 0
+    };
+  }
+
   // ── Vurma ──
   // Küre içindeki NPC'leri öldürür (patlama, kılıç, çekiç). Öldürülen sayısını döndürür.
   hitSphere(center, radius) {
     this.notifyShotNear(center);
     let killed = 0;
-    for (let i = this.npcs.length - 1; i >= 0; i--) {
-      const n = this.npcs[i];
-      const cy = n.y + HEIGHT / 2;
-      const d = Math.hypot(n.x - center.x, cy - center.y, n.z - center.z);
+    for (const n of this._allLiveTargets()) {
+      const nx = n.x ?? n.group.position.x;
+      const ny = n.y ?? n.group.position.y;
+      const nz = n.z ?? n.group.position.z;
+      const cy = ny + HEIGHT * (n.k || 1) / 2;
+      const d = Math.hypot(nx - center.x, cy - center.y, nz - center.z);
       if (d <= radius + HIT_RADIUS) { this._kill(n, center); killed++; }
-    }
-    if (this.hotelStaffNPCs) {
-      for (let i = this.hotelStaffNPCs.length - 1; i >= 0; i--) {
-        const h = this.hotelStaffNPCs[i];
-        const d = Math.hypot(h.x - center.x, h.y + 0.9 - center.y, h.z - center.z);
-        if (d <= radius + 0.8) {
-          if (h.group) this.scene.remove(h.group);
-          this.hotelStaffNPCs.splice(i, 1);
-          killed++;
-        }
-      }
     }
     return killed;
   }
 
-  // Işın (minigun mermisi veya ahtapot kolu) en yakın NPC'ye çarpar mı? { dist, point, npc } ya da null
-  rayHit(origin, dir, maxDist, extraRadius = 0) {
+  // Işın (mermi veya ahtapot kolu) en yakın NPC'ye (ve istenirse cesede) çarpar mı?
+  rayHit(origin, dir, maxDist, extraOrOpts = 0) {
+    const isObj = typeof extraOrOpts === 'object' && extraOrOpts !== null;
+    const extraRadius = isObj ? (extraOrOpts.extraRadius || 0) : (extraOrOpts || 0);
+    const includeCorpses = isObj ? !!extraOrOpts.includeCorpses : false;
     let best = null;
-    for (const n of this.npcs) {
-      if (n.lie || n.crouchCover) { const cc = new THREE.Vector3(n.x, n.y + (n.crouchCover ? 0.42 : 0.5), n.z), tt = cc.clone().sub(origin), al = tt.dot(dir); if (al > 0 && al < maxDist) { const cl = origin.clone().addScaledVector(dir, al); if (cl.distanceTo(cc) < 1.3 + extraRadius && (!best || al < best.dist)) best = { dist: al, point: cl, npc: n, head: false }; } continue; }   // yatan / çök-kapan: vurulup ölebilir!
-      const k = n.k || 1, c = new THREE.Vector3(n.x, n.y - (n.drop || 0) + HEIGHT * k / 2, n.z);
+
+    for (const n of this._allLiveTargets()) {
+      const nx = n.x ?? n.group.position.x;
+      const ny = n.y ?? n.group.position.y;
+      const nz = n.z ?? n.group.position.z;
+      const k = n.k || 1;
+      if (n.lie || n.crouchCover) {
+        const cc = new THREE.Vector3(nx, ny + (n.crouchCover ? 0.42 : 0.45), nz);
+        const al = cc.clone().sub(origin).dot(dir);
+        if (al > 0 && al < maxDist) {
+          const cl = origin.clone().addScaledVector(dir, al);
+          if (cl.distanceTo(cc) < 1.25 + extraRadius && (!best || al < best.dist)) {
+            best = { dist: al, point: cl, npc: n, head: false, corpse: false };
+          }
+        }
+        continue;
+      }
+      const c = new THREE.Vector3(nx, ny - (n.drop || 0) + HEIGHT * k / 2, nz);
       const to = c.clone().sub(origin);
       const along = to.dot(dir);
       if (along < 0 || along > maxDist) continue;
       const closest = origin.clone().addScaledVector(dir, along);
       const lateral = closest.distanceTo(c);
-      // Gövde yüksekliğine göre uzun bir kapsül gibi: yatay mesafe + dikey tolerans
       const vert = Math.abs(closest.y - c.y);
       const horiz = Math.hypot(closest.x - c.x, closest.z - c.z);
-      if (horiz <= 0.32 * SCALE * k + extraRadius && vert <= HEIGHT * k / 2 + extraRadius * 0.6 && lateral <= 1.0 * SCALE * k + extraRadius) {
-        if (!best || along < best.dist) best = { dist: along, point: closest, npc: n, head: closest.y >= n.y - (n.drop || 0) + HEIGHT * k * HEAD_FROM };
+      if (horiz <= 0.34 * SCALE * k + extraRadius && vert <= HEIGHT * k / 2 + extraRadius * 0.6 && lateral <= 1.0 * SCALE * k + extraRadius) {
+        if (!best || along < best.dist) {
+          best = { dist: along, point: closest, npc: n, head: closest.y >= ny - (n.drop || 0) + HEIGHT * k * HEAD_FROM, corpse: false };
+        }
+      }
+    }
+
+    if (includeCorpses) {
+      for (const c of this.corpses) {
+        if (c.obliterated) continue;
+        const k = c.k || 1;
+        const center = c.grabbed
+          ? new THREE.Vector3(c.x, c.y + HEIGHT * k * 0.45, c.z)
+          : new THREE.Vector3(c.x + c.dx * 0.65 * k, c.y + 0.32, c.z + c.dz * 0.65 * k);
+        const along = center.clone().sub(origin).dot(dir);
+        if (along < 0 || along > maxDist) continue;
+        const closest = origin.clone().addScaledVector(dir, along);
+        if (closest.distanceTo(center) <= 1.05 * k + extraRadius && (!best || along < best.dist)) {
+          best = { dist: along, point: closest, npc: c, head: false, corpse: true };
+        }
       }
     }
     return best;
   }
 
-  // from: kaynak noktası. opt.bullet: kurşun isabeti (komple dağılmaz); opt.head: kafaya mı; opt.point: isabet noktası
+  // from: kaynak noktası. opt.bullet: kurşun isabeti; opt.head: kafaya mı; opt.point: isabet noktası
   killNpc(n, from, opt = null) { if (opt && opt.bullet) this._shoot(n, from, opt); else this._kill(n, from); }
 
-  // Kurşun isabeti: kafaya ise kafa parçalanır (ten + kan küpleri), değilse gövde yaralanır; ceset yere yığılır
+  _obliterateCorpse(c, at, dir) {
+    if (!c || c.obliterated) return;
+    c.obliterated = true;
+    const cols = c.colors || [0x475569, 0x1e293b, 0xf1c27d, 0x2c1b12];
+    this._spawnGorePixels(at, dir, 36, [cols[0], cols[1], cols[2], BLOOD[0], BLOOD[2]]);
+    if (this.heldCorpse === c) this.heldCorpse = null;
+    if (c.group) this.scene.remove(c.group);
+    const idx = this.corpses.indexOf(c);
+    if (idx >= 0) this.corpses.splice(idx, 1);
+  }
+
+  // Kurşun isabeti: vurulan bölgedeki mini pikseller silaha göre oyulur & kanar; güçlü silahlar parçalar
   _shoot(n, from, opt) {
-    if (!this.npcs.includes(n)) return;
-    this.notifyShotNear(opt.point || from || { x: n.x, y: n.y, z: n.z });
-    const vw = this.voxelWorld, head = !!opt.head;
-    const at = opt.point || new THREE.Vector3(n.x, n.y + HEIGHT * 0.5, n.z);
-    const cube = (x, y, z, color, push, sc = 1.3) => { if (vw.dynamicDebris.length < vw.maxDynamicDebris) vw.spawnLooseVoxel(x, y, z, { color }, from || at, 0.5, 2, 70, push, sc); };
-    if (head) {
-      const hp = new THREE.Vector3(n.x, n.y - (n.drop || 0) + HEIGHT * (n.k || 1) * 0.86, n.z);
-      for (let i = 0; i < 8; i++) cube(hp.x + (Math.random() - 0.5) * 0.5, hp.y + (Math.random() - 0.5) * 0.5, hp.z + (Math.random() - 0.5) * 0.5, n.colors[2], null, 1.5);   // kafa parçaları (ten)
-      for (let i = 0; i < 3; i++) cube(hp.x, hp.y + 0.1, hp.z, n.colors[3], null, 1.3);                                                                                   // saç
-      for (let i = 0; i < 16; i++) cube(hp.x + (Math.random() - 0.5) * 0.4, hp.y + (Math.random() - 0.5) * 0.5, hp.z + (Math.random() - 0.5) * 0.4, BLOOD[i % BLOOD.length], null, 0.9);   // kan (kırmızı küpler)
-      n.head.visible = false; n.hairM.visible = false;
-      // boyun kütüğünde kırmızı kan: kafanın yerine kırmızı bir küp
-      const stump = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.14, 0.2), mat(BLOOD[0])); stump.position.set(0, 1.2, 0); n.group.add(stump);
-      if (this.onScore) this.onScore(250, '+250 KAFA ATIŞI!');
-    } else {
-      for (let i = 0; i < 6; i++) cube(at.x + (Math.random() - 0.5) * 0.3, at.y + (Math.random() - 0.5) * 0.3, at.z + (Math.random() - 0.5) * 0.3, BLOOD[i % BLOOD.length], null, 0.8);
-      if (this.onScore) this.onScore(100, '+100 NPC VURULDU!');
-    }
+    const isCorpse = !!opt.corpse || this.corpses.includes(n);
+    const nx = n.x ?? n.group?.position?.x ?? 0;
+    const ny = n.y ?? n.group?.position?.y ?? 0;
+    const nz = n.z ?? n.group?.position?.z ?? 0;
+    const at = opt.point || new THREE.Vector3(nx, ny + HEIGHT * 0.5, nz);
+    const dir = opt.dir || null;
+    if (!isCorpse) this.notifyShotNear(at);
+
+    const head = !!opt.head;
+    const woundRadius = opt.woundRadius ?? (opt.weaponKind === 'pistol' ? 0.095 : 0.14);
+    const goreChunks = opt.goreChunks ?? 8;
+    const npcDmg = opt.npcDmg ?? 55;
+    const res = this._carveVoxelParts(n, at, woundRadius, dir, goreChunks);
+
     if (this.particleSystem.createSpark) this.particleSystem.createSpark(at);
     sound.playBlockHit();
+
+    if (isCorpse) {
+      if (res.torsoRatio < 0.24 || res.totalRatio < 0.20) {
+        this._obliterateCorpse(n, at, dir);
+      }
+      return;
+    }
+
+    if (n.dead) return;
+    if (n.hp == null) n.hp = 100;
+    const dmg = head ? 999 : npcDmg;
+    n.hp -= dmg;
+
+    // Gövde/bacak hasarı öldürmediyse (örn. tabanca ilk kurşunu): yaralanır, kanar ve panikle kaçar
+    if (n.hp > 0 && res.torsoRatio > 0.28 && res.totalRatio > 0.25) {
+      n.panic = 10;
+      if (from) {
+        n.heading = Math.atan2(nx - from.x, nz - from.z);
+        n.state = 'walk';
+      }
+      return;
+    }
+
+    // Ölüm: çok parçalandıysa doğrudan parça pinçik yok olur; aksi halde ceset yere yığılır
+    if (res.torsoRatio < 0.22 || res.totalRatio < 0.18) {
+      this._removeFromLists(n);
+      this._spawnGorePixels(at, dir, 32, [...(n.colors || []), ...BLOOD]);
+      if (n.group) this.scene.remove(n.group);
+      this._queueRespawn(n);
+      if (this.onScore) this.onScore(n.value || 150, '+150 PARÇALANDI!');
+      return;
+    }
+
+    if (this.onScore) {
+      if (head) this.onScore(250, '+250 KAFA ATIŞI!');
+      else if (n.guard || n.policeActor) this.onScore(300, '+300 GÜVENLİK / POLİS VURULDU!');
+      else this.onScore(100, '+100 NPC VURULDU!');
+    }
     this._corpse(n, from);
   }
 
-  // Ceset: duran NPC yere yığılır (0.55 sn), 9 sn kalır, sonra kalkar; yenisi doğar
-  _corpse(n, from) {
-    const i = this.npcs.indexOf(n);
-    if (i >= 0) this.npcs.splice(i, 1);
-    const dx = from ? n.x - from.x : Math.sin(n.heading), dz = from ? n.z - from.z : Math.cos(n.heading);
-    const l = Math.hypot(dx, dz) || 1;
-    this.corpses.push({ group: n.group, t: 0, dx: dx / l, dz: dz / l, y: n.group.position.y });
+  _queueRespawn(n) {
     if (n.respawn) this.residentQueue.push({ t: 60, fn: n.respawn });
     else if (n.resident) this.residentQueue.push({ t: 60, spec: n.resident });
-    else this.respawnQueue.push(RESPAWN_SECONDS);
+    else if (!n.policeActor && !n.soldier) this.respawnQueue.push(RESPAWN_SECONDS);
+  }
+
+  // Ceset: yere yığılır, sağ tıkla tutulup sallanabilir, oyuncu uzaklaşınca (>58m) anında kaybolur
+  _corpse(n, from) {
+    this._removeFromLists(n);
+    const nx = n.x ?? n.group.position.x;
+    const ny = n.group.position.y;
+    const nz = n.z ?? n.group.position.z;
+    const dx = from ? nx - from.x : Math.sin(n.heading || 0);
+    const dz = from ? nz - from.z : Math.cos(n.heading || 0);
+    const l = Math.hypot(dx, dz) || 1;
+    const mkLimb = () => ({ rx: 0, rz: 0, vx: 0, vz: 0 });
+    this.corpses.push({
+      group: n.group,
+      lArm: n.lArm, rArm: n.rArm, lLeg: n.lLeg, rLeg: n.rLeg, head: n.head,
+      _voxelBody: n._voxelBody,
+      colors: n.colors,
+      style: n.style,
+      k: n.k || 1,
+      x: nx, y: ny, z: nz,
+      vx: 0, vy: 0, vz: 0,
+      prevVx: 0, prevVy: 0, prevVz: 0,
+      dx: dx / l, dz: dz / l,
+      yaw: n.group.rotation.y || 0,
+      fallT: 0,
+      grabbed: false,
+      settled: false,
+      swingX: 0, swingZ: 0, wX: 0, wZ: 0,
+      limbPhys: { lArm: mkLimb(), rArm: mkLimb(), lLeg: mkLimb(), rLeg: mkLimb() }
+    });
+    // Yakın çevrede en fazla 32 ceset tutulur (en uzaktaki silinir)
+    while (this.corpses.length > 32) {
+      let farIdx = 0, farDist = -1;
+      for (let i = 0; i < this.corpses.length; i++) {
+        if (this.corpses[i].grabbed) continue;
+        const d = Math.hypot(this.corpses[i].x - this.playerPos.x, this.corpses[i].z - this.playerPos.z);
+        if (d > farDist) { farDist = d; farIdx = i; }
+      }
+      const rem = this.corpses.splice(farIdx, 1)[0];
+      if (rem?.group) this.scene.remove(rem.group);
+    }
+    this._queueRespawn(n);
+  }
+
+  pickCorpse(camera, reach = 4.8) {
+    if (!camera || this.corpses.length === 0) return null;
+    const origin = camera.position;
+    const dir = new THREE.Vector3();
+    camera.getWorldDirection(dir);
+    let best = null;
+    for (const c of this.corpses) {
+      if (c.obliterated) continue;
+      const k = c.k || 1;
+      const center = c.grabbed
+        ? new THREE.Vector3(c.x, c.y + HEIGHT * k * 0.45, c.z)
+        : new THREE.Vector3(c.x + c.dx * 0.6 * k, c.y + 0.35, c.z + c.dz * 0.6 * k);
+      const along = center.clone().sub(origin).dot(dir);
+      if (along < 0.3 || along > reach) continue;
+      const closest = origin.clone().addScaledVector(dir, along);
+      if (closest.distanceTo(center) <= 1.15 * k && (!best || along < best.dist)) {
+        best = { dist: along, corpse: c, point: closest };
+      }
+    }
+    return best;
+  }
+
+  aimCorpse(camera) { return this.pickCorpse(camera, 4.8); }
+
+  beginCorpseGrab(camera) {
+    const hit = this.pickCorpse(camera, 4.8);
+    if (!hit) return false;
+    const c = hit.corpse;
+    this.heldCorpse = c;
+    this._corpseCam = camera;
+    this.corpseHoldDist = THREE.MathUtils.clamp(hit.dist, 1.35, 3.6);
+    c.grabbed = true;
+    c.settled = false;
+    c.vx = c.vy = c.vz = 0;
+    c.prevVx = c.prevVy = c.prevVz = 0;
+    c.wX = (Math.random() - 0.5) * 1.2;
+    c.wZ = (Math.random() - 0.5) * 1.2;
+    return true;
+  }
+
+  adjustCorpseDist(delta) {
+    this.corpseHoldDist = THREE.MathUtils.clamp(this.corpseHoldDist + delta, 1.2, 4.0);
+  }
+
+  endCorpseGrab() {
+    const c = this.heldCorpse;
+    if (!c) return;
+    c.grabbed = false;
+    c.settled = false;
+    c.fallT = 0.05;
+    this.heldCorpse = null;
+  }
+
+  throwHeldCorpse(camera) {
+    const c = this.heldCorpse;
+    if (!c) return;
+    const dir = new THREE.Vector3();
+    (camera || this._corpseCam)?.getWorldDirection(dir);
+    c.grabbed = false;
+    c.settled = false;
+    c.vx = dir.x * 13;
+    c.vy = dir.y * 13 + 3.2;
+    c.vz = dir.z * 13;
+    c.dx = dir.x || c.dx;
+    c.dz = dir.z || c.dz;
+    const l = Math.hypot(c.dx, c.dz) || 1;
+    c.dx /= l; c.dz /= l;
+    this.heldCorpse = null;
   }
 
   _updateCorpses(dt) {
+    const dts = Math.min(dt, 0.04);
+    const terrain = this.voxelWorld?.terrain;
+    const fwd = new THREE.Vector3();
     for (let i = this.corpses.length - 1; i >= 0; i--) {
-      const c = this.corpses[i]; c.t += dt;
-      const u = Math.min(1, c.t / 0.55), fall = u * u * (3 - 2 * u);
-      // vurulduğu yönün tersine (arkaya) devrilir: ağırlık merkezi yer seviyesine iner
-      c.group.rotation.set(0, c.group.rotation.y, 0);
-      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(c.dz, 0, -c.dx), fall * Math.PI / 2 * 0.98);   // kurşunun geldiği yönün tersine devrilir
-      c.group.quaternion.premultiply(q);
-      c.group.position.y = c.y + fall * 0.25;
-      if (c.t > 9) { this.scene.remove(c.group); this.corpses.splice(i, 1); }
+      const c = this.corpses[i];
+      if (!c.grabbed) {
+        const distPlayer = Math.hypot(c.x - this.playerPos.x, c.z - this.playerPos.z);
+        if (distPlayer > 58) {
+          if (c.group) this.scene.remove(c.group);
+          this.corpses.splice(i, 1);
+          continue;
+        }
+      }
+
+      if (c.grabbed && this._corpseCam) {
+        this._corpseCam.getWorldDirection(fwd);
+        const tx = this._corpseCam.position.x + fwd.x * this.corpseHoldDist;
+        const ty = this._corpseCam.position.y + fwd.y * this.corpseHoldDist - 0.95 * c.k;
+        const tz = this._corpseCam.position.z + fwd.z * this.corpseHoldDist;
+        const gy = terrain ? terrain.heightAt(tx, tz) : 0.5;
+        const minFloor = Number.isFinite(gy) ? gy : 0.5;
+        const targetY = Math.max(minFloor + 0.15, ty);
+
+        c.prevVx = c.vx; c.prevVy = c.vy; c.prevVz = c.vz;
+        c.vx = THREE.MathUtils.clamp((tx - c.x) * 14, -22, 22);
+        c.vy = THREE.MathUtils.clamp((targetY - c.y) * 14, -22, 22);
+        c.vz = THREE.MathUtils.clamp((tz - c.z) * 14, -22, 22);
+        c.x += c.vx * dts;
+        c.y += c.vy * dts;
+        c.z += c.vz * dts;
+
+        // İvme -> gövde ve uzuv sarkaç fiziği (fareyle sallayınca kollar, bacaklar ve gövde sallanır!)
+        const ax = (c.vx - c.prevVx) / Math.max(0.008, dts);
+        const az = (c.vz - c.prevVz) / Math.max(0.008, dts);
+        const ay = (c.vy - c.prevVy) / Math.max(0.008, dts);
+        const damp = Math.exp(-4.5 * dts);
+
+        c.wX = (c.wX + (-az * 0.14 - 16 * Math.sin(c.swingX)) * dts) * damp;
+        c.wZ = (c.wZ + (ax * 0.14 - 16 * Math.sin(c.swingZ)) * dts) * damp;
+        c.swingX = THREE.MathUtils.clamp(c.swingX + c.wX * dts, -0.85, 0.85);
+        c.swingZ = THREE.MathUtils.clamp(c.swingZ + c.wZ * dts, -0.85, 0.85);
+
+        c.group.position.set(c.x, c.y, c.z);
+        c.group.rotation.set(c.swingX, c.yaw, c.swingZ);
+
+        // Kol ve bacak sarkaçları
+        const updateLimb = (limbMesh, lp, sideSign, isArm, kickMul) => {
+          if (!limbMesh || !lp) return;
+          const restRz = isArm ? sideSign * 0.22 : sideSign * 0.08;
+          const inertX = (-az * 0.20 + ay * 0.04 * sideSign) * kickMul;
+          const inertZ = (ax * 0.20 + c.wZ * 2.2) * kickMul;
+          lp.vx = (lp.vx + (inertX - 24 * lp.rx) * dts) * Math.exp(-3.2 * dts);
+          lp.vz = (lp.vz + (inertZ - 24 * (lp.rz - restRz)) * dts) * Math.exp(-3.2 * dts);
+          lp.rx = THREE.MathUtils.clamp(lp.rx + lp.vx * dts, -2.1, 2.1);
+          lp.rz = THREE.MathUtils.clamp(lp.rz + lp.vz * dts, -1.8, 1.8);
+          limbMesh.rotation.set(lp.rx, 0, lp.rz);
+        };
+        updateLimb(c.lArm, c.limbPhys.lArm, -1, true, 1.2);
+        updateLimb(c.rArm, c.limbPhys.rArm, 1, true, 1.1);
+        updateLimb(c.lLeg, c.limbPhys.lLeg, -1, false, 0.85);
+        updateLimb(c.rLeg, c.limbPhys.rLeg, 1, false, 0.9);
+      } else {
+        // Serbest düşme / yere devrilme
+        const gy = terrain ? terrain.heightAt(c.x, c.z) : 0.5;
+        const floorY = Number.isFinite(gy) ? gy : 0.5;
+        if (c.y > floorY + 0.04 || Math.abs(c.vy) > 0.2 || Math.hypot(c.vx, c.vz) > 0.2) {
+          c.vy -= 24 * dts;
+          c.x += c.vx * dts;
+          c.y += c.vy * dts;
+          c.z += c.vz * dts;
+          c.vx *= Math.exp(-2.5 * dts);
+          c.vz *= Math.exp(-2.5 * dts);
+          if (c.y <= floorY) {
+            c.y = floorY;
+            c.vy = 0;
+            c.vx *= 0.35;
+            c.vz *= 0.35;
+          }
+        }
+        c.fallT = Math.min(0.55, c.fallT + dts);
+        const u = Math.min(1, c.fallT / 0.55), fall = u * u * (3 - 2 * u);
+        c.group.rotation.set(0, c.yaw, 0);
+        const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(c.dz, 0, -c.dx), fall * Math.PI / 2 * 0.98);
+        c.group.quaternion.premultiply(q);
+        c.group.position.set(c.x, c.y + fall * 0.25, c.z);
+        // Yerde kol/bacak doğal gevşek pozisyona dönsün
+        if (c.lArm) c.lArm.rotation.z = THREE.MathUtils.lerp(c.lArm.rotation.z, -0.25, dts * 6);
+        if (c.rArm) c.rArm.rotation.z = THREE.MathUtils.lerp(c.rArm.rotation.z, 0.25, dts * 6);
+      }
     }
   }
 
   _remove(n) {
-    n.dead = true;
-    this.scene.remove(n.group);
-    const i = this.npcs.indexOf(n);
-    if (i >= 0) this.npcs.splice(i, 1);
+    this._removeFromLists(n);
+    if (n.group) this.scene.remove(n.group);
   }
 
   _kill(n, from) {
-    if (!this.npcs.includes(n)) return;
-    this.notifyShotNear(from || { x: n.x, y: n.y, z: n.z });
-    const pos = new THREE.Vector3(n.x, n.y + 0.8 * SCALE, n.z);
-    // Parçalara dağıl: giysi ve ten renginde küçük küpler fırlar (komple parçalanma: patlama, kılıç, çekiç)
-    const vw = this.voxelWorld;
-    const parts = 16;
-    for (let i = 0; i < parts; i++) {
-      if (vw.dynamicDebris.length >= vw.maxDynamicDebris) break;
-      const type = { color: n.colors[i % n.colors.length] };
-      vw.spawnLooseVoxel(
-        pos.x + (Math.random() - 0.5) * 0.6, n.y + 0.5 + Math.random() * 2.2, pos.z + (Math.random() - 0.5) * 0.6,
-        i % 4 === 3 ? { color: BLOOD[i % BLOOD.length] } : type, from || pos, 0.5, 2, 90, null, 1.4
-      );
-    }
+    if (!n || n.dead) return;
+    const nx = n.x ?? n.group?.position?.x ?? 0;
+    const ny = n.y ?? n.group?.position?.y ?? 0;
+    const nz = n.z ?? n.group?.position?.z ?? 0;
+    this.notifyShotNear(from || { x: nx, y: ny, z: nz });
+    const pos = new THREE.Vector3(nx, ny + 0.8 * SCALE, nz);
+    const cols = n.colors || [0x3b82f6, 0x1e293b, 0xf1c27d, 0x2c1b12];
+    this._spawnGorePixels(pos, null, 24, [...cols, ...BLOOD]);
     if (this.particleSystem.createSpark) this.particleSystem.createSpark(pos);
     sound.playBlockHit();
     this._remove(n);
-    if (n.respawn) this.residentQueue.push({ t: 60, fn: n.respawn });
-    else if (n.resident) this.residentQueue.push({ t: 60, spec: n.resident });
-    else this.respawnQueue.push(RESPAWN_SECONDS);
-    if (this.onScore) this.onScore(n.value || 100, n.resident && n.resident.kind === 'rich' ? '+1000 ZENGİN ADAM VURULDU!' : n.boss ? '+500 PATRON VURULDU!' : n.guard ? '+300 GÜVENLİK VURULDU!' : '+100 NPC VURULDU!');
+    this._queueRespawn(n);
+    if (this.onScore) this.onScore(n.value || 100, n.resident && n.resident.kind === 'rich' ? '+1000 ZENGİN ADAM VURULDU!' : n.boss ? '+500 PATRON VURULDU!' : (n.guard || n.policeActor) ? '+300 GÜVENLİK / POLİS VURULDU!' : '+100 NPC VURULDU!');
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -3751,7 +4525,7 @@ export class NPCManager {
 
       sunbather.g.position.set(bx, 0.72, bzM);
       this.scene.add(sunbather.g);
-      this.beachNPCs.push({ group: sunbather.g, activity: 'sunbathe', isOvertanned });
+      this.beachNPCs.push({ ...sunbather, group: sunbather.g, x: bx, y: 0.72, z: bzM, k: 0.95, lie: true, activity: 'sunbathe', isOvertanned });
     });
 
     // 5. DENİZDE SÖRF YAPANLAR (Ayaklarının altında sörf tahtası ile dalgalarda süzülenler)
@@ -3771,8 +4545,8 @@ export class NPCManager {
       surfer.g.position.set(sx, 0.4, sz * U);
       this.scene.add(surfer.g);
       this.beachNPCs.push({
-        group: surfer.g, activity: 'surf', baseX: sx, baseZ: sz * U,
-        swayPhase: idx * 1.5, x: sx, y: 0.4, z: sz * U
+        ...surfer, group: surfer.g, activity: 'surf', baseX: sx, baseZ: sz * U,
+        swayPhase: idx * 1.5, x: sx, y: 0.4, z: sz * U, k: 1
       });
     });
 
@@ -3802,9 +4576,9 @@ export class NPCManager {
       this.scene.add(swimmer.g);
 
       this.beachNPCs.push({
-        group: swimmer.g, lArm: swimmer.lArm, rArm: swimmer.rArm, lLeg: swimmer.lLeg, rLeg: swimmer.rLeg,
+        ...swimmer, group: swimmer.g,
         activity: 'swim', baseX: wx, baseZ: wzM, swimPhase: idx * 1.6, isFemale,
-        x: wx, y: -0.28, z: wzM
+        x: wx, y: -0.28, z: wzM, k: 0.92, lie: true
       });
     });
 
@@ -3820,7 +4594,7 @@ export class NPCManager {
       const kx = (-813) * U;
       sandKid.g.position.set(kx, 0.4, cz * U + 1.2);
       this.scene.add(sandKid.g);
-      this.beachNPCs.push({ group: sandKid.g, rArm: sandKid.rArm, activity: 'sandcastle' });
+      this.beachNPCs.push({ ...sandKid, group: sandKid.g, x: kx, y: 0.4, z: cz * U + 1.2, k: 0.58, activity: 'sandcastle' });
     });
   }
 
@@ -3828,6 +4602,7 @@ export class NPCManager {
   _updateBeach(dt) {
     if (!this.beachNPCs || this.beachNPCs.length === 0) return;
     for (const b of this.beachNPCs) {
+      if (b.dead) continue;
       if (b.isVendor) {
         // Seyyar Satıcılar (İzmir bombacısı, simitçi, pamuk şekerci)
         b.pause = Math.max(0, b.pause - dt);
@@ -3964,14 +4739,11 @@ export class NPCManager {
       this.scene.add(stroller.sg);
 
       this.strollers.push({
+        ...mom,
         group: mom.g,
         strollerGroup: stroller.sg,
         babyHead: stroller.babyHead,
         wheels: stroller.wheels,
-        lArm: mom.lArm,
-        rArm: mom.rArm,
-        lLeg: mom.lLeg,
-        rLeg: mom.rLeg,
         x: cfg.x0,
         y: cfg.y,
         z: cfg.z,
@@ -3988,6 +4760,7 @@ export class NPCManager {
   _updateStrollers(dt) {
     if (!this.strollers || this.strollers.length === 0) return;
     for (const s of this.strollers) {
+      if (s.dead) continue;
       s.x += s.dir * s.speed * dt;
       s.cycle += dt * 6;
       s.babyPhase += dt * 2.8;
@@ -4049,8 +4822,8 @@ export class NPCManager {
       this.chatGroups.push({
         type: 'bench_pair',
         members: [
-          { group: p1.g, head: p1.head, lArm: p1.lArm, rArm: p1.rArm },
-          { group: p2.g, head: p2.head, lArm: p2.lArm, rArm: p2.rArm }
+          { ...p1, group: p1.g, k: 0.94, sit: true, x: benchX - 0.45, y: 0.5, z: benchZ },
+          { ...p2, group: p2.g, k: 0.94, sit: true, x: benchX + 0.45, y: 0.5, z: benchZ }
         ],
         speakerIndex: 0,
         turnTimer: 6.0
@@ -4076,8 +4849,8 @@ export class NPCManager {
       this.chatGroups.push({
         type: 'bench_pair',
         members: [
-          { group: p1.g, head: p1.head, lArm: p1.lArm, rArm: p1.rArm },
-          { group: p2.g, head: p2.head, lArm: p2.lArm, rArm: p2.rArm }
+          { ...p1, group: p1.g, k: 0.95, sit: true, x: benchX - 0.4, y: 0.5, z: benchZ },
+          { ...p2, group: p2.g, k: 0.95, sit: true, x: benchX + 0.4, y: 0.5, z: benchZ }
         ],
         speakerIndex: 1,
         turnTimer: 5.5
@@ -4099,7 +4872,7 @@ export class NPCManager {
         // Çemberin merkezine dönük
         person.g.rotation.y = Math.atan2(cx - px, cz - pz);
         this.scene.add(person.g);
-        members.push({ group: person.g, head: person.head, lArm: person.lArm, rArm: person.rArm });
+        members.push({ ...person, group: person.g, k: 0.95, x: px, y: 0.5, z: pz });
       }
       this.chatGroups.push({
         type: 'circle_group',
@@ -4123,7 +4896,7 @@ export class NPCManager {
         person.g.position.set(px, 0.5, pz);
         person.g.rotation.y = Math.atan2(cx - px, cz - pz);
         this.scene.add(person.g);
-        members.push({ group: person.g, head: person.head, lArm: person.lArm, rArm: person.rArm });
+        members.push({ ...person, group: person.g, k: 0.95, x: px, y: 0.5, z: pz });
       }
       this.chatGroups.push({
         type: 'circle_group',
@@ -4148,6 +4921,7 @@ export class NPCManager {
       }
 
       g.members.forEach((m, idx) => {
+        if (m.dead) return;
         const isSpeaker = idx === g.speakerIndex;
         if (isSpeaker) {
           // Konuşan kişi: kafa sallar, jest ve mimiklerle ellerini hareket ettirir
@@ -4196,10 +4970,13 @@ export class NPCManager {
       kid.g.position.set(pos.x, pos.y, pos.z);
       this.scene.add(kid.g);
       this.playgroundKids.push({
+        ...kid,
         type: 'swing',
         group: kid.g,
-        lLeg: kid.lLeg,
-        rLeg: kid.rLeg,
+        k: 0.58,
+        x: pos.x,
+        y: pos.y,
+        z: pos.z,
         baseX: pos.x,
         baseY: pos.y,
         baseZ: pos.z,
@@ -4214,10 +4991,13 @@ export class NPCManager {
       kid.g.position.set(483, 1.8, 48);
       this.scene.add(kid.g);
       this.playgroundKids.push({
+        ...kid,
         type: 'slide',
         group: kid.g,
-        lLeg: kid.lLeg,
-        rLeg: kid.rLeg,
+        k: 0.56,
+        x: 483,
+        y: 1.8,
+        z: 48,
         state: 'sliding',
         t: 0
       });
@@ -4227,6 +5007,7 @@ export class NPCManager {
   _updatePlaygroundKids(dt) {
     if (!this.playgroundKids || this.playgroundKids.length === 0) return;
     for (const k of this.playgroundKids) {
+      if (k.dead) continue;
       if (k.type === 'swing') {
         // Salıncak sallanma fiziği
         k.phase += dt * 2.4;

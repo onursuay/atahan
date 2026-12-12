@@ -35,15 +35,18 @@ import { TakeawayManager } from './takeaway.js';
 import { RealEstateManager } from './realestate.js';
 import { PainterCrewManager } from './painters.js';
 import { FurnitureDesignManager } from './furniture.js';
+import { ForexManager } from './forex.js';
+import { GangMissionManager } from './gangmission.js';
+import { CarRadio } from './radio.js';
 
 let scene, camera, renderer;
 let physicsWorld;
-let inCar = false, carjack = null, scopeOn = false, baseFov = 70, targetFov = 70, handsFree = false;
+let inCar = false, carjack = null, scopeOn = false, scopeStage = 0, _savedCamFar = 360, _savedFogFar = 220, baseFov = 70, targetFov = 70, handsFree = false;
 let settingsManager = null, dragLookActive = false, lightPool = null, snapCamera = true;
 let cars, hp = 100, lastHitT = 0, invulnUntil = 0;
 let waterMesh = null, fakeOceanMesh = null;
 let planes, bombs, npcs, handWeapons, character, weaponSystem, levelManager, particleSystem, voxelWorld;
-let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, gunShopManager = null, takeawayManager = null, realEstateManager = null, painterCrewManager = null, furnitureManager = null, _lastFootStepIdx = 0;
+let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, gunShopManager = null, takeawayManager = null, realEstateManager = null, painterCrewManager = null, furnitureManager = null, forexManager = null, gangMission = null, carRadio = null, _lastFootStepIdx = 0;
 
 let currentScore = 0;
 let currentMoney = 0;
@@ -143,8 +146,8 @@ function init() {
   // PERFORMANS: sahnedeki tüm PointLight'lar sabit sayıda vekil ışıkla çizilir (shader yeniden derlenmez, piksel başına ışık sayısı düşer)
   lightPool = new PointLightPool(scene, 2);
 
-  // 2. Kamera: 235 m görüş mesafesi (sis sınırıyla tam senkronize, binaları silmeden GPU yükünü yarıya indirir)
-  camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.35, 235);
+  // 2. Kamera: 360 m geniş şehir & ön otoyol görüş mesafesi (20× sniper dürbününde 950 m'ye kadar açılır)
+  camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.35, 360);
 
   // 3. Renderer (Oyun her açılışta Düşük modda başlar — ayarlardan Ultra'ya çıkarılabilir)
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -324,7 +327,7 @@ function init() {
     isFirstPerson: () => firstPerson && !inCar
   });
   realEstateManager = new RealEstateManager({
-    scene, camera, voxelWorld, character, handWeapons, weaponSystem,
+    scene, camera, renderer, voxelWorld, character, handWeapons, weaponSystem,
     selectWeapon,
     takeawayManager,
     getMoney: () => currentMoney,
@@ -353,9 +356,32 @@ function init() {
     notify: showNotice,
     lockPointer
   });
+  voxelWorld.furniture = furnitureManager;
+  carRadio = new CarRadio();
+  forexManager = new ForexManager({
+    scene, voxelWorld,
+    getMoney: () => currentMoney,
+    spendMoney,
+    addMoney,
+    notify: showNotice,
+    lockPointer,
+    realEstateManager
+  });
+  gangMission = new GangMissionManager({
+    scene, camera, voxelWorld, character, handWeapons, weaponSystem,
+    selectWeapon,
+    addMoney,
+    notify: showNotice,
+    lockPointer,
+    realEstateManager,
+    mapSystem: null
+  });
+  handWeapons.gangMission = gangMission;
   realEstateManager.ctx.furnitureManager = furnitureManager;
+  realEstateManager.ctx.forexManager = forexManager;
   phoneSystem.ctx.realEstateManager = realEstateManager;
   phoneSystem.ctx.painterCrewManager = painterCrewManager;
+  phoneSystem.ctx.forexManager = forexManager;
   if (typeof document !== 'undefined' && !document.getElementById('fp-armor-hud')) {
     const hud = document.createElement('div');
     hud.id = 'fp-armor-hud';
@@ -379,7 +405,12 @@ function init() {
 
   try { setupEventListeners(); } catch (e) { console.warn(e); }
   try { buildLevelSelectButtons(); } catch (e) { console.warn(e); }
-  try { mapSystem = new MapSystem(); if (phoneSystem) phoneSystem.ctx.mapSystem = mapSystem; } catch (e) { console.warn(e); }
+  try {
+    mapSystem = new MapSystem();
+    mapSystem.setContext({ phoneSystem, voxelWorld });
+    if (phoneSystem) phoneSystem.ctx.mapSystem = mapSystem;
+    if (gangMission) gangMission.ctx.mapSystem = mapSystem;
+  } catch (e) { console.warn(e); }
   try { seaLife = new SeaLife(scene, voxelWorld); } catch (e) { console.warn(e); }
   try {
     storyManager = new StoryManager(scene, voxelWorld, character, camera, weaponSystem, handWeapons);
@@ -695,6 +726,19 @@ function updateGame(dt) {
     if (clockT <= 0) { clockT = 1; const el = document.getElementById('daynight'); if (el) el.innerText = dayNight.label(); }
   }
   if (settingsManager) settingsManager.update(dt, camera ? camera.position : null);
+  if (voxelWorld && voxelWorld.warSmokeEmitters && voxelWorld.warSmokeEmitters.length && particleSystem) {
+    voxelWorld._warSmokeT = (voxelWorld._warSmokeT || 0) - dt;
+    if (voxelWorld._warSmokeT <= 0) {
+      voxelWorld._warSmokeT = 0.045;
+      const list = voxelWorld.warSmokeEmitters;
+      const em = list[Math.floor(Math.random() * list.length)];
+      particleSystem.createBattleSmoke(new THREE.Vector3(
+        em.x + (Math.random() - 0.5) * (em.scale || 1),
+        em.y + Math.random() * 1.2,
+        em.z + (Math.random() - 0.5) * (em.scale || 1)
+      ), em.scale || 1.5);
+    }
+  }
 
   // Karakter Kontrolü (W tuşu ileri vb.)
   if (inCar) {
@@ -704,6 +748,11 @@ function updateGame(dt) {
     character.body.position.set(cp.x, cp.y + 1, cp.z);
     const dc = cars.driven;
     sound.updateEngine(dc.speed / (dc.T.speed[1] * 1.4), inputState.forward, inputState.jump || inputState.backward && dc.speed > 0);
+    if (carRadio) {
+      carRadio.update(dt);
+      const rMat = dc.g && dc.g.userData && dc.g.userData.radioScreenMat;
+      if (rMat) rMat.emissiveIntensity = carRadio.isActive() ? 0.95 : 0.15;
+    }
   } else if (carjack) {
     _updateCarjack(dt);
   } else if (busManager && busManager.passengerState && busManager.passengerState.inBus) {
@@ -863,9 +912,11 @@ function updateGame(dt) {
   }
   if (realEstateManager) realEstateManager.update(dt, npcs);
   if (painterCrewManager) painterCrewManager.update(dt);
+  if (forexManager) forexManager.update(dt);
+  if (gangMission) gangMission.update(dt, character.mesh.position);
   if (furnitureManager) {
     furnitureManager.update(dt);
-    if (rightHeld && !inCar && !props.held && !furnitureManager.isDesigning) {
+    if (rightHeld && !inCar && !props.held && !(npcs && npcs.heldCorpse) && !furnitureManager.isDesigning) {
       furnitureManager.pushNearestCartForward(character.mesh.position, cameraYaw, dt);
     }
   }
@@ -1305,6 +1356,8 @@ function loadLevel(index) {
   if (realEstateManager) realEstateManager.reset();
   if (painterCrewManager) painterCrewManager.reset();
   if (furnitureManager) furnitureManager.reset();
+  if (forexManager) forexManager.reset();
+  if (gangMission) gangMission.reset();
   if (bombs) { bombs.fragAmmo = 0; bombs.c4Mk2 = false; }
   _lastFootStepIdx = 0;
   _syncCarCameraClip();
@@ -1319,6 +1372,7 @@ function loadLevel(index) {
   try { if (seaLife) seaLife.clear(); } catch(e){}
 
   // 2. Yeni Haritayı Voxel Dünyasına yükle (levelManager.loadLevel önceki haritayı voxelWorld.clear() ile bellekten ve fizikten siler)
+  if (dayNight) dayNight.setWarAtmosphere(index === 4);
   let cfg = null;
   try {
     cfg = levelManager.loadLevel(index);
@@ -1430,6 +1484,7 @@ function loadLevel(index) {
   if (furnitureManager && index === 0) {
     try { furnitureManager.populateSupermarketShelves(); } catch(e){ console.warn('Furniture shelf warn:', e); }
   }
+  if (forexManager) forexManager.refreshBoards();
 
   // 8. Gökyüzü / Gündüz-Gece Döngüsü
   try {
@@ -1441,6 +1496,11 @@ function loadLevel(index) {
     window.loadMaintenanceMap = () => loadLevel(1);
     window.__bakim = () => loadLevel(1);
     if (settingsManager) settingsManager.onLevelLoaded();
+    if (dayNight) {
+      dayNight.setWarAtmosphere(index === 4);
+      const dnEl = document.getElementById('daynight');
+      if (dnEl) dnEl.innerText = dayNight.label();
+    }
   } catch(e){ console.warn('DayNight warn:', e); }
 
   // 9. Görev ve Hikaye Sistemi
@@ -1743,9 +1803,11 @@ function enterCar(car) {
   _syncCarCameraClip();
   document.getElementById('vitals').dataset.car = '1';
   if (takeawayManager) takeawayManager.onEnterCar(car);
+  if (carRadio) carRadio.onEnterCar();
 }
 
 function exitCar() {
+  if (carRadio) carRadio.stop();
   if (takeawayManager) takeawayManager.onExitCar();
   const at = cars.exit();
   inCar = false;
@@ -1762,12 +1824,43 @@ function exitCar() {
 
 function toggleScope() {
   if (inCar) return;
-  const want = !scopeOn;
-  if (want && weaponSystem.currentWeapon !== 8) return;     // yalnız sniper elde iken
-  scopeOn = want;
+  const ultra = !!(handWeapons && handWeapons.sniperUltraLongRange);
+  if (weaponSystem.currentWeapon !== 8) {
+    if (!scopeOn) return;
+    scopeStage = 0;
+  } else if (ultra) {
+    scopeStage = (scopeStage + 1) % 3;
+  } else {
+    scopeStage = scopeOn ? 0 : 1;
+  }
+  scopeOn = scopeStage > 0;
   handWeapons.setScoped(scopeOn);
-  targetFov = scopeOn ? (handWeapons && handWeapons.sniperZoom12x ? 9 : 16) : baseFov;
-  document.getElementById('scope').classList.toggle('on', scopeOn);
+  if (scopeOn) {
+    if (_savedCamFar < 360) _savedCamFar = camera.far;
+    if (scene?.fog && _savedFogFar < 200) _savedFogFar = scene.fog.far;
+    targetFov = scopeStage === 2 ? 4.2 : (ultra ? 11 : (handWeapons && handWeapons.sniperZoom12x ? 9 : 16));
+    camera.far = ultra ? 950 : 480;
+    camera.updateProjectionMatrix();
+    if (scene?.fog) scene.fog.far = ultra ? 920 : 450;
+  } else {
+    targetFov = baseFov;
+    camera.far = _savedCamFar || 360;
+    camera.updateProjectionMatrix();
+    if (scene?.fog) scene.fog.far = _savedFogFar || 220;
+  }
+  const scEl = document.getElementById('scope');
+  if (scEl) {
+    scEl.classList.toggle('on', scopeOn);
+    let badge = document.getElementById('scope-zoom-badge');
+    if (!badge) {
+      badge = document.createElement('div');
+      badge.id = 'scope-zoom-badge';
+      badge.style.cssText = 'position:absolute;bottom:14%;left:50%;transform:translateX(-50%);padding:4px 12px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid #38bdf8;color:#fde047;font:800 12px monospace;pointer-events:none;';
+      scEl.appendChild(badge);
+    }
+    badge.style.display = scopeOn ? 'block' : 'none';
+    badge.textContent = scopeStage === 2 ? '🔭 20× ULTRA UZAK MENZİL (750m)' : (ultra ? '🔭 8× SİPER DÜRBÜNÜ (Tekrar [X]: 20×)' : '🔭 OPTİK DÜRBÜN');
+  }
 }
 
 // Sağ tık: kapıya bakarken basılı tutup SÜRÜKLEYİNCE kapı açılır (tek tıklama bir şey yapmaz). Nişangâh kapıya bakınca küçük bir
@@ -1796,10 +1889,15 @@ function grabDoor() {
 
   const dp = voxelWorld.doors.pick(camera);
   const pp = props.pick(camera);
+  const cp = npcs && npcs.pickCorpse ? npcs.pickCorpse(camera) : null;
   let grabbed = false;
-  if (pp && (!dp || pp.dist <= dp.dist + 0.08)) grabbed = props.beginGrab(camera);
+  if (cp && (!pp || cp.dist <= pp.dist) && (!dp || cp.dist <= dp.dist + 0.08)) {
+    grabbed = npcs.beginCorpseGrab(camera);
+  }
+  if (!grabbed && pp && (!dp || pp.dist <= dp.dist + 0.08)) grabbed = props.beginGrab(camera);
   if (!grabbed && dp) grabbed = voxelWorld.doors.beginDrag(camera);
   if (!grabbed && pp) grabbed = props.beginGrab(camera);
+  if (!grabbed && cp) grabbed = npcs.beginCorpseGrab(camera);
   setCrosshair(grabbed ? 'grab' : 'hand');
 }
 function releaseHand() {
@@ -1807,6 +1905,7 @@ function releaseHand() {
   rightHeld = false;
   voxelWorld.doors.endDrag();
   props.endGrab();
+  if (npcs && npcs.endCorpseGrab) npcs.endCorpseGrab();
   setCrosshair(null);
 }
 // Her karede: kapıya veya eşyaya bakıyor muyuz?
@@ -1821,19 +1920,22 @@ function updateCrosshair() {
   const taxiTxt = phoneSystem ? phoneSystem.getPromptText() : '';
   const takeawayTxt = (takeawayManager && character) ? takeawayManager.getPrompt(character.mesh.position) : '';
   const realEstateTxt = (!inCar && realEstateManager && character) ? realEstateManager.getPrompt(character.mesh.position) : '';
+  const forexTxt = (!inCar && forexManager && character) ? forexManager.getPrompt(character.mesh.position) : '';
+  const gangTxt = (!inCar && gangMission && character) ? gangMission.getPrompt(character.mesh.position) : '';
   const furnitureTxt = (!inCar && furnitureManager && character) ? furnitureManager.getPrompt(character.mesh.position, camera) : '';
   const siteTxt = (!inCar && voxelWorld && voxelWorld.siteManager && character) ? voxelWorld.siteManager.getPrompt(character.mesh.position) : '';
   const coffeeTxt = (!inCar && voxelWorld && voxelWorld.coffeeManager && character) ? voxelWorld.coffeeManager.getPrompt(character.mesh.position, cameraYaw) : '';
   const gunHit = (!inCar && gunShopManager && character) ? gunShopManager.getPrompt(character.mesh.position) : null;
   const seatHit = (!inCar && diningManager && character) ? diningManager.getSeatPrompt(character.mesh.position) : null;
   const bzItem = (!inCar && voxelWorld && voxelWorld.bazaarManager && character) ? voxelWorld.bazaarManager.getPrompt(character.mesh.position) : null;
-  const promptTxt = (inCar ? takeawayTxt : '') || taxiTxt || realEstateTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '');
+  const promptTxt = (inCar ? takeawayTxt : '') || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '');
   promptEl.style.display = promptTxt ? 'block' : 'none';
   if (promptTxt) promptEl.innerText = promptTxt;
 
   if (rightHeld) return;
   const switchAim = voxelWorld.switches && voxelWorld.switches.aim(camera);
-  setCrosshair(!inCar && (switchAim || voxelWorld.doors.aim(camera) || props.aim(camera)) ? 'hand' : null);
+  const corpseAim = npcs && npcs.aimCorpse && npcs.aimCorpse(camera);
+  setCrosshair(!inCar && (switchAim || voxelWorld.doors.aim(camera) || props.aim(camera) || corpseAim) ? 'hand' : null);
 }
 
 function fireWeapon() {
@@ -1844,7 +1946,11 @@ function fireWeapon() {
   }
   if (storyManager && (storyManager.controlsLocked || storyManager.weaponsLocked)) return;
   if (rightHeld) {
-    if (props.held) {
+    if (npcs && npcs.heldCorpse) {
+      npcs.throwHeldCorpse(camera);
+      rightHeld = false;
+      setCrosshair(null);
+    } else if (props.held) {
       props.throwHeld(camera);
       rightHeld = false;
       setCrosshair(null);
@@ -1860,6 +1966,8 @@ function fireWeapon() {
   if (cur === 5) { handWeapons.fireGun('pistol'); return; }
   if (cur === 6) { handWeapons.fireGun('shotgun'); return; }
   if (cur === 8) { handWeapons.fireGun('sniper'); screenShake = 0.12; return; }
+  if (cur === 21) { handWeapons.fireGun('hunting'); screenShake = 0.09; return; }
+  if (cur === 22) { handWeapons.fireGun('revolver'); screenShake = 0.08; return; }
   if (cur === 17) { handWeapons.fireHeld = true; return; } // Plazma lazeri: basılı tutunca ateş
   if (cur >= 10 && cur <= 15 || cur === 18 || cur === 19) { handWeapons.arsenal.fire(cur); return; }   // cephanelik: kara delik, yıldırım, eritici, deprem, yıkım topu, testere, nuke, cryo
   if (cur === 16) { handWeapons.octopus.onLeftClick((s) => { screenShake = Math.max(screenShake, s); }); return; } // Ahtapot: sol tıkla dokunaç at / sar / tut / fırlat
@@ -2015,6 +2123,14 @@ function setupEventListeners() {
       furnitureManager.closeCheckout();
       return;
     }
+    if (e.code === 'Escape' && forexManager && forexManager.isOpen()) {
+      forexManager.closeBureau();
+      return;
+    }
+    if (e.code === 'Escape' && gangMission && gangMission.isOpen()) {
+      gangMission.closeModal();
+      return;
+    }
     if (realEstateManager && realEstateManager.isOpen() && !e.repeat) {
       if (e.code === 'Escape') {
         realEstateManager.closeDeedOffice();
@@ -2118,6 +2234,8 @@ function setupEventListeners() {
       if (phoneSystem && phoneSystem.tryInteract()) return;
       if (inCar && takeawayManager && takeawayManager.stowInCar()) return;
       if (!inCar && realEstateManager && realEstateManager.tryInteract(character.mesh.position)) return;
+      if (!inCar && forexManager && forexManager.tryInteract(character.mesh.position)) return;
+      if (!inCar && gangMission && gangMission.tryInteract(character.mesh.position)) return;
       if (!inCar && furnitureManager && furnitureManager.tryInteract(character.mesh.position, camera)) return;
       if (!inCar && takeawayManager && takeawayManager.tryInteract(character.mesh.position)) return;
       if (voxelWorld.siteManager && voxelWorld.siteManager.tryInteract(character.mesh.position)) return;
@@ -2233,6 +2351,11 @@ function setupEventListeners() {
       if (e.code === 'Digit2') { takeawayManager.onBagIconClick(); return; }
     }
 
+    if ((key === 'r' || e.code === 'KeyR') && inCar && !e.repeat) {
+      if (carRadio) carRadio.cycleStation();
+      return;
+    }
+
     // R: Mekan tezgahı yakınında Paket Servis menüsü; aksi halde Ahtapot kancası veya şarjör değiştirir
     if ((key === 'r' || e.code === 'KeyR') && !inCar && !e.repeat) {
       if (furnitureManager && furnitureManager.tryToggleTrunk(character.mesh.position)) {
@@ -2287,10 +2410,15 @@ function setupEventListeners() {
   });
   window.addEventListener('wheel', (e) => {
     if (settingsManager && settingsManager.isOpen) return;
+    if (scopeOn && handWeapons && handWeapons.sniperUltraLongRange) {
+      targetFov = Math.max(3.5, Math.min(18, targetFov + Math.sign(e.deltaY) * 1.2));
+      return;
+    }
     if (weaponSystem && weaponSystem.currentWeapon === 20 && handWeapons && handWeapons.elemental) {
       handWeapons.elemental.cycleElement(Math.sign(e.deltaY));
       return;
     }
+    if (rightHeld && npcs && npcs.heldCorpse) npcs.adjustCorpseDist(-Math.sign(e.deltaY) * 0.3);
     if (rightHeld && props.held) props.adjustDistance(-Math.sign(e.deltaY) * 0.3);
   });
   window.addEventListener('contextmenu', (e) => e.preventDefault());   // sağ tık menüsü açılmasın: sağ tık = el
@@ -2301,6 +2429,8 @@ function setupEventListeners() {
         (takeawayManager && takeawayManager.isMenuOpen()) ||
         (gunShopManager && gunShopManager.isOpen()) ||
         (realEstateManager && realEstateManager.isOpen()) ||
+        (forexManager && forexManager.isOpen()) ||
+        (gangMission && gangMission.isOpen()) ||
         (voxelWorld.coffeeManager && voxelWorld.coffeeManager.isMenuOpen()) ||
         (voxelWorld.siteManager && voxelWorld.siteManager.isUIOpen())) return;
     if (furnitureManager && furnitureManager.isDesigning) {
@@ -2310,7 +2440,7 @@ function setupEventListeners() {
       return;
     }
     if (furnitureManager && furnitureManager.isModalOpen()) return;
-    if (e.target.closest && e.target.closest('.weapon-selector, #game-phone-shell, #game-phone-btn, #dining-order-ui, #gunshop-ui, #coffee-order-ui, #site-intercom-ui, #site-elev-ui, #takeaway-hud, #takeaway-menu-ui, #inventory-hud-btn, #ev-dizayn-hud-btn, #deed-office-ui, #inventory-ui, #market-checkout-ui, #home-design-panel')) return;
+    if (e.target.closest && e.target.closest('.weapon-selector, #game-phone-shell, #game-phone-btn, #dining-order-ui, #gunshop-ui, #coffee-order-ui, #site-intercom-ui, #site-elev-ui, #takeaway-hud, #takeaway-menu-ui, #inventory-hud-btn, #ev-dizayn-hud-btn, #deed-office-ui, #inventory-ui, #market-checkout-ui, #home-design-panel, #forex-bureau-ui, #gang-mission-ui')) return;
     // Canlı ayarlar menüsü açıkken ateş etme — arka planda sürükleyerek kamerayı çevirip gölgeleri/havayı incele!
     if (settingsManager && settingsManager.isOpen) {
       if (e.button === 0 || e.button === 2) dragLookActive = true;

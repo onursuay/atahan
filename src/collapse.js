@@ -426,6 +426,7 @@ export class CollapseSystem {
     list.forEach(v => {
       vw.voxels.delete(key(v.ix, v.iy, v.iz));
       vw._hideVoxel(v);
+      vw.notifySupportLost(v.x, v.y, v.z, 1.5);
       if (!byType.has(v.type.id)) byType.set(v.type.id, []);
       byType.get(v.type.id).push(v);
     });

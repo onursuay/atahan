@@ -72,21 +72,21 @@ export const FURNITURE_CATALOG = [
     price: 2800,
     small: false,
     wallMount: true,
-    boxSize: [1.35, 0.92, 0.28],
-    size: [1.22, 0.74, 0.10],
+    boxSize: [1.95, 1.24, 0.34],
+    size: [1.85, 1.12, 0.12],
     icon: '📺',
     desc: 'Duvara sıfır monte edilir! Kurulum için Alet Çantası + Nakliye gerekir.'
   },
   {
     id: 'tv_ultra',
-    name: 'QLED 75" Sinema TV',
+    name: 'QLED 98" Dev Sinema TV',
     brand: 'LUMİX PRO',
     category: 'Elektronik',
-    price: 6900,
+    price: 8900,
     small: false,
     wallMount: true,
-    boxSize: [2.05, 1.32, 0.34],
-    size: [1.92, 1.12, 0.12],
+    boxSize: [2.95, 1.78, 0.40],
+    size: [2.80, 1.62, 0.14],
     icon: '🖥️',
     desc: 'Dev ekran 4K sinema televizyonu. Duvara sıfır asılır!'
   },
@@ -383,11 +383,11 @@ export function _makeUnboxedFurnitureMesh(itemId, isGhost = false) {
       break;
     case 'tv_std':
     case 'tv_ultra': {
-      const w = itemId === 'tv_ultra' ? 1.92 : 1.22;
-      const h = itemId === 'tv_ultra' ? 1.10 : 0.72;
-      add(w, h, 0.07, 0, 0, 0, 0x0f172a);
-      add(w - 0.10, h - 0.10, 0.02, 0, 0, 0.04, 0x1d4ed8, 0x38bdf8, isGhost ? 0 : 0.42);
-      add(0.32, 0.16, 0.04, 0, 0, -0.05, 0x475569); // Duvar askı aparatı
+      const w = itemId === 'tv_ultra' ? 2.80 : 1.85;
+      const h = itemId === 'tv_ultra' ? 1.62 : 1.12;
+      add(w, h, 0.08, 0, 0, 0, 0x0f172a);
+      add(w - 0.12, h - 0.12, 0.025, 0, 0, 0.045, 0x1d4ed8, 0x38bdf8, isGhost ? 0 : 0.45);
+      add(0.40, 0.20, 0.05, 0, 0, -0.05, 0x475569); // Duvar askı aparatı
       break;
     }
     case 'armchair':
@@ -545,10 +545,10 @@ export class FurnitureDesignManager {
       btn.id = 'ev-dizayn-hud-btn';
       btn.type = 'button';
       btn.style.cssText = [
-        'position:fixed', 'top:96px', 'right:180px', 'z-index:9993',
-        'padding:6px 12px', 'border-radius:10px',
+        'position:fixed', 'top:412px', 'right:12px', 'z-index:24',
+        'padding:5px 10px', 'border-radius:10px',
         'background:rgba(15,23,42,0.9)', 'border:1.5px solid #f59e0b',
-        'color:#fde68a', 'font:800 12px system-ui,sans-serif',
+        'color:#fde68a', 'font:800 11.5px system-ui,sans-serif',
         'cursor:pointer', 'box-shadow:0 4px 16px rgba(0,0,0,0.5)',
         'pointer-events:auto'
       ].join(';');
@@ -566,7 +566,7 @@ export class FurnitureDesignManager {
       const cb = document.createElement('div');
       cb.id = 'cart-hud-badge';
       cb.style.cssText = [
-        'position:fixed', 'top:134px', 'right:180px', 'z-index:9992',
+        'position:fixed', 'top:446px', 'right:12px', 'z-index:24',
         'padding:5px 10px', 'border-radius:8px',
         'background:rgba(2,6,23,0.86)', 'border:1px solid #22c55e',
         'color:#bbf7d0', 'font:700 11px system-ui,sans-serif',
@@ -657,14 +657,14 @@ export class FurnitureDesignManager {
     // Grup container
     const group = new THREE.Group();
     const xMin = -57.5, xMax = -29.0;
-    const floor1Y = 5.0; // BuildMegaSupermarket 1. Kat yüksekliği (fy=9 -> y=5.0m)
+    const floor1Y = 7.0; // BuildMegaSupermarket 1. Kat yüksekliği (fy=9 -> tam üst yüzey 7.0m)
 
-    // 1. Üst Kat dev Mobilya & Dekorasyon Reyonu (z = 69 .. 91)
+    // 1. Üst Kat dev Mobilya & Dekorasyon Reyonu (güney/doğu sağlam döşeme üzerinde, merdiven boşluğunun dışında)
     FURNITURE_CATALOG.forEach((item, idx) => {
-      const col = idx % 4;
-      const row = Math.floor(idx / 4);
-      const wx = xMin + 3.0 + col * 6.8;
-      const wz = 71.0 + row * 5.2;
+      const col = idx % 5;
+      const row = Math.floor(idx / 5);
+      const wx = xMin + 4.0 + col * 5.2;
+      const wz = 78.5 + row * 4.4;
       const mesh = _makeCardboardBoxMesh(item);
       const bh = item.boxSize[1];
       mesh.position.set(wx, floor1Y + bh * 0.5, wz);
@@ -731,12 +731,13 @@ export class FurnitureDesignManager {
   }
 
   _getNearestSupermarketCart(playerPos) {
-    const props = this.ctx.props?.items || [];
+    const props = this.ctx.props?.props || [];
     let best = null, bestD = 2.6;
     for (const p of props) {
+      if (p.broken || !p.k) continue;
       if (p.kind !== 'box_cart' && p.kind !== 'shopping_cart') continue;
-      const d = Math.hypot(playerPos.x - p.body.position.x, playerPos.z - p.body.position.z);
-      if (d < bestD && Math.abs(playerPos.y - p.body.position.y) < 1.8) {
+      const d = Math.hypot(playerPos.x - p.pos.x, playerPos.z - p.pos.z);
+      if (d < bestD && Math.abs(playerPos.y - p.pos.y) < 1.8) {
         bestD = d;
         best = p;
       }
@@ -779,11 +780,13 @@ export class FurnitureDesignManager {
     const cartProp = this._getNearestSupermarketCart(playerPos);
     if (!cartProp) return false;
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-    cartProp.body.wakeUp && cartProp.body.wakeUp();
-    cartProp.body.velocity.set(fx * 3.8, cartProp.body.velocity.y, fz * 3.8);
-    // Sepeti itenin önüne hizala
-    cartProp.body.position.x = playerPos.x + fx * 1.35;
-    cartProp.body.position.z = playerPos.z + fz * 1.35;
+    cartProp.sleep = false;
+    cartProp.pitch = 0; cartProp.roll = 0;
+    cartProp.restPitch = 0; cartProp.restRoll = 0;
+    cartProp.vel.set(fx * 3.8, cartProp.vel.y, fz * 3.8);
+    cartProp.pos.x = playerPos.x + fx * 1.35;
+    cartProp.pos.z = playerPos.z + fz * 1.35;
+    cartProp.yaw = Math.atan2(fx, fz);
     return true;
   }
 
@@ -1225,7 +1228,90 @@ export class FurnitureDesignManager {
     return true;
   }
 
+  _hasFloorSupport(x, feetY, z, hw = 0.25) {
+    const vw = this.ctx.voxelWorld;
+    if (!vw) return true;
+    const t = vw.terrain;
+    if (t) {
+      const gy = t.heightAt(x, z);
+      if (Number.isFinite(gy) && feetY <= gy + 0.14) return true;
+    }
+    const S = 0.5;
+    const ix0 = Math.floor((x - hw) / S + 0.5), ix1 = Math.floor((x + hw) / S + 0.5);
+    const iz0 = Math.floor((z - hw) / S + 0.5), iz1 = Math.floor((z + hw) / S + 0.5);
+    const iy0 = Math.floor((feetY - 0.16) / S), iy1 = Math.floor((feetY + 0.04) / S);
+    for (let ix = ix0; ix <= ix1; ix++) for (let iy = iy0; iy <= iy1; iy++) for (let iz = iz0; iz <= iz1; iz++) {
+      const v = vw.voxels.get(`${ix},${iy},${iz}`);
+      if (v && v.active) return true;
+    }
+    return false;
+  }
+
+  wakeInSphere(x, y, z, r = 2.0) {
+    const hr = r + 2.4;
+    const hr2 = hr * hr;
+    const wakeList = (arr, isCenter) => {
+      if (!arr) return;
+      for (const it of arr) {
+        if (!it || !it.mesh) continue;
+        const ix = it.mesh.position.x, iy = it.mesh.position.y, iz = it.mesh.position.z;
+        const dx = ix - x, dz = iz - z;
+        if (dx * dx + dz * dz <= hr2 && iy >= y - 1.6) {
+          const halfY = isCenter ? (it.item?.boxSize?.[1] || 0.5) * 0.5 : 0.04;
+          if (!this._hasFloorSupport(ix, iy - halfY, iz, 0.28)) {
+            it.falling = true;
+            it.vy = Math.min(it.vy || 0, -0.4);
+          }
+        }
+      }
+    };
+    wakeList(this.shelfBoxes, true);
+    wakeList(this.deliveredBoxMeshes, true);
+    wakeList(this.placedItems, false);
+  }
+
+  _stepGravityItems(dt) {
+    const vw = this.ctx.voxelWorld;
+    if (!vw) return;
+    const stepList = (arr, isCenter) => {
+      if (!arr || !arr.length) return;
+      const n = arr.length;
+      for (let k = 0; k < Math.min(10, n); k++) {
+        this._fRR = ((this._fRR || 0) + 1) % n;
+        const it = arr[this._fRR];
+        if (!it || !it.mesh || it.falling || it.item?.wallMount) continue;
+        const halfY = isCenter ? (it.item?.boxSize?.[1] || 0.5) * 0.5 : 0.04;
+        if (!this._hasFloorSupport(it.mesh.position.x, it.mesh.position.y - halfY, it.mesh.position.z, 0.25)) {
+          it.falling = true;
+          it.vy = -0.35;
+        }
+      }
+      for (const it of arr) {
+        if (!it || !it.falling || !it.mesh) continue;
+        it.vy = (it.vy || 0) - 20 * dt;
+        const halfY = isCenter ? (it.item?.boxSize?.[1] || 0.5) * 0.5 : 0.04;
+        const nextY = it.mesh.position.y + it.vy * dt;
+        const feetY = nextY - halfY;
+        const gy = vw.terrain ? vw.terrain.heightAt(it.mesh.position.x, it.mesh.position.z) : 0.5;
+        const floorY = Number.isFinite(gy) ? gy : 0.0;
+        if (feetY <= floorY || this._hasFloorSupport(it.mesh.position.x, feetY, it.mesh.position.z, 0.25)) {
+          it.mesh.position.y = Math.max(floorY + halfY, it.mesh.position.y);
+          it.y = it.mesh.position.y;
+          it.vy = 0;
+          it.falling = false;
+        } else {
+          it.mesh.position.y = nextY;
+          it.y = nextY;
+        }
+      }
+    };
+    stepList(this.shelfBoxes, true);
+    stepList(this.deliveredBoxMeshes, true);
+    stepList(this.placedItems, false);
+  }
+
   update(dt) {
+    this._stepGravityItems(Math.min(dt, 0.05));
     // Araba bagaj kapaklarını yumuşak menteşe animasyonuyla aç/kapa
     const cars = this.ctx.cars?.cars || [];
     for (const c of cars) {
@@ -1294,6 +1380,6 @@ export function spawnSupermarketFurniture(vw) {
     vw.propSpawns.push({ kind: 'box_cart', x: -55.2 + i * 1.6, y: 0.7, z: 62.5 });
   }
   for (let i = 0; i < 3; i++) {
-    vw.propSpawns.push({ kind: 'box_cart', x: -55.0 + i * 1.8, y: 5.2, z: 68.5 });
+    vw.propSpawns.push({ kind: 'box_cart', x: -55.0 + i * 1.8, y: 7.47, z: 80.5 });
   }
 }
