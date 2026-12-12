@@ -558,7 +558,7 @@ export function buildForexBureaus(lm) {
   vw.forexBureaus = [];
 
   const SPECS = [
-    { x0: -152, z0: -174, x1: -134, z1: -152, side: 'x2', name: 'KÖRFEZKENT DÖVİZ BÜROSU' },
+    { x0: -158, z0: -162, x1: -138, z1: -143, side: 'x2', name: 'KÖRFEZKENT DÖVİZ BÜROSU' },
     { x0: 374, z0: -136, x1: 394, z1: -114, side: 'x1', name: 'BOĞAZYAKA DÖVİZ BÜROSU' }
   ];
 
@@ -578,19 +578,19 @@ export function buildForexBureaus(lm) {
     });
 
     const outSgn = side === 'x2' ? 1 : -1;
-    const signX = doorX * U + outSgn * 0.36;
+    const signX = doorX * U + outSgn * 0.42;
     const signRot = side === 'x2' ? Math.PI / 2 : -Math.PI / 2;
     kit.sign('💱 DÖVİZ BÜROSU • EXCHANGE', { neon: true, color: 0x052e16, fg: 0xfde047, w: 6.4, h: 1.05 }, signX, 4.3, mz * U, signRot);
 
-    // Mermer işlem veznesi + kurşun geçirmez cam bölme + içeride memur & güvenlik
+    // Mermer işlem veznesi + kurşun geçirmez cam bölme + içeride memur & içeri bakan güvenlik
     const deskX = mx * U;
     const deskZ = mz * U;
     w.fillBox(mx - 1, 1, mz - 4, mx, 2, mz + 4, PALETTE.WHITE);
     w.fillBox(mx - 1, 3, mz - 4, mx, 5, mz + 4, PALETTE.GLASS);
     const counterX = deskX + outSgn * 1.65;
     const clerkX = deskX - outSgn * 1.15;
-    vw.workers.push({ x: clerkX, y: 0.5, z: deskZ, yaw: side === 'x2' ? Math.PI / 2 : -Math.PI / 2, pose: 'stand', style: 'office' });
-    vw.workers.push({ x: doorX * U - outSgn * 1.5, y: 0.5, z: (mz - 5) * U, yaw: signRot, pose: 'stand', style: 'guard' });
+    vw.workers.push({ x: clerkX, y: 0.5, z: deskZ, yaw: signRot, pose: 'stand', style: 'office' });
+    vw.workers.push({ x: doorX * U - outSgn * 1.6, y: 0.5, z: (mz - 4) * U, yaw: -signRot, pose: 'stand', style: 'guard' });
 
     // Sıcak iç mekan aydınlatması
     if (vw.scene) {
@@ -600,20 +600,31 @@ export function buildForexBureaus(lm) {
       vw.decor.push(pt);
     }
 
-    // Dış & İç Canlı LED Kur Tahtaları
+    // Dış & İç Canlı LED Kur Tahtaları (duvara paralel düz montaj, asla ters veya dışarı taşmaz)
     let boardRedraw = null;
     if (typeof document !== 'undefined' && vw.scene) {
       const cv = document.createElement('canvas');
       cv.width = 340; cv.height = 224;
       const tex = new THREE.CanvasTexture(cv);
       tex.colorSpace = THREE.SRGBColorSpace;
-      const mat = new THREE.MeshBasicMaterial({ map: tex });
+      const faceMat = new THREE.MeshBasicMaterial({ map: tex });
+      const backMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
 
-      const extBoard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.0, 3.1), mat);
-      extBoard.position.set(doorX * U + outSgn * 0.34, 2.75, (mz - 6) * U);
+      const makeBoardGroup = (bw, bh) => {
+        const bg = new THREE.Group();
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.10, bh + 0.10, 0.08), backMat);
+        const face = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), faceMat);
+        face.position.z = 0.045;
+        bg.add(frame, face);
+        return bg;
+      };
+
+      const extBoard = makeBoardGroup(3.1, 2.0);
+      extBoard.position.set(doorX * U + outSgn * 0.44, 2.75, (mz - 5.2) * U);
       extBoard.rotation.y = signRot;
-      const intBoard = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.9, 3.0), mat);
-      intBoard.position.set(mx * U - outSgn * 2.2, 2.9, deskZ);
+      const intWallX = (side === 'x2' ? x0 + 1.05 : x1 - 1.05) * U;
+      const intBoard = makeBoardGroup(3.0, 1.9);
+      intBoard.position.set(intWallX, 2.9, deskZ);
       intBoard.rotation.y = signRot;
       vw.scene.add(extBoard, intBoard);
       vw.decor.push(extBoard, intBoard);

@@ -114,41 +114,53 @@ export class PainterCrewManager {
     return true;
   }
 
-  _applyWallPaint(prop, roomColors) {
-    if (this.paintedGroups.has(prop.id)) {
-      this.ctx.scene.remove(this.paintedGroups.get(prop.id));
-    }
-    const g = new THREE.Group();
-    const rooms = prop.rooms || [];
-    const h = Math.max(2.6, (prop.bounds.maxY - prop.bounds.minY) - 0.35);
-    const floorY = prop.bounds.minY + 0.04;
+  _collectRoomWallVoxels(prop, roomColors) {
+    const vw = this.ctx.voxelWorld;
+    if (!vw || !vw.voxels) return [[], [], []];
+    const rooms = prop.rooms || [{ id: 'salon', minX: prop.bounds.minX, maxX: prop.bounds.maxX, minZ: prop.bounds.minZ, maxZ: prop.bounds.maxZ }];
+    const yLo = prop.bounds.minY + 0.15;
+    const yHi = prop.bounds.maxY - 0.15;
+    const iy0 = Math.round(yLo / 0.5), iy1 = Math.round(yHi / 0.5);
+    const seen = new Set();
+    const strokes = [];
 
     for (const r of rooms) {
-      const col = roomColors[r.id] || 0xf5f0e6;
-      const mat = new THREE.MeshLambertMaterial({ color: col, transparent: true, opacity: 0.92, side: THREE.DoubleSide });
-      const rw = Math.max(1, r.maxX - r.minX - 0.18);
-      const rd = Math.max(1, r.maxZ - r.minZ - 0.18);
+      const hex = roomColors[r.id] || 0xf5f0e6;
       const cx = (r.minX + r.maxX) * 0.5, cz = (r.minZ + r.maxZ) * 0.5;
-      // Oda duvarlarını içten kaplayan boya panelleri (kapı boşluklarının üst/yan kenarları açık kalacak kadar zarif şerit + arka/yan duvar)
-      const back = new THREE.Mesh(new THREE.PlaneGeometry(rw, h), mat);
-      back.position.set(cx, floorY + h * 0.5, r.minZ + 0.28);
-      const front = new THREE.Mesh(new THREE.PlaneGeometry(rw, h), mat);
-      front.position.set(cx, floorY + h * 0.5, r.maxZ - 0.28);
-      const left = new THREE.Mesh(new THREE.PlaneGeometry(rd, h), mat);
-      left.rotation.y = Math.PI / 2;
-      left.position.set(r.minX + 0.28, floorY + h * 0.5, cz);
-      const right = new THREE.Mesh(new THREE.PlaneGeometry(rd, h), mat);
-      right.rotation.y = Math.PI / 2;
-      right.position.set(r.maxX - 0.28, floorY + h * 0.5, cz);
-      // Üst bant tavan boyası
-      const floorTint = new THREE.Mesh(new THREE.PlaneGeometry(rw, rd), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
-      floorTint.rotation.x = -Math.PI / 2;
-      floorTint.position.set(cx, floorY, cz);
-      g.add(back, front, left, right, floorTint);
+      const ix0 = Math.round((r.minX - 0.6) / 0.5), ix1 = Math.round((r.maxX + 0.6) / 0.5);
+      const iz0 = Math.round((r.minZ - 0.6) / 0.5), iz1 = Math.round((r.maxZ + 0.6) / 0.5);
+      // 4 duvarı köşeden köşeye sıralı sütunlar halinde topla
+      const cols = [];
+      for (let ix = ix0; ix <= ix1; ix++) {
+        for (let iz = iz0; iz <= iz1; iz++) {
+          const wx = ix * 0.5, wz = iz * 0.5;
+          const nearWall =
+            Math.abs(wx - r.minX) <= 0.58 || Math.abs(wx - r.maxX) <= 0.58 ||
+            Math.abs(wz - r.minZ) <= 0.58 || Math.abs(wz - r.maxZ) <= 0.58;
+          if (!nearWall) continue;
+          const colList = [];
+          for (let iy = iy0; iy <= iy1; iy++) {
+            const k = `${ix},${iy},${iz}`;
+            if (seen.has(k)) continue;
+            const v = vw.voxels.get(k);
+            if (!v || !v.active || v.type?.isGlass || v.type?.isLamp) continue;
+            seen.add(k);
+            colList.push({ v, hex, standX: wx + Math.sign(cx - wx) * 0.8, standZ: wz + Math.sign(cz - wz) * 0.8 });
+          }
+          if (colList.length) {
+            if (cols.length % 2 === 1) colList.reverse(); // Fırça yukarı-aşağı zikzak tarama hareketi
+            cols.push(...colList);
+          }
+        }
+      }
+      strokes.push(...cols);
     }
-    this.ctx.scene.add(g);
-    this.paintedGroups.set(prop.id, g);
-    prop.paintedColors = { ...roomColors };
+    const per = [[], [], []];
+    const chunk = Math.ceil(strokes.length / 3) || 1;
+    for (let i = 0; i < strokes.length; i++) {
+      per[Math.min(2, Math.floor(i / chunk))].push(strokes[i]);
+    }
+    return per;
   }
 
   update(dt) {
@@ -199,37 +211,67 @@ export class PainterCrewManager {
           j.prop.door.locked = false;
           j.prop.door.vel = -1.5;
         }
+        j.queues = this._collectRoomWallVoxels(j.prop, j.roomColors);
+        for (let i = 0; i < j.crew.length; i++) {
+          j.crew[i].cursor = 0;
+          j.crew[i].accum = 0;
+        }
         j.stage = 'paint';
         j.t = 0;
-        this.ctx.notify?.('🖌️ Boyacılar içeri girdi ve tüm odaları boyamaya başladı!');
+        this.ctx.notify?.('🖌️ Boyacılar fırçalarını duvarlara sürdükçe küpler anında boyanıyor!');
       }
     } else if (j.stage === 'paint') {
-      const rooms = j.prop.rooms || [{ minX: j.prop.bounds.minX, maxX: j.prop.bounds.maxX, minZ: j.prop.bounds.minZ, maxZ: j.prop.bounds.maxZ }];
+      const vw = this.ctx.voxelWorld;
       const ty = j.prop.bounds.minY;
+      let allDone = true;
       for (let i = 0; i < j.crew.length; i++) {
-        const c = j.crew[i].actor;
-        if (!c) continue;
-        const rm = rooms[i % rooms.length];
-        const rx = (rm.minX + rm.maxX) * 0.5 + Math.cos(j.t * 1.5 + i) * 1.1;
-        const rz = (rm.minZ + rm.maxZ) * 0.5 + Math.sin(j.t * 1.5 + i) * 1.1;
-        c.group.position.set(rx, ty, rz);
-        c.group.rotation.y = j.t * 1.2 + i;
-        // Arada fırçayı sağ eldeki boya kovasına batırıp sonra hızlıca duvar boyama hareketi!
-        const dipping = (j.t % 2.2) < 0.55;
-        c.handBrush.visible = true;
-        c.lArm.rotation.x = dipping ? -0.45 : (-1.65 + Math.sin(j.t * 18) * 0.45);
-        c.lArm.rotation.z = dipping ? 0.55 : 0;
-        c.rArm.rotation.x = -0.35;
+        const slot = j.crew[i];
+        const c = slot.actor;
+        const q = j.queues?.[i] || [];
+        if (slot.cursor < q.length) {
+          allDone = false;
+          slot.accum += dt;
+          while (slot.accum >= 0.024 && slot.cursor < q.length) {
+            slot.accum -= 0.024;
+            const item = q[slot.cursor++];
+            if (vw && vw.recolorVoxel) vw.recolorVoxel(item.v, item.hex);
+            slot.curTarget = item;
+          }
+          if (c && slot.curTarget) {
+            const tgt = slot.curTarget;
+            const curP = c.group.position;
+            curP.x += (tgt.standX - curP.x) * Math.min(1, dt * 8);
+            curP.y = ty;
+            curP.z += (tgt.standZ - curP.z) * Math.min(1, dt * 8);
+            c.group.rotation.y = Math.atan2(tgt.v.x - curP.x, tgt.v.z - curP.z);
+            const hNorm = Math.max(0, Math.min(1, (tgt.v.y - ty) / 3.0));
+            c.handBrush.visible = true;
+            c.lArm.rotation.x = -0.85 - hNorm * 1.35 + Math.sin(j.t * 20) * 0.25;
+            c.lArm.rotation.z = 0.08 * Math.sin(j.t * 14);
+            c.rArm.rotation.x = -0.35;
+            c.lLeg.rotation.x = Math.sin(j.t * 8) * 0.25;
+            c.rLeg.rotation.x = -Math.sin(j.t * 8) * 0.25;
+          }
+        } else if (c) {
+          c.handBrush.visible = false;
+          c.lArm.rotation.x = 0;
+        }
       }
-      if (j.t >= 4.2 && !j.dipped) {
-        j.dipped = true;
-        this._applyWallPaint(j.prop, j.roomColors);
-      }
-      if (j.t >= 5.5) {
+      if (allDone || j.t >= 26) {
+        // Kalan son küp varsa temizce tamamla
+        for (let i = 0; i < j.crew.length; i++) {
+          const slot = j.crew[i];
+          const q = j.queues?.[i] || [];
+          while (slot.cursor < q.length) {
+            const item = q[slot.cursor++];
+            if (vw && vw.recolorVoxel) vw.recolorVoxel(item.v, item.hex);
+          }
+        }
+        j.prop.paintedColors = { ...j.roomColors };
         j.stage = 'leave';
         j.t = 0;
         this.ctx.onComplete?.(j.prop);
-        this.ctx.notify?.('✨ Tüm odalar seçtiğin renklere boyandı! Boyacılar ayrılıyor.');
+        this.ctx.notify?.('✨ Tüm duvar küpleri seçtiğin renge boyandı! Boyacılar ayrılıyor.');
       }
     } else if (j.stage === 'leave') {
       const u = Math.min(1, j.t / 2.2);

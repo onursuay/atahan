@@ -23,6 +23,7 @@ import { buildForexBureaus } from './forex.js';
 import { buildAbandonedGangBuilding } from './gangmission.js';
 import { buildDealership } from './dealership.js';
 import { buildGasStations } from './gasstation.js';
+import { buildConsulates } from './consulate.js';
 import {
   createLuxuryBedMesh,
   createArtPaintingMesh,
@@ -496,6 +497,7 @@ export class LevelManager {
     buildAbandonedGangBuilding(this);
     buildDealership(this);
     buildGasStations(this);
+    buildConsulates(this);
     this.buildGecekonduDistrict();
     // Çeşitli apartman ve konutların yanına bağlı özel garajlar (sadece oyuncuda değil!)
     this.buildAttachedGarage(-120, 1, 46, -104, 8, 59, 'x1', 'suv');
@@ -1766,11 +1768,49 @@ export class LevelManager {
     const kit = new Kit(vw);
     kit.sign(name, { neon: true, color: signColor, fg: 0xfef08a, w: 5.8, h: 1.1 }, (x2 + 0.25) * 0.75, (y1 + 5.5) * 0.5, zc * 0.75, -Math.PI / 2);
 
-    // Ekmek Dolabı / Rafları (Ahşap bölmeler ve taze ekmekler)
-    w.fillBox(x1 + 1, y1, z1 + 1, x1 + 2, y1 + 3, zc - 1, PALETTE.WOOD);
-    for (let z = z1 + 2; z <= zc - 2; z += 2) {
-      vw.propSpawns.push({ kind: 'bread', x: (x1 + 1.5) * 0.75, y: (y1 + 3.5) * 0.5, z: z * 0.75 });
-      vw.propSpawns.push({ kind: 'bread', x: (x1 + 1.5) * 0.75, y: (y1 + 1.8) * 0.5, z: z * 0.75 });
+    // Alçak ahşap tezgah + içi taze ekmek dolu YEŞİL EKMEK KASASI + poşet askılığı
+    w.fillBox(x1 + 1, y1, z1 + 1, x1 + 2, y1, zc - 2, PALETTE.WOOD);
+    const crateX = (x1 + 1.6) * 0.75;
+    const crateZ = ((z1 + 1.5 + zc - 2.5) * 0.5) * 0.75;
+    const bagX = (x1 + 1.6) * 0.75;
+    const bagZ = (zc - 1.2) * 0.75;
+    if (vw.scene) {
+      const crateG = new THREE.Group();
+      crateG.position.set(crateX, 1.0, crateZ);
+      const grMat = new THREE.MeshLambertMaterial({ color: 0x16a34a });
+      const dkGrMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+      const cw = 0.88, ch = 0.34, cd = 1.32;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(cw, 0.04, cd), dkGrMat);
+      base.position.y = 0.02;
+      const wL = new THREE.Mesh(new THREE.BoxGeometry(0.05, ch, cd), grMat); wL.position.set(-cw * 0.5 + 0.025, ch * 0.5, 0);
+      const wR = new THREE.Mesh(new THREE.BoxGeometry(0.05, ch, cd), grMat); wR.position.set(cw * 0.5 - 0.025, ch * 0.5, 0);
+      const wF = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, 0.05), grMat); wF.position.set(0, ch * 0.5, cd * 0.5 - 0.025);
+      const wB = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, 0.05), grMat); wB.position.set(0, ch * 0.5, -cd * 0.5 + 0.025);
+      crateG.add(base, wL, wR, wF, wB);
+
+      // Poşet askılığı ve asılı şeffaf beyaz poşetler
+      const standMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+      const bagMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+      const rackPost = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.1, 0.06), standMat);
+      rackPost.position.set(bagX - crateX, 0.05, bagZ - crateZ);
+      const rackArm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.36), standMat);
+      rackArm.position.set(bagX - crateX, 0.58, bagZ - crateZ);
+      crateG.add(rackPost, rackArm);
+      for (let bi = 0; bi < 4; bi++) {
+        const bag = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.34, 0.24), bagMat);
+        bag.position.set(bagX - crateX + (bi - 1.5) * 0.028, 0.40, bagZ - crateZ);
+        crateG.add(bag);
+      }
+      crateG.userData._dx = crateX;
+      crateG.userData._dz = crateZ;
+      vw.scene.add(crateG);
+      vw.decor.push(crateG);
+    }
+    // Yeşil kasanın içine yerleştirilmiş 8 adet sıcak ekmek
+    for (let bi = 0; bi < 8; bi++) {
+      const ox = ((bi % 2) - 0.5) * 0.30;
+      const oz = (Math.floor(bi / 2) - 1.5) * 0.28;
+      vw.propSpawns.push({ kind: 'bread', x: crateX + ox, y: 1.18 + (bi >= 4 ? 0.08 : 0), z: crateZ + oz });
     }
 
     // Atıştırmalıklar, şekerlemeler ve içecekler
@@ -1802,13 +1842,15 @@ export class LevelManager {
       timer: 0
     });
 
-    // Bakkala gelip ekmek alan çocuk
+    // Bakkala gelip poşet alan, yeşil kasadan ekmek koyup parasını ödeyen çocuk + ekmek getiren fırıncı abi
     vw.bakkalKids = vw.bakkalKids || [];
     vw.bakkalKids.push({
-      spawnPos: { x: (x2 + 3.5) * 0.75, y: 0.5, z: zc * 0.75 },
-      shelfPos: { x: (x1 + 2.8) * 0.75, y: 0.5, z: (z1 + 2) * 0.75 },
-      cashierPos: { x: (csX - 0.4) * 0.75, y: 0.5, z: (zc - 1.5) * 0.75 },
-      exitPos: { x: (x2 + 4.5) * 0.75, y: 0.5, z: zc * 0.75 }
+      spawnPos: { x: (x2 + 4.0) * 0.75, y: 0.5, z: (zc + 1.5) * 0.75 },
+      doorPos: { x: x2 * 0.75, y: 0.5, z: zc * 0.75 },
+      bagPos: { x: bagX + 0.9, y: 0.5, z: bagZ },
+      shelfPos: { x: crateX + 0.9, y: 0.5, z: crateZ },
+      cashierPos: { x: (csX - 0.5) * 0.75, y: 0.5, z: (zc + 0.6) * 0.75 },
+      exitPos: { x: (x2 + 5.0) * 0.75, y: 0.5, z: (zc - 1.5) * 0.75 }
     });
 
     this.addWindowBands(x1, y1, z1, x2, y2, z2, 'x2');
@@ -2040,6 +2082,26 @@ export class LevelManager {
     for (let mx = rGx; mx <= rGx + 9; mx += 0.45) {
       vw.propSpawns.push({ kind: 'milk_carton', x: mx * 0.75, y: dairyTopY + 0.145, z: (z1 + 31.5) * 0.75 });
       vw.propSpawns.push({ kind: 'milk_carton', x: mx * 0.75, y: dairyTopY + 0.145, z: (z1 + 32.5) * 0.75 });
+    }
+
+    // ── REYON H: SEYAHAT & RENKLİ VALİZ REYONU (Havalimanı & Çantaya Alınabilir Bavullar) ──
+    const rHx = x1 + 44;
+    if (rHx + 3 < x2 - 4) {
+      w.fillBox(rHx, y1, z1 + 29, rHx + 2, y1 + 1, z1 + 35, PALETTE.SLATE);
+      kit.sign('🧳 VALİZ & BAVUL REYONU (320 BR)', { neon: true, color: 0x0284c7, fg: 0xfef08a, w: 5.8, h: 0.9 }, (rHx + 1) * 0.75, 3.3, (z1 + 29) * 0.75, 0);
+      const lugTopY = exactTopY(y1, y1 + 1);
+      const lugCols = [0xef4444, 0x3b82f6, 0xec4899, 0x22c55e, 0xfacc15, 0xa855f7];
+      lugCols.forEach((col, li) => {
+        vw.propSpawns.push({
+          kind: 'airport_luggage',
+          x: (rHx + 0.5 + (li % 2) * 1.1) * 0.75,
+          y: lugTopY + 0.52,
+          z: (z1 + 30.2 + Math.floor(li / 2) * 1.6) * 0.75,
+          color: col
+        });
+      });
+      vw.suitcaseShops = vw.suitcaseShops || [];
+      vw.suitcaseShops.push({ x: (rHx - 1.5) * 0.75, y: 0.5, z: (z1 + 32) * 0.75, price: 320 });
     }
 
     // ── 9. ARKA BÜYÜK DEPO (Warehouse & Delivery Storage) ──
@@ -4121,6 +4183,8 @@ export class LevelManager {
     light.position.set(tvX - 1.0, tvY, seatZ);
     grp.add(light);
     this.world.scene.add(grp);
+    grp.userData._dx = tvX;
+    grp.userData._dz = seatZ;
     this.world.decor.push(grp);
 
     const homeTV = {
@@ -4981,9 +5045,9 @@ export class LevelManager {
     const doorX = Math.round((x1 + x2) / 2);
     const spanW = x2 - x1;
     const spanD = z2 - z1;
-    w.clearBox(doorX - 2, y1, z2, doorX + 2, y1 + 4, z2);
-    w.fillBox(doorX - 3, y1, z2, doorX - 3, y1 + 5, z2, PALETTE.IRON);
-    w.fillBox(doorX + 3, y1, z2, doorX + 3, y1 + 5, z2, PALETTE.IRON);
+    w.clearBox(doorX - 3, y1, z2, doorX + 3, y1 + 5, z2);
+    w.fillBox(doorX - 4, y1, z2, doorX - 4, y1 + 5, z2, PALETTE.IRON);
+    w.fillBox(doorX + 4, y1, z2, doorX + 4, y1 + 5, z2, PALETTE.IRON);
     // Ön cephe şeffaf güvenlik camları (kapının iki yanında)
     if (doorX - 5 > x1 + 1) w.fillBox(x1 + 2, y1 + 1, z2, doorX - 4, y1 + 4, z2, PALETTE.GLASS);
     if (x2 - 2 > doorX + 4) w.fillBox(doorX + 4, y1 + 1, z2, x2 - 2, y1 + 4, z2, PALETTE.GLASS);
@@ -5037,11 +5101,11 @@ export class LevelManager {
     // 1. BÖLÜM: GİRİŞ GÜVENLİK HOLÜ (X-Ray Dedektör Kapısı + Sıramatik Kiosku)
     const gateZ = Math.max(z1 + 10, z2 - 4);
     if (spanD >= 18) {
-      // Metal dedektör kemeri (kapıdan 3-4 birim içeride, girişi tıkamaz)
-      w.fillBox(doorX - 2, y1, gateZ, doorX - 2, y1 + 3, gateZ, PALETTE.BLACK);
-      w.fillBox(doorX + 2, y1, gateZ, doorX + 2, y1 + 3, gateZ, PALETTE.BLACK);
-      w.fillBox(doorX - 2, y1 + 3, gateZ, doorX + 2, y1 + 3, gateZ, PALETTE.SLATE);
-      w.fillBox(doorX, y1 + 3, gateZ, doorX, y1 + 3, gateZ, PALETTE.LAMP_GREEN);
+      // Yüksek metal dedektör kemeri (kapıdan 3-4 birim içeride, 3.25m yükseklikle geçişi asla tıkamaz)
+      w.fillBox(doorX - 2, y1, gateZ, doorX - 2, y1 + 4, gateZ, PALETTE.BLACK);
+      w.fillBox(doorX + 2, y1, gateZ, doorX + 2, y1 + 4, gateZ, PALETTE.BLACK);
+      w.fillBox(doorX - 2, y1 + 5, gateZ, doorX + 2, y1 + 5, gateZ, PALETTE.SLATE);
+      w.fillBox(doorX, y1 + 5, gateZ, doorX, y1 + 5, gateZ, PALETTE.LAMP_GREEN);
     }
     // Sıramatik Bilet Makinesi (girişin sağında)
     if (x2 - 3 > doorX + 3) {
@@ -5091,13 +5155,13 @@ export class LevelManager {
     vw.workers.push({ x: (cLeft + 2.5) * 0.75, y: 0.5, z: (counterZ - 1.6) * 0.75, yaw: 0, pose: 'stand', style: 'bank' });
     vw.workers.push({ x: (Math.max(cLeft + 4.5, cRight - 2.5)) * 0.75, y: 0.5, z: (counterZ - 1.6) * 0.75, yaw: 0, pose: 'stand', style: 'bank' });
 
-    // Banka Güvenlik Polisleri / Görevlileri (tamamen vurulabilir, salon içinde açıkta devriye/nöbet)
+    // Banka Güvenlik Polisleri / Görevlileri (tamamen vurulabilir, salon içine dönük nöbet tutar)
     vw.guards = vw.guards || [];
     const gCount = highSec ? 3 : 1;
     for (let gi = 0; gi < gCount; gi++) {
       const gx = gi === 0 ? doorX - 3.0 : (gi === 1 ? doorX + 3.0 : doorX);
       const gz = gi === 2 ? counterZ + 1.8 : Math.max(counterZ + 2.5, z2 - 3.2);
-      vw.guards.push({ x: gx * 0.75, y: 0.5, z: gz * 0.75, yaw: 0, pose: 'stand', style: 'guard', guard: true });
+      vw.guards.push({ x: gx * 0.75, y: 0.5, z: gz * 0.75, yaw: Math.PI, pose: 'stand', style: 'guard', guard: true });
     }
 
     vw.robberyZones = vw.robberyZones || [];
@@ -5121,6 +5185,8 @@ export class LevelManager {
       z: (z2 + 4.8) * 0.75,
       entryX: doorX * 0.75,
       entryZ: (z2 + 0.5) * 0.75,
+      interiorX: doorX * 0.75,
+      interiorZ: Math.min((z2 - 4) * 0.75, (counterZ + 3.5) * 0.75),
       heading: 0,
       name: bankName
     });
@@ -5896,21 +5962,29 @@ export class LevelManager {
       w.fillBox(-608, 0, pz - 6, -608, 0, pz + 6, PALETTE.GOLD);
     });
 
-    // 3. MODERN DEVASA TERMİNAL BİNASI (AVM KADAR BÜYÜK!)
-    // 50 x 180 birim (37.5 m genişlik, 135 m uzunluk, 3 katlı, yükseklik 24 m)
-    const tX0 = -590, tX1 = -540, tZ0 = -490, tZ1 = -290;
+    // 3. MODERN DEVASA TERMİNAL BİNASI (AVM'DEN BİLE BÜYÜK — Genişletilmiş!)
+    const tX0 = -592, tX1 = -534, tZ0 = -506, tZ1 = -266;
+    vw.airportConfig = { tX0, tX1, tZ0, tZ1, rX0, rX1, rZ0, rZ1 };
     w.fillHollowBox(tX0, 1, tZ0, tX1, 24, tZ1, PALETTE.WHITE, PALETTE.CONCRETE);
     this.addFloors(tX0, 1, tZ0, tX1, 24, tZ1, PALETTE.CONCRETE);
     this.addStairs(tX0, 1, tZ0, tX1, 24, tZ1);
 
-    // Panoramik aprona bakan cam cephe (batı yüzü)
+    // Panoramik aprona bakan cam cephe (batı yüzü) + Zemin kat 3 dev uçak biniş çıkışı
     w.fillBox(tX0, 2, tZ0 + 6, tX0, 22, tZ1 - 6, PALETTE.GLASS);
+    [-445, -375, -305].forEach(bz => {
+      w.clearBox(tX0, 1, bz - 4, tX0, 6, bz + 4);
+      this.world.doors.addSliding({
+        sx: tX0 * 0.75, sz: (bz - 3) * 0.75,
+        ax: 0, az: 1, width: 4.5, height: 3.4, y: 0.5
+      });
+    });
     // Çelik cephe kolonları
     for (let z = tZ0 + 6; z <= tZ1 - 6; z += 16) {
+      if ([-445, -375, -305].some(bz => Math.abs(z - bz) < 5)) continue;
       w.fillBox(tX0 - 1, 1, z - 1, tX0, 23, z + 1, PALETTE.IRON);
     }
     // Doğu cephesi ana yolcu girişleri (Otomatik sürgülü cam kapılar)
-    [-440, -390, -340].forEach(gz => {
+    [-445, -385, -325].forEach(gz => {
       w.clearBox(tX1, 1, gz - 4, tX1, 5, gz + 4);
       w.fillBox(tX1, 6, gz - 5, tX1 + 3, 6, gz + 5, PALETTE.WHITE);             // giriş sundurması
       this.world.doors.addSliding({
@@ -5923,25 +5997,29 @@ export class LevelManager {
     const kit = new Kit(vw);
 
     // ─────────────────────────────────────────────────────────────
-    // Zemin Kat (Arrivals / Gelen Yolcu & Bagaj Alım Salonu):
-    // 3 adet dev döner bagaj bandı, dönen bavullar, LCD monitörler,
-    // Kayıp Bagaj & Danışma bankosu, karşılama salonu
+    // Zemin Kat (Gelen Yolcu, Dev Bavul Bantları, Simitçi, Tuvalet):
     // ─────────────────────────────────────────────────────────────
-    const carouselZ = [-450, -390, -330];
+    const carouselZ = [-455, -395, -335];
     carouselZ.forEach((bz, idx) => {
-      w.fillBox(tX1 - 18, 1, bz - 6, tX1 - 6, 1, bz + 6, PALETTE.IRON);         // dönen bagaj bandı
-      w.clearBox(tX1 - 15, 1, bz - 3, tX1 - 9, 1, bz + 3);                      // iç boşluk
-      w.fillBox(tX1 - 15, 1, bz - 3, tX1 - 9, 2, bz + 3, PALETTE.WHITE);        // merkez süsü
+      w.fillBox(tX1 - 18, 1, bz - 6, tX1 - 6, 1, bz + 6, PALETTE.IRON);
+      w.clearBox(tX1 - 15, 1, bz - 3, tX1 - 9, 1, bz + 3);
+      w.fillBox(tX1 - 15, 1, bz - 3, tX1 - 9, 2, bz + 3, PALETTE.WHITE);
 
-      // Bant üstündeki rengarenk bavullar (Luggage)
-      vw.propSpawns.push({ kind: 'luggage', x: (tX1 - 16.5) * 0.75, y: 0.8, z: (bz - 4) * 0.75, yaw: 0 });
-      vw.propSpawns.push({ kind: 'luggage', x: (tX1 - 7.5) * 0.75, y: 0.8, z: (bz + 3) * 0.75, yaw: Math.PI / 3 });
-      vw.propSpawns.push({ kind: 'luggage', x: (tX1 - 12) * 0.75, y: 0.8, z: (bz - 5) * 0.75, yaw: Math.PI / 2 });
-      vw.propSpawns.push({ kind: 'luggage', x: (tX1 - 14) * 0.75, y: 0.8, z: (bz + 5) * 0.75, yaw: 2.2 });
+      // Bant üstündeki 4 KAT BÜYÜK rengarenk bavullar (airport_luggage)
+      vw.propSpawns.push({ kind: 'airport_luggage', x: (tX1 - 16.5) * 0.75, y: 1.0, z: (bz - 4) * 0.75, yaw: 0, color: 0xef4444 });
+      vw.propSpawns.push({ kind: 'airport_luggage', x: (tX1 - 7.5) * 0.75, y: 1.0, z: (bz + 3) * 0.75, yaw: Math.PI / 3, color: 0x3b82f6 });
+      vw.propSpawns.push({ kind: 'airport_luggage', x: (tX1 - 12) * 0.75, y: 1.0, z: (bz - 5) * 0.75, yaw: Math.PI / 2, color: 0xfacc15 });
+      vw.propSpawns.push({ kind: 'airport_luggage', x: (tX1 - 14) * 0.75, y: 1.0, z: (bz + 5) * 0.75, yaw: 2.2, color: 0x22c55e });
 
-      // Tavanda asılı LCD Uçuş Geliş Bilgi Ekranı
       kit.sign(`BAGAJ BANDI 0${idx + 1}`, { neon: true, color: 0x0284c7, fg: 0xffffff, w: 4.8, h: 0.85 }, (tX1 - 12) * 0.75, 2.5, bz * 0.75, 0);
     });
+
+    // Zemin Kat Terminal Tuvaletleri (WC)
+    const wcZ = -280;
+    w.fillBox(tX1 - 24, 1, wcZ - 8, tX1 - 6, 6, wcZ + 8, PALETTE.WHITE);
+    w.clearBox(tX1 - 23, 1, wcZ - 7, tX1 - 7, 5, wcZ + 7);
+    w.clearBox(tX1 - 24, 1, wcZ - 3, tX1 - 24, 5, wcZ + 3);
+    kit.sign('🚻 HAVALİMANI TUVALETLERİ (WC)', { bg: 0x0f172a, fg: 0x38bdf8, w: 5.5, h: 0.8 }, (tX1 - 24.3) * 0.75, 3.3, wcZ * 0.75, -Math.PI / 2);
 
     // Kayıp Bagaj (Lost & Found) & Karşılama Danışma Bankosu
     const infoZ = -480;
@@ -5969,9 +6047,9 @@ export class LevelManager {
       vw.workers.push({ x: (tX1 - 18.5) * 0.75, y: 4.2, z: z * 0.75, yaw: -Math.PI / 2, pose: 'stand', style: 'office', shirt: 0x0284c7 });
       vw.propSpawns.push({ kind: 'cash_register', x: (tX1 - 17.5) * 0.75, y: 5.0, z: z * 0.75, yaw: -Math.PI / 2 });
 
-      // Kontuar önünde sıradaki bavullar
-      vw.propSpawns.push({ kind: 'luggage', x: (tX1 - 14) * 0.75, y: 4.5, z: (z - 1.5) * 0.75, yaw: 0.3 });
-      vw.propSpawns.push({ kind: 'luggage', x: (tX1 - 13.5) * 0.75, y: 4.5, z: (z + 1.5) * 0.75, yaw: 1.4 });
+      // Kontuar önünde sıradaki 4 KAT BÜYÜK bavullar
+      vw.propSpawns.push({ kind: 'airport_luggage', x: (tX1 - 14) * 0.75, y: 4.7, z: (z - 1.5) * 0.75, yaw: 0.3, color: 0xf43f5e });
+      vw.propSpawns.push({ kind: 'airport_luggage', x: (tX1 - 13.5) * 0.75, y: 4.7, z: (z + 1.5) * 0.75, yaw: 1.4, color: 0x06b6d4 });
 
       // Güvenlik metal detektör kapısı & üniformalı güvenlik polisi
       w.fillBox(tX1 - 32, 8, z - 2, tX1 - 32, 11, z - 2, PALETTE.IRON);
@@ -6020,7 +6098,7 @@ export class LevelManager {
       w.fillBox(tX0 + 8, 16, z - 4, tX0 + 12, 16, z + 4, PALETTE.WOOD);         // yolcu bekleme koltukları
       w.fillBox(tX0 + 8, 17, z - 4, tX0 + 8, 17, z + 4, PALETTE.WOOD);          // koltuk arkalığı
       // Yolcuların yanındaki bavul ve kahveler
-      vw.propSpawns.push({ kind: 'luggage', x: (tX0 + 10) * 0.75, y: 8.5, z: (z - 2) * 0.75, yaw: 0.5 });
+      vw.propSpawns.push({ kind: 'airport_luggage', x: (tX0 + 10) * 0.75, y: 8.7, z: (z - 2) * 0.75, yaw: 0.5, color: 0xa855f7 });
       vw.propSpawns.push({ kind: 'coffee', x: (tX0 + 11) * 0.75, y: 8.8, z: (z + 2) * 0.75 });
     }
 
@@ -6057,51 +6135,7 @@ export class LevelManager {
     w.fillBox(atcMidX - 2, 48, atcMidZ, atcMidX + 2, 48, atcMidZ, PALETTE.IRON);
     w.fillBox(atcMidX, 51, atcMidZ, atcMidX, 52, atcMidZ, PALETTE.LAMP);         // tepede kırmızı ikaz flaşörü
 
-    // 6. APRONDAKİ YOLCU UÇAKLARI (AIRLINER & BUSINESS JET)
-    // Körük 1'de bekleyen büyük yolcu uçağı (Boeing 737 tipi)
-    const px = tX0 - 36, pz = -420;
-    // Gövde
-    w.fillBox(px - 14, 4, pz - 3, px + 22, 9, pz + 3, PALETTE.WHITE);
-    w.fillBox(px + 23, 4, pz - 2, px + 27, 8, pz + 2, PALETTE.WHITE);            // burun konisi
-    w.fillBox(px + 28, 5, pz - 1, px + 29, 7, pz + 1, PALETTE.IRON);             // burun radarı
-    w.fillBox(px + 23, 7, pz - 2, px + 25, 8, pz + 2, PALETTE.GLASS);            // kokpit camı
-    // Yolcu pencereleri ve mavi havayolu şeridi
-    w.fillBox(px - 12, 6, pz - 3, px + 20, 6, pz + 3, PALETTE.BLUE);
-    w.fillBox(px - 12, 7, pz - 3, px + 18, 7, pz - 3, PALETTE.GLASS);
-    w.fillBox(px - 12, 7, pz + 3, px + 18, 7, pz + 3, PALETTE.GLASS);
-    // Kanatlar
-    w.fillBox(px - 4, 4, pz - 26, px + 6, 5, pz - 4, PALETTE.WHITE);
-    w.fillBox(px - 4, 4, pz + 4, px + 6, 5, pz + 26, PALETTE.WHITE);
-    // Jet motorları
-    w.fillBox(px, 2, pz - 14, px + 6, 5, pz - 11, PALETTE.IRON);
-    w.fillBox(px, 2, pz + 11, px + 6, 5, pz + 14, PALETTE.IRON);
-    // Kuyruk dikmesi
-    w.fillBox(px - 14, 9, pz, px - 8, 17, pz, PALETTE.BLUE);
-    w.fillBox(px - 14, 9, pz - 8, px - 10, 10, pz + 8, PALETTE.WHITE);           // yatay dengeleyici
-
-    // Körük 2'de bekleyen ikinci yolcu uçağı
-    const p2x = tX0 - 36, p2z = -350;
-    w.fillBox(p2x - 14, 4, p2z - 3, p2x + 22, 9, p2z + 3, PALETTE.WHITE);
-    w.fillBox(p2x + 23, 4, p2z - 2, p2x + 27, 8, p2z + 2, PALETTE.WHITE);
-    w.fillBox(p2x + 28, 5, p2z - 1, p2x + 29, 7, p2z + 1, PALETTE.IRON);
-    w.fillBox(p2x + 23, 7, p2z - 2, p2x + 25, 8, p2z + 2, PALETTE.GLASS);
-    w.fillBox(p2x - 12, 6, p2z - 3, p2x + 20, 6, p2z + 3, PALETTE.BRICK);        // kırmızı havayolu şeridi
-    w.fillBox(p2x - 4, 4, p2z - 26, p2x + 6, 5, p2z - 4, PALETTE.WHITE);
-    w.fillBox(p2x - 4, 4, p2z + 4, p2x + 6, 5, p2z + 26, PALETTE.WHITE);
-    w.fillBox(p2x, 2, p2z - 14, p2x + 6, 5, p2z - 11, PALETTE.IRON);
-    w.fillBox(p2x, 2, p2z + 11, p2x + 6, 5, p2z + 14, PALETTE.IRON);
-    w.fillBox(p2x - 14, 9, p2z, p2x - 8, 17, p2z, PALETTE.BRICK);
-    w.fillBox(p2x - 14, 9, p2z - 8, p2x - 10, 10, p2z + 8, PALETTE.WHITE);
-
-    // Apronda park etmiş lüks Özel Jet (Business Jet)
-    const jx = -635, jz = -280;
-    w.fillBox(jx - 8, 2, jz - 2, jx + 10, 5, jz + 2, PALETTE.WHITE);
-    w.fillBox(jx + 11, 2, jz - 1, jx + 13, 4, jz + 1, PALETTE.WHITE);
-    w.fillBox(jx + 11, 4, jz - 1, jx + 12, 4, jz + 1, PALETTE.GLASS);            // kokpit
-    w.fillBox(jx - 2, 2, jz - 12, jx + 3, 3, jz + 12, PALETTE.WHITE);            // kanatlar
-    w.fillBox(jx - 2, 3, jz - 12, jx - 2, 5, jz - 12, PALETTE.GOLD);             // winglet altın
-    w.fillBox(jx - 2, 3, jz + 12, jx - 2, 5, jz + 12, PALETTE.GOLD);
-    w.fillBox(jx - 8, 5, jz, jx - 5, 9, jz, PALETTE.GOLD);                       // altın şık kuyruk
+    // 6. APRONDAKİ DEV 3B YOLCU UÇAKLARI AirportManager (src/airport.js) TARAFINDAN YÜRÜNÜR & 50 KİŞİLİK OLARAK OLUŞTURULUR!
 
     // 7. UÇAK BAKIM HANGARI (Büyük çelik tonozlu hangar)
     const hX0 = -660, hX1 = -625, hZ0 = -195, hZ1 = -155;

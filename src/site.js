@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PALETTE } from './teardown.js';
 import { Kit } from './kit.js';
 import { sound } from './audio.js';
+import { createLuxuryBedMesh, createMiniFridgeMesh, createArtPaintingMesh } from './luxury.js';
 
 const FLOOR_H = 4.0; // Kat arası 8 voxel = 4.0m
 const NUM_FLOORS = 14; // 14 kat (~56m yükseklik)
@@ -82,7 +83,7 @@ function makeMysteryBoardTex() {
 
 export class SiteManager {
   constructor(ctx = {}) {
-    this.ctx = ctx; // { scene, vw, npcs, character, camera, notify, lockPointer }
+    this.ctx = ctx; // { scene, vw, npcs, character, camera, notify, lockPointer, healPlayer, realEstateManager }
     this.gates = [];
     this.intercoms = [];
     this.elevators = [];
@@ -93,11 +94,35 @@ export class SiteManager {
     this.cctvActive = false;
     this.cctvIdx = 0;
     this.parkingSpots = [];     // Boyacı otobüsü & nakliyeci kamyonu için park noktaları
+    this.occupiedDoors = [];    // Komşu daire kapıları: çalma / kovma / içeri davet & kurabiye
+    this.occupiedApts = [];     // Yaklaşınca doğan aile NPC'leri için daire tanımları
     this.activeIntercom = null;
     this.activeElevatorUI = null;
     this.activeRide = null;
+    this.activeCouch = null;    // Ev ziyareti koltukta oturma durumu
     this.t = 0;
     this._createDOM();
+    if (typeof window !== 'undefined') {
+      this._couchKeyHandler = (e) => {
+        if (this.activeCouch && (e.code === 'Space' || e.key === ' ')) {
+          this.standUpFromCouch();
+        }
+      };
+      window.addEventListener('keydown', this._couchKeyHandler);
+    }
+  }
+
+  standUpFromCouch() {
+    if (!this.activeCouch) return;
+    const { standPos } = this.activeCouch;
+    this.activeCouch = null;
+    const ch = this.ctx.character;
+    if (ch && standPos) {
+      ch.resetPosition(standPos.x, standPos.y + 1.25, standPos.z);
+      ch.isGrounded = true;
+      if (ch.vel) ch.vel.set(0, 0, 0);
+    }
+    this.ctx.notify?.('🚶 Koltuktan kalktın. Ziyaret için teşekkürler!');
   }
 
   _createDOM() {
@@ -398,6 +423,21 @@ export class SiteManager {
       }
     }
 
+    if (this.activeCouch) {
+      return '[E] veya [Space] Koltuktan Kalk';
+    }
+
+    for (const od of this.occupiedDoors) {
+      if (od.door && od.door.locked && !od.door.broken &&
+          Math.abs(playerPos.y - od.y) < 2.2 && Math.hypot(playerPos.x - od.x, playerPos.z - od.z) < 2.5) {
+        return `[E] Kapıyı Çal (Daire ${od.aptNo})`;
+      }
+      if (od.invited && od.couchPos &&
+          Math.abs(playerPos.y - od.y) < 2.4 && Math.hypot(playerPos.x - od.couchPos.x, playerPos.z - od.couchPos.z) < 2.8) {
+        return od.servedCookie ? '[E] Koltuğa Otur' : '[E] Koltuğa Otur & Kurabiye Ye';
+      }
+    }
+
     for (const g of this.gates) {
       if (Math.abs(playerPos.y - 0.5) < 2.5 && Math.hypot(playerPos.x - g.boothX, playerPos.z - g.boothZ) < 3.4) {
         return '[E] Güvenlik Bariyerini Aç';
@@ -409,6 +449,10 @@ export class SiteManager {
 
   tryInteract(playerPos) {
     if (!playerPos || this.activeRide) return false;
+    if (this.activeCouch) {
+      this.standUpFromCouch();
+      return true;
+    }
 
     if (this.cctvBooth && Math.abs(playerPos.y - 0.5) < 2.5 &&
         Math.hypot(playerPos.x - this.cctvBooth.x, playerPos.z - this.cctvBooth.z) < 3.4) {
@@ -460,6 +504,53 @@ export class SiteManager {
         sw.on = !sw.on;
         sw.lights.forEach(l => { l.intensity = sw.on ? 1.85 : 0; });
         sw.shades.forEach(s => { s.material.emissiveIntensity = sw.on ? 0.9 : 0.04; });
+        return true;
+      }
+    }
+
+    for (const od of this.occupiedDoors) {
+      if (od.door && od.door.locked && !od.door.broken &&
+          Math.abs(playerPos.y - od.y) < 2.2 && Math.hypot(playerPos.x - od.x, playerPos.z - od.z) < 2.5) {
+        sound.playKnock?.();
+        if (od.reaction === 'none') {
+          this.ctx.notify?.(`🔇 Daire ${od.aptNo} kapısını çaldın ama içeriden ses gelmedi.`);
+        } else if (od.reaction === 'grumpy') {
+          this._speakNeighbor('Git buradan, kimseyi istemiyorum!');
+          this.ctx.notify?.(`😠 Daire ${od.aptNo}: "Git buradan, rahatsız etme!"`);
+        } else {
+          od.door.locked = false;
+          od.door.vel = 3.2;
+          od.door.angle = Math.max(od.door.angle || 0, 1.35);
+          od.invited = true;
+          this._ensureAptResidentsSpawned(od.aptRec);
+          this._speakNeighbor('Hoş geldiniz! İçeri geçin, koltuğa oturun hemen kurabiye ikram edeyim.');
+          this.ctx.notify?.(`😊 Daire ${od.aptNo}: "Buyurun içeri geçin! Koltuğa oturun, kurabiye getireyim."`);
+        }
+        return true;
+      }
+      if (od.invited && od.couchPos &&
+          Math.abs(playerPos.y - od.y) < 2.4 && Math.hypot(playerPos.x - od.couchPos.x, playerPos.z - od.couchPos.z) < 2.8) {
+        this.activeCouch = {
+          seatPos: { x: od.couchPos.x, y: od.y + 0.35, z: od.couchPos.z },
+          standPos: { x: playerPos.x, y: od.y, z: playerPos.z },
+          doorRec: od
+        };
+        if (!od.servedCookie) {
+          od.servedCookie = true;
+          this.ctx.healPlayer?.(25);
+          this.ctx.realEstateManager?.addInventoryItem?.({
+            id: 'cookie',
+            name: 'Ev Yapımı Kurabiye',
+            icon: '🍪',
+            category: 'food',
+            qty: 1,
+            heal: 25
+          });
+          sound.playHeal?.();
+          this.ctx.notify?.('🍪 Komşun sıcacık ev yapımı kurabiye ikram etti! (+25 Can & Çantana eklendi)');
+        } else {
+          this.ctx.notify?.('🛋️ Rahat koltuğa oturdun. Kalkmak için [E] veya [Space] bas.');
+        }
         return true;
       }
     }
@@ -647,6 +738,89 @@ export class SiteManager {
       ch.mesh.position.set(elev.x, feetTarget, elev.z);
       sound.updateElevatorMusic(dt);
     }
+
+    if (this.activeCouch && this.ctx.character) {
+      const ch = this.ctx.character;
+      const sp = this.activeCouch.seatPos;
+      ch.body.position.set(sp.x, sp.y + 1.0, sp.z);
+      ch.body.velocity.set(0, 0, 0);
+      if (ch.vel) ch.vel.set(0, 0, 0);
+      ch.mesh.position.set(sp.x, sp.y, sp.z);
+    }
+
+    // Dolu daire sakinlerini oyuncu yaklaştığında akıllıca doğur (FPS dostu lazy spawn)
+    if (playerPos && this.ctx.npcs && this.occupiedApts.length) {
+      for (let i = 0; i < this.occupiedApts.length; i++) {
+        const ap = this.occupiedApts[i];
+        if (!ap.spawned) {
+          const d = Math.hypot(playerPos.x - ap.cx, playerPos.z - ap.cz);
+          if (d < 34 && Math.abs(playerPos.y - ap.y) < 6.5) {
+            this._ensureAptResidentsSpawned(ap);
+          }
+        } else if (ap.actors && ap.actors.length) {
+          const d = Math.hypot(playerPos.x - ap.cx, playerPos.z - ap.cz);
+          if (d < 40) {
+            for (const act of ap.actors) {
+              if (act.dead) continue;
+              if (act._role === 'cook') {
+                act.rArm.rotation.x = -0.65 + Math.sin(this.t * 4.5) * 0.16;
+                act.lArm.rotation.x = -0.35;
+              } else if (act._role === 'tv' || act._role === 'eat') {
+                act.lLeg.rotation.x = -Math.PI * 0.44;
+                act.rLeg.rotation.x = -Math.PI * 0.44;
+                act.rArm.rotation.x = act._role === 'eat' ? (-0.4 + Math.sin(this.t * 3.2) * 0.14) : -0.18;
+              } else if (act._role === 'sleep') {
+                act.lArm.rotation.x = 0.05;
+                act.rArm.rotation.x = 0.05;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  _speakNeighbor(text) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'tr-TR';
+      u.rate = 0.96;
+      u.pitch = 1.05;
+      window.speechSynthesis.speak(u);
+    } catch (_) {}
+  }
+
+  _ensureAptResidentsSpawned(ap) {
+    if (!ap || ap.spawned || !this.ctx.npcs || !this.ctx.scene) return;
+    ap.spawned = true;
+    ap.actors = [];
+    for (const r of ap.residents) {
+      const body = this.ctx.npcs._makeBody(!!r.female, r.style || 'casual', {
+        child: !!r.child,
+        shirtColor: r.shirt
+      });
+      body.g.scale.setScalar(r.child ? 1.15 : 1.52);
+      body.g.position.set(r.x, r.y, r.z);
+      body.g.rotation.y = r.yaw || 0;
+      this.ctx.scene.add(body.g);
+      const rec = {
+        ...body,
+        group: body.g,
+        x: r.x,
+        y: r.y,
+        z: r.z,
+        vy: 0,
+        heading: r.yaw || 0,
+        grounded: true,
+        worker: true,
+        sit: r.role === 'tv' || r.role === 'eat',
+        value: r.child ? 35 : 75,
+        _role: r.role
+      };
+      this.ctx.npcs.npcs.push(rec);
+      ap.actors.push(rec);
+    }
   }
 }
 
@@ -677,8 +851,20 @@ export function buildResidentialSite(lm) {
       }
     }
   };
-  addLawnMound(-506, 422, 16, 2);
-  addLawnMound(-535, 560, 15, 2);
+  addLawnMound(-545, 440, 14, 2);
+  addLawnMound(-465, 560, 14, 2);
+
+  // Büyük site blokları (40x38U = 30m x 28.5m; geniş 4+1 daireler, Gizemli Kulübe'den tamamen ayrı)
+  const BLOCK_DEFS = [
+    { x0: -634, z0: 424, x1: -594, z1: 462, side: 'x2', name: 'A BLOK', baseAptNo: 100, toneIdx: 0 },
+    { x0: -634, z0: 472, x1: -594, z1: 510, side: 'x2', name: 'B BLOK', baseAptNo: 200, toneIdx: 1 },
+    { x0: -634, z0: 520, x1: -594, z1: 558, side: 'x2', name: 'C BLOK', baseAptNo: 300, toneIdx: 2 },
+    { x0: -416, z0: 400, x1: -376, z1: 438, side: 'x1', name: 'D BLOK', baseAptNo: 400, toneIdx: 0 },
+    { x0: -416, z0: 516, x1: -376, z1: 554, side: 'x1', name: 'E BLOK', baseAptNo: 500, toneIdx: 1 }
+  ];
+  const insideAnyBlock = (u, z, pad = 4) => BLOCK_DEFS.some(b =>
+    u >= b.x0 - pad && u <= b.x1 + pad && z >= b.z0 - pad && z <= b.z1 + pad
+  );
 
   // ── 1. GRİ SİTE ÇEVRE DUVARLARI & ÜSTÜ DİKENLİ TELLER ──
   const frontGateX = -565, backGateX = -445;
@@ -784,11 +970,11 @@ export function buildResidentialSite(lm) {
   };
   // Ana kapı omurgası + A, B, C, D, E blok girişlerine kesin bağlantı yolları
   diagRoad(frontGateX, Z0 + 4, backGateX, Z1 - 4, 5.8);
-  diagRoad(-565, 440, -592, 440, 4.8); // A Blok
-  diagRoad(-540, 492, -592, 492, 4.8); // B Blok
-  diagRoad(-512, 544, -592, 544, 4.8); // C Blok
-  diagRoad(-535, 422, -438, 422, 4.8); // D Blok
-  diagRoad(-475, 542, -436, 542, 4.8); // E Blok
+  diagRoad(-565, 443, -592, 443, 4.8); // A Blok
+  diagRoad(-540, 491, -592, 491, 4.8); // B Blok
+  diagRoad(-512, 539, -592, 539, 4.8); // C Blok
+  diagRoad(-535, 419, -418, 419, 4.8); // D Blok
+  diagRoad(-475, 535, -418, 535, 4.8); // E Blok
 
   // İki Adet Taş Döşeli Site Otopark Alanı (Park edilmiş arabalar + Boyacı/Nakliye park yeri)
   const addStoneParkingLot = (px0, pz0, px1, pz1, carCols) => {
@@ -812,7 +998,7 @@ export function buildResidentialSite(lm) {
   addStoneParkingLot(-548, 562, -482, 584, [0x16a34a, 0xf59e0b, 0x3b82f6, 0x94a3b8]);
 
   // ── 4. SİTE YÜRÜYÜŞ PARKI & BOL AĞAÇLI YEŞİL ALAN (Bisiklet/scooter çocuklar kaldırıldı!) ──
-  const pkX0 = -476, pkZ0 = 450, pkX1 = -384, pkZ1 = 514;
+  const pkX0 = -500, pkZ0 = 446, pkX1 = -422, pkZ1 = 506;
   const pkCX = ((pkX0 + pkX1) / 2) * U, pkCZ = ((pkZ0 + pkZ1) / 2) * U;
   const walkPath = new THREE.Mesh(new THREE.RingGeometry(10.5, 13.8, 32), new THREE.MeshLambertMaterial({ color: 0xd6d3d1, side: THREE.DoubleSide }));
   walkPath.rotation.x = -Math.PI / 2;
@@ -828,7 +1014,7 @@ export function buildResidentialSite(lm) {
     const a = (i / 12) * Math.PI * 2;
     const tx = Math.round((pkX0 + pkX1) / 2 + Math.cos(a) * 24);
     const tz = Math.round((pkZ0 + pkZ1) / 2 + Math.sin(a) * 20);
-    lm.tree(tx, tz, 6 + (i % 3));
+    if (!insideAnyBlock(tx, tz, 4)) lm.tree(tx, tz, 6 + (i % 3));
     if (i % 3 === 0) {
       const bm = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, 0.6), new THREE.MeshLambertMaterial({ color: 0x78350f }));
       bm.position.set(pkCX + Math.cos(a + 0.25) * 9.0, 0.75, pkCZ + Math.sin(a + 0.25) * 9.0);
@@ -836,23 +1022,26 @@ export function buildResidentialSite(lm) {
       vw.scene.add(bm); vw.decor.push(bm);
     }
   }
-  // Site geneline ekstra 26+ yoğun ağaç korusu (binalar ve yollardan uzak noktalarda)
+  // Site geneline ekstra yoğun ağaç korusu (binalar ve yollardan uzak noktalarda)
   const extraTrees = [
     [-582, 412], [-582, 466], [-582, 518], [-582, 574], [-462, 408], [-462, 444],
-    [-462, 536], [-392, 455], [-392, 505], [-380, 412], [-380, 568], [-556, 468],
+    [-462, 536], [-392, 455], [-392, 505], [-380, 475], [-380, 568], [-556, 468],
     [-556, 518], [-518, 462], [-518, 520], [-494, 488], [-432, 465], [-432, 505],
-    [-610, 405], [-610, 580], [-396, 578], [-566, 578], [-424, 578], [-502, 446]
+    [-580, 405], [-610, 580], [-396, 578], [-566, 578], [-424, 578], [-502, 446]
   ];
-  extraTrees.forEach(([tx, tz], ti) => lm.tree(tx, tz, 6 + (ti % 3)));
+  extraTrees.forEach(([tx, tz], ti) => {
+    if (!insideAnyBlock(tx, tz, 4)) lm.tree(tx, tz, 6 + (ti % 3));
+  });
 
   // ── GECELERİ OTOMATİK YANAN & VURULUNCA KIRILAN SİTE SOKAK LAMBALARI ──
   const poleMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
   const lampSpots = [
     [-560, 406], [-552, 434], [-542, 464], [-530, 496], [-518, 526], [-502, 558],
-    [-584, 438], [-584, 490], [-584, 542], [-448, 422], [-446, 542],
-    [-504, 408], [-515, 574], [-456, 468], [-415, 482], [-456, 506]
+    [-584, 443], [-584, 491], [-584, 539], [-448, 419], [-446, 535],
+    [-504, 408], [-515, 574], [-456, 468], [-424, 482], [-456, 506]
   ];
   for (const [lu, lz] of lampSpots) {
+    if (insideAnyBlock(lu, lz, 2)) continue;
     const lx = lu * U, lzw = lz * U;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 4.2, 6), poleMat);
     pole.position.set(lx, 2.6, lzw);
@@ -933,7 +1122,48 @@ export function buildResidentialSite(lm) {
     lm.tree(mx0 - 3, mz0 + 2, 7); lm.tree(mx1 + 3, mz0 + 3, 7); lm.tree(mx0 - 2, mz1 + 3, 6);
   }
 
-  // ── 6. 5 ADET 14 KATLI GRİ 4+1 SİTE BİNASI (Tam Hizalı Kapılar, Köşe Asansör, Bağlantılı Odalar & Satılık Boş Daireler) ──
+  // Dolu daire eşyaları için paylaşımlı GPU geometrileri & materyalleri (0 fazladan buffer şişmesi!)
+  const fGeo = {
+    sofaBase: new THREE.BoxGeometry(2.6, 0.42, 1.05),
+    sofaSide: new THREE.BoxGeometry(1.05, 0.42, 1.8),
+    sofaBack: new THREE.BoxGeometry(2.6, 0.55, 0.2),
+    table: new THREE.BoxGeometry(1.3, 0.42, 0.72),
+    tvCab: new THREE.BoxGeometry(2.0, 0.52, 0.46),
+    tvBody: new THREE.BoxGeometry(1.65, 0.96, 0.08),
+    tvScr: new THREE.PlaneGeometry(1.52, 0.84),
+    remote: new THREE.BoxGeometry(0.18, 0.04, 0.07),
+    rug1: new THREE.BoxGeometry(3.8, 0.03, 2.7),
+    lampPole: new THREE.CylinderGeometry(0.05, 0.14, 1.9, 8),
+    lampShade: new THREE.CylinderGeometry(0.32, 0.36, 0.34, 14),
+    swBox: new THREE.BoxGeometry(0.18, 0.24, 0.08),
+    bookshelf: new THREE.BoxGeometry(1.5, 2.05, 0.42),
+    counter: new THREE.BoxGeometry(2.8, 0.92, 0.68),
+    stoveTop: new THREE.BoxGeometry(0.85, 0.08, 0.64),
+    dinTable: new THREE.BoxGeometry(1.85, 0.76, 1.05),
+    chair: new THREE.BoxGeometry(0.46, 0.48, 0.46),
+    plate: new THREE.CylinderGeometry(0.15, 0.12, 0.03, 10),
+    wardrobe: new THREE.BoxGeometry(1.8, 2.25, 0.62),
+    nightstand: new THREE.BoxGeometry(0.55, 0.52, 0.45)
+  };
+  const fMat = {
+    sofaA: new THREE.MeshLambertMaterial({ color: 0x334155 }),
+    sofaB: new THREE.MeshLambertMaterial({ color: 0x475569 }),
+    woodDark: new THREE.MeshLambertMaterial({ color: 0x5c3a21 }),
+    woodLight: new THREE.MeshLambertMaterial({ color: 0x9a6b3f }),
+    whiteCab: new THREE.MeshLambertMaterial({ color: 0xf1f5f9 }),
+    granite: new THREE.MeshLambertMaterial({ color: 0x1e293b }),
+    tvFrame: new THREE.MeshLambertMaterial({ color: 0x09090b }),
+    tvScreen: new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+    tvScreen2: new THREE.MeshBasicMaterial({ color: 0xf59e0b }),
+    rugWarm: new THREE.MeshLambertMaterial({ color: 0x7c2d12 }),
+    rugCool: new THREE.MeshLambertMaterial({ color: 0x1e3a8a }),
+    pole: new THREE.MeshLambertMaterial({ color: 0x334155 }),
+    sw: new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
+    plate: new THREE.MeshLambertMaterial({ color: 0xf8fafc }),
+    remote: new THREE.MeshLambertMaterial({ color: 0x18181b })
+  };
+
+  // ── 6. 5 ADET 14 KATLI GENİŞ 4+1 SİTE BİNASI (Tam Hizalı Kapılar, Deliksiz Duvarlar, Eşyalı & Aileli Daireler) ──
   const tileTex = makePolishedTileTexture();
   const buildTowerBlock = (bCfg) => {
     const { x0, z0, x1, z1, side, name, baseAptNo } = bCfg;
@@ -970,9 +1200,13 @@ export function buildResidentialSite(lm) {
     });
 
     const uMid = Math.floor(W / 2);
-    // Köşe asansörü konumu: ön sağ koridor köşesi (koridor ortasında DEĞİL!)
-    const elevU = uMid + 4;
+    // Köşe asansörü konumu: [uMid-5 .. uMid+5] koridoru içinde, hiçbir daire duvarını kesmez!
+    const elevU = uMid + 2;
     const elevD = 10;
+    const inVecX = wx(0, 1) - wx(0, 0), inVecZ = wz(0, 1) - wz(0, 0);
+    const inYaw = Math.atan2(inVecX, inVecZ);
+    const uVecX = wx(1, 0) - wx(0, 0), uVecZ = wz(1, 0) - wz(0, 0);
+    const uYaw = Math.atan2(uVecX, uVecZ);
 
     const fWallCols = [PALETTE.CONCRETE, PALETTE.WARM_GRAY, PALETTE.SLATE];
     const mainWall = fWallCols[bCfg.toneIdx % fWallCols.length];
@@ -987,7 +1221,7 @@ export function buildResidentialSite(lm) {
       put(W - 1, W - 1, 1, D - 2, fy + 1, fy + 7, isGround ? PALETTE.SLATE : mainWall);
 
       for (let wu = 4; wu < W - 4; wu += 7) {
-        if (Math.abs(wu - uMid) <= 4) continue;
+        if (Math.abs(wu - uMid) <= 7) continue;
         clr(wu, wu + 3, 0, 0, fy + 2, fy + 6);
         put(wu, wu + 3, 0, 0, fy + 2, fy + 6, PALETTE.GLASS);
         clr(wu, wu + 3, D - 1, D - 1, fy + 2, fy + 6);
@@ -1035,16 +1269,16 @@ export function buildResidentialSite(lm) {
         { sideSgn:  1, front: true,  num: baseAptNo + k * 4 + 3 },
         { sideSgn:  1, front: false, num: baseAptNo + k * 4 + 4 }
       ];
-      put(uMid - 6, uMid - 6, 6, D - 2, fy + 1, fy + 7, PALETTE.WHITE);
-      put(uMid + 6, uMid + 6, 6, D - 2, fy + 1, fy + 7, PALETTE.WHITE);
+      // Koridor duvarları d=1'den başlar -> ön dairelerde DELİK DUVAR sorununu %100 kapatır!
+      put(uMid - 5, uMid - 5, 1, D - 2, fy + 1, fy + 7, PALETTE.WHITE);
+      put(uMid + 5, uMid + 5, 1, D - 2, fy + 1, fy + 7, PALETTE.WHITE);
       const dSplit = Math.floor(D / 2);
-      put(1, uMid - 7, dSplit, dSplit, fy + 1, fy + 7, PALETTE.WHITE);
-      put(uMid + 7, W - 2, dSplit, dSplit, fy + 1, fy + 7, PALETTE.WHITE);
+      put(1, uMid - 6, dSplit, dSplit, fy + 1, fy + 7, PALETTE.WHITE);
+      put(uMid + 6, W - 2, dSplit, dSplit, fy + 1, fy + 7, PALETTE.WHITE);
 
       for (const ap of aptSpecs) {
-        const wallU = ap.sideSgn < 0 ? uMid - 6 : uMid + 6;
+        const wallU = ap.sideSgn < 0 ? uMid - 5 : uMid + 5;
         const doorD = ap.front ? Math.floor(dSplit * 0.5) - 2 : dSplit + Math.floor((D - dSplit) * 0.5) - 2;
-        // 3 voxel açıklık (doorD .. doorD+2 = 1.50m) -> menteşe tam duvar boşluğunun kenarında!
         clr(wallU, wallU, doorD, doorD + 2, fy + 1, fy + 5);
 
         const pA = mapUV(wallU, doorD);
@@ -1062,7 +1296,7 @@ export function buildResidentialSite(lm) {
           number: ap.num, locked: true
         });
 
-        const roomCenterU = ap.sideSgn < 0 ? Math.floor((uMid - 6) / 2) : Math.floor((uMid + 6 + W - 1) / 2);
+        const roomCenterU = ap.sideSgn < 0 ? Math.floor((uMid - 5) / 2) : Math.floor((uMid + 5 + W - 1) / 2);
         const roomCenterD = ap.front ? Math.floor(dSplit * 0.52) : (dSplit + Math.floor((D - dSplit) * 0.48));
         const rx = wx(roomCenterU, roomCenterD), rz = wz(roomCenterU, roomCenterD);
 
@@ -1083,36 +1317,33 @@ export function buildResidentialSite(lm) {
           vw.scene.add(bSlab, rail); vw.decor.push(bSlab, rail);
         }
 
-        // Bağlantılı 4+1 Odalar (Kat 1, 2, 4 & en üst kat): Salon, Mutfak, Yatak Odası, Çocuk Odası, Çalışma Odası, Banyo
+        // Bağlantılı Geniş 4+1 Odalar (Kat 1, 2, 4 & en üst kat): Salon, Mutfak, Ebeveyn Yatak Odası, Çocuk Odası, Kompakt Banyo
         const isBuyableShell = (k === 1 || k === 4) && ap.num % 2 === 1;
         if (k <= 2 || k === 4 || k === NUM_FLOORS - 1) {
-          const uMin = ap.sideSgn < 0 ? 1 : uMid + 7;
-          const uMax = ap.sideSgn < 0 ? uMid - 7 : W - 2;
+          const uMin = ap.sideSgn < 0 ? 1 : uMid + 6;
+          const uMax = ap.sideSgn < 0 ? uMid - 6 : W - 2;
           const dMin = ap.front ? 1 : dSplit + 1;
           const dMax = ap.front ? dSplit - 1 : D - 2;
           const uHalf = Math.floor((uMin + uMax) / 2);
           const dHalf = Math.floor((dMin + dMax) / 2);
 
-          // İç oda bölme duvarları & kapı açıklıkları (boyanmamış ham beton veya boyanabilir!)
           const partMat = isBuyableShell ? PALETTE.CONCRETE : PALETTE.WHITE;
           put(uHalf, uHalf, dMin, dMax, fy + 1, fy + 7, partMat);
           put(uMin, uMax, dHalf, dHalf, fy + 1, fy + 7, partMat);
-          // İç oda geçiş kapıları
-          clr(uHalf, uHalf, dMin + 2, dMin + 4, fy + 1, fy + 5);
-          clr(uHalf, uHalf, dMax - 4, dMax - 2, fy + 1, fy + 5);
-          clr(uMin + 2, uMin + 4, dHalf, dHalf, fy + 1, fy + 5);
-          clr(uMax - 4, uMax - 2, dHalf, dHalf, fy + 1, fy + 5);
+          clr(uHalf, uHalf, dMin + 3, dMin + 5, fy + 1, fy + 5);
+          clr(uHalf, uHalf, dMax - 5, dMax - 3, fy + 1, fy + 5);
+          clr(uMin + 3, uMin + 5, dHalf, dHalf, fy + 1, fy + 5);
+          clr(uMax - 5, uMax - 3, dHalf, dHalf, fy + 1, fy + 5);
 
-          // Kapalı Banyo / Tuvalet kabini
+          // Kompakt Banyo / Tuvalet kabini (arka dış köşe, oda boyutlarını küçültmez)
           const bathU0 = ap.sideSgn < 0 ? uMin : uMax - 5, bathU1 = ap.sideSgn < 0 ? uMin + 5 : uMax;
-          const bathD0 = ap.front ? dMin : dMax - 5, bathD1 = ap.front ? dMin + 5 : dMax;
+          const bathD0 = ap.front ? dMax - 5 : dMin, bathD1 = ap.front ? dMax : dMin + 5;
           put(bathU0, bathU1, bathD0, bathD1, fy + 1, fy + 6, partMat);
           clr(bathU0 + 1, bathU1 - 1, bathD0 + 1, bathD1 - 1, fy + 1, fy + 5);
           const bDoorWall = ap.sideSgn < 0 ? bathU1 : bathU0;
-          clr(bDoorWall, bDoorWall, bathD0 + 2, bathD0 + 3, fy + 1, fy + 5);
+          clr(bDoorWall, bDoorWall, bathD0 + 1, bathD0 + 2, fy + 1, fy + 5);
 
           if (isBuyableShell) {
-            // SATILIK BOŞ DAİRE: İçinde HİÇBİR EŞYA ve KİMSE YOK! Boyasız ham beton oda kutusu olarak Tapu Dairesine kaydolur!
             const p0 = mapUV(uMin, dMin), p1 = mapUV(uMax, dMax);
             const rMinX = Math.min(p0[0], p1[0]) * 0.5, rMaxX = Math.max(p0[0], p1[0]) * 0.5;
             const rMinZ = Math.min(p0[1], p1[1]) * 0.5, rMaxZ = Math.max(p0[1], p1[1]) * 0.5;
@@ -1122,8 +1353,8 @@ export function buildResidentialSite(lm) {
               block: name,
               floor: k,
               aptNo: ap.num,
-              roomsLabel: '4+1 (Salon, Mutfak, Ebeveyn, Çocuk, Çalışma, Banyo)',
-              price: 38000 + k * 4500,
+              roomsLabel: '4+1 Geniş (Salon, Mutfak, Ebeveyn, Çocuk, Banyo)',
+              price: 42000 + k * 4500,
               door: aptDoor,
               bounds: { minX: rMinX, maxX: rMaxX, minY: baseY, maxY: baseY + 3.8, minZ: rMinZ, maxZ: rMaxZ },
               spawnEntry: { x: hingeX + (ap.sideSgn < 0 ? -1.4 : 1.4), y: baseY + 0.1, z: hingeZ },
@@ -1138,23 +1369,113 @@ export function buildResidentialSite(lm) {
               inspected: false
             });
           } else {
-            // Normal dolu komşu daireleri
-            const rug = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.03, 2.4), new THREE.MeshLambertMaterial({ color: ap.front ? 0x7c2d12 : 0x1e3a8a }));
-            rug.position.set(rx, baseY + 0.02, rz);
-            const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.14, 1.9, 8), new THREE.MeshLambertMaterial({ color: 0x334155 }));
-            lampPole.position.set(rx - 1.2, baseY + 0.95, rz + 1.2);
-            const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.34, 14), new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde047, emissiveIntensity: 0.9 }));
-            lampShade.position.set(rx - 1.2, baseY + 1.95, rz + 1.2);
+            // Normal dolu komşu daireleri: Salon + Mutfak + Yatak Odası + Aile NPC'leri + Kapı Çalma!
+            const uCor = ap.sideSgn < 0 ? Math.round((uHalf + uMax) * 0.5) : Math.round((uMin + uHalf) * 0.5);
+            const uOut = ap.sideSgn < 0 ? Math.round((uMin + uHalf) * 0.5) : Math.round((uHalf + uMax) * 0.5);
+            const dFrontQ = ap.front ? Math.round((dMin + dHalf) * 0.5) : Math.round((dHalf + dMax) * 0.5);
+            const dBackQ = ap.front ? Math.round((dHalf + dMax) * 0.5) : Math.round((dMin + dHalf) * 0.5);
+
+            const salX = wx(uCor, dFrontQ), salZ = wz(uCor, dFrontQ);
+            const mutX = wx(uOut, dFrontQ), mutZ = wz(uOut, dFrontQ);
+            const bedX = wx(uCor, dBackQ), bedZ = wz(uCor, dBackQ);
+
+            const aptGrp = new THREE.Group();
+            aptGrp.position.set(rx, baseY, rz);
+            const addLocal = (mesh, wx0, wyRel, wz0, rotY = 0) => {
+              mesh.position.set(wx0 - rx, wyRel, wz0 - rz);
+              if (rotY) mesh.rotation.y = rotY;
+              aptGrp.add(mesh);
+              return mesh;
+            };
+
+            // Salon: Halı + L Koltuk + Sehpa + TV Ünitesi & Kumanda + Lambader + (yarı dairede kitaplık)
+            const sofaFaceYaw = inYaw + (ap.front ? Math.PI : 0);
+            const sofaPosU = uCor, sofaPosD = dFrontQ + (ap.front ? 1.5 : -1.5);
+            const tvPosD = dFrontQ + (ap.front ? -3.0 : 3.0);
+            const sofaWX = wx(sofaPosU, sofaPosD), sofaWZ = wz(sofaPosU, sofaPosD);
+            const tvWX = wx(uCor, tvPosD), tvWZ = wz(uCor, tvPosD);
+            const midSalX = (sofaWX + tvWX) * 0.5, midSalZ = (sofaWZ + tvWZ) * 0.5;
+
+            addLocal(new THREE.Mesh(fGeo.rug1, ap.front ? fMat.rugWarm : fMat.rugCool), midSalX, 0.02, midSalZ, sofaFaceYaw);
+            const sofaMat = ap.num % 2 === 0 ? fMat.sofaA : fMat.sofaB;
+            addLocal(new THREE.Mesh(fGeo.sofaBase, sofaMat), sofaWX, 0.21, sofaWZ, sofaFaceYaw);
+            addLocal(new THREE.Mesh(fGeo.sofaBack, sofaMat), sofaWX - Math.sin(sofaFaceYaw) * 0.44, 0.52, sofaWZ - Math.cos(sofaFaceYaw) * 0.44, sofaFaceYaw);
+            addLocal(new THREE.Mesh(fGeo.table, fMat.woodDark), midSalX, 0.21, midSalZ, sofaFaceYaw);
+            addLocal(new THREE.Mesh(fGeo.remote, fMat.remote), midSalX + 0.25, 0.44, midSalZ, sofaFaceYaw + 0.3);
+            addLocal(new THREE.Mesh(fGeo.tvCab, fMat.woodLight), tvWX, 0.26, tvWZ, sofaFaceYaw + Math.PI);
+            addLocal(new THREE.Mesh(fGeo.tvBody, fMat.tvFrame), tvWX, 1.02, tvWZ, sofaFaceYaw + Math.PI);
+            const scr = new THREE.Mesh(fGeo.tvScr, (ap.num % 3 === 0) ? fMat.tvScreen2 : fMat.tvScreen);
+            addLocal(scr, tvWX - Math.sin(sofaFaceYaw) * 0.05, 1.02, tvWZ - Math.cos(sofaFaceYaw) * 0.05, sofaFaceYaw + Math.PI);
+
+            const lampWX = wx(uCor - ap.sideSgn * 2, dFrontQ + 2), lampWZ = wz(uCor - ap.sideSgn * 2, dFrontQ + 2);
+            addLocal(new THREE.Mesh(fGeo.lampPole, fMat.pole), lampWX, 0.95, lampWZ);
+            const lampShade = addLocal(new THREE.Mesh(fGeo.lampShade, new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde047, emissiveIntensity: 0.9 })), lampWX, 1.95, lampWZ);
             const roomLight = new THREE.PointLight(0xfef08a, 1.85, 13);
-            roomLight.position.set(rx - 1.2, baseY + 2.1, rz + 1.2);
-            vw.scene.add(rug, lampPole, lampShade, roomLight);
-            vw.decor.push(rug, lampPole, lampShade, roomLight);
+            addLocal(roomLight, lampWX, 2.1, lampWZ);
+
+            if ((ap.num + k) % 2 === 0) {
+              const bkX = wx(uCor + ap.sideSgn * 3, dFrontQ), bkZ = wz(uCor + ap.sideSgn * 3, dFrontQ);
+              addLocal(new THREE.Mesh(fGeo.bookshelf, fMat.woodDark), bkX, 1.02, bkZ, uYaw);
+            }
+
+            // Mutfak: Buzdolabı + Tezgah + Ocak/Fırın + Yemek Masası & Tabaklar
+            const fridge = createMiniFridgeMesh();
+            fridge.scale.setScalar(1.35);
+            addLocal(fridge, wx(uOut + ap.sideSgn * 2, dFrontQ - (ap.front ? 2 : -2)), 0.01, wz(uOut + ap.sideSgn * 2, dFrontQ - (ap.front ? 2 : -2)), inYaw);
+            const cntX = wx(uOut - ap.sideSgn * 1.5, dFrontQ - (ap.front ? 2.5 : -2.5));
+            const cntZ = wz(uOut - ap.sideSgn * 1.5, dFrontQ - (ap.front ? 2.5 : -2.5));
+            addLocal(new THREE.Mesh(fGeo.counter, fMat.whiteCab), cntX, 0.46, cntZ, sofaFaceYaw);
+            addLocal(new THREE.Mesh(fGeo.stoveTop, fMat.granite), cntX, 0.96, cntZ, sofaFaceYaw);
+            const dinX = mutX, dinZ = mutZ + (ap.front ? 0.5 : -0.5);
+            addLocal(new THREE.Mesh(fGeo.dinTable, fMat.woodLight), dinX, 0.38, dinZ, sofaFaceYaw);
+            addLocal(new THREE.Mesh(fGeo.chair, fMat.woodDark), dinX - 0.5, 0.24, dinZ - 0.72, sofaFaceYaw);
+            addLocal(new THREE.Mesh(fGeo.chair, fMat.woodDark), dinX + 0.5, 0.24, dinZ + 0.72, sofaFaceYaw);
+            addLocal(new THREE.Mesh(fGeo.plate, fMat.plate), dinX - 0.4, 0.78, dinZ - 0.2);
+            addLocal(new THREE.Mesh(fGeo.plate, fMat.plate), dinX + 0.4, 0.78, dinZ + 0.2);
+
+            // Yatak Odası: Lüks Yatak + Komodin + Gardırop + Tablo
+            const bed = createLuxuryBedMesh((ap.num % 2 === 0) ? 0x1e3a8a : 0x7c2d12, 0x18181b);
+            addLocal(bed, bedX, 0.01, bedZ, sofaFaceYaw);
+            addLocal(new THREE.Mesh(fGeo.nightstand, fMat.woodDark), bedX + 1.45, 0.26, bedZ, sofaFaceYaw);
+            addLocal(new THREE.Mesh(fGeo.wardrobe, fMat.whiteCab), wx(uCor - ap.sideSgn * 2.8, dBackQ), 1.12, wz(uCor - ap.sideSgn * 2.8, dBackQ), uYaw);
+            addLocal(createArtPaintingMesh(ap.num % 5, 1.8, 1.15), bedX, 1.55, bedZ - Math.cos(sofaFaceYaw) * 1.4, sofaFaceYaw);
+
+            vw.scene.add(aptGrp);
+            vw.decor.push(aptGrp);
 
             const swX = wx(wallU - ap.sideSgn * 2, doorD + 3), swZ = wz(wallU - ap.sideSgn * 2, doorD + 3);
-            const swBox = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.08), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+            const swBox = new THREE.Mesh(fGeo.swBox, fMat.sw);
             swBox.position.set(swX, baseY + 1.25, swZ);
             vw.scene.add(swBox); vw.decor.push(swBox);
             mgr.lightSwitches.push({ x: swX, y: baseY, z: swZ, on: true, lights: [roomLight], shades: [lampShade] });
+
+            // Aile NPC tanımı (oyuncu yaklaşınca veya kapı açılınca doğar)
+            const hasChild = (k + ap.num) % 2 === 0;
+            const residents = [
+              { role: 'tv', x: sofaWX, y: baseY + 0.22, z: sofaWZ, yaw: sofaFaceYaw, style: 'casual', female: false, shirt: 0x2563eb },
+              { role: 'cook', x: cntX + Math.sin(sofaFaceYaw) * 0.9, y: baseY + 0.04, z: cntZ + Math.cos(sofaFaceYaw) * 0.9, yaw: sofaFaceYaw + Math.PI, style: 'casual', female: true, shirt: 0xdb2777 }
+            ];
+            if (hasChild) {
+              residents.push({ role: 'eat', x: dinX + 0.5, y: baseY + 0.22, z: dinZ + 0.72, yaw: 0, style: 'casual', child: true, shirt: 0xf59e0b });
+            }
+            const aptRec = { cx: rx, y: baseY, cz: rz, spawned: false, actors: [], residents };
+            mgr.occupiedApts.push(aptRec);
+
+            // Kapı çalma tepkisi: %40 güler yüzlü içeri davet + kurabiye, %30 huysuz, %30 açmaz
+            const rMod = (ap.num + k) % 10;
+            const reaction = rMod < 4 ? 'friendly' : (rMod < 7 ? 'grumpy' : 'none');
+            mgr.occupiedDoors.push({
+              aptNo: ap.num,
+              door: aptDoor,
+              x: hingeX + ax * 0.75,
+              y: baseY,
+              z: hingeZ + az * 0.75,
+              reaction,
+              invited: false,
+              servedCookie: false,
+              couchPos: { x: sofaWX, y: baseY, z: sofaWZ },
+              aptRec
+            });
           }
         }
       }
@@ -1173,7 +1494,7 @@ export function buildResidentialSite(lm) {
     put(uMid + 3, uMid + 4, 0, 0, 3, 9, PALETTE.GLASS);
     put(uMid - 4, uMid + 4, 0, 0, 9, 9, PALETTE.SLATE);
     put(uMid - 4, uMid + 4, 0, 5, 2, 2, PALETTE.CONCRETE);
-    put(uMid - 4, uMid + 4, 5, 5, 3, 9, PALETTE.WHITE);
+    put(uMid - 5, uMid + 5, 5, 5, 3, 9, PALETTE.WHITE);
     clr(uMid - 2, uMid + 2, 5, 5, 3, 8);
     for (const df of [1.5, 3.5]) {
       vw.propSpawns.push({ kind: 'plant', x: wx(uMid - 3.2, df), y: 1.5, z: wz(uMid - 3.2, df) });
@@ -1275,15 +1596,8 @@ export function buildResidentialSite(lm) {
     vw.workers.push({ x: wx(uMid - 4, -8), y: 0.5, z: wz(uMid - 4, -8), yaw: 1.2, pose: 'stand', style: 'casual', female: true });
   };
 
-  // A, B, C bloklar yan yana aynı cephede hizalı; D, E karşısında!
-  const BLOCKS = [
-    { x0: -626, z0: 424, x1: -594, z1: 456, side: 'x2', name: 'A BLOK', baseAptNo: 100, toneIdx: 0 },
-    { x0: -626, z0: 476, x1: -594, z1: 508, side: 'x2', name: 'B BLOK', baseAptNo: 200, toneIdx: 1 },
-    { x0: -626, z0: 528, x1: -594, z1: 560, side: 'x2', name: 'C BLOK', baseAptNo: 300, toneIdx: 2 },
-    { x0: -436, z0: 406, x1: -404, z1: 438, side: 'x1', name: 'D BLOK', baseAptNo: 400, toneIdx: 0 },
-    { x0: -434, z0: 526, x1: -402, z1: 558, side: 'x1', name: 'E BLOK', baseAptNo: 500, toneIdx: 1 }
-  ];
-  for (const blk of BLOCKS) buildTowerBlock(blk);
+  // A, B, C bloklar batıda; D, E karşısında (tüm bloklar 40x38U genişletilmiş plan)
+  for (const blk of BLOCK_DEFS) buildTowerBlock(blk);
 
   // Dış site güvenlik kameraları (toplam 8 kamera: girişler, park, otoparklar, yollar)
   addCCTV('Ön Giriş Bariyeri & Kasis', frontGateX * U + 4, 4.8, Z0 * U + 6, frontGateX * U - 2, 1.0, Z0 * U - 4);

@@ -367,7 +367,7 @@ export class CarManager {
     if (z.state !== 'shattered') {
       z.hp -= amt;
       if (name === 'front') {
-        if (z.hp <= z.max * 0.65 && !car._lightsBroken) {
+        if (z.hp <= z.max * 0.45 && !car._lightsBroken) {
           car._lightsBroken = true;
           if (ud.frontHeadlights) {
             for (const hl of ud.frontHeadlights) {
@@ -376,19 +376,22 @@ export class CarManager {
           }
           if (this.ps.createSpark) this.ps.createSpark(car.pos.clone().addScaledVector(car.fwd, car.T.len * 0.48).setY(car.pos.y + 0.7));
         }
-        if (z.hp <= z.max * 0.65 && car.hoodState === 0 && ud.hoodPivot) {
+        // Yalnızca yüksek hızda veya ağır darbede kaput açılır ve motor bölmesi ortaya çıkar
+        if ((amt >= 7.5 || z.hp <= z.max * 0.38) && car.hoodState === 0 && ud.hoodPivot) {
           car.hoodState = 1;
-          ud.hoodPivot.rotation.z = 0.24;
-          ud.hoodPivot.position.x -= 0.14;
+          ud.hoodPivot.rotation.z = 0.54;
+          ud.hoodPivot.position.x -= 0.08;
           if (ud.hoodCrumple) ud.hoodCrumple.visible = true;
+          if (ud.engineBay) ud.engineBay.visible = true;
         }
-        if ((z.hp <= 0 || amt >= 9) && !car.engineBroken) {
+        if ((z.hp <= 0 || amt >= 15) && !car.engineBroken) {
           car.engineBroken = true;
+          if (ud.engineBay) ud.engineBay.visible = true;
           if (car.hoodState < 2 && ud.hoodOuter && ud.hoodOuter.visible) {
             car.hoodState = 2;
             ud.hoodOuter.visible = false;
             ud.hoodDetached = true;
-            if (ud.hoodCrumple) { ud.hoodCrumple.visible = true; ud.hoodPivot.rotation.z = 0.36; }
+            if (ud.hoodCrumple) ud.hoodCrumple.visible = false;
             this._pieces(ud.hoodOuter, car, ud.hoodOuter.material?.color?.getHex?.() || 0x111827, 0.45);
           }
         }
@@ -870,7 +873,11 @@ export class CarManager {
           const sideSign = bp.useRight ? 1 : -1;
           const px = car.pos.x + right[0] * (car.T.wid * 0.5 + 0.65) * sideSign;
           const pz = car.pos.z + right[1] * (car.T.wid * 0.5 + 0.65) * sideSign;
-          this.vw.npcs.spawnBankVisitor({ x: px, y: car.pos.y, z: pz }, { x: bp.curb.entryX, z: bp.curb.entryZ });
+          this.vw.npcs.spawnBankVisitor(
+            { x: px, y: car.pos.y, z: pz },
+            { x: bp.curb.entryX, z: bp.curb.entryZ },
+            bp.curb.interiorX != null ? { x: bp.curb.interiorX, z: bp.curb.interiorZ } : null
+          );
         }
       }
     } else if (bp.phase === 'exit_npc') {
@@ -1137,10 +1144,10 @@ export class CarManager {
         if (stats.hitIron || nv < plowMin * 0.5) car.speed = -car.speed * 0.2;
         else { car.speed = Math.sign(car.speed) * nv; advance = true; }
       } else {
-        if (impact >= 4.5) {
-          this._hurt(car, new THREE.Vector3(px, car.pos.y + 0.5, pz), impact * 0.48, false);
-          if (dir > 0 && impact >= 16) car.engineBroken = true;
-          if (this.onCrash && impact >= 6) this.onCrash(impact * 0.5);
+        if (impact >= 7.0) {
+          this._hurt(car, new THREE.Vector3(px, car.pos.y + 0.5, pz), impact * 0.34, false);
+          if (dir > 0 && impact >= 26) car.engineBroken = true;
+          if (this.onCrash && impact >= 8) this.onCrash(impact * 0.5);
           if (this.ps.createSpark) this.ps.createSpark(new THREE.Vector3(px, car.pos.y + 0.6, pz));
         }
         car.speed = -car.speed * 0.25;                    // yavaş çarpma: duvarı kırmaz, geri sekir

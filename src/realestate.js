@@ -81,6 +81,7 @@ export class RealEstateManager {
   constructor(ctx) {
     this.ctx = ctx; // { scene, camera, renderer, voxelWorld, character, handWeapons, weaponSystem, selectWeapon, takeawayManager, getMoney, spendMoney, notify, lockPointer, getOwnedFurniture, openHomeDesign }
     this.deeds = [];            // Sahip olunan tapular & anahtarlar [{ prop, acquiredAt }]
+    this.generalItems = [];     // Evrensel çanta (pasaport, valiz, yemek takımı, kurabiye, simit vb.)
     this.pendingPickup = null;  // Memurun tezgaha koyduğu tapu + anahtar { office, prop, group }
     this.achievements = new Set();
     this._photoCache = new Map();
@@ -92,9 +93,78 @@ export class RealEstateManager {
     this.cinematic = null;      // Evin kapısını ilk kez açınca oynayan 1. şahıs sinematiği
     this._clerkSeq = null;      // Memurun arkadan tapu + anahtar getirme animasyonu
     this.invOpen = false;
-    this.invTab = 'takeaway';   // 'takeaway' | 'weapons' | 'deeds' | 'furniture' | 'ach'
+    this.invTab = 'bag';        // 'bag' | 'takeaway' | 'weapons' | 'deeds' | 'furniture' | 'forex' | 'ach'
 
     this._createDOM();
+  }
+
+  addInventoryItem(item) {
+    if (!item || !item.id) return;
+    const qty = Math.max(1, item.qty || 1);
+    const existing = this.generalItems.find(it => it.id === item.id);
+    if (existing) {
+      existing.qty += qty;
+    } else {
+      this.generalItems.push({
+        id: item.id,
+        name: item.name || item.id,
+        icon: item.icon || '📦',
+        category: item.category || 'item',
+        color: item.color || null,
+        pattern: item.pattern || null,
+        heal: item.heal || 0,
+        propKind: item.propKind || null,
+        desc: item.desc || '',
+        qty
+      });
+    }
+    if (this.invOpen) this._renderInventory();
+  }
+
+  hasInventoryItem(id) {
+    return this.generalItems.some(it => it.id === id && it.qty > 0);
+  }
+
+  removeInventoryItem(id, qty = 1) {
+    const idx = this.generalItems.findIndex(it => it.id === id);
+    if (idx < 0) return false;
+    this.generalItems[idx].qty -= qty;
+    if (this.generalItems[idx].qty <= 0) this.generalItems.splice(idx, 1);
+    if (this.invOpen) this._renderInventory();
+    return true;
+  }
+
+  useInventoryItem(id) {
+    const it = this.generalItems.find(x => x.id === id);
+    if (!it) return false;
+    if (it.id === 'passport') {
+      this.ctx.notify?.('🛂 T.C. Bordo Pasaportun cebinde — Havalimanı pasaport kontrolünden [E] ile geçebilirsin!');
+      return true;
+    }
+    if (it.category === 'food' || it.heal > 0) {
+      this.ctx.healPlayer?.(it.heal || 25);
+      sound.playHeal?.();
+      this.ctx.notify?.(`${it.icon} ${it.name} tüketildi (+${it.heal || 25} Can)`);
+      this.removeInventoryItem(id, 1);
+      return true;
+    }
+    const ch = this.ctx.character;
+    if (ch && this.ctx.spawnProp) {
+      const p = ch.mesh.position;
+      const yaw = ch.mesh.rotation.y || 0;
+      const fx = p.x - Math.sin(yaw) * 1.35, fz = p.z - Math.cos(yaw) * 1.35;
+      this.ctx.spawnProp(it.propKind || (it.category === 'suitcase' ? 'luggage' : 'crate'), fx, p.y + 0.85, fz, {
+        awake: true,
+        color: it.color,
+        scale: it.category === 'suitcase' ? 1.85 : 1.0
+      });
+      this.ctx.notify?.(`${it.icon} ${it.name} önüne çıkarıldı (Sağ tık ile tutup taşıyabilirsin)!`);
+      if (it.category !== 'suitcase') this.removeInventoryItem(id, 1);
+      this.toggleInventory(false);
+      return true;
+    }
+    this.ctx.notify?.(`${it.icon} ${it.name} çantanda hazır.`);
+    return true;
   }
 
   _createDOM() {
@@ -541,6 +611,7 @@ export class RealEstateManager {
     const tabsEl = this._invEl.querySelector('#inv-tabs');
     const bodyEl = this._invEl.querySelector('#inv-body');
     const TABS = [
+      ['bag', '🎒 Çantam'],
       ['takeaway', '☕ Paket & Kahve'],
       ['weapons', '🔫 Silahlar'],
       ['deeds', '📜 Tapu & Anahtar'],
@@ -555,7 +626,29 @@ export class RealEstateManager {
       b.onclick = () => { this.invTab = b.dataset.tab; this._renderInventory(); };
     });
 
-    if (this.invTab === 'takeaway') {
+    if (this.invTab === 'bag') {
+      if (!this.generalItems.length) {
+        bodyEl.innerHTML = '<div style="color:#94a3b8;padding:26px;text-align:center;">🎒 Çantan şimdilik boş.<br/><span style="font-size:12px;">Konsolosluktan pasaport, JetPazar’dan valiz & yemek takımı, havalimanından simit/limonata veya komşudan kurabiye alabilirsin!</span></div>';
+      } else {
+        bodyEl.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;">
+          ${this.generalItems.map(it => {
+            const swatch = it.color ? `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${it.color};border:1px solid rgba(255,255,255,0.45);vertical-align:middle;margin-right:5px;"></span>` : '';
+            const actLbl = it.category === 'food' ? 'Ye / İç' : (it.id === 'passport' ? 'İncele' : 'Çıkar');
+            return `<div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:10px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+              <div>
+                <div style="font-weight:800;font-size:13px;color:#f8fafc;">${it.icon} ${swatch}${it.name} <span style="color:#38bdf8;">x${it.qty}</span></div>
+                ${it.pattern ? `<div style="font-size:11px;color:#fde047;">Desen: ${it.pattern}</div>` : ''}
+                ${it.desc ? `<div style="font-size:11px;color:#94a3b8;margin-top:2px;">${it.desc}</div>` : ''}
+              </div>
+              <button type="button" data-use="${it.id}" style="background:#0284c7;color:#fff;border:none;border-radius:7px;padding:6px 10px;font-weight:800;font-size:11.5px;cursor:pointer;">${actLbl}</button>
+            </div>`;
+          }).join('')}
+        </div>`;
+        bodyEl.querySelectorAll('button[data-use]').forEach(b => {
+          b.onclick = () => this.useInventoryItem(b.dataset.use);
+        });
+      }
+    } else if (this.invTab === 'takeaway') {
       const tw = this.ctx.takeawayManager;
       const bags = tw ? tw.bags : [];
       const cofs = tw ? tw.coffees : [];
@@ -716,6 +809,7 @@ export class RealEstateManager {
 
   reset() {
     this.deeds = [];
+    this.generalItems = [];
     if (this.pendingPickup) this.ctx.scene.remove(this.pendingPickup.group);
     this.pendingPickup = null;
     this.cinematic = null;

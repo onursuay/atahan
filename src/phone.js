@@ -12,6 +12,34 @@ const FOOD_MENU = [
   { id: 'menemen', name: '🍳 Sıcak Menemen', price: 110, props: ['plate'], heal: 30 }
 ];
 
+// ⚡ JETPAZAR: İnternet mağazası ürünleri (fiziksel mağazalardan daha ucuz, motorlu kurye eve getirir!)
+const JETPAZAR_CATALOG = [
+  // Çeşitli canlı renklerde ve desenli valizler (Arama: "valiz" / "bavul")
+  { id: 'valiz_kirmizi', name: 'Alev Kırmızı Valiz (Desen: Çizgili Spor)', icon: '🧳', category: 'suitcase', propKind: 'airport_luggage', color: '#ef4444', pattern: 'Beyaz Yarış Şeritli', storePrice: 320, price: 215, tags: 'valiz bavul seyahat kırmızı' },
+  { id: 'valiz_turkuaz', name: 'Turkuaz Dalga Valiz (Desen: Tropik)', icon: '🧳', category: 'suitcase', propKind: 'airport_luggage', color: '#06b6d4', pattern: 'Deniz Dalgası Desenli', storePrice: 340, price: 229, tags: 'valiz bavul seyahat turkuaz mavi' },
+  { id: 'valiz_altin', name: 'Altın Yıldız Valiz (Desen: VIP Lüks)', icon: '🧳', category: 'suitcase', propKind: 'airport_luggage', color: '#facc15', pattern: 'Altın Geometri & Prizma', storePrice: 380, price: 259, tags: 'valiz bavul altın sarı lüks' },
+  { id: 'valiz_pembe', name: 'Neon Fuşya Valiz (Desen: Çiçek & Kalp)', icon: '🧳', category: 'suitcase', propKind: 'airport_luggage', color: '#ec4899', pattern: 'Pop-Art Çiçek Desenli', storePrice: 330, price: 225, tags: 'valiz bavul pembe neon' },
+  { id: 'valiz_mor', name: 'Galaksi Mor Valiz (Desen: Kozmik Yıldız)', icon: '🧳', category: 'suitcase', propKind: 'airport_luggage', color: '#a855f7', pattern: 'Kozmik Galaksi Desenli', storePrice: 360, price: 245, tags: 'valiz bavul mor galaksi' },
+  { id: 'valiz_yesil', name: 'Zümrüt Yeşil Valiz (Desen: Yaprak)', icon: '🧳', category: 'suitcase', propKind: 'airport_luggage', color: '#22c55e', pattern: 'Tropik Yaprak Desenli', storePrice: 325, price: 219, tags: 'valiz bavul yeşil' },
+  { id: 'valiz_turuncu', name: 'Gün Batımı Turuncu Valiz (Desen: Zigzag)', icon: '🧳', category: 'suitcase', propKind: 'airport_luggage', color: '#f97316', pattern: 'Retro Zigzag Desenli', storePrice: 335, price: 224, tags: 'valiz bavul turuncu' },
+  { id: 'valiz_kobalt', name: 'Kobalt Mavi Valiz (Desen: Karbon Ekose)', icon: '🧳', category: 'suitcase', propKind: 'airport_luggage', color: '#2563eb', pattern: 'Modern Karbon Ekose', storePrice: 350, price: 239, tags: 'valiz bavul mavi lacivert' },
+
+  // Yemek takımları & mutfak
+  { id: 'altin_yemek', name: 'Altın Yemek Takımı (24 Parça Tabak-Çatal)', icon: '🍽️', category: 'dinnerware', propKind: 'dinnerware_gold', color: '#facc15', pattern: '24K Altın Varak', storePrice: 1450, price: 990, desc: 'Altın kaplama yemek tabakları, çatal, bıçak ve kaşık seti.', tags: 'yemek takımı altın tabak çatal bıçak mutfak' },
+  { id: 'porselen_yemek', name: 'Kraliyet Porselen Yemek Takımı (Tabak-Çatal)', icon: '🍽️', category: 'dinnerware', propKind: 'dinnerware_set', color: '#f8fafc', pattern: 'Mermer Çerçeveli Beyaz', storePrice: 780, price: 540, desc: '18 parça parlak porselen tabak, kase ve çelik çatal seti.', tags: 'yemek takımı porselen tabak çatal' },
+  { id: 'zumrut_yemek', name: 'Zümrüt Kenarlı Yemek Takımı', icon: '🍽️', category: 'dinnerware', propKind: 'dinnerware_set', color: '#10b981', pattern: 'Zümrüt & Gümüş Çizgili', storePrice: 860, price: 590, desc: 'Misafirler için modern zümrüt kenarlı tabak ve çatal seti.', tags: 'yemek takımı yeşil tabak çatal' },
+
+  // Elektronik, Kamp, Atıştırmalık ve Tüm Ev/Market Eşyaları
+  { id: 'tv_4k', name: '4K QLED Akıllı Televizyon Kutusu', icon: '📺', category: 'electronics', propKind: 'tv_box', color: '#1d4ed8', storePrice: 4200, price: 3290, tags: 'televizyon tv ekran elektronik' },
+  { id: 'oyun_konsol', name: 'Yeni Nesil Oyun Konsolu', icon: '🎮', category: 'electronics', propKind: 'game_console', color: '#0f172a', storePrice: 2800, price: 2190, tags: 'konsol oyun elektronik' },
+  { id: 'dizustu', name: 'Pro Dizüstü Bilgisayar', icon: '💻', category: 'electronics', propKind: 'laptop', color: '#94a3b8', storePrice: 3600, price: 2790, tags: 'laptop bilgisayar elektronik' },
+  { id: 'kahve_mak', name: 'Espresso Kahve Makinesi', icon: '☕', category: 'home', propKind: 'coffee_machine', color: '#334155', storePrice: 950, price: 690, tags: 'kahve makine mutfak ev' },
+  { id: 'kamp_cadir', name: '4 Kişilik Kamp Çadırı Çantası', icon: '⛺', category: 'camp', propKind: 'camping_tent_bag', color: '#15803d', storePrice: 680, price: 470, tags: 'kamp çadır doğa' },
+  { id: 'bayram_seker', name: 'Lüks Çikolata & Kurdeleli Kutu', icon: '🎁', category: 'food', propKind: 'candy_box', color: '#dc2626', heal: 30, storePrice: 220, price: 145, tags: 'çikolata şeker hediye tatlı' },
+  { id: 'kurabiye_kutu', name: 'Fırından Taze Kurabiye Kutusu', icon: '🍪', category: 'food', propKind: 'candy_box', color: '#b45309', heal: 25, storePrice: 120, price: 85, tags: 'kurabiye tatlı atıştırmalık' },
+  { id: 'karton_su', name: '6lı Soğuk Su & İçecek Paketi', icon: '🧃', category: 'food', propKind: 'cooler_box', color: '#0284c7', heal: 35, storePrice: 160, price: 105, tags: 'su içecek buzluk market' }
+];
+
 export class PhoneSystem {
   constructor(ctx) {
     this.ctx = ctx; // { scene, voxelWorld, cars, props, character, getMoney, spendMoney, healPlayer, notify, enterCar, exitCar, mapSystem, realEstateManager, painterCrewManager, forexManager }
@@ -26,6 +54,7 @@ export class PhoneSystem {
     this._gps3dGroup = null;
     this._gpsLastDraw = 0;
     this._lastFxTick = -1;
+    this._marketQuery = '';
     this.paintDraft = { propId: null, step: 0, colors: {} };
     this._createDOM();
   }
@@ -165,6 +194,10 @@ export class PhoneSystem {
       this._renderForexApp(b);
       return;
     }
+    if (this.activeApp === 'market') {
+      this._renderMarketApp(b);
+      return;
+    }
     if (this.activeApp === 'home') {
       const grid = document.createElement('div');
       grid.className = 'gp-app-grid';
@@ -200,7 +233,14 @@ export class PhoneSystem {
       fxTile.innerHTML = '<div style="font-size:26px;">💱</div><div>Döviz & Altın</div><div style="font-size:10px;opacity:.85;">Canlı Kur Al-Sat</div>';
       fxTile.onclick = () => this.setApp('forex');
 
-      grid.append(tTile, fTile, gTile, pTile, fxTile);
+      const mTile = document.createElement('button');
+      mTile.type = 'button';
+      mTile.className = tTile.className;
+      mTile.style.background = 'linear-gradient(135deg,#ea580c,#db2777)';
+      mTile.innerHTML = '<div style="font-size:26px;">⚡</div><div>JETPAZAR</div><div style="font-size:10px;opacity:.85;">Hızlı Kargo • Ucuz</div>';
+      mTile.onclick = () => this.setApp('market');
+
+      grid.append(tTile, fTile, gTile, pTile, fxTile, mTile);
       b.appendChild(grid);
 
       const hint = document.createElement('div');
@@ -1279,5 +1319,90 @@ export class PhoneSystem {
     wrap.appendChild(goBureau);
 
     b.appendChild(wrap);
+  }
+
+  _renderMarketApp(b) {
+    const head = document.createElement('div');
+    head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;background:linear-gradient(90deg,#ea580c,#db2777);padding:7px 10px;border-radius:10px;';
+    head.innerHTML = '<div><div style="font-weight:900;font-size:13px;">⚡ JETPAZAR KARGO</div><div style="font-size:10px;color:#fef3c7;">İnternete Özel %30 İndirim • Kapıya Moto Kurye</div></div>';
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.textContent = '←';
+    back.style.cssText = 'background:rgba(0,0,0,0.3);color:#fff;border:none;border-radius:7px;padding:4px 8px;font-weight:900;cursor:pointer;';
+    back.onclick = () => this.setApp('home');
+    head.appendChild(back);
+    b.appendChild(head);
+
+    const search = document.createElement('input');
+    search.id = 'gp-mkt-search';
+    search.type = 'search';
+    search.placeholder = '🔍 Ara (ör. valiz, yemek, tv, kamp)...';
+    search.value = this._marketQuery || '';
+    search.style.cssText = 'width:100%;box-sizing:border-box;padding:7px 10px;border-radius:9px;border:1px solid #475569;background:#1e293b;color:#f8fafc;font-size:11.5px;outline:none;';
+    search.addEventListener('keydown', (e) => e.stopPropagation());
+    b.appendChild(search);
+
+    const listEl = document.createElement('div');
+    listEl.id = 'gp-market-list';
+    listEl.style.cssText = 'display:flex;flex-direction:column;gap:7px;overflow-y:auto;flex:1;padding-right:2px;';
+    b.appendChild(listEl);
+
+    const drawList = () => {
+      const q = (this._marketQuery || '').trim().toLowerCase();
+      const filtered = !q ? JETPAZAR_CATALOG : JETPAZAR_CATALOG.filter(it =>
+        it.name.toLowerCase().includes(q) ||
+        (it.pattern && it.pattern.toLowerCase().includes(q)) ||
+        (it.tags && it.tags.toLowerCase().includes(q))
+      );
+      listEl.innerHTML = '';
+      if (!filtered.length) {
+        listEl.innerHTML = '<div style="text-align:center;color:#94a3b8;font-size:11.5px;padding:18px;">Aramanızla eşleşen ürün bulunamadı.</div>';
+        return;
+      }
+      for (const it of filtered) {
+        const card = document.createElement('div');
+        card.style.cssText = 'background:#1e293b;border:1px solid #334155;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:5px;';
+        const swatch = it.color ? `<span style="display:inline-block;width:13px;height:13px;border-radius:3px;background:${it.color};border:1px solid rgba(255,255,255,0.5);vertical-align:middle;margin-right:5px;"></span>` : '';
+        card.innerHTML = `
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;">
+            <div style="font-size:11.5px;font-weight:800;line-height:1.25;">${it.icon} ${swatch}${it.name}</div>
+          </div>
+          ${it.pattern ? `<div style="font-size:10px;color:#fde047;">✨ ${it.pattern}</div>` : ''}
+          ${it.desc ? `<div style="font-size:10px;color:#94a3b8;">${it.desc}</div>` : ''}
+        `;
+        const foot = document.createElement('div');
+        foot.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-top:2px;';
+        foot.innerHTML = `<div><span style="font-size:10px;color:#94a3b8;text-decoration:line-through;margin-right:5px;">${it.storePrice} BR</span><b style="color:#4ade80;font-size:12px;">${it.price} BR</b></div>`;
+        const buyBtn = document.createElement('button');
+        buyBtn.type = 'button';
+        buyBtn.textContent = '🛒 Al & Kargola';
+        buyBtn.style.cssText = 'background:#ea580c;color:#fff;border:none;border-radius:7px;padding:5px 9px;font-size:10.5px;font-weight:800;cursor:pointer;';
+        buyBtn.onclick = () => this._orderMarketItem(it);
+        foot.appendChild(buyBtn);
+        card.appendChild(foot);
+        listEl.appendChild(card);
+      }
+    };
+
+    search.oninput = () => {
+      this._marketQuery = search.value;
+      drawList();
+    };
+    drawList();
+  }
+
+  _orderMarketItem(it) {
+    if (!this.ctx.spendMoney || !this.ctx.spendMoney(it.price)) {
+      this.ctx.notify?.(`❌ Yetersiz Börü! (${it.price} BR gerekli)`);
+      return;
+    }
+    sound.playMoneySpend?.();
+    this._updateBalance();
+    if (this.ctx.courierManager) {
+      this.ctx.courierManager.dispatchOrder(it);
+    } else {
+      this.ctx.realEstateManager?.addInventoryItem({ ...it, qty: 1 });
+      this.ctx.notify?.(`📦 ${it.name} satın alındı ve çantana eklendi!`);
+    }
   }
 }

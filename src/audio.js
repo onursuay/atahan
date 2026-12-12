@@ -6,6 +6,9 @@ class SoundEngine {
     this.ctx = null;
     this.muted = false;
     this.isInitialized = false;
+    this._airportTimer = 2.0;
+    this._airportAnnIdx = 0;
+    this._murmurTimer = 0;
   }
 
   init() {
@@ -979,6 +982,60 @@ class SoundEngine {
     for (const dt0 of [0, 0.22, 0.44]) {
       this._thump(now + dt0, 0.08, 0.45, 195, 75, 'triangle');
       this._burst(now + dt0, 0.03, 0.32, 'bandpass', 950, 480, 1.8);
+    }
+  }
+
+  // Havalimanı içi kalabalık uğultusu & uzaktan yankılı uçuş anonsu
+  updateAirportAmbience(dt, inAirport) {
+    if (this.muted || !inAirport) return;
+    if (this.ctx) {
+      this._murmurTimer -= dt;
+      if (this._murmurTimer <= 0) {
+        this._murmurTimer = 0.65 + Math.random() * 0.45;
+        const now = this.ctx.currentTime;
+        this._burst(now, 0.72, 0.038, 'bandpass', 320 + Math.random() * 240, 220, 1.4);
+      }
+    }
+    this._airportTimer -= dt;
+    if (this._airportTimer <= 0) {
+      this._airportTimer = 17 + Math.random() * 6;
+      if (this.ctx) {
+        // Yankılı havalimanı PA zil sesi (Ding-Dong + uzaktan eko)
+        const now = this.ctx.currentTime;
+        const chime = [523.25, 659.25, 783.99];
+        for (let r = 0; r < 3; r++) {
+          const echoGain = 0.065 * Math.pow(0.46, r);
+          const d0 = r * 0.32;
+          chime.forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, now + d0 + idx * 0.14);
+            g.gain.setValueAtTime(0.001, now + d0 + idx * 0.14);
+            g.gain.linearRampToValueAtTime(echoGain, now + d0 + idx * 0.14 + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.001, now + d0 + idx * 0.14 + 0.42);
+            osc.connect(g); g.connect(this.ctx.destination);
+            osc.start(now + d0 + idx * 0.14);
+            osc.stop(now + d0 + idx * 0.14 + 0.45);
+          });
+        }
+      }
+      const LINES = [
+        'Sayın yolcularımız, 4 numaralı uçağımız birazdan kalkacaktır. Lütfen kapıya ilerleyiniz.',
+        '2 numaralı uçağımız için pasaport kontrolü ve biniş işlemleri devam etmektedir.',
+        'Dört numaralı uçağımız kalkış için hazırlanmaktadır, iyi uçuşlar dileriz.'
+      ];
+      const txt = LINES[this._airportAnnIdx++ % LINES.length];
+      try {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          const u = new SpeechSynthesisUtterance(txt);
+          u.lang = 'tr-TR';
+          u.rate = 0.92;
+          u.pitch = 0.94;
+          u.volume = 0.42; // Uzaktan gelen yankılı anons hissi
+          window.speechSynthesis.speak(u);
+        }
+      } catch (_) {}
     }
   }
 }

@@ -981,6 +981,9 @@ export class MapSystem {
       { id: 'bridge_m', icon: '🌉', name: 'Boğaz Asma Köprüsü', x: 92, z: 0, bg: '#1e293b', col: '#94a3b8' },
       { id: 'hosp_c', icon: '🏥', name: 'Merkez Hastanesi', x: 257, z: 67, bg: '#7f1d1d', col: '#f87171' },
       { id: 'mall_c', icon: '🏬', name: 'Büyük AVM', x: 256, z: -66, bg: '#4c0519', col: '#fb7185' },
+      { id: 'cons_air', icon: '🛂', name: 'Havalimanı Konsolosluğu', x: -450, z: -78, bg: '#1e3a8a', col: '#fde047' },
+      { id: 'cons_ctr', icon: '🛂', name: 'Merkez Konsolosluğu', x: -369, z: -27, bg: '#1e3a8a', col: '#fde047' },
+      { id: 'cons_bog', icon: '🛂', name: 'Boğazyaka Konsolosluğu', x: 338, z: -296, bg: '#1e3a8a', col: '#fde047' },
     ];
     const dynamicSpots = this.phoneSystem ? this.phoneSystem._collectGpsSpots() : [];
     const pois = [...baseIcons];

@@ -1739,6 +1739,26 @@ export class NPCManager {
       }
     }
 
+    // Bankalara periyodik yaya müşteri girişi (oyuncu bankaya yakınsa gerçekçi müşteri akışı)
+    this._bankWalkT = (this._bankWalkT || 2.5) - dt;
+    if (this._bankWalkT <= 0 && playerPos && this.voxelWorld?.bankCurbs?.length) {
+      this._bankWalkT = 7.0 + Math.random() * 5.0;
+      const curbs = this.voxelWorld.bankCurbs;
+      const activeVisitors = this.npcs.filter(x => x.bankVisitor).length;
+      if (activeVisitors < 4) {
+        for (const cb of curbs) {
+          if (Math.hypot(cb.entryX - playerPos.x, cb.entryZ - playerPos.z) < 62) {
+            this.spawnBankVisitor(
+              { x: cb.x + (Math.random() - 0.5) * 3, y: 0.5, z: cb.z + (Math.random() - 0.5) * 3 },
+              { x: cb.entryX, z: cb.entryZ },
+              cb.interiorX != null ? { x: cb.interiorX, z: cb.interiorZ } : null
+            );
+            break;
+          }
+        }
+      }
+    }
+
     const cullSq = 66 * 66;
     const workerCullSq = 34 * 34;
     const auxIndoorCullSq = 38 * 38;
@@ -1841,7 +1861,7 @@ export class NPCManager {
     this._updateGorePixels(dt);
     this.dogs.update(dt, playerPos, null, this.voxelWorld);
     this.cats.update(dt, playerPos, this.voxelWorld);
-    this._updateBakkalKids(dt);
+    this._updateBakkalKids(dt, playerPos);
     this._updateMarketShoppers(dt);
     this._updateSupermarketSpecialNPCs(dt);
     this._updateCarOwners(dt);
@@ -1849,106 +1869,181 @@ export class NPCManager {
     this._updateWarSoldiers(dt);
   }
 
-  // ── MAHALLE BAKKALI: Ekmek alan, parasını ödeyip çıkan çocuklar ──
+  // ── MAHALLE BAKKALI: Poşet açıp yeşil kasadan ekmek alan çocuklar + Ekmekçi teslimatı ──
   _spawnBakkalKid(spec) {
     const body = this._makeBody(false, 'child', { shirt: pick([0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b]) });
     body.g.scale.setScalar(SCALE * 0.58);
     body.g.position.set(spec.spawnPos.x, spec.spawnPos.y, spec.spawnPos.z);
     this.scene.add(body.g);
 
-    // Eline verilecek taze somun ekmek modeli (raftan alınca görünür)
-    const bread = new THREE.Mesh(boxGeo(0.2, 0.14, 0.35), mat(0xd97706));
-    bread.position.set(0.02, -0.42, 0.12);
+    // Sol elinde açabileceği şeffaf market poşeti & içinde ekmek
+    const bagG = new THREE.Group();
+    bagG.position.set(0.0, -0.44, 0.14);
+    bagG.visible = false;
+    const bagMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+    const bagMesh = new THREE.Mesh(boxGeo(0.24, 0.34, 0.18), bagMat);
+    const bagHandles = new THREE.Mesh(boxGeo(0.18, 0.10, 0.16), bagMat);
+    bagHandles.position.y = 0.20;
+    const bread = new THREE.Mesh(boxGeo(0.18, 0.14, 0.28), mat(0xd97706));
+    bread.position.set(0, 0.04, 0);
     bread.visible = false;
-    body.rArm.add(bread);
+    bagG.add(bagMesh, bagHandles, bread);
+    body.rArm.add(bagG);
 
     this.bakkalKids.push({
-      ...body, group: body.g, bread, spec,
+      ...body, group: body.g, bagG, bagMesh, bread, spec,
       x: spec.spawnPos.x, y: spec.spawnPos.y, z: spec.spawnPos.z,
-      phase: 'walk_to_shelf', timer: 0, cycle: 0
+      phase: 'walk_to_door_in', timer: 0, cycle: 0
+    });
+
+    // Bakkala yeşil kasayla taze ekmek getiren Ekmekçi Abi
+    const deliv = this._makeBody(false, 'chef', { shirt: 0xf8fafc, female: false, mustache: true });
+    deliv.g.scale.setScalar(SCALE);
+    const startX = spec.spawnPos.x + 8.5, startZ = spec.spawnPos.z + 2.0;
+    deliv.g.position.set(startX, spec.spawnPos.y, startZ);
+    this.scene.add(deliv.g);
+    const dCrate = new THREE.Group();
+    dCrate.position.set(0, -0.42, 0.38);
+    const dGr = new THREE.Mesh(boxGeo(0.42, 0.22, 0.56), mat(0x16a34a));
+    dCrate.add(dGr);
+    for (let li = 0; li < 4; li++) {
+      const loaf = new THREE.Mesh(boxGeo(0.14, 0.10, 0.24), mat(0xd97706));
+      loaf.position.set((li % 2 - 0.5) * 0.16, 0.12, (Math.floor(li / 2) - 0.5) * 0.22);
+      dCrate.add(loaf);
+    }
+    deliv.lArm.add(dCrate);
+    this.bakkalKids.push({
+      ...deliv, group: deliv.g, isDelivery: true, dCrate, spec,
+      x: startX, y: spec.spawnPos.y, z: startZ,
+      phase: 'cooldown', timer: 4 + Math.random() * 6, cycle: 0
     });
   }
 
-  _updateBakkalKids(dt) {
-    for (const kid of this.bakkalKids) {
-      if (kid.dead) continue;
-      kid.cycle += dt * 8;
-      const walk = () => {
-        kid.lLeg.rotation.x = Math.sin(kid.cycle) * 0.55;
-        kid.rLeg.rotation.x = -Math.sin(kid.cycle) * 0.55;
-        kid.lArm.rotation.x = -Math.sin(kid.cycle) * 0.45;
-        if (!kid.bread.visible) kid.rArm.rotation.x = Math.sin(kid.cycle) * 0.45;
+  _updateBakkalKids(dt, playerPos = null) {
+    for (const actor of this.bakkalKids) {
+      if (actor.dead) continue;
+      actor.cycle += dt * 7.5;
+      const moveTo = (tx, tz, spd) => {
+        const dx = tx - actor.x, dz = tz - actor.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.45) return true;
+        actor.heading = Math.atan2(dx, dz);
+        actor.group.rotation.y = actor.heading;
+        actor.x += (dx / d) * dt * spd;
+        actor.z += (dz / d) * dt * spd;
+        actor.lLeg.rotation.x = Math.sin(actor.cycle) * 0.55;
+        actor.rLeg.rotation.x = -Math.sin(actor.cycle) * 0.55;
+        if (!actor.isDelivery) {
+          actor.lArm.rotation.x = -Math.sin(actor.cycle) * 0.45;
+          if (!actor.bagG.visible) actor.rArm.rotation.x = Math.sin(actor.cycle) * 0.45;
+        }
+        return false;
       };
 
-      if (kid.phase === 'walk_to_shelf') {
-        const target = kid.spec.shelfPos;
-        const dx = target.x - kid.x, dz = target.z - kid.z;
-        const d = Math.hypot(dx, dz);
-        if (d < 0.4) {
-          kid.phase = 'take_bread';
-          kid.timer = 1.2;
-          kid.rArm.rotation.x = -1.2;
-        } else {
-          kid.heading = Math.atan2(dx, dz);
-          kid.group.rotation.y = kid.heading;
-          kid.x += (dx / d) * dt * 1.5;
-          kid.z += (dz / d) * dt * 1.5;
-          walk();
+      // Ekmekçi teslimat döngüsü
+      if (actor.isDelivery) {
+        const sp = actor.spec;
+        const doorPt = sp.doorPos || sp.spawnPos;
+        if (actor.phase === 'walk_to_door_in') {
+          actor.dCrate.visible = true;
+          actor.lArm.rotation.x = -1.0; actor.rArm.rotation.x = -1.0;
+          if (moveTo(doorPt.x, doorPt.z, 1.5)) actor.phase = 'walk_to_crate';
+        } else if (actor.phase === 'walk_to_crate') {
+          actor.lArm.rotation.x = -1.0; actor.rArm.rotation.x = -1.0;
+          if (moveTo(sp.shelfPos.x, sp.shelfPos.z, 1.4)) {
+            actor.phase = 'unload';
+            actor.timer = 2.0;
+          }
+        } else if (actor.phase === 'unload') {
+          actor.timer -= dt;
+          if (actor.timer < 0.9) actor.dCrate.visible = false;
+          if (actor.timer <= 0) actor.phase = 'walk_out_door';
+        } else if (actor.phase === 'walk_out_door') {
+          actor.lArm.rotation.x = Math.sin(actor.cycle) * 0.4;
+          actor.rArm.rotation.x = -Math.sin(actor.cycle) * 0.4;
+          if (moveTo(doorPt.x + 1.2, doorPt.z, 1.5)) actor.phase = 'walk_away';
+        } else if (actor.phase === 'walk_away') {
+          if (moveTo(sp.spawnPos.x + 8.5, sp.spawnPos.z + 2.0, 1.6)) {
+            actor.phase = 'cooldown';
+            actor.timer = 22 + Math.random() * 14;
+            actor.group.visible = false;
+          }
+        } else if (actor.phase === 'cooldown') {
+          actor.timer -= dt;
+          if (actor.timer <= 0) {
+            actor.x = sp.spawnPos.x + 8.5;
+            actor.z = sp.spawnPos.z + 2.0;
+            actor.dCrate.visible = true;
+            actor.group.visible = true;
+            actor.phase = 'walk_to_door_in';
+          }
         }
-      } else if (kid.phase === 'take_bread') {
-        kid.timer -= dt;
-        kid.bread.visible = true;
-        kid.rArm.rotation.x = -0.8;
-        if (kid.timer <= 0) {
-          kid.phase = 'walk_to_cashier';
+        actor.group.position.set(actor.x, actor.y, actor.z);
+        continue;
+      }
+
+      // Ekmek alan çocuk döngüsü: kapı -> poşet al & aç -> yeşil kasadan ekmek koy -> kasaya öde -> çık
+      const sp = actor.spec;
+      const doorPt = sp.doorPos || sp.spawnPos;
+      const bagPt = sp.bagPos || sp.shelfPos;
+      if (actor.phase === 'walk_to_door_in') {
+        if (moveTo(doorPt.x - 0.8, doorPt.z, 1.5)) actor.phase = 'walk_to_bags';
+      } else if (actor.phase === 'walk_to_bags') {
+        if (moveTo(bagPt.x, bagPt.z, 1.45)) {
+          actor.phase = 'open_bag';
+          actor.timer = 1.0;
+          actor.bagG.visible = true;
+          actor.bagMesh.scale.set(0.6, 1, 0.6);
         }
-      } else if (kid.phase === 'walk_to_cashier') {
-        const target = kid.spec.cashierPos;
-        const dx = target.x - kid.x, dz = target.z - kid.z;
-        const d = Math.hypot(dx, dz);
-        if (d < 0.4) {
-          kid.phase = 'pay';
-          kid.timer = 1.3;
-          sound.playCashRegister();
-        } else {
-          kid.heading = Math.atan2(dx, dz);
-          kid.group.rotation.y = kid.heading;
-          kid.x += (dx / d) * dt * 1.4;
-          kid.z += (dz / d) * dt * 1.4;
-          walk();
+      } else if (actor.phase === 'open_bag') {
+        actor.timer -= dt;
+        actor.bagMesh.scale.set(1.15, 1.0, 1.15); // Poşet ağzı açılır
+        actor.rArm.rotation.x = -0.9;
+        if (actor.timer <= 0) actor.phase = 'walk_to_shelf';
+      } else if (actor.phase === 'walk_to_shelf') {
+        if (moveTo(sp.shelfPos.x, sp.shelfPos.z, 1.4)) {
+          actor.phase = 'take_bread';
+          actor.timer = 1.3;
+          actor.rArm.rotation.x = -1.2;
         }
-      } else if (kid.phase === 'pay') {
-        kid.timer -= dt;
-        kid.rArm.rotation.x = -0.6;
-        if (kid.timer <= 0) {
-          kid.phase = 'walk_to_exit';
+      } else if (actor.phase === 'take_bread') {
+        actor.timer -= dt;
+        actor.bread.visible = true; // Ekmek açık poşetin içine yerleşir
+        actor.rArm.rotation.x = -0.75;
+        if (actor.timer <= 0) actor.phase = 'walk_to_cashier';
+      } else if (actor.phase === 'walk_to_cashier') {
+        if (moveTo(sp.cashierPos.x, sp.cashierPos.z, 1.4)) {
+          actor.phase = 'pay';
+          actor.timer = 1.4;
+          if (playerPos && Math.hypot(actor.x - playerPos.x, actor.z - playerPos.z) < 16 && sound.playMoneySpend) {
+            sound.playMoneySpend();
+          }
         }
-      } else if (kid.phase === 'walk_to_exit') {
-        const target = kid.spec.exitPos;
-        const dx = target.x - kid.x, dz = target.z - kid.z;
-        const d = Math.hypot(dx, dz);
-        if (d < 0.5) {
-          kid.phase = 'cooldown';
-          kid.timer = 15 + Math.random() * 10;
-          kid.group.visible = false;
-        } else {
-          kid.heading = Math.atan2(dx, dz);
-          kid.group.rotation.y = kid.heading;
-          kid.x += (dx / d) * dt * 1.5;
-          kid.z += (dz / d) * dt * 1.5;
-          walk();
+      } else if (actor.phase === 'pay') {
+        actor.timer -= dt;
+        actor.lArm.rotation.x = -0.75;
+        actor.rArm.rotation.x = -0.65;
+        if (actor.timer <= 0) actor.phase = 'walk_out_door';
+      } else if (actor.phase === 'walk_out_door') {
+        if (moveTo(doorPt.x + 1.0, doorPt.z, 1.5)) actor.phase = 'walk_to_exit';
+      } else if (actor.phase === 'walk_to_exit') {
+        if (moveTo(sp.exitPos.x, sp.exitPos.z, 1.5)) {
+          actor.phase = 'cooldown';
+          actor.timer = 14 + Math.random() * 10;
+          actor.group.visible = false;
         }
-      } else if (kid.phase === 'cooldown') {
-        kid.timer -= dt;
-        if (kid.timer <= 0) {
-          kid.x = kid.spec.spawnPos.x;
-          kid.z = kid.spec.spawnPos.z;
-          kid.bread.visible = false;
-          kid.group.visible = true;
-          kid.phase = 'walk_to_shelf';
+      } else if (actor.phase === 'cooldown') {
+        actor.timer -= dt;
+        if (actor.timer <= 0) {
+          actor.x = sp.spawnPos.x;
+          actor.z = sp.spawnPos.z;
+          actor.bread.visible = false;
+          actor.bagG.visible = false;
+          actor.group.visible = true;
+          actor.phase = 'walk_to_door_in';
         }
       }
-      kid.group.position.set(kid.x, kid.y, kid.z);
+      actor.group.position.set(actor.x, actor.y, actor.z);
     }
   }
 
@@ -2998,14 +3093,31 @@ export class NPCManager {
         const dx = bv.target.x - n.x, dz = bv.target.z - n.z;
         const d = Math.hypot(dx, dz);
         if (d < 1.3 || bv.t > 12) {
-          bv.stage = 'wait'; bv.t = 0; n.pause = 2.6;
+          if (bv.interior) { bv.stage = 'walk_inside'; bv.t = 0; n.pause = 0; }
+          else { bv.stage = 'wait'; bv.t = 0; n.pause = 3.5; }
         } else {
           n.heading = Math.atan2(dx, dz);
           bv.t += dt; n.pause = 0;
         }
-      } else {
+      } else if (bv.stage === 'walk_inside') {
+        const dx = bv.interior.x - n.x, dz = bv.interior.z - n.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 1.4 || bv.t > 10) {
+          bv.stage = 'wait'; bv.t = 0; n.pause = 4.5 + Math.random() * 4.0;
+        } else {
+          n.heading = Math.atan2(dx, dz);
+          bv.t += dt; n.pause = 0;
+        }
+      } else if (bv.stage === 'wait') {
         bv.t += dt;
-        if (bv.t > 3.0) n.bankVisitor = null;
+        if (bv.t > 5.0) {
+          if (bv.interior) { bv.stage = 'walk_out'; bv.t = 0; n.pause = 0; }
+          else n.bankVisitor = null;
+        }
+      } else if (bv.stage === 'walk_out') {
+        const dx = bv.target.x - n.x, dz = bv.target.z - n.z;
+        if (Math.hypot(dx, dz) < 1.6 || bv.t > 10) n.bankVisitor = null;
+        else { n.heading = Math.atan2(dx, dz); bv.t += dt; n.pause = 0; }
       }
     } else if (n.route) this._steerRoute(n, dt);
     else if (n.pause > 0) {
@@ -3110,8 +3222,8 @@ export class NPCManager {
     n.group.rotation.y = n.heading;
   }
 
-  // Banka kenarında park eden araçtan inen ve bankaya yürüyen müşteri
-  spawnBankVisitor(fromPos, bankEntryPos) {
+  // Banka kenarında park eden araçtan inen ve bankanın içine yürüyen müşteri
+  spawnBankVisitor(fromPos, bankEntryPos, interiorPos = null) {
     if (this.frozen) return;
     const body = this._makeBody(false, null, {});
     body.g.scale.setScalar(SCALE);
@@ -3123,7 +3235,7 @@ export class NPCManager {
     this.npcs.push({
       ...body, group: body.g, x: fromPos.x, y, z: fromPos.z, vy: 0,
       heading, turnTimer: 3, pause: 0, cycle: 0, grounded: true,
-      bankVisitor: { target: { x: bankEntryPos.x, z: bankEntryPos.z }, stage: 'walk_in', t: 0 },
+      bankVisitor: { target: { x: bankEntryPos.x, z: bankEntryPos.z }, interior: interiorPos, stage: 'walk_in', t: 0 },
       value: 50
     });
   }
@@ -4016,15 +4128,11 @@ export class NPCManager {
     };
 
     const parts = {};
-    parts.head = buildPart(n.group, 5, 5, 5, 0.068, 0.068, 0.068, 0, 1.38, 0, (ix, iy, iz) => {
-      if (iy === 4) return (isCop || isSoldier) ? capCol : hair;
-      if (iz === 0 && iy >= 2) return (isCop || isSoldier) ? capCol : hair;
-      if (iz === 4) {
-        if (iy === 3 && (ix === 1 || ix === 3)) return 0x18181b;
-        if (iy === 1 && ix >= 1 && ix <= 3) return n.isFemale ? 0xbe123c : 0x7c2d12;
-      }
-      return skin;
-    });
+    // Kafa ve yüz asla piksel küpüne dönüşmesin: smooth kafa + yüz korunur, yalnız gövde & uzuvlar parçalanır
+    if (n.lArm) parts.lArm = buildPart(n.lArm, 2, 7, 2, 0.072, 0.072, 0.072, 0, -0.22, 0, (_ix, iy) => iy <= 2 ? skin : shirt);
+    if (n.rArm) parts.rArm = buildPart(n.rArm, 2, 7, 2, 0.072, 0.072, 0.072, 0, -0.22, 0, (_ix, iy) => iy <= 2 ? skin : shirt);
+    if (n.lLeg) parts.lLeg = buildPart(n.lLeg, 2, 8, 2, 0.085, 0.070, 0.085, 0, -0.28, 0, (_ix, iy) => iy <= 1 ? 0x18181b : pants);
+    if (n.rLeg) parts.rLeg = buildPart(n.rLeg, 2, 8, 2, 0.085, 0.070, 0.085, 0, -0.28, 0, (_ix, iy) => iy <= 1 ? 0x18181b : pants);
     parts.torso = buildPart(n.group, 6, 8, 4, 0.068, 0.068, 0.068, 0, 0.95, 0, (ix, iy, iz) => {
       if (iz === 3 && (style === 'bank' || style === 'office' || style === 'mafia') && (ix === 2 || ix === 3) && iy >= 2 && iy <= 6) {
         return style === 'bank' ? 0xfacc15 : style === 'mafia' ? 0xdc2626 : 0x1d4ed8;
@@ -4033,16 +4141,11 @@ export class NPCManager {
       if (isSoldier && iy >= 2 && iy <= 6) return style === 'soldier_ally' ? 0x4d7c0f : 0x0f172a;
       return shirt;
     });
-    if (n.lArm) parts.lArm = buildPart(n.lArm, 2, 7, 2, 0.072, 0.072, 0.072, 0, -0.22, 0, (_ix, iy) => iy <= 2 ? skin : shirt);
-    if (n.rArm) parts.rArm = buildPart(n.rArm, 2, 7, 2, 0.072, 0.072, 0.072, 0, -0.22, 0, (_ix, iy) => iy <= 2 ? skin : shirt);
-    if (n.lLeg) parts.lLeg = buildPart(n.lLeg, 2, 8, 2, 0.085, 0.070, 0.085, 0, -0.28, 0, (_ix, iy) => iy <= 1 ? 0x18181b : pants);
-    if (n.rLeg) parts.rLeg = buildPart(n.rLeg, 2, 8, 2, 0.085, 0.070, 0.085, 0, -0.28, 0, (_ix, iy) => iy <= 1 ? 0x18181b : pants);
 
-    // Orijinal kutu parçaları ve göz/şapka katmanlarını gizle (asla havada göz veya şapka kalmasın!)
+    // Yalnız gövde & uzuvları piksel parçalanmaya geçir; kafa & yüz daima pürüzsüz kalır!
     const hideObj = (obj) => { if (obj) obj.visible = false; };
-    hideObj(n.head); hideObj(n.hairM); hideObj(n.torso); hideObj(n.faceGroup);
+    hideObj(n.torso);
     hideObj(n.lArmMesh); hideObj(n.rArmMesh); hideObj(n.lLegMesh); hideObj(n.rLegMesh);
-    if (n.headExtras) n.headExtras.forEach(hideObj);
     if (n.bodyExtras) n.bodyExtras.forEach(hideObj);
 
     n._voxelBody = parts;
@@ -4220,7 +4323,40 @@ export class NPCManager {
     const woundRadius = opt.woundRadius ?? (opt.weaponKind === 'pistol' ? 0.095 : 0.14);
     const goreChunks = opt.goreChunks ?? 8;
     const npcDmg = opt.npcDmg ?? 55;
-    const res = this._carveVoxelParts(n, at, woundRadius, dir, goreChunks);
+    let res = { carvedTotal: 0, headRatio: 1, torsoRatio: 1, totalRatio: 1 };
+    const heavyGore = !!opt.canShred || goreChunks >= 12 || woundRadius >= 0.16;
+
+    // Pürüzsüz kafa veya hafif gövde atışında yüzü/kafayı pikselleştirmeden kurşun yarası izi + kan sıçraması bırak
+    if (head) {
+      n._headHits = (n._headHits || 0) + 1;
+      if (n.head) {
+        n.group.updateMatrixWorld(true);
+        const lp = n.head.worldToLocal(at.clone());
+        lp.x = THREE.MathUtils.clamp(lp.x, -0.15, 0.15);
+        lp.y = THREE.MathUtils.clamp(lp.y, -0.15, 0.15);
+        lp.z = THREE.MathUtils.clamp(lp.z, -0.15, 0.15);
+        const hs = Math.min(0.11, Math.max(0.055, woundRadius * 0.65));
+        const wound = new THREE.Mesh(boxGeo(hs, hs, 0.04), mat(0x450a0a));
+        wound.position.copy(lp);
+        n.head.add(wound);
+      }
+      this._spawnGorePixels(at, dir, Math.min(20, goreChunks), BLOOD);
+    } else if (heavyGore || (n._bodyHits = (n._bodyHits || 0) + 1) >= 3) {
+      res = this._carveVoxelParts(n, at, woundRadius, dir, goreChunks);
+    } else {
+      if (n.torso) {
+        n.group.updateMatrixWorld(true);
+        const lp = n.torso.worldToLocal(at.clone());
+        lp.x = THREE.MathUtils.clamp(lp.x, -0.18, 0.18);
+        lp.y = THREE.MathUtils.clamp(lp.y, -0.25, 0.25);
+        lp.z = THREE.MathUtils.clamp(lp.z, -0.12, 0.12);
+        const ws = Math.min(0.14, Math.max(0.06, woundRadius * 0.7));
+        const wound = new THREE.Mesh(boxGeo(ws, ws, 0.05), mat(0x7f1d1d));
+        wound.position.copy(lp);
+        n.torso.add(wound);
+      }
+      this._spawnGorePixels(at, dir, Math.min(18, goreChunks), BLOOD);
+    }
 
     if (this.particleSystem.createSpark) this.particleSystem.createSpark(at);
     sound.playBlockHit();
@@ -4928,8 +5064,8 @@ export class NPCManager {
       const rot = (s.speed / 0.15) * dt * s.dir;
       s.wheels.forEach(w => { w.rotation.x += rot; });
 
-      // Anne yönü ve pozisyonu
-      const heading = s.dir > 0 ? 0 : Math.PI;
+      // Anne yönü ve pozisyonu (model +Z baktığı için ±X yürüyüşünde ±PI/2 yönlenir)
+      const heading = s.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
       s.group.rotation.y = heading;
       s.group.position.set(s.x, s.y, s.z);
 

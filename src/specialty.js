@@ -119,7 +119,10 @@ function bank(f, theme) {
   // Cephe: beyaz sütunlar arası cam; portik + insan boyutlu kapı
   f.clr(u0 + 1, u1 - 1, d0, d0, 1, H - 1);
   f.b(u0 + 1, u1 - 1, d0, d0, 1, 9, P.GLASS);
-  for (let u = u0 + 1; u <= u1 - 1; u += 6) f.b(u, u + 1, d0 - 3, d0 - 2, 1, H, P.WHITE);
+  for (let u = u0 + 1; u <= u1 - 1; u += 6) {
+    if (u + 1 >= mid - 3 && u <= mid + 2) continue; // Kapı önünü tıkayan sütunu atla
+    f.b(u, u + 1, d0 - 3, d0 - 2, 1, H, P.WHITE);
+  }
   f.b(u0, u1, d0 - 4, d0, H, H, P.WHITE); f.b(u0, u1, d0 - 4, d0 - 4, H - 1, H, T.trim); f.b(u0, u1, d0 - 4, d0, H + 1, H + 1, P.GOLD);
   f.b(u0 - 1, u1 + 1, d0 - 6, d0 - 5, 1, 1, P.WHITE); f.b(u0 - 2, u1 + 2, d0 - 8, d0 - 7, 1, 1, P.CONCRETE);
   f.door(mid - 2, mid + 1, 1, 7, d0);
@@ -242,7 +245,7 @@ function bank(f, theme) {
   for (let gi = 0; gi < guardCount; gi++) {
     const gu = gi === 0 ? u0 + 3 : (gi === 1 ? u1 - 3 : mid);
     const gd = gi === 2 ? gy + 2.5 : d0 + 3.5;
-    world.guards.push({ x: f.wx(gu, gd), y: 0.5, z: f.wz(gu, gd), yaw: f.yawOut(), pose: 'stand', style: 'guard', guard: true });
+    world.guards.push({ x: f.wx(gu, gd), y: 0.5, z: f.wz(gu, gd), yaw: f.yawIn(), pose: 'stand', style: 'guard', guard: true });
   }
 
   // Soygun bölgesi: az paralı / çok paralı (para çantası doldurma) çeşitliliği
@@ -267,6 +270,8 @@ function bank(f, theme) {
     z: f.wz(mid, 0) + f.out[1] * 4.2,
     entryX: f.wx(mid, 0),
     entryZ: f.wz(mid, 0),
+    interiorX: f.wx(mid, Math.min(d1 - 4, d0 + 7)),
+    interiorZ: f.wz(mid, Math.min(d1 - 4, d0 + 7)),
     heading: Math.abs(f.out[1]) > 0.5 ? 0 : Math.PI / 2,
     name: T.name
   });

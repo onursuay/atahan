@@ -212,6 +212,10 @@ export class VoxelWorld {
     this.treeShadows = false;
     this.chunkMeshes = [];
     this.rimMeshes = {};     // çukur kenarı küpleri için (zemin malzemesi başına dinamik)
+    this.paintedMesh = null;
+    this._paintedCount = 0;
+    this._paintedMat = new THREE.Matrix4();
+    this._paintedCol = new THREE.Color();
     this.terrain = new Terrain(scene, physicsWorld);
     this.doors = new DoorSystem(scene, this);   // bina kapıları (menteşeli) ve AVM otomatik kapıları
     this.decor = [];                            // voxel olmayan süs nesneleri (ör. köprü kabloları); seviye silinince kaldırılır
@@ -602,6 +606,53 @@ export class VoxelWorld {
     });
   }
 
+  _ensurePaintedMesh() {
+    if (this.paintedMesh) return this.paintedMesh;
+    const CAP = 12000;
+    const tex = makeCubeTexture({ color: 0xffffff, id: 999 });
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: tex,
+      vertexColors: true,
+      roughness: 0.88,
+      metalness: 0.02
+    });
+    const im = new THREE.InstancedMesh(this.cubeGeo, mat, CAP);
+    im.count = 0;
+    im.visible = false;
+    im.frustumCulled = false;
+    im.castShadow = false;
+    im.receiveShadow = true;
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3).fill(1), 3);
+    this.scene.add(im);
+    this.paintedMesh = im;
+    this._paintedCount = 0;
+    return im;
+  }
+
+  recolorVoxel(v, hexColor) {
+    if (!v || !v.active) return false;
+    const im = this._ensurePaintedMesh();
+    const CAP = im.instanceMatrix.count;
+    let slot = v._paintSlot;
+    if (slot == null) {
+      if (this._paintedCount >= CAP) return false;
+      this._hideVoxel(v);
+      slot = this._paintedCount++;
+      v._paintSlot = slot;
+    }
+    this._paintedMat.makeTranslation(v.x, v.y, v.z);
+    im.setMatrixAt(slot, this._paintedMat);
+    this._paintedCol.set(hexColor);
+    im.setColorAt(slot, this._paintedCol);
+    if (slot + 1 > im.count) im.count = slot + 1;
+    im.visible = true;
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    return true;
+  }
+
   _hideVoxel(v) {
     const dummy = new THREE.Object3D();
     dummy.scale.set(0, 0, 0);
@@ -609,6 +660,10 @@ export class VoxelWorld {
     if (v.mesh && v.instanceIdx !== -1) {
       v.mesh.setMatrixAt(v.instanceIdx, dummy.matrix);
       v.mesh.instanceMatrix.needsUpdate = true;
+    }
+    if (v._paintSlot != null && this.paintedMesh) {
+      this.paintedMesh.setMatrixAt(v._paintSlot, dummy.matrix);
+      this.paintedMesh.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -1220,6 +1275,14 @@ export class VoxelWorld {
           if (ox === undefined) {
             ox = o.position.x;
             oz = o.position.z;
+            if (ox === 0 && oz === 0 && o.children && o.children.length > 0) {
+              let sx = 0, sz = 0, cnt = 0;
+              for (let ci = 0; ci < o.children.length; ci++) {
+                const cp = o.children[ci].position;
+                if (cp && (cp.x !== 0 || cp.z !== 0)) { sx += cp.x; sz += cp.z; cnt++; }
+              }
+              if (cnt > 0) { ox = sx / cnt; oz = sz / cnt; u._dx = ox; u._dz = oz; }
+            }
             if (o.isMesh && !u.dynamicDecor) {
               u._dx = ox; u._dz = oz;
               o.matrixAutoUpdate = false;
@@ -1276,6 +1339,14 @@ export class VoxelWorld {
   clear() {
     this.voxels.clear();
     this._disposeChunkMeshes();
+    if (this.paintedMesh) {
+      this.scene.remove(this.paintedMesh);
+      this.paintedMesh.material?.map?.dispose?.();
+      this.paintedMesh.material?.dispose?.();
+      this.paintedMesh.dispose();
+      this.paintedMesh = null;
+      this._paintedCount = 0;
+    }
     this.terrain.clear();
     this.collapse.clear();
     if (this.bridge) { this.bridge.dispose(); this.bridge = null; }

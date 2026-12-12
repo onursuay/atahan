@@ -158,7 +158,7 @@ export class GunShopManager {
       }
     }
     if (!this._robGuard || this._robGuard.shop !== shop) {
-      this._robGuard = { shop, t: 0, warned: false, fired: false };
+      this._robGuard = { shop, t: 0, warned: false, shotCount: 0, nextShotT: 3.2 };
     }
     const rg = this._robGuard;
     rg.t += dt;
@@ -166,7 +166,7 @@ export class GunShopManager {
       clerk.robberyTeller = true;
       clerk.heading = Math.atan2(playerPos.x - clerk.x, playerPos.z - clerk.z);
       clerk.group.rotation.y = clerk.heading;
-      if (rg.t < 0.65) {
+      if (rg.t < 2.4) {
         clerk.lArm.rotation.set(-0.95, 0, 0.72);
         clerk.rArm.rotation.set(-0.95, 0, -0.72);
       } else {
@@ -174,23 +174,30 @@ export class GunShopManager {
         clerk.lArm.rotation.set(-1.35, 0, 0.2);
       }
     }
-    if (!rg.warned) {
+    if (!rg.warned && (triedFire || rg.t >= 0.9)) {
       rg.warned = true;
-      if (this.ctx.notify) this.ctx.notify('🤵 Silahçı: "Beni soyamazsın."');
+      if (this.ctx.notify) this.ctx.notify('🤵 Silahçı: "Sakin ol dostum, silahı indir. Beni soyamazsın."');
       try {
         if (typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
-          const u = new SpeechSynthesisUtterance('Beni soyamazsın');
-          u.lang = 'tr-TR'; u.rate = 1.05;
+          const u = new SpeechSynthesisUtterance('Sakin ol dostum, beni soyamazsın.');
+          u.lang = 'tr-TR';
+          u.rate = 0.88;
+          u.pitch = 0.65; // Rahat, kalın erkek sesi tonu
+          const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+          const trMale = voices.find(v => /tr/i.test(v.lang) && !/yelda|female|kadın/i.test(v.name)) || voices.find(v => /male|cem|tolga|ahmet|mehmet|emre/i.test(v.name));
+          if (trMale) u.voice = trMale;
           window.speechSynthesis.cancel();
           window.speechSynthesis.speak(u);
         }
       } catch (_) {}
     }
-    if (rg.t >= 0.72 && !rg.fired) {
-      rg.fired = true;
+    // Ateş edilirse veya uyarıya rağmen silah uzun süre indirilmezse kademeli hasar verir (anında öldürmez)
+    if (triedFire && rg.t < rg.nextShotT - 0.6) rg.nextShotT = rg.t + 0.6;
+    if (rg.t >= rg.nextShotT) {
+      rg.shotCount++;
+      rg.nextShotT = rg.t + 1.5;
       if (sound.playShotgun) sound.playShotgun();
-      if (killPlayerFn) killPlayerFn();
-      this._robGuard = null;
+      if (killPlayerFn) killPlayerFn(26);
     }
     return true;
   }

@@ -40,6 +40,9 @@ import { GangMissionManager } from './gangmission.js';
 import { CarRadio } from './radio.js';
 import { DealershipManager } from './dealership.js';
 import { GasStationManager } from './gasstation.js';
+import { ConsulateManager } from './consulate.js';
+import { AirportManager } from './airport.js';
+import { CourierManager } from './courier.js';
 
 let scene, camera, renderer;
 let physicsWorld;
@@ -48,7 +51,7 @@ let settingsManager = null, dragLookActive = false, lightPool = null, snapCamera
 let cars, hp = 100, lastHitT = 0, invulnUntil = 0;
 let waterMesh = null, fakeOceanMesh = null;
 let planes, bombs, npcs, handWeapons, character, weaponSystem, levelManager, particleSystem, voxelWorld;
-let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, gunShopManager = null, takeawayManager = null, realEstateManager = null, painterCrewManager = null, furnitureManager = null, forexManager = null, gangMission = null, carRadio = null, dealershipManager = null, gasStationManager = null, _lastFootStepIdx = 0;
+let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, gunShopManager = null, takeawayManager = null, realEstateManager = null, painterCrewManager = null, furnitureManager = null, forexManager = null, gangMission = null, carRadio = null, dealershipManager = null, gasStationManager = null, consulateManager = null, airportManager = null, courierManager = null, _lastFootStepIdx = 0;
 
 let currentScore = 0;
 let currentMoney = 0;
@@ -395,9 +398,28 @@ function init() {
   });
   realEstateManager.ctx.furnitureManager = furnitureManager;
   realEstateManager.ctx.forexManager = forexManager;
+  realEstateManager.ctx.healPlayer = healPlayer;
+  realEstateManager.ctx.spawnProp = (kind, x, y, z, opts) => props.add(kind, x, y, z, opts);
   phoneSystem.ctx.realEstateManager = realEstateManager;
   phoneSystem.ctx.painterCrewManager = painterCrewManager;
   phoneSystem.ctx.forexManager = forexManager;
+  consulateManager = new ConsulateManager({
+    scene, voxelWorld, npcs, character, realEstateManager,
+    notify: showNotice
+  });
+  airportManager = new AirportManager({
+    scene, voxelWorld, npcs, character, camera, realEstateManager,
+    getMoney: () => currentMoney,
+    spendMoney,
+    healPlayer,
+    damagePlayer,
+    notify: showNotice
+  });
+  courierManager = new CourierManager({
+    scene, voxelWorld, npcs, character, phoneSystem, realEstateManager,
+    notify: showNotice
+  });
+  phoneSystem.ctx.courierManager = courierManager;
   if (typeof document !== 'undefined' && !document.getElementById('fp-armor-hud')) {
     const hud = document.createElement('div');
     hud.id = 'fp-armor-hud';
@@ -876,7 +898,7 @@ function updateGame(dt) {
   if (gunShopManager && gunShopManager.checkRobberyAttempt) {
     const insideShop = gunShopManager.isInsideShop && gunShopManager.isInsideShop(character.mesh.position);
     const activeWep = (!inCar && !handsFree && !introActive && !introWaiting) ? weaponSystem.currentWeapon : -1;
-    gunShopManager.checkRobberyAttempt(dt, character.mesh.position, activeWep, !!window._triedFireInShop, npcs, () => damagePlayer(999, false));
+    gunShopManager.checkRobberyAttempt(dt, character.mesh.position, activeWep, !!window._triedFireInShop, npcs, (dmg = 26) => damagePlayer(dmg, false));
     if (!insideShop) window._triedFireInShop = false;
   }
   if (npcs && npcs.updateRobbery) npcs.updateRobbery(dt, character.mesh.position, armedForRobbery, document.getElementById('robbery-hud'));
@@ -986,6 +1008,14 @@ function updateGame(dt) {
   if (gangMission) gangMission.update(dt, character.mesh.position);
   if (dealershipManager) dealershipManager.update(dt, character.mesh.position, inCar);
   if (gasStationManager) gasStationManager.update(dt, character.mesh.position);
+  if (consulateManager) consulateManager.update(dt, npcs);
+  if (airportManager) {
+    airportManager.update(dt, character.mesh.position);
+    airportManager.applyPlayerWalkSupport(character);
+    if (airportManager.flyingPlane) airportManager.updatePlayerFlight(dt, inputState, character);
+    sound.updateAirportAmbience(dt, airportManager._inAirportZone(character.mesh.position));
+  }
+  if (courierManager) courierManager.update(dt, character.mesh.position);
   if (furnitureManager) {
     furnitureManager.update(dt);
     if (rightHeld && !inCar && !props.held && !(npcs && npcs.heldCorpse) && !furnitureManager.isDesigning) {
@@ -1444,6 +1474,9 @@ function loadLevel(index) {
   if (gangMission) gangMission.reset();
   if (dealershipManager) dealershipManager.reset();
   if (gasStationManager) gasStationManager.reset();
+  if (consulateManager) consulateManager.reset();
+  if (airportManager) airportManager.clear();
+  if (courierManager) courierManager.reset();
   if (bombs) { bombs.fragAmmo = 0; bombs.c4Mk2 = false; }
   _lastFootStepIdx = 0;
   _syncCarCameraClip();
@@ -1493,7 +1526,9 @@ function loadLevel(index) {
       character,
       camera,
       notify: showNotice,
-      lockPointer
+      lockPointer,
+      healPlayer,
+      realEstateManager
     });
   }
 
@@ -1573,6 +1608,7 @@ function loadLevel(index) {
   if (forexManager) forexManager.refreshBoards();
   if (dealershipManager) dealershipManager.init();
   if (gasStationManager) gasStationManager.init();
+  if (airportManager) airportManager.initLevel();
 
   // 8. Gökyüzü / Gündüz-Gece Döngüsü
   try {
@@ -1990,6 +2026,8 @@ function grabDoor() {
     }
   }
 
+  if (airportManager && airportManager.tryToggleToiletDoor(camera)) return;
+
   const dp = voxelWorld.doors.pick(camera);
   const pp = props.pick(camera);
   const cp = npcs && npcs.pickCorpse ? npcs.pickCorpse(camera) : null;
@@ -2037,7 +2075,10 @@ function updateCrosshair() {
   const corpseLoot = (!inCar && npcs && npcs.getCorpseLootPrompt && character) ? npcs.getCorpseLootPrompt(character.mesh.position) : null;
   const dealerTxt = (dealershipManager && character) ? dealershipManager.getPrompt(character.mesh.position, inCar) : '';
   const gasTxt = (gasStationManager && character) ? gasStationManager.getPrompt(character.mesh.position) : '';
-  const promptTxt = (inCar ? (dealerTxt || gasTxt || takeawayTxt) : '') || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || (corpseLoot ? corpseLoot.text : '');
+  const consulateTxt = (!inCar && consulateManager && character) ? consulateManager.getPrompt(character.mesh.position) : '';
+  const airportTxt = (!inCar && airportManager && character) ? airportManager.getPrompt(character.mesh.position) : '';
+  const courierTxt = (!inCar && courierManager && character) ? courierManager.getPrompt(character.mesh.position) : '';
+  const promptTxt = (inCar ? (dealerTxt || gasTxt || takeawayTxt) : '') || airportTxt || consulateTxt || courierTxt || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || (corpseLoot ? corpseLoot.text : '');
   promptEl.style.display = promptTxt ? 'block' : 'none';
   if (promptTxt) promptEl.innerText = promptTxt;
 
@@ -2075,6 +2116,7 @@ function fireWeapon() {
     return;   // kapı/el tutulurken silah ateşlenmez
   }
   sound.init();
+  if (airportManager) airportManager.notifyPlayerShotNear(character.mesh.position);
   const cur = weaponSystem.currentWeapon;
 
   if (cur === 2) { handWeapons.startSpin(); return; }    // Işın kılıcı: sol tık = çift bıçağı döndür
@@ -2224,6 +2266,11 @@ function useHammer() {
 function setupEventListeners() {
   window.addEventListener('keydown', (e) => {
     sound.init();
+    const ae = document.activeElement;
+    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) {
+      if (e.code === 'Escape') ae.blur();
+      else return;
+    }
     // Ayarlar: [O] aç/kapat, [ESC] kapat — ana menüde de çalışır
     if (settingsManager) {
       if (e.code === 'KeyO' && !e.repeat) { settingsManager.toggle(); return; }
@@ -2350,6 +2397,9 @@ function setupEventListeners() {
     // E tuşu: Taksi, Paket Servis Teslim Alma / Araçta Pakete Koyma, Starbeans Kahve, Silahçı, Restoran sandalyesi, Çarşı alışverişi, loot, araba veya çekiç
     if (key === 'e' || e.code === 'KeyE') {
       if (phoneSystem && phoneSystem.tryInteract()) return;
+      if (!inCar && airportManager && airportManager.tryInteract(character.mesh.position)) return;
+      if (!inCar && consulateManager && consulateManager.tryInteract(character.mesh.position)) return;
+      if (!inCar && courierManager && courierManager.tryInteract(character.mesh.position, spendMoney)) return;
       if (dealershipManager && dealershipManager.tryInteract(character.mesh.position, 'E')) return;
       if (gasStationManager && gasStationManager.tryInteract(character.mesh.position)) return;
       if (inCar && takeawayManager && takeawayManager.stowInCar()) return;
@@ -2386,6 +2436,17 @@ function setupEventListeners() {
             if (bz.extra) props.add(bz.extra, fx + 0.35, p.y + 0.9, fz, { awake: true });
           }
           if (bz.heal) healPlayer(bz.heal);
+          if (realEstateManager) {
+            realEstateManager.addInventoryItem({
+              id: `bz_${bz.buyKind || 'item'}`,
+              name: bz.name || bz.label || 'Çarşı Ürünü',
+              icon: '🛍️',
+              category: bz.heal ? 'food' : 'item',
+              propKind: bz.buyKind || null,
+              heal: bz.heal || 0,
+              qty: 1
+            });
+          }
           showNotice(`✅ Alındı! (-${bz.price} BR)`);
           return;
         }
