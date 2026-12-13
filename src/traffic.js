@@ -437,10 +437,19 @@ export function buildTraffic(lm) {
         // Yıkım takibi için nesneyi kaydet
         world.signObjects.push({
           group: signGroup,
+          poleInst,
+          poleCubeGeo,
+          poleMat: sharedPoleMat,
+          poleCubesCount,
+          signMesh,
+          bracket,
+          yaw,
           x: ix * S,
           z: iz * S,
+          broken: false,
           dead: false,
           falling: false,
+          upperGroup: null,
           vel: new THREE.Vector3(0, 0, 0),
           rotVel: new THREE.Vector3(0, 0, 0)
         });
@@ -462,6 +471,113 @@ export class TrafficLights {
     this.acc = 0;
     this.checkT = 0;
     this.update(0);
+  }
+
+  // Tabelayı tam ortasından ikiye kırar: alt yarısı eğilmiş metal kök olarak yerinde kalır, üst yarı + tabela uçar & yola düşer!
+  snapSign(s, impactDir = null, speed = 10) {
+    if (!s || s.broken || s.dead) return false;
+    s.broken = true;
+    s.falling = true;
+
+    const dirX = impactDir ? impactDir.x : (Math.random() - 0.5);
+    const dirZ = impactDir ? impactDir.z : (Math.random() - 0.5);
+    const dl = Math.hypot(dirX, dirZ) || 1;
+    const nx = dirX / dl, nz = dirZ / dl;
+
+    if (s.poleInst) {
+      const dummy = new THREE.Object3D();
+      const zero = new THREE.Object3D();
+      zero.scale.set(0, 0, 0);
+      zero.updateMatrix();
+      const splitIdx = 25;
+      const tilt = 0.28; // Kırılan alt kök darbe yönüne hafifçe eğilir
+      for (let py = 0; py < (s.poleCubesCount || 54); py++) {
+        if (py >= splitIdx) {
+          s.poleInst.setMatrixAt(py, zero.matrix);
+        } else {
+          const hAbove = py * 0.065;
+          dummy.position.set(nx * hAbove * tilt, py * 0.065 - 3.48, nz * hAbove * tilt);
+          dummy.rotation.set(nz * tilt * 0.6, 0, -nx * tilt * 0.6);
+          dummy.updateMatrix();
+          s.poleInst.setMatrixAt(py, dummy.matrix);
+        }
+      }
+      s.poleInst.instanceMatrix.needsUpdate = true;
+    }
+
+    // Üst yarı direk + tabela başını ayrı fırlayan parçaya taşı
+    if (s.group && this.world?.scene) {
+      const upper = new THREE.Group();
+      const upperPole = new THREE.Mesh(
+        new THREE.BoxGeometry(0.068, 1.85, 0.068),
+        s.poleMat || new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
+      );
+      upperPole.position.set(0, 0.92, 0);
+      upper.add(upperPole);
+
+      if (s.signMesh) {
+        s.group.remove(s.signMesh);
+        s.signMesh.position.set(0, 1.82, 0);
+        upper.add(s.signMesh);
+      }
+      if (s.bracket) {
+        s.group.remove(s.bracket);
+        s.bracket.position.set(0, 1.82, -0.048);
+        upper.add(s.bracket);
+      }
+      upper.position.set(s.x, 1.68, s.z);
+      upper.rotation.y = s.yaw || 0;
+      this.world.scene.add(upper);
+      if (this.world.decor) this.world.decor.push(upper);
+      s.upperGroup = upper;
+    }
+
+    const launchSpd = Math.min(16, Math.max(4.5, speed * 0.72));
+    s.vel.set(nx * launchSpd, 3.4 + Math.random() * 1.6, nz * launchSpd);
+    s.rotVel.set(nz * (5.5 + Math.random() * 3), (Math.random() - 0.5) * 3, -nx * (5.5 + Math.random() * 3));
+    if (this.world.particleSystem?.createSpark) {
+      this.world.particleSystem.createSpark(new THREE.Vector3(s.x, 1.72, s.z));
+    }
+    return true;
+  }
+
+  rayHitSign(origin, dir, maxDist = 140) {
+    const list = this.world?.signObjects;
+    if (!list || !list.length || !origin || !dir) return null;
+    let best = null, bestD = maxDist;
+    const hitPt = new THREE.Vector3();
+    for (const s of list) {
+      if (!s || s.broken || s.dead || s.x == null) continue;
+      // Direk eksenine en yakın nokta (y: 0.1..3.8)
+      const ocX = s.x - origin.x, ocZ = s.z - origin.z;
+      const horizLen2 = dir.x * dir.x + dir.z * dir.z;
+      if (horizLen2 < 1e-6) continue;
+      const t = (ocX * dir.x + ocZ * dir.z) / horizLen2;
+      if (t <= 0.1 || t >= bestD) continue;
+      hitPt.copy(origin).addScaledVector(dir, t);
+      if (hitPt.y < 0.05 || hitPt.y > 4.1) continue;
+      const dx = hitPt.x - s.x, dz = hitPt.z - s.z;
+      const hitRad = hitPt.y > 3.0 ? 0.55 : 0.24;
+      if (dx * dx + dz * dz <= hitRad * hitRad) {
+        bestD = t;
+        best = { sign: s, point: hitPt.clone(), dist: t };
+      }
+    }
+    return best;
+  }
+
+  hitSignsInSphere(center, radius = 3.0) {
+    const list = this.world?.signObjects;
+    if (!list || !list.length || !center) return 0;
+    let count = 0;
+    for (const s of list) {
+      if (!s || s.broken || s.dead || s.x == null) continue;
+      const dx = s.x - center.x, dz = s.z - center.z;
+      if (dx * dx + dz * dz <= radius * radius && center.y < 5.5) {
+        if (this.snapSign(s, new THREE.Vector3(dx, 0, dz), Math.max(8, radius * 2.5))) count++;
+      }
+    }
+    return count;
   }
 
   update(dt) {
@@ -500,44 +616,68 @@ export class TrafficLights {
       }
     }
 
-    // Yıkılan Tabelaların Gerçekçi Düşüş Fiziği
+    // Yıkılan Tabelaların Ortadan İkiye Kırılıp Düşüş Fiziği
     if (this.world.signObjects && dt > 0) {
+      const carList = [];
+      if (this.world.cars) {
+        if (Array.isArray(this.world.cars.cars)) {
+          for (const c of this.world.cars.cars) if (c) carList.push(c);
+        }
+        if (this.world.cars.driven && !carList.includes(this.world.cars.driven)) {
+          carList.push(this.world.cars.driven);
+        }
+      }
       for (const s of this.world.signObjects) {
         if (s.dead) continue;
         if (!s.falling) {
           let knocked = false;
+          let hitDir = null;
+          let hitSpeed = 8;
           if (s.poleKey) {
             const v = this.world.voxels.get(s.poleKey);
             if (!v || !v.active) knocked = true;
           }
-          if (s.x != null && this.world.cars) {
-            for (const c of this.world.cars.cars || []) {
-              if (c && c.pos) {
-                const dx = c.pos.x - s.x, dz = c.pos.z - s.z;
-                if (dx * dx + dz * dz < 2.56 && Math.abs(c.speed) > 2) {
-                  knocked = true;
-                  break;
-                }
+          if (!knocked && s.x != null && carList.length) {
+            for (const c of carList) {
+              if (!c || !c.pos) continue;
+              const dx = s.x - c.pos.x, dz = s.z - c.pos.z;
+              const spd = Math.abs(c.speed || 0);
+              const hitR2 = c === this.world.cars?.driven ? 3.4 : 2.56;
+              if (dx * dx + dz * dz < hitR2 && spd > 1.5) {
+                knocked = true;
+                const cyaw = c.yaw ?? c.g?.rotation?.y ?? 0;
+                const fwdSign = (c.speed || 0) >= 0 ? 1 : -1;
+                hitDir = { x: Math.sin(cyaw) * fwdSign + dx * 0.25, z: Math.cos(cyaw) * fwdSign + dz * 0.25 };
+                hitSpeed = spd;
+                break;
               }
             }
           }
           if (knocked) {
-            s.falling = true;
-            s.vel.set((Math.random() - 0.5) * 3, 2.0, (Math.random() - 0.5) * 3);
-            s.rotVel.set((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+            this.snapSign(s, hitDir, hitSpeed);
           }
         } else {
+          const targetObj = s.upperGroup || s.group;
           s.vel.y -= 20 * dt;
-          s.group.position.addScaledVector(s.vel, dt);
-          s.group.rotation.x += s.rotVel.x * dt;
-          s.group.rotation.y += s.rotVel.y * dt;
-          s.group.rotation.z += s.rotVel.z * dt;
+          targetObj.position.addScaledVector(s.vel, dt);
+          targetObj.rotation.x += s.rotVel.x * dt;
+          targetObj.rotation.y += s.rotVel.y * dt;
+          targetObj.rotation.z += s.rotVel.z * dt;
 
-          if (s.group.position.y <= 0.25) {
-            s.group.position.y = 0.25;
-            s.vel.set(0, 0, 0);
-            s.rotVel.set(0, 0, 0);
-            s.dead = true; // Yere indi ve sabitlendi
+          const floorY = 0.22;
+          if (targetObj.position.y <= floorY) {
+            targetObj.position.y = floorY;
+            if (Math.abs(s.vel.y) > 2.4 && !s._bounced) {
+              s._bounced = true;
+              s.vel.y = Math.abs(s.vel.y) * 0.32;
+              s.vel.x *= 0.45;
+              s.vel.z *= 0.45;
+              s.rotVel.multiplyScalar(0.35);
+            } else {
+              s.vel.set(0, 0, 0);
+              s.rotVel.set(0, 0, 0);
+              s.dead = true;
+            }
           }
         }
       }

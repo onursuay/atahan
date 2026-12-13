@@ -100,6 +100,9 @@ export class SiteManager {
     this.occupiedApts = [];     // Yaklaşınca doğan aile NPC'leri için daire tanımları
     this.toilets = [];          // Etkileşimli klozet kapağı animasyonları
     this.faucets = [];          // Mutfak & banyo çeşme su akışı
+    this.stoves = [];           // Mutfak ocakları ([E] yak/söndür)
+    this.ovens = [];            // Mutfak fırınları (önce ağız aç, sonra [E] çalıştır)
+    this.stockedKitchens = [];  // Yaklaşınca buzdolabı/dolap içi erzak doğurma listesi
     this.gazeboGuests = [];     // Çardaklarda oturan & cips yiyen site sakinleri
     this.siteWalkers = [];      // Site yollarında ve parkta yürüyen site sakinleri
     this.activeIntercom = null;
@@ -443,6 +446,20 @@ export class SiteManager {
       }
     }
 
+    for (const ov of this.ovens) {
+      if (Math.abs(playerPos.y - ov.y) < 2.2 && Math.hypot(playerPos.x - ov.x, playerPos.z - ov.z) < 2.2) {
+        const isOpen = ov.door && ov.door.angle > 0.35;
+        if (!isOpen) return '[E] 🍳 Fırının Ağzını Aç (veya Sağ Tık)';
+        return ov.on ? '[E] 🔥 Fırını Kapat' : '[E] 🔥 Fırını Çalıştır';
+      }
+    }
+
+    for (const st of this.stoves) {
+      if (Math.abs(playerPos.y - st.y) < 2.2 && Math.hypot(playerPos.x - st.x, playerPos.z - st.z) < 2.1) {
+        return st.on ? '[E] 🔥 Ocağı Kapat' : '[E] 🔥 Ocağı Yak';
+      }
+    }
+
     if (this.activeCouch) {
       return '[E] veya [Space] Koltuktan Kalk';
     }
@@ -543,6 +560,67 @@ export class SiteManager {
         if (fc.streamMesh) fc.streamMesh.visible = fc.on;
         if (sound.playHeal) sound.playHeal();
         this.ctx.notify?.(fc.on ? '🚰 Çeşme açıldı — su akıyor.' : '🚰 Çeşme kapatıldı.');
+        return true;
+      }
+    }
+
+    for (const ov of this.ovens) {
+      if (Math.abs(playerPos.y - ov.y) < 2.2 && Math.hypot(playerPos.x - ov.x, playerPos.z - ov.z) < 2.2) {
+        const isOpen = ov.door && ov.door.angle > 0.35;
+        if (!isOpen && ov.door) {
+          ov.door.angle = 1.42;
+          ov.door.vel = 0;
+          if (this.ctx.vw?.doors?._apply) this.ctx.vw.doors._apply(ov.door);
+          sound.playDoorOpen?.();
+          this.ctx.notify?.('🍳 Fırının ağzı açıldı. Çalıştırmak için tekrar [E] bas!');
+          return true;
+        }
+        ov.on = !ov.on;
+        if (ov.coilMat) {
+          ov.coilMat.emissiveIntensity = ov.on ? 1.8 : 0.05;
+          ov.coilMat.color.setHex(ov.on ? 0xf97316 : 0x334155);
+        }
+        if (ov.heatLight) ov.heatLight.intensity = ov.on ? 1.6 : 0;
+        sound.playDoorClose?.();
+        this.ctx.notify?.(ov.on ? '🔥 Fırın çalıştırıldı!' : '🍳 Fırın kapatıldı.');
+        return true;
+      }
+    }
+
+    for (const st of this.stoves) {
+      if (Math.abs(playerPos.y - st.y) < 2.2 && Math.hypot(playerPos.x - st.x, playerPos.z - st.z) < 2.1) {
+        st.on = !st.on;
+        if (st.burnerMats) {
+          for (const bm of st.burnerMats) {
+            bm.emissiveIntensity = st.on ? 1.7 : 0.0;
+            bm.color.setHex(st.on ? 0xea580c : 0x0f172a);
+          }
+        }
+        sound.playElevatorDing?.();
+        this.ctx.notify?.(st.on ? '🔥 Ocak gözleri yakıldı!' : '🔥 Ocak kapatıldı.');
+        return true;
+      }
+    }
+
+    // Buzdolabı ve mutfak dolap kapakları [E] ile de aç/kapa yapılabilsin (sağ tık sürüklemeye ek)
+    const doorsSys = this.ctx.vw?.doors;
+    if (doorsSys && doorsSys.doors) {
+      let bestCab = null, bestD = 2.0;
+      for (const d of doorsSys.doors) {
+        if (!d || !d.cabinet || d.broken) continue;
+        const dx = d.hx - playerPos.x, dz = d.hz - playerPos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < bestD && Math.abs(playerPos.y - d.y) < 2.2) {
+          bestD = dist;
+          bestCab = d;
+        }
+      }
+      if (bestCab) {
+        const opened = Math.abs(bestCab.angle) > 0.4;
+        bestCab.angle = opened ? 0 : (bestCab.minAngle < -0.5 ? -1.65 : 1.65);
+        bestCab.vel = 0;
+        doorsSys._apply?.(bestCab);
+        sound.playDoorOpen?.();
         return true;
       }
     }
@@ -836,6 +914,21 @@ export class SiteManager {
         if (fc.on) {
           fc.streamMesh.scale.x = 0.85 + Math.sin(this.t * 24) * 0.2;
           fc.streamMesh.scale.z = 0.85 + Math.cos(this.t * 22) * 0.2;
+        }
+      }
+    }
+
+    // Ziyaret edilen site mutfaklarının buzdolabı ve dolap içlerine market eşyalarını tembel yükle (FPS dostu)
+    if (playerPos && this.ctx.vw?.props && this.stockedKitchens.length) {
+      for (let i = 0; i < this.stockedKitchens.length; i++) {
+        const sk = this.stockedKitchens[i];
+        if (sk.spawned) continue;
+        if (Math.hypot(playerPos.x - sk.x, playerPos.z - sk.z) < 18 && Math.abs(playerPos.y - sk.y) < 4.5) {
+          sk.spawned = true;
+          for (const it of sk.items) {
+            const pr = this.ctx.vw.props.add(it.kind, it.x, it.y, it.z, it.opts || {});
+            if (pr) { pr.sleep = true; }
+          }
         }
       }
     }
@@ -1762,9 +1855,9 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
     const rx = wxL(Math.floor(wSpan * 0.5), Math.floor(dSpan * 0.45));
     const rz = wzL(Math.floor(wSpan * 0.5), Math.floor(dSpan * 0.45));
 
-    const isBuyableShell = previewMix ? (ap.sideSgn > 0) : ((k === 1 || k === 4) && ap.num % 2 === 1);
+    const isBuyableApt = previewMix ? (ap.sideSgn > 0) : ((k === 1 || k === 4) && ap.num % 2 === 1);
     if (forceInterior) {
-      const partMat = isBuyableShell ? PALETTE.CONCRETE : PALETTE.WHITE;
+      const partMat = PALETTE.WHITE;
       const salEndSd = Math.min(18, bSd0 - 5);
       const kitStartSu = Math.max(bSu1 + 6, Math.floor(wSpan * 0.48));
       const bedStartSd = Math.max(salEndSd + 8, bSd0);
@@ -1784,7 +1877,7 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
 
       // Büyük Mutfak Balkonu (mutfak dış duvarına kapı + geniş balkon + sandalye-masa-sandalye)
       const balSd = Math.round((salEndSd + bedStartSd) * 0.5);
-      if (showBalcony || !isBuyableShell) {
+      if (showBalcony || true) {
         const extWallU = ap.sideSgn < 0 ? 0 : (W - 1);
         const bdA = Math.min(dIn(balSd - 1), dIn(balSd + 1));
         const bdB = Math.max(dIn(balSd - 1), dIn(balSd + 1));
@@ -1821,11 +1914,7 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
         vw.scene.add(bSlab, rail, bTbl, c1, c2); vw.decor.push(bSlab, rail, bTbl, c1, c2);
       }
 
-      if (isBuyableShell) {
-        const shellLight = new THREE.PointLight(0xfef3c7, 1.35, 14);
-        shellLight.position.set(rx, baseY + 2.4, rz);
-        vw.scene.add(shellLight); vw.decor.push(shellLight);
-
+      if (isBuyableApt) {
         const p0 = mapUV(uMin, dMin), p1 = mapUV(uMax, dMax);
         const rMinX = Math.min(p0[0], p1[0]) * 0.5, rMaxX = Math.max(p0[0], p1[0]) * 0.5;
         const rMinZ = Math.min(p0[1], p1[1]) * 0.5, rMaxZ = Math.max(p0[1], p1[1]) * 0.5;
@@ -1835,7 +1924,7 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
           block: name,
           floor: k,
           aptNo: ap.num,
-          roomsLabel: '4+1 Geniş (4x Salon, Mutfak + Balkon, Ebeveyn, 3x Banyo)',
+          roomsLabel: '4+1 Tam Eşyalı (4x Salon, Balkonlu Mutfak, 2x Banyo)',
           price: 42000 + k * 4500,
           door: aptDoor,
           bounds: { minX: rMinX, maxX: rMaxX, minY: baseY, maxY: baseY + 3.8, minZ: rMinZ, maxZ: rMaxZ },
@@ -1850,7 +1939,9 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
           paintedColors: null,
           inspected: false
         });
-      } else {
+      }
+
+      {
         const aptGrp = new THREE.Group();
         aptGrp.position.set(rx, baseY, rz);
         const addLocal = (mesh, wx0, wyRel, wz0, rotY = 0) => {
@@ -1911,23 +2002,87 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
         const roomLight = new THREE.PointLight(0xfef08a, aptState === 'vacation' ? 0 : 1.85, 16);
         addLocal(roomLight, lampWX, 2.1, lampWZ);
 
-        // 2. GENİŞ MUTFAK (girişte duvara yaslı tezgah, ocak, dolap + etkileşimli çeşmeli lavabo + yemek masası)
+        // 2. GENİŞ & TAM ETKİLEŞİMLİ MUTFAK (sağ tık + E ile açılan buzdolabı, dolaplar, ocak, fırın, çeşmeli lavabo)
+        const fx = Math.sin(lookToSofa), fz = Math.cos(lookToSofa);
+        const rxDir = fz, rzDir = -fx; // duvar boyunca sağ yön; (ax, az) = (rxDir, rzDir), (nx, nz) = (fx, fz) -> outZ = +1
         const cntWX = wxL(kitStartSu + 3.5, salEndSd + 1.3), cntWZ = wzL(kitStartSu + 3.5, salEndSd + 1.3);
         const frgWX = wxL(kitStartSu + 7.5, salEndSd + 1.3), frgWZ = wzL(kitStartSu + 7.5, salEndSd + 1.3);
-        const fridge = createMiniFridgeMesh();
-        fridge.scale.setScalar(1.38);
-        addLocal(fridge, frgWX, 0.01, frgWZ, lookToSofa);
-        addLocal(new THREE.Mesh(fGeo.counter, fMat.whiteCab), cntWX, 0.46, cntWZ, lookToTV);
-        addLocal(new THREE.Mesh(fGeo.stoveTop, fMat.granite), cntWX + 0.65, 0.96, cntWZ, lookToTV);
+
+        // Etkileşimli İçi Dolu Buzdolabı (sağ tık sürükle veya [E] ile açılır!)
+        const fW = 0.88, fH = 1.88, fD = 0.66;
+        const frgBodyMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
+        const frgShelfMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(fW, fH, 0.05), frgBodyMat), frgWX - fx * (fD * 0.45), fH * 0.5, frgWZ - fz * (fD * 0.45), lookToSofa);
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.05, fH, fD), frgBodyMat), frgWX - rxDir * (fW * 0.47), fH * 0.5, frgWZ - rzDir * (fW * 0.47), lookToSofa);
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.05, fH, fD), frgBodyMat), frgWX + rxDir * (fW * 0.47), fH * 0.5, frgWZ + rzDir * (fW * 0.47), lookToSofa);
+        for (const ry of [0.04, 0.50, 0.96, 1.38, fH - 0.03]) {
+          addLocal(new THREE.Mesh(new THREE.BoxGeometry(fW - 0.06, 0.04, fD - 0.04), frgShelfMat), frgWX, ry, frgWZ, lookToSofa);
+        }
+        const frgFaceX = frgWX + fx * (fD * 0.5) - rxDir * (fW * 0.46);
+        const frgFaceZ = frgWZ + fz * (fD * 0.5) - rzDir * (fW * 0.46);
+        vw.doors.addHinged({ hx: frgFaceX, hz: frgFaceZ, ax: rxDir, az: rzDir, width: fW - 0.08, height: 1.24, y: baseY + 0.06, color: 0xf8fafc, handleColor: 0x94a3b8, cabinet: true, minAngle: -2.15, maxAngle: 0.05 });
+        vw.doors.addHinged({ hx: frgFaceX, hz: frgFaceZ, ax: rxDir, az: rzDir, width: fW - 0.08, height: 0.48, y: baseY + 1.38, color: 0xe2e8f0, handleColor: 0x94a3b8, cabinet: true, minAngle: -2.15, maxAngle: 0.05 });
+
+        // İçi Boş Alt Mutfak Dolabı + Üst Dolap + Etkileşimli Fırın & Ocak
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.88, 0.62), fMat.whiteCab), cntWX - rxDir * 0.72, 0.44, cntWZ - rzDir * 0.72, lookToSofa);
+        const cabDoorHX = (cntWX - rxDir * 0.72) + fx * 0.32 - rxDir * 0.50;
+        const cabDoorHZ = (cntWZ - rzDir * 0.72) + fz * 0.32 - rzDir * 0.50;
+        vw.doors.addHinged({ hx: cabDoorHX, hz: cabDoorHZ, ax: rxDir, az: rzDir, width: 0.96, height: 0.78, y: baseY + 0.06, color: 0xe2e8f0, handleColor: 0x64748b, cabinet: true, minAngle: -2.0, maxAngle: 0.05 });
+        // Üst Mutfak Dolabı + Kapak
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.66, 0.38), fMat.whiteCab), cntWX - rxDir * 0.72, 1.82, cntWZ - rzDir * 0.72 - fz * 0.10, lookToSofa);
+        vw.doors.addHinged({ hx: cabDoorHX - fx * 0.14, hz: cabDoorHZ - fz * 0.14, ax: rxDir, az: rzDir, width: 0.96, height: 0.60, y: baseY + 1.52, color: 0xf8fafc, handleColor: 0x64748b, cabinet: true, minAngle: -2.0, maxAngle: 0.05 });
+
+        // Etkileşimli Fırın + Ocak (Sağ yan, cntWX + rxDir * 0.65)
+        const ovX = cntWX + rxDir * 0.65, ovZ = cntWZ + rzDir * 0.65;
+        const darkMetalMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.88, 0.62), darkMetalMat), ovX, 0.44, ovZ, lookToSofa);
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.06, 0.64), fMat.granite), ovX, 0.90, ovZ, lookToSofa);
+        const ovCoilMat = new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0xf97316, emissiveIntensity: 0.05 });
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.40), ovCoilMat), ovX, 0.68, ovZ, lookToSofa);
+        const ovHeatLight = new THREE.PointLight(0xf97316, 0, 5.5);
+        addLocal(ovHeatLight, ovX, 0.55, ovZ);
+        const ovDoorHX = ovX + fx * 0.32 - rxDir * 0.38;
+        const ovDoorHZ = ovZ + fz * 0.32 - rzDir * 0.38;
+        const ovenDoor = vw.doors.addOvenDoor({
+          hx: ovDoorHX, hz: ovDoorHZ, ax: rxDir, az: rzDir, nx: fx, nz: fz,
+          width: 0.76, height: 0.72, y: baseY + 0.08
+        });
+        mgr.ovens.push({ x: ovX, y: baseY, z: ovZ, door: ovenDoor, coilMat: ovCoilMat, heatLight: ovHeatLight, on: false });
+
+        // Ocak Üstü 4 Göz ([E] ile yanar!)
+        const burnerMats = [];
+        for (const [bx0, bz0] of [[-0.18, -0.14], [0.18, -0.14], [-0.18, 0.14], [0.18, 0.14]]) {
+          const bm = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0xea580c, emissiveIntensity: 0.0 });
+          burnerMats.push(bm);
+          addLocal(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.025, 12), bm), ovX + rxDir * bx0 + fx * bz0, 0.945, ovZ + rzDir * bx0 + fz * bz0);
+        }
+        mgr.stoves.push({ x: ovX, y: baseY, z: ovZ, burnerMats, on: false });
+
+        // Buzdolabı & Dolap İçi Malzeme Doğurma Noktası (yaklaşınca gerçek market eşyaları doğar)
+        mgr.stockedKitchens.push({
+          x: frgWX, y: baseY, z: frgWZ, spawned: false,
+          items: [
+            { kind: 'milk_carton', x: frgWX - rxDir * 0.18, y: baseY + 0.18, z: frgWZ - rzDir * 0.18 },
+            { kind: 'egg_carton', x: frgWX + rxDir * 0.16, y: baseY + 0.15, z: frgWZ + rzDir * 0.16 },
+            { kind: 'cheese_pack', x: frgWX - rxDir * 0.14, y: baseY + 0.62, z: frgWZ - rzDir * 0.14 },
+            { kind: 'cola', x: frgWX + rxDir * 0.16, y: baseY + 0.65, z: frgWZ + rzDir * 0.16 },
+            { kind: 'water_bottle', x: frgWX - rxDir * 0.15, y: baseY + 1.12, z: frgWZ - rzDir * 0.15 },
+            { kind: 'apple', x: frgWX + rxDir * 0.12, y: baseY + 1.08, z: frgWZ + rzDir * 0.12 },
+            { kind: 'tomato', x: frgWX + rxDir * 0.02, y: baseY + 1.50, z: frgWZ + rzDir * 0.02 },
+            { kind: 'bread_loaf', x: (cntWX - rxDir * 0.72), y: baseY + 0.22, z: (cntWZ - rzDir * 0.72) },
+            { kind: 'pasta', x: (cntWX - rxDir * 0.56), y: baseY + 1.66, z: (cntWZ - rzDir * 0.56) },
+            { kind: 'canned_food', x: (cntWX - rxDir * 0.85), y: baseY + 1.66, z: (cntWZ - rzDir * 0.85) }
+          ]
+        });
 
         // Mutfak Lavabosu & Etkileşimli Çeşme ([E])
-        const kSinkWX = cntWX - 0.65, kSinkWZ = cntWZ;
-        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, 0.52), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })), kSinkWX, 0.95, kSinkWZ, lookToTV);
-        const kTap = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.24, 6), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
-        addLocal(kTap, kSinkWX, 1.12, kSinkWZ, lookToTV);
-        const kStream = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.26, 6), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 }));
+        const kSinkWX = cntWX - rxDir * 0.72, kSinkWZ = cntWZ - rzDir * 0.72;
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.12, 0.54), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })), kSinkWX, 0.94, kSinkWZ, lookToSofa);
+        const kTap = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.26, 6), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
+        addLocal(kTap, kSinkWX, 1.12, kSinkWZ, lookToSofa);
+        const kStream = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.030, 0.28, 6), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 }));
         kStream.visible = (aptState === 'washing');
-        addLocal(kStream, kSinkWX, 0.98, kSinkWZ, lookToTV);
+        addLocal(kStream, kSinkWX, 0.98, kSinkWZ, lookToSofa);
         mgr.faucets.push({ x: kSinkWX, y: baseY, z: kSinkWZ, streamMesh: kStream, on: aptState === 'washing' });
 
         const dinWX = wxL(kitStartSu + 5.0, balSd + 2.0), dinWZ = wzL(kitStartSu + 5.0, balSd + 2.0);
@@ -1941,25 +2096,36 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
           addLocal(new THREE.Mesh(fGeo.plate, fMat.plate), kSinkWX + 0.25, 1.06, kSinkWZ);
         }
 
-        // 3. GENİŞ BANYO / TUVALET (ten rengi kırılabilir zemin + açılır/kapanır kapaklı klozet + çeşmeli lavabo)
+        // 3. 2x BÜYÜK VE GERÇEKÇİ DETAYLI BANYO / TUVALET (açılır/kapanır kapaklı klozet + ayna ve çeşmeli lavabo dolabı)
         const ceramMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
-        const tlWX = wxL(bSu0 + 2.2, bSd1 - 2.0), tlWZ = wzL(bSu0 + 2.2, bSd1 - 2.0);
-        addLocal(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.42, 10), ceramMat), tlWX, 0.21, tlWZ, lookToTV);
-        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 0.20), ceramMat), tlWX, 0.62, tlWZ - Math.cos(lookToTV) * 0.20, lookToTV);
+        const bowlWaterMat = new THREE.MeshLambertMaterial({ color: 0x7dd3fc });
+        const chromeMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+        const tlWX = wxL(bSu0 + 2.4, bSd1 - 2.2), tlWZ = wzL(bSu0 + 2.4, bSd1 - 2.2);
+        const tlFwdX = Math.sin(lookToTV), tlFwdZ = Math.cos(lookToTV);
+        // 2x Büyük Kaide, Geniş Klozet Haznesi, Mavi Su & Rezervuar Tankı
+        addLocal(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.56, 14), ceramMat), tlWX, 0.28, tlWZ, lookToTV);
+        addLocal(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.20, 14), ceramMat), tlWX, 0.62, tlWZ, lookToTV);
+        addLocal(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.04, 12), bowlWaterMat), tlWX, 0.69, tlWZ, lookToTV);
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.84, 0.34), ceramMat), tlWX - tlFwdX * 0.36, 1.02, tlWZ - tlFwdZ * 0.36, lookToTV);
+        addLocal(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 10), chromeMat), tlWX - tlFwdX * 0.36, 1.46, tlWZ - tlFwdZ * 0.36, lookToTV);
         const lidPivot = new THREE.Group();
-        const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.44), ceramMat);
-        lidMesh.position.set(0, 0.02, 0.20);
+        const lidMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.07, 14), ceramMat);
+        lidMesh.position.set(0, 0.035, 0.32);
         lidPivot.add(lidMesh);
-        addLocal(lidPivot, tlWX, 0.43, tlWZ - Math.cos(lookToTV) * 0.18, lookToTV);
+        addLocal(lidPivot, tlWX - tlFwdX * 0.32, 0.72, tlWZ - tlFwdZ * 0.32, lookToTV);
         mgr.toilets.push({ x: tlWX, y: baseY, z: tlWZ, lidPivot, open: false });
 
-        const bSinkWX = wxL(bSu1 - 2.2, bSd1 - 2.0), bSinkWZ = wzL(bSu1 - 2.2, bSd1 - 2.0);
-        addLocal(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.80, 8), ceramMat), bSinkWX, 0.40, bSinkWZ, lookToTV);
-        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.48), ceramMat), bSinkWX, 0.86, bSinkWZ, lookToTV);
-        addLocal(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.20, 6), new THREE.MeshLambertMaterial({ color: 0x94a3b8 })), bSinkWX, 1.02, bSinkWZ, lookToTV);
-        const bStream = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.22, 6), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 }));
+        // 2x Büyük Detaylı Banyo Dolaplı Lavabo + Ayna + Krom Musluk
+        const bSinkWX = wxL(bSu1 - 2.6, bSd1 - 2.2), bSinkWZ = wzL(bSu1 - 2.6, bSd1 - 2.2);
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.86, 0.66), fMat.whiteCab), bSinkWX, 0.43, bSinkWZ, lookToTV);
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.24, 0.72), ceramMat), bSinkWX, 0.98, bSinkWZ, lookToTV);
+        addLocal(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.05, 12), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 })), bSinkWX, 1.11, bSinkWZ, lookToTV);
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.96, 0.05), new THREE.MeshStandardMaterial({ color: 0xe0f2fe, metalness: 0.75, roughness: 0.15 })), bSinkWX - tlFwdX * 0.30, 1.85, bSinkWZ - tlFwdZ * 0.30, lookToTV);
+        addLocal(new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.042, 0.34, 8), chromeMat), bSinkWX - tlFwdX * 0.18, 1.28, bSinkWZ - tlFwdZ * 0.18, lookToTV);
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.22), chromeMat), bSinkWX - tlFwdX * 0.08, 1.43, bSinkWZ - tlFwdZ * 0.08, lookToTV);
+        const bStream = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 0.34, 8), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.74 }));
         bStream.visible = false;
-        addLocal(bStream, bSinkWX, 0.90, bSinkWZ, lookToTV);
+        addLocal(bStream, bSinkWX, 1.24, bSinkWZ, lookToTV);
         mgr.faucets.push({ x: bSinkWX, y: baseY, z: bSinkWZ, streamMesh: bStream, on: false });
 
         // 4. EBEVEYN YATAK ODASI
@@ -1979,7 +2145,7 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
         vw.scene.add(swBox); vw.decor.push(swBox);
         mgr.lightSwitches.push({ x: swX, y: baseY, z: swZ, on: aptState !== 'vacation', lights: [roomLight], shades: [lampShade] });
 
-        if (spawnResidents && aptState !== 'vacation') {
+        if (spawnResidents && !isBuyableApt && aptState !== 'vacation') {
           const residents = [];
           if (aptState === 'tv_seeds') {
             residents.push({ role: 'seeds', x: sofa1WX, y: baseY + 0.22, z: sofa1WZ, yaw: lookToTV, female: false, shirt: 0x2563eb, seedPhase: 0 });

@@ -15,7 +15,7 @@ import { buildWarMap } from './war.js';
 import { buildBazaar as buildGrandBazaar } from './bazaar.js';
 import { buildGunShops } from './gunshop.js';
 import { buildCoffeehouses } from './coffeehouse.js';
-import { buildResidentialSite, buildApartmentTestMap } from './site.js';
+import { buildResidentialSite } from './site.js';
 import { createSmartTV } from './tv.js';
 import { MegaHighwaySystem } from './megahighway.js';
 import { buildDeedOfficesAndEmptyHomes } from './realestate.js';
@@ -120,8 +120,17 @@ class ScaledBuilder {
     const w = this.world;
     const T = WALL_T;
 
-    if (minY !== 1) w.fillBox(X0, Y0, Z0, X1, Y0 + T - 1, Z1, floorMat || wallMat); // zemin kat döşemesi yok: altındaki zemin tabandır
+    if (minY !== 1) {
+      w.fillBox(X0, Y0, Z0, X1, Y0 + T - 1, Z1, floorMat || wallMat); // üst yüzey tahta / döşeme
+      if ((X1 - X0) >= 6 && (Z1 - Z0) >= 6 && (Y1 - Y0) <= 32) {
+        w.fillBox(X0, Y0 - 2, Z0, X1, Y0 - 1, Z1, PALETTE.WHITE);     // sandviç beyaz beton çekirdek
+        if (Y0 >= 6) w.fillBox(X0, Y0 - 4, Z0, X1, Y0 - 3, Z1, PALETTE.WOOD); // alt tavan ince tahta kaplaması
+      }
+    }
     w.fillBox(X0, Y1 - T + 1, Z0, X1, Y1, Z1, wallMat);              // tavan / çatı
+    if ((X1 - X0) >= 6 && (Z1 - Z0) >= 6 && (Y1 - Y0) <= 32) {
+      w.fillBox(X0, Y1 - 2, Z0, X1, Y1 - 1, Z1, PALETTE.WHITE);      // çatı beyaz beton çekirdek katmanı
+    }
     const yA = Y0 + T, yB = Y1 - T;
     w.fillBox(X0, yA, Z0, X1, yB, Z0 + T - 1, wallMat);              // duvarlar
     w.fillBox(X0, yA, Z1 - T + 1, X1, yB, Z1, wallMat);
@@ -298,30 +307,6 @@ export class LevelManager {
           desc: 'Cephe hattında tüm silahlarınla çatışmaya katıl!'
         },
         builder: this.buildWarLevel.bind(this)
-      },
-      {
-        id: 5,
-        title: '🏠 DAİRE',
-        desc: 'Site daire tasarım alanı — tek katlı site bloğu ve örnek daireler. Birlikte düzenleyip tüm siteye aktaracağız.',
-        targetPercent: 100,
-        spawn: { x: 0, y: 2.0, z: 27.5, yaw: 0, pitch: 0 },
-        bounds: { minX: -65, maxX: 65, minZ: -65, maxZ: 65, maxY: 45 },
-        water: null,
-        features: {
-          traffic: false,
-          cars: false,
-          planes: false,
-          metro: false,
-          bus: false,
-          seaLife: false,
-          cityNPCs: false,
-          showcase: false
-        },
-        mission: {
-          title: '🏠 DAİRE TASARIM ALANI',
-          desc: 'Sitedeki bir katın örneği! İstediğin düzenlemeleri yapıp sonra tüm siteye aktarabiliriz.'
-        },
-        builder: this.buildApartmentMap.bind(this)
       }
     ];
   }
@@ -1960,7 +1945,7 @@ export class LevelManager {
     kit.sign(marketName, { neon: true, color: 0x16a34a, fg: 0xfef08a, w: 13.0, h: 1.9 }, (x1 - 0.3) * 0.75, (y1 + 13.0) * 0.5, zMid * 0.75, Math.PI / 2);
     kit.sign('2. KAT: DEV TV • ELEKTRONİK • MOBİLYA • KAMP • GİYİM', { neon: false, bg: 0x0f172a, fg: 0x38bdf8, w: 10.5, h: 1.0 }, (x1 - 0.25) * 0.75, (y1 + 9.8) * 0.5, zMid * 0.75, Math.PI / 2);
 
-    // 6. Alışveriş Arabası Park İstasyonu (y = 0.5 + 0.56 + 0.01 = 1.07m tam zeminde)
+    // 6. Alışveriş Arabası & El Sepeti İstasyonu
     for (let cRow = 0; cRow < 3; cRow++) {
       for (let cZ = z1 + 7; cZ <= z1 + 11.5; cZ += 1.45) {
         vw.propSpawns.push({
@@ -1972,10 +1957,21 @@ export class LevelManager {
         });
       }
     }
+    for (let bRow = 0; bRow < 4; bRow++) {
+      vw.propSpawns.push({
+        kind: 'shopping_basket',
+        x: (x1 + 3 + bRow * 0.9) * 0.75,
+        y: 0.67,
+        z: (z1 + 5.2) * 0.75,
+        yaw: 0,
+        color: bRow % 2 === 0 ? 0xdc2626 : 0x2563eb
+      });
+    }
 
     // 7. Kasa Hattı (6 Adet Bantlı Geniş Kasa Tezgâhı & Kasiyerler)
     const checkoutX = x1 + 9;
     const checkoutTopY = exactTopY(y1 + 2, y1 + 2);
+    vw.supermarketCheckouts = vw.supermarketCheckouts || [];
     for (let i = 0; i < 6; i++) {
       const cz = z1 + 14 + i * 5;
       w.fillBox(checkoutX - 2, y1, cz - 1, checkoutX + 2, y1 + 2, cz + 1, PALETTE.WHITE);
@@ -1995,6 +1991,18 @@ export class LevelManager {
         pose: 'stand',
         style: 'shop',
         shirt: 0x16a34a
+      });
+      vw.supermarketCheckouts.push({
+        marketName,
+        x: (checkoutX - 1.5) * 0.75,
+        y: 0.5,
+        z: cz * 0.75,
+        beltY: checkoutTopY + 0.12,
+        beltStart: { x: (checkoutX - 1.0) * 0.75, z: cz * 0.75 },
+        beltEnd: { x: (checkoutX + 0.9) * 0.75, z: cz * 0.75 },
+        bagPos: { x: (checkoutX + 1.65) * 0.75, y: checkoutTopY + 0.16, z: (cz + 0.5) * 0.75 },
+        returnPos: { x: (checkoutX - 0.6) * 0.75, y: checkoutTopY + 0.14, z: (cz + 0.75) * 0.75 },
+        cashierPos: { x: (checkoutX + 0.5) * 0.75, z: (cz - 0.8) * 0.75 }
       });
     }
     vw.robberyZones = vw.robberyZones || [];
@@ -2091,11 +2099,11 @@ export class LevelManager {
     w.fillBox(rFx - 1, y1, z1 + 29, rFx + 7, y1 + 1, z1 + 35, PALETTE.DGREEN);
     kit.sign('TAZE MANAV & ORGANİK', { neon: true, color: 0x16a34a, fg: 0xffffff, w: 6.0, h: 0.9 }, (rFx + 3) * 0.75, 3.2, (z1 + 29) * 0.75, 0);
     const manavTopY = exactTopY(y1, y1 + 1);
-    const produceCols = [0xef4444, 0xf97316, 0x22c55e, 0xfacc15];
-    for (let px = rFx; px <= rFx + 6; px += 1.2) {
-      for (let pz = z1 + 30; pz <= z1 + 34; pz += 1.2) {
-        const col = produceCols[Math.abs(Math.round(px + pz)) % produceCols.length];
-        vw.propSpawns.push({ kind: 'pallet_box', x: px * 0.75, y: manavTopY + 0.245, z: pz * 0.75, color: col });
+    const produceKinds = ['apple', 'orange', 'tomato'];
+    for (let px = rFx; px <= rFx + 6; px += 1.0) {
+      for (let pz = z1 + 30; pz <= z1 + 34; pz += 1.0) {
+        const pk = produceKinds[Math.abs(Math.round(px + pz)) % produceKinds.length];
+        vw.propSpawns.push({ kind: pk, x: px * 0.75, y: manavTopY + 0.06, z: pz * 0.75 });
       }
     }
 
@@ -2105,9 +2113,14 @@ export class LevelManager {
     w.fillBox(rGx - 1, y1 + 2, z1 + 29, rGx + 10, y1 + 3, z1 + 35, PALETTE.GLASS);
     kit.sign('KASAP • ŞARKÜTERİ • SÜT & DONDURULMUŞ', { neon: false, bg: 0x991b1b, fg: 0xffffff, w: 7.2, h: 0.9 }, (rGx + 4.5) * 0.75, 3.9, (z1 + 29) * 0.75, 0);
     const dairyTopY = exactTopY(y1 + 2, y1 + 2);
-    for (let mx = rGx; mx <= rGx + 9; mx += 0.45) {
-      vw.propSpawns.push({ kind: 'milk_carton', x: mx * 0.75, y: dairyTopY + 0.145, z: (z1 + 31.5) * 0.75 });
-      vw.propSpawns.push({ kind: 'milk_carton', x: mx * 0.75, y: dairyTopY + 0.145, z: (z1 + 32.5) * 0.75 });
+    for (let mx = rGx; mx <= rGx + 9; mx += 0.6) {
+      vw.propSpawns.push({ kind: 'milk_carton', x: mx * 0.75, y: dairyTopY + 0.145, z: (z1 + 30.8) * 0.75 });
+      vw.propSpawns.push({ kind: 'egg_carton', x: mx * 0.75, y: dairyTopY + 0.055, z: (z1 + 31.8) * 0.75 });
+      vw.propSpawns.push({ kind: 'cheese_pack', x: mx * 0.75, y: dairyTopY + 0.05, z: (z1 + 32.8) * 0.75 });
+      vw.propSpawns.push({ kind: 'sauce_jar', x: mx * 0.75, y: dairyTopY + 0.095, z: (z1 + 33.8) * 0.75 });
+    }
+    for (let sx = rGx; sx <= rGx + 8; sx += 0.8) {
+      vw.propSpawns.push({ kind: 'soda_can', x: sx * 0.75, y: dairyTopY + 0.08, z: (z1 + 34.4) * 0.75, color: 0x38bdf8 });
     }
 
     // ── REYON H: SEYAHAT & RENKLİ VALİZ REYONU (Havalimanı & Çantaya Alınabilir Bavullar) ──
@@ -2617,16 +2630,28 @@ export class LevelManager {
       outX: -1, outZ: 0,
       chokeX: (X0 + 3) * 0.5, chokeZ: zMid * 0.5
     };
-    vw.officeBuildings = vw.officeBuildings || [];
-    vw.officeBuildings.push({
+    const lobX = X0 + 11;
+    const skyRec = {
       id: bldId,
+      name: 'Skyline Plaza International',
       minX: X0 * 0.5 - 1.5, maxX: X1 * 0.5 + 1.5,
       minZ: Z0 * 0.5 - 1.5, maxZ: Z1 * 0.5 + 1.5,
-      damage: 0, evacuated: false, doorPos
-    });
+      damage: 0, evacuated: false, doorPos,
+      lobbyReceptionist: {
+        x: (lobX + 3) * 0.5, y: 0.5, z: zMid * 0.5,
+        deskX: (lobX + 0.5) * 0.5, deskY: 1.56, deskZ: zMid * 0.5,
+        yaw: -Math.PI / 2, female: true
+      },
+      playerDesk: {
+        x: 0.5 * Math.floor((X0 + 12 + X0 + 21) / 2), y: 0.5 * 9, z: 0.5 * (Z1 - 5),
+        seatX: 0.5 * Math.floor((X0 + 12 + X0 + 21) / 2), seatY: 0.5 * 9, seatZ: 0.5 * (Z1 - 7.4),
+        yaw: 0, floor: 1
+      }
+    };
+    vw.officeBuildings = vw.officeBuildings || [];
+    vw.officeBuildings.push(skyRec);
 
     // 5) Zemin kat lobi (resepsiyon, oturma grubu, bitkiler, görevli)
-    const lobX = X0 + 11;
     kit.put(lobX, 1, zMid - 5, lobX + 1, 2, zMid + 5, PALETTE.BLACK);
     kit.put(lobX, 3, zMid - 5, lobX + 1, 3, zMid + 5, PALETTE.WHITE);
     kit.prop('office_pc', (lobX + 0.5) * 0.5, 2.0, (zMid - 2) * 0.5, { yaw: -Math.PI / 2 });
@@ -2636,7 +2661,7 @@ export class LevelManager {
     kit.prop('plant', (X0 + 4) * 0.5, 0.5, (zMid + 6) * 0.5);
     vw.workers = vw.workers || [];
     vw.workers.push({
-      x: (lobX + 3) * 0.5, y: 0.5, z: zMid * 0.5, yaw: -Math.PI / 2, pose: 'stand', style: 'office',
+      x: (lobX + 3) * 0.5, y: 0.5, z: zMid * 0.5, yaw: -Math.PI / 2, pose: 'stand', style: 'office', female: true,
       buildingId: bldId, doorPos,
       exitPath: [
         { x: doorPos.chokeX, y: 0.5, z: doorPos.chokeZ, choke: true },
@@ -2723,7 +2748,7 @@ export class LevelManager {
         poster.rotation.y = Math.PI / 2;
         vw.scene.add(poster); vw.decor.push(poster);
 
-        if (spawnWorkerHere && (oi % 3 !== 2 || k >= F - 3)) {
+        if (spawnWorkerHere && !(k === 1 && isNorth && oi === 0) && (oi % 3 !== 2 || k >= F - 3)) {
           vw.workers.push({
             x: 0.5 * oxMid, y: 0.5 * r, z: 0.5 * seatZ, yaw, pose: 'sit', style: 'office', floor: k,
             buildingId: bldId, doorPos,
@@ -3338,7 +3363,7 @@ export class LevelManager {
     const xa = x1 + 2, xb = x2 - 5, za = z1 + 4, zb = z2 - 2;       // kullanılabilir alan (kapıdan ve merdivenden uzak)
     const F = (b, ...a) => this.furn(b, ...a);
 
-    let officeBldId = null, officeDoorPos = null;
+    let officeBldId = null, officeDoorPos = null, officeRec = null;
     if (kind === 'office') {
       officeBldId = `ofis-${x1}-${z1}`;
       const cxm = 0.75 * Math.round((x1 + x2) / 2), czm = 0.75 * Math.round((z1 + z2) / 2);
@@ -3347,11 +3372,34 @@ export class LevelManager {
         : side === 'z2' ? { x: cxm, y: 0.5, z: 0.75 * z2, outX: 0, outZ: 1, chokeX: cxm, chokeZ: 0.75 * (z2 - 1.6) }
         : { x: cxm, y: 0.5, z: 0.75 * z1, outX: 0, outZ: -1, chokeX: cxm, chokeZ: 0.75 * (z1 + 1.6) };
       this.world.officeBuildings = this.world.officeBuildings || [];
-      this.world.officeBuildings.push({
+      officeRec = {
         id: officeBldId,
+        name: 'Şirket Ofis Binası',
         minX: 0.75 * x1 - 1.2, maxX: 0.75 * x2 + 1.2,
         minZ: 0.75 * z1 - 1.2, maxZ: 0.75 * z2 + 1.2,
-        damage: 0, evacuated: false, doorPos: officeDoorPos
+        damage: 0, evacuated: false, doorPos: officeDoorPos,
+        lobbyReceptionist: {
+          x: officeDoorPos.chokeX - officeDoorPos.outX * 1.4,
+          y: 0.5,
+          z: officeDoorPos.chokeZ - officeDoorPos.outZ * 1.4,
+          deskX: officeDoorPos.chokeX - officeDoorPos.outX * 0.7,
+          deskY: 1.25,
+          deskZ: officeDoorPos.chokeZ - officeDoorPos.outZ * 0.7,
+          yaw: Math.atan2(officeDoorPos.outX, officeDoorPos.outZ),
+          female: (Math.abs(x1 + z1) % 2 === 0)
+        },
+        playerDesk: null
+      };
+      this.world.officeBuildings.push(officeRec);
+      this.world.workers.push({
+        x: officeRec.lobbyReceptionist.x, y: 0.5, z: officeRec.lobbyReceptionist.z,
+        yaw: officeRec.lobbyReceptionist.yaw, pose: 'stand', style: 'office', female: officeRec.lobbyReceptionist.female,
+        buildingId: officeBldId, doorPos: officeDoorPos,
+        exitPath: [
+          { x: officeDoorPos.chokeX, y: 0.5, z: officeDoorPos.chokeZ, choke: true, tol: 0.45 },
+          { x: officeDoorPos.x, y: 0.5, z: officeDoorPos.z, door: true, tol: 0.45 },
+          { x: officeDoorPos.x + officeDoorPos.outX * 2.5, y: 0.5, z: officeDoorPos.z + officeDoorPos.outZ * 2.5, outside: true, tol: 0.7 }
+        ]
       });
     }
 
@@ -3373,6 +3421,11 @@ export class LevelManager {
             this.world.propSpawns.push({ kind: 'laptop', x: wx + 0.45, y: deskTopY + 0.24, z: (z + 0.5) * 0.75, yaw: Math.PI + 0.1 });
           }
           this.world.propSpawns.push({ kind: 'chair', x: wx, y: wy + 0.46, z: wz, yaw: Math.PI, color: 0x1e293b });
+          const isPlayerDeskSlot = officeRec && !officeRec.playerDesk && fi === 0;
+          if (isPlayerDeskSlot) {
+            officeRec.playerDesk = { x: wx, y: wy, z: (z + 0.5) * 0.75, seatX: wx, seatY: wy, seatZ: wz, yaw: Math.PI, floor: 0 };
+            continue;
+          }
           // Merdivenlerden dar çıkış kapısına iniş rotası
           const exitPath = [];
           if (fi === 2) {
@@ -6553,24 +6606,6 @@ export class LevelManager {
     vw.homeSeat = null; vw.homeTV = null; vw.bazaarManager = null; vw.taxiDepot = null;
     if (vw.doors) vw.doors.doors = [];
     buildWarMap(this);
-  }
-
-  buildApartmentMap() {
-    const w = new ScaledBuilder(this.world);
-    const vw = this.world;
-    this.b = w;
-    this._streetItems = [];
-    vw.fountains = []; vw.residents = []; vw.parkedCars = []; vw.carOwners = [];
-    vw.marketCats = []; vw.marketShoppers = []; vw.bakkalKids = []; vw.propSpawns = [];
-    vw.shelves = []; vw.officeBuildings = []; vw.workers = []; vw.bosses = [];
-    vw.guards = []; vw.dogs = []; vw.doctors = []; vw.schoolChildren = [];
-    vw.policeActors = []; vw.robberyZones = []; vw.bankCurbs = []; vw.showcaseNPCs = [];
-    vw.warSoldiers = []; vw.breakableMenus = []; vw.frostedBuildings = [];
-    vw.lamps = [];
-    vw.homeSeat = null; vw.homeTV = null; vw.bazaarManager = null; vw.taxiDepot = null;
-    vw.noCityNPCs = true;
-    if (vw.doors) vw.doors.doors = [];
-    buildApartmentTestMap(this);
   }
 
   loadLevel(index = 0) {

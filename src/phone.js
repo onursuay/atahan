@@ -252,6 +252,10 @@ export class PhoneSystem {
       this._renderMarketApp(b);
       return;
     }
+    if (this.activeApp === 'jobs') {
+      this._renderJobsApp(b);
+      return;
+    }
     if (this.activeApp === 'home') {
       const grid = document.createElement('div');
       grid.className = 'gp-app-grid';
@@ -294,7 +298,14 @@ export class PhoneSystem {
       mTile.innerHTML = '<div style="font-size:26px;">⚡</div><div>JETPAZAR</div><div style="font-size:10px;opacity:.85;">Hızlı Kargo • Ucuz</div>';
       mTile.onclick = () => this.setApp('market');
 
-      grid.append(tTile, fTile, gTile, pTile, fxTile, mTile);
+      const jTile = document.createElement('button');
+      jTile.type = 'button';
+      jTile.className = tTile.className;
+      jTile.style.background = 'linear-gradient(135deg,#0f766e,#0284c7)';
+      jTile.innerHTML = '<div style="font-size:26px;">💼</div><div>İş İlanları</div><div style="font-size:10px;opacity:.85;">Yasal Para Kazan</div>';
+      jTile.onclick = () => this.setApp('jobs');
+
+      grid.append(tTile, fTile, gTile, pTile, fxTile, mTile, jTile);
       b.appendChild(grid);
 
       const hint = document.createElement('div');
@@ -1702,6 +1713,69 @@ export class PhoneSystem {
     } else {
       this.ctx.realEstateManager?.addInventoryItem({ ...it, qty: 1 });
       this.ctx.notify?.(`📦 ${it.name} satın alındı ve çantana eklendi!`);
+    }
+  }
+
+  _renderJobsApp(b) {
+    const hdr = document.createElement('div');
+    hdr.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;';
+    hdr.innerHTML = `<button type="button" id="gp-jobs-back" style="background:#334155;color:#fff;border:none;border-radius:7px;padding:4px 9px;font-weight:700;cursor:pointer;">← Geri</button><b style="color:#38bdf8;font-size:12px;">💼 Yasal İş İlanları</b>`;
+    b.appendChild(hdr);
+    hdr.querySelector('#gp-jobs-back').onclick = () => this.setApp('home');
+
+    const jobs = [
+      {
+        title: '🏢 Şirket Ofis İşi (200 BR / gün)',
+        desc: 'Gökdelen/Şirket lobisindeki resepsiyonistten kart al, 10 dk mesai yap & günlük 200 BR maaş al!',
+        btn: '📍 Şirkete GPS Rotası Çiz',
+        onClick: () => {
+          const list = this.ctx.vw?.officeBuildings || [];
+          const p = this.ctx.character?.mesh?.position;
+          let best = list[0];
+          if (p && list.length > 1) {
+            best = list.reduce((a, c) => {
+              const dA = Math.hypot((a.lobbyReceptionist?.x ?? a.minX) - p.x, (a.lobbyReceptionist?.z ?? a.minZ) - p.z);
+              const dC = Math.hypot((c.lobbyReceptionist?.x ?? c.minX) - p.x, (c.lobbyReceptionist?.z ?? c.minZ) - p.z);
+              return dC < dA ? c : a;
+            });
+          }
+          if (best?.lobbyReceptionist) {
+            this.setGpsTarget?.(best.lobbyReceptionist.x, best.lobbyReceptionist.z, best.name || 'Şirket Binası');
+            this.ctx.notify?.(`📍 ${best.name || 'Şirket Binası'} resepsiyonuna GPS çizildi!`);
+          }
+        }
+      },
+      {
+        title: '♻️ Geri Dönüşüm (45 BR / adet)',
+        desc: 'Parklardan/sokaklardan topladığın boş cips paketlerini ve şişeleri nakde çevir!',
+        btn: '♻️ Çantamdakileri Geri Dönüştür',
+        onClick: () => this.ctx.officeJobManager?.recycleInventory()
+      },
+      {
+        title: '📦 Şehir Kargo Dağıtımı (180 BR)',
+        desc: 'İşaretlenen teslimat noktasına paketi ulaştır ve anında 180 BR kazan.',
+        btn: '📦 Kargo Görevi Başlat',
+        onClick: () => this.ctx.officeJobManager?.startDeliveryGig()
+      },
+      {
+        title: '🚖 Özel VIP Şoförlük (250 BR)',
+        desc: 'Havalimanı VIP transferini gerçekleştir ve 250 BR ücret kazan.',
+        btn: '🚖 VIP Transferi Başlat',
+        onClick: () => this.ctx.officeJobManager?.startChauffeurGig()
+      }
+    ];
+
+    for (const j of jobs) {
+      const card = document.createElement('div');
+      card.style.cssText = 'background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.35);border-radius:10px;padding:9px;margin-bottom:7px;display:flex;flex-direction:column;gap:5px;';
+      card.innerHTML = `<div style="font:800 12px system-ui,sans-serif;color:#facc15;">${j.title}</div><div style="font:500 11px system-ui,sans-serif;color:#cbd5e1;line-height:1.35;">${j.desc}</div>`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.style.cssText = 'background:#0284c7;color:#fff;border:none;border-radius:7px;padding:6px 10px;font:700 11px system-ui,sans-serif;cursor:pointer;align-self:flex-start;';
+      btn.textContent = j.btn;
+      btn.onclick = j.onClick;
+      card.appendChild(btn);
+      b.appendChild(card);
     }
   }
 }

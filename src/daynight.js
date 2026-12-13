@@ -23,6 +23,7 @@ export class DayNight {
     this.lampFactor = 0;
     this.autoCycle = false;      // ayarlar menüsünden açılırsa otomatik döner; başlangıçta sabit gündüz
     this.timeMode = 'day';       // 'day' | 'sunset' | 'night' | 'auto'
+    this.shiftRate = 1.0;
     this.season = 'summer';      // 'summer' | 'autumn' | 'winter'
     this.weather = 'clear';      // 'clear' | 'snow' | 'rain' | 'fog'
     this.warMode = false;        // Savaş haritası gri & dumanlı atmosfer
@@ -141,7 +142,18 @@ export class DayNight {
   }
 
   setTime(sec) { this.t = sec; this.apply(true, this._lastCam); }
+  enableOfficeShiftCycle(durationSec = 600) {
+    this.autoCycle = true;
+    this.timeMode = 'auto';
+    this.t = 120;
+    this.shiftRate = (DUSK_AT - 120 + 60) / Math.max(30, durationSec);
+    this.apply(true, this._lastCam);
+  }
+  restoreDefaultCycle() {
+    this.shiftRate = 1.0;
+  }
   setTimeMode(mode) {
+    this.shiftRate = 1.0;
     this.timeMode = mode;
     if (mode === 'day') { this.autoCycle = false; this.t = 900; }
     else if (mode === 'sunset') { this.autoCycle = false; this.t = 2088; } // altın gün batımı: uzun gölgeler + turuncu gökyüzü
@@ -177,7 +189,7 @@ export class DayNight {
   }
 
   update(dt, camPos, driven) {
-    if (this.autoCycle) this.t += dt;
+    if (this.autoCycle) this.t += dt * (this.shiftRate || 1.0);
     this.apply(false, camPos, dt, driven);
   }
 

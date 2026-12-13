@@ -127,11 +127,17 @@ function makeCubeTexture(def, colorOverride = null) {
           const fine = vnoise(x / 4, y / 4, 32, 32, seed + 23) * 0.018;
           m = (gridLine ? -0.09 : 0) + vein + fine; warm = vein * 0.25;
         } else {
-          // Yapısal beton: ince çizgili blok ayrımı
+          // Yapısal beton & bina duvarları: ince dış ahşap kaplama kenarı + ortada beyaz beton çekirdek dokusu
           const gridLine = (x % 32 === 0 || y % 32 === 0);
-          const macro = vnoise(x / 16, y / 16, 8, 8, seed) * 0.025;
-          const micro = vnoise(x / 4, y / 4, 32, 32, seed + 11) * 0.015;
-          m = (gridLine ? -0.10 : 0) + macro + micro; warm = macro * 0.2;
+          const isSandwichRim = def.id === 1 && (y < 4 || y >= N - 4);
+          if (isSandwichRim) {
+            cr = 152; cg = 104; cb = 62;
+            m = vnoise(x / 12, y / 3, 10, 40, seed) * 0.05;
+          } else {
+            const macro = vnoise(x / 16, y / 16, 8, 8, seed) * 0.025;
+            const micro = vnoise(x / 4, y / 4, 32, 32, seed + 11) * 0.015;
+            m = (gridLine ? -0.10 : 0) + macro + micro; warm = macro * 0.2;
+          }
         }
         const i = (y * N + x) * 4;
         d[i]     = Math.max(0, Math.min(255, Math.round(cr * (1 + m + warm * 0.35))));
@@ -757,6 +763,12 @@ export class VoxelWorld {
     this.notifySupportLost(v.x, v.y, v.z, 1.4);
     if (v.groundCell === undefined) {
       this.destroyedVoxels++;
+      // Sandviç duvar/döşeme kırıldığında hem ince tahta kıymıkları hem bembeyaz beton kırıntıları görünsün
+      if (!silent && this.particleSystem?.emit && (this.destroyedVoxels % 3 === 0)) {
+        const pt = new THREE.Vector3(v.x, v.y, v.z);
+        this.particleSystem.emit(pt, 2, 0xf8fafc, 3.2);
+        this.particleSystem.emit(pt, 2, 0x9c6638, 2.8);
+      }
       this.collapse.queue(v); // bağlantısı kopan parçalar düşer
       if (!silent) this.notifyBuildingDamage(v.x, v.z, 1);
       return;
@@ -830,6 +842,7 @@ export class VoxelWorld {
     if (this.megaHighway) this.megaHighway.damageAt(blastPos, blastRadius, force);
     if (this.siteManager?.damageLightAt) this.siteManager.damageLightAt(blastPos, blastRadius);
     if (this.airportManager?.damageAirlinerAt) this.airportManager.damageAirlinerAt(blastPos, blastRadius);
+    if (this.traffic?.hitSignsInSphere) this.traffic.hitSignsInSphere(blastPos, blastRadius * 1.15);
 
     // Zemin üst katmanını kır (taban kayası etkilenmez)
     const groundBroken = this.breakGround(blastPos, blastRadius, force);

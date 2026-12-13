@@ -267,6 +267,10 @@ export class Arsenal {
     const lim = () => best.dist;
     const consider = (h, type, objKey) => { if (!h) return; const dd = origin.distanceTo(h.point); if (dd < best.dist) best = { dist: dd, point: h.point.clone(), type, obj: h[objKey] }; };
     if (vw.doors) consider(vw.doors.rayHit(origin, dir, lim()), 'door', 'door');
+    if (vw.collapse?.rayHitChunk) {
+      const ch = vw.collapse.rayHitChunk(origin, dir, lim());
+      if (ch && ch.dist < best.dist) best = { dist: ch.dist, point: ch.point.clone(), type: 'chunk', obj: ch.chunk };
+    }
     if (hw.cars) consider(hw.cars.rayHit(origin, dir, lim()), 'car', 'car');
     if (hw.planes) consider(hw.planes.rayHit(origin, dir, lim()), 'plane', 'plane');
     if (hw.npcs) consider(hw.npcs.rayHit(origin, dir, lim()), 'npc', 'npc');
@@ -846,8 +850,13 @@ export class Arsenal {
     this.plasmaLight.position.copy(hitP);
     this.plasmaLight.intensity = 4.0;
 
-    const n = vw.sweepCut(hitP, 1.3, dir.clone().multiplyScalar(4));
-    if (n > 0) this._score(n, 'PLAZMA YIKIMI');
+    if (tr.type === 'chunk' && vw.collapse?.damageChunkAt) {
+      const n = vw.collapse.damageChunkAt(hitP, 1.65, 3.8, dir, tr.obj);
+      if (n > 0) this._score(n, 'PLAZMA YIKIMI');
+    } else {
+      const n = vw.sweepCut(hitP, 1.3, dir.clone().multiplyScalar(4));
+      if (n > 0) this._score(n, 'PLAZMA YIKIMI');
+    }
     if (hw.particleSystem.createSpark) hw.particleSystem.createSpark(hitP);
     if (hw.cars) hw.cars.bladeHit(hitP, 1.6);
     if (hw.npcs && tr.type === 'npc') hw.npcs.killNpc(tr.obj, hitP);
@@ -922,6 +931,16 @@ export class Arsenal {
     }
     if (tr.type === 'car' && hw.cars) {
       hw.cars.bladeHit(hitP, 0.8);
+      return;
+    }
+
+    if (tr.type === 'chunk' && vw.collapse?.damageChunkAt) {
+      if (this.silentCutAccum >= 0.095) {
+        this.silentCutAccum = 0;
+        const n = vw.collapse.damageChunkAt(hitP, 0.65, 1.6, dir, tr.obj);
+        if (n > 0) this._score(n, 'SESSİZ KESİM');
+        if (hw.particleSystem?.createSpark) hw.particleSystem.createSpark(hitP);
+      }
       return;
     }
 

@@ -1358,11 +1358,25 @@ export class HandWeapons {
       const ch = collapseSys.rayHitChunk(origin, dir, hitDist);
       if (ch) {
         const dmgR = o.kind === 'shotgun' || o.kind === 'autoshotgun' ? 2.4 : (o.kind === 'minigun' || o.kind === 'rifle' || o.kind === 'smg' ? 1.8 : 1.4);
-        collapseSys.damageChunkAt(ch.chunk, ch.point, dmgR);
+        collapseSys.damageChunkAt(ch.point, dmgR, 1.8, dir, ch.chunk);
         this._spawnTracer(muzzle, ch.point);
         if (this.particleSystem && this.particleSystem.emit) {
           this.particleSystem.emit(ch.point, 10, 0x999999, 6);
         }
+        this.flashTimer = 0.04;
+        this.kick = Math.min(1, this.kick + 0.35);
+        this.flashLight.position.copy(muzzle);
+        this._shotSound(o);
+        return;
+      }
+    }
+
+    // Mermiden trafik tabelaları da ortadan ikiye kırılıp düşsün
+    if (this.voxelWorld.traffic?.rayHitSign) {
+      const sh = this.voxelWorld.traffic.rayHitSign(origin, dir, hit ? origin.distanceTo(hit) : effRange);
+      if (sh) {
+        this.voxelWorld.traffic.snapSign(sh.sign, dir, 10);
+        this._spawnTracer(muzzle, sh.point);
         this.flashTimer = 0.04;
         this.kick = Math.min(1, this.kick + 0.35);
         this.flashLight.position.copy(muzzle);

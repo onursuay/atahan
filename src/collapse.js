@@ -701,15 +701,20 @@ export class CollapseSystem {
   // Ne düşen bina ne de çarptığı bina komple yıkılmaz; hız düştüğünde bina çarptığı yere yaslanıp durur.
   _smashBuildingAt(c, pt, speed) {
     const vw = this.vw;
-    const minSpeed = 3.2;
+    const minSpeed = 2.4;
     if (speed < minSpeed) return false;
 
-    // Hıza göre bu çarpışmada kırılabilecek en fazla küp sınırı (performansı korur, binayı komple yok etmez)
-    const maxCrush = clamp(Math.floor((speed - 2.0) * 32), 45, 380);
+    const chunkH = c.ext ? (c.ext.maxY - c.ext.minY) : 6;
+    const isHeavy = c.n >= 400 || chunkH >= 10;
+    // Ağır / yüksek binalar çarptığı diğer binaları ve kendi temas noktasını güçlü şekilde ezer
+    const maxCrush = isHeavy
+      ? clamp(Math.floor(Math.max((speed - 1.5) * 95, c.n * 0.28)), 650, 4800)
+      : clamp(Math.floor((speed - 2.0) * 42), 65, 480);
     if (c.crushed >= maxCrush) return false;
 
-    // Kırılma yarıçapı tamamen çarpma hızına bağlıdır (düşük hızda sadece 0.5m iz, yüksek hızda 1.85m göçük)
-    const r = clamp(0.45 + (speed - minSpeed) * 0.12, 0.45, 1.85);
+    const r = isHeavy
+      ? clamp(1.15 + (speed - minSpeed) * 0.18, 1.15, 3.6)
+      : clamp(0.50 + (speed - minSpeed) * 0.13, 0.50, 2.1);
     const r2 = r * r;
     const minIx = Math.floor((pt.x - r) / S), maxIx = Math.ceil((pt.x + r) / S);
     const minIy = Math.floor((pt.y - r) / S), maxIy = Math.ceil((pt.y + r) / S);
@@ -730,8 +735,8 @@ export class CollapseSystem {
           vw._kill(v);
           vw._hideVoxel(v);
           broken++;
-          if (broken <= 10 && vw.dynamicDebris.length < vw.maxDynamicDebris && Math.random() < 0.25) {
-            vw.spawnLooseVoxel(v.x, v.y, v.z, v.type, pt, 0.3, r, 12 + speed * 1.2, pushDir);
+          if (broken <= 14 && vw.dynamicDebris.length < vw.maxDynamicDebris && Math.random() < 0.28) {
+            vw.spawnLooseVoxel(v.x, v.y, v.z, v.type, pt, 0.35, r, 12 + speed * 1.2, pushDir);
           }
         }
       }
@@ -739,15 +744,20 @@ export class CollapseSystem {
 
     if (broken > 0) {
       c.crushed += broken;
-      if (vw.particleSystem.createDust && Math.random() < 0.4) {
+      // Çarpışan düşen binanın kendi temas yüzeyi de yerel darbe alsın
+      if (isHeavy && c.localMap && (!c._selfSmashT || c.t - c._selfSmashT > 0.08)) {
+        c._selfSmashT = c.t;
+        this.damageChunkAt(pt, clamp(r * 0.55, 0.6, 1.8), 1.2, pushDir, c);
+      }
+      if (vw.particleSystem.createDust && Math.random() < 0.55) {
         vw.particleSystem.createDust(pt.clone());
       }
-      if (Math.random() < 0.25) sound.playBlockHit();
-      // Çarpışma enerjisi emilir: bina çarptıkça yavaşlar ve durur
-      const slow = clamp(1 - broken * 0.012, 0.55, 0.92);
+      if (Math.random() < 0.3) sound.playBlockHit();
+      const slowFactor = isHeavy ? 0.0028 : 0.010;
+      const slow = clamp(1 - broken * slowFactor, isHeavy ? 0.78 : 0.55, 0.96);
       c.omega *= slow;
       c.vy *= slow;
-      return c.crushed < maxCrush && (c.omega > 0.18 || c.vy > 3.5);
+      return c.crushed < maxCrush && (c.omega > 0.12 || c.vy > 2.2);
     }
     return false;
   }
@@ -836,44 +846,49 @@ export class CollapseSystem {
     }
   }
 
-  // Düşen binanın yere çarptığında SADECE temas eden en alt katmanını hıza göre ezmesi
-  _crushBottomLayer(c) {
+  _crushBottomLayer(c, layers = 1) {
     const vw = this.vw;
-    let minIy = Infinity;
-    for (const u of c.list) {
-      if (u.active && u.iy < minIy) minIy = u.iy;
-    }
-    if (minIy === Infinity) return 0;
+    let totalBroken = 0;
+    for (let pass = 0; pass < layers; pass++) {
+      let minIy = Infinity;
+      for (const u of c.list) {
+        if (u.active && u.iy < minIy) minIy = u.iy;
+      }
+      if (minIy === Infinity) break;
 
-    let broken = 0, debris = 0;
-    // Hıza göre alt katmandaki küplerin ne kadarının kırılacağı (düşük hızda kısmi, yüksek hızda tam katman)
-    const breakProb = clamp((c.vy - 3.5) / 10, 0.35, 1.0);
-    for (const u of c.list) {
-      if (!u.active) continue;
-      if (u.iy <= minIy && Math.random() <= breakProb) {
-        u.active = false;
-        vw._hideVoxel(u);
-        broken++;
-        if (debris < 18 && vw.dynamicDebris.length < vw.maxDynamicDebris && Math.random() < 0.35) {
-          debris++;
-          const wx = u.x, wy = u.y + c.oy0 + c.oy1, wz = u.z;
-          vw.spawnLooseVoxel(wx, wy, wz, u.type, { x: c.com.x, y: wy, z: c.com.z }, 0.5, 2.5, 12 + c.vy);
+      let broken = 0, debris = 0;
+      const breakProb = clamp((c.vy - 1.2) / 7.5, 0.45, 1.0);
+      for (const u of c.list) {
+        if (!u.active) continue;
+        if (u.iy <= minIy && Math.random() <= breakProb) {
+          u.active = false;
+          vw._hideVoxel(u);
+          broken++;
+          if (debris < 16 && vw.dynamicDebris.length < vw.maxDynamicDebris && Math.random() < 0.35) {
+            debris++;
+            const wx = u.x, wy = u.y + c.oy0 + c.oy1, wz = u.z;
+            vw.spawnLooseVoxel(wx, wy, wz, u.type, { x: c.com.x, y: wy, z: c.com.z }, 0.5, 2.5, 12 + c.vy);
+          }
         }
       }
-    }
-    vw.destroyedVoxels += broken;
+      vw.destroyedVoxels += broken;
+      totalBroken += broken;
 
-    c.lowBy += S;
-    for (const b of c.cols) {
-      if (b.by <= minIy * S + 1e-3) b.by = (minIy + 1) * S;
+      c.lowBy += S;
+      for (const b of c.cols) {
+        if (b.by <= minIy * S + 1e-3) b.by = (minIy + 1) * S;
+      }
+      if (broken === 0) break;
     }
-    if (vw.particleSystem.createDust && c.cols.length) {
-      const b = c.cols[Math.floor(Math.random() * c.cols.length)];
-      vw.particleSystem.createDust(new THREE.Vector3(b.x, b.sup + 0.2, b.z));
+    if (totalBroken > 0) {
+      if (vw.particleSystem.createDust && c.cols.length) {
+        const b = c.cols[Math.floor(Math.random() * c.cols.length)];
+        vw.particleSystem.createDust(new THREE.Vector3(b.x, b.sup + 0.2, b.z));
+      }
+      sound.playBlockHit();
+      if (this.onShake) this.onShake(Math.min(0.28, 0.04 + c.vy / 90));
     }
-    sound.playBlockHit();
-    if (this.onShake) this.onShake(Math.min(0.28, 0.04 + c.vy / 90));
-    return broken;
+    return totalBroken;
   }
 
   // Düşen binanın/kulenin çarptığı alt yapıyı ezmesi (kesilmiş alt parçayı veya temeli parçalar)
@@ -945,9 +960,9 @@ export class CollapseSystem {
             const vImpact = Math.hypot(c.vy, c.omega * Math.hypot(f.s, f.h));
             const chunkH = c.ext.maxY - c.ext.minY;
             const minSpan = Math.min(c.ext.maxX - c.ext.minX, c.ext.maxZ - c.ext.minZ);
-            const isSlender = (chunkH / Math.max(minSpan, 1)) > 1.35 || minSpan < 8.5;
+            const isSlenderOrHeavy = (chunkH / Math.max(minSpan, 1)) > 1.35 || minSpan < 8.5 || c.n >= 400 || chunkH >= 10;
             const th = this.vw.terrain.heightAt(p.x, p.z);
-            if (isSlender && p.y > th + 1.2) {
+            if (isSlenderOrHeavy && p.y > th + 1.2) {
               this._smashBuildingAt(c, p, Math.max(vImpact, 6.5));
               continue;
             }
@@ -1011,20 +1026,28 @@ export class CollapseSystem {
       return false; // Havada durma şansı yok, yere kadar düşecek!
     }
 
-    // ── 2. DURUM: GENİŞ DİKDÖRTGEN BİNALAR ──
-    // Kullanıcının isteği: "Bina dikdörtgen olduğu için onun düşmesi zor. Çubuk şeklinde uzun bir şey değil.
-    // O düşmesin, sadece birazcık böyle ortasını kestiğim büyüklüğe bağlı, ortasını kestiğim için aşağı doğru,
-    // o boşluğa doğru düşerekten biraz böyle parçalansın alt tarafı. Sonra Teardown'daki fizik gibi yap,
-    // sonra altı böyle parçalansın bir andan sonra dursun hızına bağlı, tamam mı?"
-    const maxCrushLayers = clamp(Math.floor((impact - 2.5) / 2.8), 1, 4);
-    if (c.vy > 3.2 && c.crushLayers < maxCrushLayers) {
-      this._crushBottomLayer(c);
+    // ── 2. DURUM: AĞIR / GENİŞ DİKDÖRTGEN BİNALAR ──
+    // Büyük ve ağır binalar kesildiğinde altı parçalana parçalana çöker; altında büyük boşluk varsa en dibine kadar ezilerek iner.
+    const isHeavy = c.n >= 400 || chunkH >= 10;
+    const maxCrushLayers = isHeavy
+      ? clamp(Math.floor(Math.max(4, (impact - 1.5) * 1.4 + chunkH * 0.55)), 4, 28)
+      : clamp(Math.floor((impact - 2.5) / 2.8), 1, 5);
+
+    if ((c.vy > 2.2 || !hitSolidGround) && c.crushLayers < maxCrushLayers) {
+      const layersNow = isHeavy ? (c.vy > 7.5 ? 2 : 1) : 1;
+      this._crushBottomLayer(c, layersNow);
       if (!hitSolidGround) {
-        this._crushLowerStructure(c, 1);
+        this._crushLowerStructure(c, isHeavy ? 2 : 1);
       }
-      c.crushLayers++;
-      c.vy = Math.max(0, c.vy * 0.48 - 1.8);
-      if (c.vy > 3.5 && c.crushLayers < maxCrushLayers) {
+      c.crushLayers += layersNow;
+      if (hitSolidGround) {
+        c.vy = Math.max(0, c.vy * (isHeavy ? 0.62 : 0.48) - 1.4);
+      } else {
+        // Altında hala büyük boşluk / kesilmiş zayıf kalıntı varsa dibe kadar çökmeye devam etsin
+        c.vy = Math.max(isHeavy ? 3.8 : 2.6, c.vy * 0.82);
+        return false;
+      }
+      if (c.vy > 2.8 && c.crushLayers < maxCrushLayers) {
         return false;
       }
     }
@@ -1038,22 +1061,22 @@ export class CollapseSystem {
       py = Math.min(py, b.by + c.oy0 + c.oy1);
     }
 
-    // Kalan temas alanı ağırlık merkezini taşımıyorsa veya alt kısım asimetrik kesilmişse o yöne devrilir
+    // Kalan temas alanı ağırlık merkezini taşımıyorsa veya alt kısım asimetrik kesilmişse o yöne SONUNA KADAR devrilir
     const h = hull2(pts), r = nearestOnHull(h, c.com.x, c.com.z);
-    if (r && (!r.inside && r.dist >= 0.35)) {
+    if (r && (!r.inside && r.dist >= 0.30)) {
       let dx = c.com.x - r.qx, dz = c.com.z - r.qz; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-      this._beginTip(c, { dx, dz, px: r.qx, py, pz: r.qz }, 0.005, 0.03);
+      this._beginTip(c, { dx, dz, px: r.qx, py, pz: r.qz }, 0.008, 0.04);
       return false;
     }
-    if (c.asymDir && c.asymDir.strength >= 0.45) {
+    if (c.asymDir && c.asymDir.strength >= 0.25) {
       const { dx, dz } = c.asymDir;
       const halfSpan = ((c.ext.maxX - c.ext.minX) * Math.abs(dx) + (c.ext.maxZ - c.ext.minZ) * Math.abs(dz)) * 0.35;
       const px = c.com.x + dx * halfSpan, pz = c.com.z + dz * halfSpan;
-      this._beginTip(c, { dx, dz, px, py: isFinite(py) ? py : c.lowBy + c.oy0 + c.oy1, pz }, 0.005, 0.03);
+      this._beginTip(c, { dx, dz, px, py: isFinite(py) ? py : c.lowBy + c.oy0 + c.oy1, pz }, 0.008, 0.04);
       return false;
     }
 
-    // Geniş bina hızını kaybedip oturdu: arayüzdeki kırık dökük parçalarla yerine oturur
+    // Geniş bina zemine ulaşıp enerjisini tükettiğinde yerel kırıklarla oturur
     this._settle(c, impact, 0, null);
     return true;
   }
@@ -1086,13 +1109,14 @@ export class CollapseSystem {
           const vLocal = Math.abs(c.omega) * Math.hypot(f.s, f.h);
           const chunkH = c.ext.maxY - c.ext.minY;
           const minSpan = Math.min(c.ext.maxX - c.ext.minX, c.ext.maxZ - c.ext.minZ);
-          const isSlender = (chunkH / Math.max(minSpan, 1)) > 1.35 || minSpan < 8.5;
+          const isSlenderOrHeavy = (chunkH / Math.max(minSpan, 1)) > 1.35 || minSpan < 8.5 || c.n >= 400 || chunkH >= 10;
           const th = this.vw.terrain.heightAt(p.x, p.z);
-          if (isSlender && p.y > th + 1.2) {
-            this._smashBuildingAt(c, p, Math.max(vLocal, 6.5));
+          // Yere ulaşana kadar kendi alt kesimine veya başka binalara çarptığında durma — ezerek sonuna kadar devril!
+          if (isSlenderOrHeavy && p.y > th + 1.2) {
+            this._smashBuildingAt(c, p, Math.max(vLocal, 7.5));
             continue;
           }
-          if (this._smashBuildingAt(c, p, vLocal)) continue;
+          if (this._smashBuildingAt(c, p, Math.max(vLocal, 4.0))) continue;
           this._pose(c);
           this._settle(c, vLocal, c.theta, p.clone());
           return true;
@@ -1101,7 +1125,7 @@ export class CollapseSystem {
           if (c.theta < 0.35 && f.h < 2.8 && f.s < 2.8) continue;
           const vLocal = Math.abs(c.omega) * Math.hypot(f.s, f.h);
           this._pose(c);
-          this._settle(c, vLocal, c.theta, p.clone());
+          this._settle(c, Math.max(vLocal, 4.5), c.theta, p.clone());
           return true;
         }
       }
@@ -1374,14 +1398,23 @@ export class CollapseSystem {
     return best;
   }
 
-  damageChunkAt(center, radius, power = 1, pushDir = null) {
+  damageChunkAt(center, radius, power = 1, pushDir = null, targetChunk = null) {
     if (!this.chunks.length) return 0;
+    // Geriye dönük uyumluluk: (chunk, point, radius) çağrı biçimini destekle
+    if (center && center.list && radius && typeof radius.x === 'number') {
+      targetChunk = center;
+      center = radius;
+      radius = typeof power === 'number' ? power : 1.4;
+      power = 1.5;
+    }
+    if (!center || typeof center.x !== 'number') return 0;
     const loc = new THREE.Vector3(), wp = new THREE.Vector3();
     const r = Math.max(0.35, radius);
     const r2 = r * r;
     const vw = this.vw;
     let total = 0;
-    for (const c of this.chunks) {
+    const list = targetChunk ? [targetChunk] : this.chunks;
+    for (const c of list) {
       if (!c || c.settled || c.phase === 'sink' || !c.localMap) continue;
       this._invPlace(c, center.x, center.y, center.z, loc);
       const e = c.ext;

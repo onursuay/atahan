@@ -20,7 +20,9 @@ export const FOOT_OFFSET_Y = BODY_HALF_HEIGHT + FOOT_LOCAL_Y;
 
 // ── Voxel çarpışma ve su ayarları ──
 const HALF_W = 0.4;          // karakter yarı genişliği (x, z)
-const BODY_H = 2.32;         // çarpışma kutusu yüksekliği (2.5 m'lik kapılardan rahat geçer)
+const BODY_H = 2.32;         // ayakta çarpışma kutusu yüksekliği
+const BODY_H_CROUCH = 1.32;  // eğilirken çarpışma kutusu yüksekliği (dar/alçak alanlardan rahat geçer)
+const CROUCH_SPEED_MUL = 0.62;
 const EPS = 1e-4;
 const GRAVITY = 25;
 const MAX_FALL = 40;
@@ -76,6 +78,8 @@ export class Character {
     this.spawn = { x: -110.25, y: 7.05, z: 19.75 };
     this.walkCycle = 0;
     this.stepTimer = 0;
+    this.crouching = false;
+    this.crouchBlend = 0;
 
     // Uzuv Grupları
     this.head = null;
@@ -601,7 +605,7 @@ export class Character {
         }
       }
 
-      const speedMul = (this.inWater ? WATER_SPEED_MUL : 1) * carryMul;
+      const speedMul = (this.inWater ? WATER_SPEED_MUL : 1) * carryMul * (this.crouching ? CROUCH_SPEED_MUL : 1);
       this.vel.x = worldX * this.moveSpeed * speedMul;
       this.vel.z = worldZ * this.moveSpeed * speedMul;
 
@@ -690,6 +694,23 @@ export class Character {
 
     // Voxel çarpışması, yerçekimi, zıplama ve su fiziği
     this._stepPhysics(dt, inputState);
+
+    // Eğilme (Crouch) 3. şahıs pozu ve pürüzsüz geçiş
+    this.crouchBlend += ((this.crouching ? 1 : 0) - this.crouchBlend) * Math.min(1, dt * 12);
+    const cb = this.crouchBlend;
+    if (cb > 0.01 && !this.inWater) {
+      if (this.torso) { this.torso.position.y = 1.12 - cb * 0.34; this.torso.rotation.x = cb * 0.28; }
+      if (this.head) { this.head.position.y = 1.62 - cb * 0.38; }
+      this.leftLeg.rotation.x = THREE.MathUtils.lerp(this.leftLeg.rotation.x, -0.58 * cb, cb * 0.65);
+      this.rightLeg.rotation.x = THREE.MathUtils.lerp(this.rightLeg.rotation.x, -0.58 * cb, cb * 0.65);
+      this.leftLeg.position.y = 0.56 - cb * 0.14;
+      this.rightLeg.position.y = 0.56 - cb * 0.14;
+    } else if (!this.inWater) {
+      if (this.torso) { this.torso.position.y = 1.12; this.torso.rotation.x = 0; }
+      if (this.head) { this.head.position.y = 1.62; }
+      this.leftLeg.position.y = 0.56;
+      this.rightLeg.position.y = 0.56;
+    }
 
     // Haritadan aşağı düşme (Yeraltı laboratuvarı -45m'de olduğu için güvenli eşik -120m)
     if (this.body.position.y < -120) {
@@ -865,12 +886,31 @@ export class Character {
     return !!v && v.active;
   }
 
-  _overlaps(x, feetY, z) {
+  getBodyHeight() {
+    return this.crouching ? BODY_H_CROUCH : BODY_H;
+  }
+
+  canStandUp() {
+    const feet = this.body.position.y - BODY_H / 2;
+    return !this._overlaps(this.body.position.x, feet, this.body.position.z, BODY_H);
+  }
+
+  toggleCrouch(forceState = null) {
+    if (forceState === false || (forceState === null && this.crouching)) {
+      if (!this.canStandUp()) return false;
+      this.crouching = false;
+      return true;
+    }
+    this.crouching = true;
+    return true;
+  }
+
+  _overlaps(x, feetY, z, bodyH = this.getBodyHeight()) {
     // 4 Taraflı Görünmez Okyanus Duvarı ve Gökyüzü Tavanı (Şehir tüp sınırı: aşırı yükselmeyi engeller)
     if (x <= WORLD_BOUNDS.minX || x >= WORLD_BOUNDS.maxX || z <= WORLD_BOUNDS.minZ || z >= WORLD_BOUNDS.maxZ) {
       return true;
     }
-    if (feetY + BODY_H >= WORLD_BOUNDS.maxY) {
+    if (feetY + bodyH >= WORLD_BOUNDS.maxY) {
       return true;
     }
     const S = VOXEL_SIZE;
@@ -881,14 +921,14 @@ export class Character {
       if (t.solidAt(x, feetY, z, HALF_W)) return true;
       if (this.voxelWorld.megaHighway && this.voxelWorld.megaHighway.solidAt(x, feetY, z, HALF_W)) return true;
       if (this.voxelWorld.siteManager && this.voxelWorld.siteManager.solidAt(x, feetY, z, HALF_W)) return true;
-      if (this.voxelWorld.doors && this.voxelWorld.doors.blocks(x, feetY, z, HALF_W, BODY_H)) return true;   // kapalı/aralık kapı
+      if (this.voxelWorld.doors && this.voxelWorld.doors.blocks(x, feetY, z, HALF_W, bodyH)) return true;   // kapalı/aralık kapı
     }
     const minIx = Math.floor((x - HALF_W + EPS) / S + 0.5);
     const maxIx = Math.floor((x + HALF_W - EPS) / S + 0.5);
     const minIz = Math.floor((z - HALF_W + EPS) / S + 0.5);
     const maxIz = Math.floor((z + HALF_W - EPS) / S + 0.5);
     const minIy = Math.floor((feetY + EPS) / S);
-    const maxIy = Math.floor((feetY + BODY_H - EPS) / S);
+    const maxIy = Math.floor((feetY + bodyH - EPS) / S);
     for (let ix = minIx; ix <= maxIx; ix++) {
       for (let iy = minIy; iy <= maxIy; iy++) {
         for (let iz = minIz; iz <= maxIz; iz++) {
@@ -1040,7 +1080,8 @@ export class Character {
             this.triggerGroundSlam(hitPos, Math.abs(this.vel.y));
           }
         } else {
-          const snapped = Math.floor((newFeet + BODY_H - EPS) / S) * S - BODY_H;
+          const curH = this.getBodyHeight();
+          const snapped = Math.floor((newFeet + curH - EPS) / S) * S - curH;
           feet = this._overlaps(pos.x, snapped, pos.z) ? feet : snapped;
         }
         this.vel.y = 0;
@@ -1149,6 +1190,8 @@ export class Character {
 
   resetPosition(x = -110.25, y = 7.05, z = 19.75) {
     this.spawn = { x, y, z };
+    this.crouching = false;
+    this.crouchBlend = 0;
     this.vel.set(0, 0, 0);
     this.inWater = false;
     this.waterHopTimer = 0;

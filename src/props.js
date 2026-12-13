@@ -842,6 +842,45 @@ const KINDS = {
     [0.03, 0.08, 0.04, 0.08, -0.02, 0, 0x7c2d12]
   ]) },
 
+  shopping_basket: { half: [0.28, 0.16, 0.22], tint: true, mass: 1.2, shatterColor: 0xef4444, geo: () => parts([
+    [0.54, 0.04, 0.42, 0, -0.14, 0, 0xffffff],
+    [0.56, 0.26, 0.04, 0, -0.02, 0.19, 0xffffff],
+    [0.56, 0.26, 0.04, 0, -0.02, -0.19, 0xffffff],
+    [0.04, 0.26, 0.42, -0.26, -0.02, 0, 0xffffff],
+    [0.04, 0.26, 0.42, 0.26, -0.02, 0, 0xffffff],
+    [0.58, 0.04, 0.44, 0, 0.12, 0, 0x1e293b],
+    [0.36, 0.03, 0.03, 0, 0.15, -0.16, 0xcbd5e1],
+    [0.36, 0.03, 0.03, 0, 0.15, 0.16, 0xcbd5e1]
+  ]) },
+
+  egg_carton: { half: [0.14, 0.05, 0.10], tint: false, mass: 0.35, shatterColor: 0xfef3c7, geo: () => parts([
+    [0.26, 0.07, 0.18, 0, -0.01, 0, 0xe7d3b0],
+    [0.24, 0.025, 0.16, 0, 0.035, 0, 0x16a34a]
+  ]) },
+  cheese_pack: { half: [0.09, 0.045, 0.08], tint: false, mass: 0.3, shatterColor: 0xfacc15, geo: () => parts([
+    [0.16, 0.07, 0.14, 0, 0, 0, 0xfde047],
+    [0.14, 0.02, 0.10, 0, 0.04, 0, 0xf8fafc]
+  ]) },
+  soda_can: { half: [0.045, 0.075, 0.045], tint: true, mass: 0.25, shatterColor: 0x38bdf8, geo: () => parts([
+    [0.08, 0.14, 0.08, 0, 0, 0, 0xffffff],
+    [0.082, 0.02, 0.082, 0, 0.068, 0, 0xcbd5e1]
+  ]) },
+  sauce_jar: { half: [0.055, 0.09, 0.055], tint: false, mass: 0.45, shatterColor: 0xdc2626, geo: () => parts([
+    [0.10, 0.15, 0.10, 0, -0.01, 0, 0xdc2626],
+    [0.09, 0.035, 0.09, 0, 0.075, 0, 0xfacc15]
+  ]) },
+  apple: { half: [0.055, 0.055, 0.055], tint: false, mass: 0.18, shatterColor: 0xef4444, geo: () => parts([
+    [0.10, 0.10, 0.10, 0, -0.005, 0, 0xdc2626],
+    [0.02, 0.03, 0.02, 0, 0.055, 0, 0x16a34a]
+  ]) },
+  orange: { half: [0.055, 0.055, 0.055], tint: false, mass: 0.2, shatterColor: 0xf97316, geo: () => parts([
+    [0.10, 0.10, 0.10, 0, 0, 0, 0xf97316]
+  ]) },
+  tomato: { half: [0.055, 0.05, 0.055], tint: false, mass: 0.18, shatterColor: 0xef4444, geo: () => parts([
+    [0.10, 0.09, 0.10, 0, -0.005, 0, 0xef4444],
+    [0.04, 0.02, 0.04, 0, 0.048, 0, 0x15803d]
+  ]) },
+
   frag_grenade: { half: [0.08, 0.10, 0.08], tint: false, mass: 0.45, shatterColor: 0x3f6212, geo: () => parts([
     [0.12, 0.14, 0.12, 0, -0.02, 0, 0x3f6212],
     [0.05, 0.05, 0.05, 0, 0.06, 0, 0x94a3b8],
@@ -1282,6 +1321,7 @@ export class PropManager {
     const p = r.prop;
     const mass = p.k?.mass || 1.0;
     if (mass > 80) return false; // Çok ağırsa tutamayız
+    if (p.inCart) this.detachFromCart(p);
 
     p.held = true; p.hung = false; this.wakeProp(p); p.tipped = false; p.thrown = false; p.steadyDrop = false;
     p.half.copy(p.baseHalf);
@@ -1294,7 +1334,7 @@ export class PropManager {
     }
     this.held = p; this.cam = camera; this.holdDist = THREE.MathUtils.clamp(r.dist, 1.0, 3.4);
     this.swipeSpeed = 0;
-    const isCart = p.kind === 'shopping_cart' || p.kind === 'box_cart';
+    const isCart = p.kind === 'shopping_cart' || p.kind === 'shopping_basket' || p.kind === 'box_cart';
     if (isCart) {
       const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
       const camYaw = Math.atan2(fwd.x, fwd.z);
@@ -1308,6 +1348,67 @@ export class PropManager {
     return true;
   }
 
+  attachToCart(itemProp, cartProp) {
+    if (!itemProp || !cartProp || itemProp === cartProp || itemProp.broken || cartProp.broken) return false;
+    if (itemProp.inCart) this.detachFromCart(itemProp);
+    if (!cartProp.containedProps) cartProp.containedProps = [];
+    itemProp.inCart = cartProp;
+    itemProp.held = false;
+    itemProp.thrown = false;
+    itemProp.sleep = true;
+    itemProp.vel.set(0, 0, 0);
+    itemProp.wx = 0; itemProp.wz = 0; itemProp.spin = 0;
+    itemProp.pitch = 0; itemProp.roll = 0;
+    cartProp.containedProps.push(itemProp);
+    this._syncCartChildren(cartProp);
+    this._cullDirty = true;
+    return true;
+  }
+
+  detachFromCart(itemProp) {
+    if (!itemProp || !itemProp.inCart) return;
+    const cart = itemProp.inCart;
+    if (cart.containedProps) {
+      const idx = cart.containedProps.indexOf(itemProp);
+      if (idx >= 0) cart.containedProps.splice(idx, 1);
+      this._syncCartChildren(cart);
+    }
+    itemProp.inCart = null;
+  }
+
+  _syncCartChildren(cart) {
+    if (!cart || !cart.containedProps || !cart.containedProps.length) return;
+    const isBasket = cart.kind === 'shopping_basket';
+    const cols = isBasket ? 2 : 3;
+    const stepX = isBasket ? 0.20 : 0.26;
+    const stepZ = isBasket ? 0.16 : 0.30;
+    const baseY = isBasket ? -0.10 : -0.02;
+    const cs = Math.cos(cart.yaw), sn = Math.sin(cart.yaw);
+    for (let i = cart.containedProps.length - 1; i >= 0; i--) {
+      const ch = cart.containedProps[i];
+      if (!ch || ch.broken || ch.held || ch.inCart !== cart) {
+        cart.containedProps.splice(i, 1);
+        continue;
+      }
+      const cIdx = i % cols;
+      const rIdx = Math.floor(i / cols) % 3;
+      const layer = Math.floor(i / (cols * 3));
+      const lx = (cIdx - (cols - 1) * 0.5) * stepX;
+      const lz = (rIdx - 1) * stepZ;
+      const ly = baseY + ch.half.y + layer * 0.18;
+      ch.pos.set(
+        cart.pos.x + lx * cs + lz * sn,
+        cart.pos.y + ly,
+        cart.pos.z - lx * sn + lz * cs
+      );
+      ch.yaw = cart.yaw;
+      ch.pitch = 0;
+      ch.roll = 0;
+      this._upload(ch);
+      this._gridMove(ch);
+    }
+  }
+
   // Eşya bırakıldığında (sağ tık bırakma)
   endGrab() {
     if (this.heldDebris) {
@@ -1319,7 +1420,28 @@ export class PropManager {
     if (!this.held) return;
     const p = this.held;
     p.held = false; this.wakeProp(p);
-    const isCart = p.kind === 'shopping_cart' || p.kind === 'box_cart';
+    const isCart = p.kind === 'shopping_cart' || p.kind === 'shopping_basket' || p.kind === 'box_cart';
+    if (!isCart && p.k.mass < 6) {
+      // Market sepeti / arabası üstüne bırakıldıysa içine sabitle — yere düşmesin!
+      let bestCart = null, bestD = 0.85;
+      for (const c of this.props) {
+        if (c === p || c.broken) continue;
+        if (c.kind !== 'shopping_cart' && c.kind !== 'shopping_basket') continue;
+        const dXZ = Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z);
+        const dy = p.pos.y - c.pos.y;
+        if (dXZ < bestD && dy >= -0.30 && dy <= 1.15) {
+          bestD = dXZ;
+          bestCart = c;
+        }
+      }
+      if (bestCart) {
+        this.attachToCart(p, bestCart);
+        this.swipeSpeed = 0;
+        this.grabYawOffset = null;
+        this.held = null;
+        return;
+      }
+    }
     const sp = Math.max(p.vel.length(), this.swipeSpeed || 0);
     const swiped = !isCart && sp > 5.0;
     if (swiped) {
@@ -1397,7 +1519,7 @@ export class PropManager {
 
   // Eşya düştüğünde veya çarptığında dimdik durmak yerine yan/sırtüstü/yüzüstü devrilerek oturacağı açıyı hesaplar
   _assignFallRestAngles(p, forceTip = false) {
-    if (p.kind === 'shopping_cart' || p.kind === 'box_cart') {
+    if (p.kind === 'shopping_cart' || p.kind === 'shopping_basket' || p.kind === 'box_cart') {
       p.restPitch = 0; p.restRoll = 0;
       p.pitch = 0; p.roll = 0;
       p.wx = 0; p.wz = 0; p.tipped = false;
@@ -1513,7 +1635,7 @@ export class PropManager {
     for (let k = 0; k < 16 && n; k++) {
       this.rr = ((this.rr || 0) + 1) % n;
       const p = this.props[this.rr];
-      if (!p.broken && p.sleep && !p.held && !p.hung && !this._hasFloorSupport(p.pos.x, p.pos.y - p.half.y, p.pos.z, p.half)) {
+      if (!p.broken && p.sleep && !p.held && !p.hung && !p.inCart && !this._hasFloorSupport(p.pos.x, p.pos.y - p.half.y, p.pos.z, p.half)) {
         this.wakeProp(p);
         p.wx = (Math.random() - 0.5) * 5; p.wz = (Math.random() - 0.5) * 5;
         this._assignFallRestAngles(p, true);
@@ -1534,7 +1656,10 @@ export class PropManager {
         continue;
       }
       if (p.held) this._stepHeld(p, dt); else this._stepFree(p, dt);
-      if (!p.broken) this._upload(p);
+      if (!p.broken) {
+        this._upload(p);
+        if (p.containedProps && p.containedProps.length) this._syncCartChildren(p);
+      }
       if (p.broken || (p.sleep && !p.held)) this.awakeProps.delete(p);
     }
     this._stepCables(dt);
@@ -1625,10 +1750,10 @@ export class PropManager {
 
   _stepHeld(p, dt) {
     const cam = this.cam, d = new THREE.Vector3(); cam.getWorldDirection(d);
-    const isCart = p.kind === 'shopping_cart' || p.kind === 'box_cart';
+    const isCart = p.kind === 'shopping_cart' || p.kind === 'shopping_basket' || p.kind === 'box_cart';
     const target = cam.position.clone().addScaledVector(d, this.holdDist);
-    target.y -= isCart ? 0.35 : 0.15;
-    if (isCart) {
+    target.y -= isCart ? (p.kind === 'shopping_basket' ? 0.18 : 0.35) : 0.15;
+    if (isCart && p.kind !== 'shopping_basket') {
       const gy = this.vw?.terrain ? this.vw.terrain.heightAt(target.x, target.z) : 0.5;
       const floorY = Number.isFinite(gy) ? gy : 0.5;
       target.y = Math.max(floorY + p.half.y + 0.02, Math.min(target.y, floorY + p.half.y + 0.9));

@@ -43,6 +43,8 @@ import { GasStationManager } from './gasstation.js';
 import { ConsulateManager } from './consulate.js';
 import { AirportManager } from './airport.js';
 import { CourierManager } from './courier.js';
+import { SupermarketManager } from './supermarket.js';
+import { OfficeJobManager } from './officejob.js';
 import { AccountManager, showAccountGate } from './accounts.js';
 import { LANGUAGES, getLang, setLang, translateText, installAutoTranslator } from './i18n.js';
 
@@ -53,7 +55,7 @@ let settingsManager = null, dragLookActive = false, lightPool = null, snapCamera
 let cars, hp = 100, lastHitT = 0, invulnUntil = 0;
 let waterMesh = null, fakeOceanMesh = null;
 let planes, bombs, npcs, handWeapons, character, weaponSystem, levelManager, particleSystem, voxelWorld;
-let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, gunShopManager = null, takeawayManager = null, realEstateManager = null, painterCrewManager = null, furnitureManager = null, forexManager = null, gangMission = null, carRadio = null, dealershipManager = null, gasStationManager = null, consulateManager = null, airportManager = null, courierManager = null, _lastFootStepIdx = 0;
+let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, gunShopManager = null, takeawayManager = null, realEstateManager = null, painterCrewManager = null, furnitureManager = null, forexManager = null, gangMission = null, carRadio = null, dealershipManager = null, gasStationManager = null, consulateManager = null, airportManager = null, courierManager = null, supermarketManager = null, officeJobManager = null, _lastFootStepIdx = 0;
 
 let currentScore = 0;
 let currentMoney = 0;
@@ -77,6 +79,7 @@ const INTRO_TURN = 0;                         // doğrudan TV hizasında bakar
 const INTRO_PITCH0 = 1.45;                    // 90° aşağı koltuktan başlayıp yavaşça TV'ye doğrulur
 const INTRO_BASE_YAW = -Math.PI / 2;          // TV yönü (doğu, +x)
 const EYE_STAND = 2.24;                       // ayakta göz yüksekliği: normal NPC'lerle (~2.5 m boy) aynı göz hizası
+const EYE_CROUCH = 1.16;                      // C tuşuyla eğilirken 1. şahıs kamera göz yüksekliği
 const INTRO_SEAT_EYE = 1.25;                  // oturan karakterin göz yüksekliği (ayak seviyesinden, m)
 // 2 kat yavaş jenerik: Ekran önce siyah kalır, yavaş yavaş açılır ve yavaşça televizyona bakar
 const INTRO_T = { fadeStart: 0.4, fadeEnd: 3.6, lookStart: 0.6, lookEnd: 4.5, remoteDown: 3.8, end: 4.5 };
@@ -423,6 +426,23 @@ function init() {
     notify: showNotice
   });
   phoneSystem.ctx.courierManager = courierManager;
+  supermarketManager = new SupermarketManager({
+    scene, vw: voxelWorld, props, camera, realEstateManager,
+    getMoney: () => currentMoney,
+    spendMoney,
+    notify: showNotice,
+    unlockPointer: () => { try { document.exitPointerLock?.(); } catch(e){} },
+    lockPointer: () => { try { renderer?.domElement?.requestPointerLock?.(); } catch(e){} }
+  });
+  officeJobManager = new OfficeJobManager({
+    scene, vw: voxelWorld, character, camera, realEstateManager, dayNight, phoneSystem, props,
+    getMoney: () => currentMoney,
+    addMoney,
+    notify: showNotice,
+    unlockPointer: () => { try { document.exitPointerLock?.(); } catch(e){} },
+    lockPointer: () => { try { renderer?.domElement?.requestPointerLock?.(); } catch(e){} }
+  });
+  phoneSystem.ctx.officeJobManager = officeJobManager;
   if (typeof document !== 'undefined' && !document.getElementById('fp-armor-hud')) {
     const hud = document.createElement('div');
     hud.id = 'fp-armor-hud';
@@ -868,7 +888,10 @@ function updateGame(dt) {
   // Jenerik: kontroller kapalı; bitince oyuncu ilk hareketinde koltuktan kalkar (göz yüksekliği yükselir)
   if (introActive || (storyManager && storyManager.controlsLocked)) { for (const k in inputState) inputState[k] = false; if (introActive) updateIntro(dt); }
   else if (seated && (inputState.forward || inputState.backward || inputState.left || inputState.right || inputState.jump)) seated = false;
-  if (!introActive && (!storyManager || !storyManager.controlsLocked)) eyeOffset += ((seated ? INTRO_SEAT_EYE : EYE_STAND) - eyeOffset) * (1 - Math.exp(-5 * dt));
+  if (!introActive && (!storyManager || !storyManager.controlsLocked)) {
+    const targetEye = seated ? INTRO_SEAT_EYE : (character?.crouching ? EYE_CROUCH : EYE_STAND);
+    eyeOffset += (targetEye - eyeOffset) * (1 - Math.exp(-10 * dt));
+  }
   if (voxelWorld.homeTV) {
     voxelWorld.homeTV.light.intensity = voxelWorld.homeTV.broken ? 0 : (14 + Math.sin(performance.now() * 0.011) * 2 + Math.sin(performance.now() * 0.0047) * 2.5);   // TV ışığı hafifçe titrer, kırılınca söner
     if (voxelWorld.homeTV.update) voxelWorld.homeTV.update(dt, camera ? camera.position : null);
@@ -1026,6 +1049,8 @@ function updateGame(dt) {
     sound.updateAirportAmbience(dt, airportManager._inAirportZone(character.mesh.position));
   }
   if (courierManager) courierManager.update(dt, character.mesh.position);
+  if (supermarketManager) supermarketManager.update(dt);
+  if (officeJobManager) officeJobManager.update(dt, character.mesh.position);
   if (furnitureManager) {
     furnitureManager.update(dt);
     if (rightHeld && !inCar && !props.held && !(npcs && npcs.heldCorpse) && !furnitureManager.isDesigning) {
@@ -1507,6 +1532,8 @@ function loadLevel(index) {
   if (consulateManager) consulateManager.reset();
   if (airportManager) airportManager.clear();
   if (courierManager) courierManager.reset();
+  if (supermarketManager) supermarketManager.reset();
+  if (officeJobManager) officeJobManager.reset();
   if (bombs) { bombs.fragAmmo = 0; bombs.c4Mk2 = false; }
   _lastFootStepIdx = 0;
   _syncCarCameraClip();
@@ -2108,6 +2135,8 @@ function updateCrosshair() {
   const consulateTxt = (!inCar && consulateManager && character) ? consulateManager.getPrompt(character.mesh.position) : '';
   const airportTxt = (!inCar && airportManager && character) ? airportManager.getPrompt(character.mesh.position) : '';
   const courierTxt = (!inCar && courierManager && character) ? courierManager.getPrompt(character.mesh.position) : '';
+  const supermarketTxt = (!inCar && supermarketManager && character) ? supermarketManager.getPrompt(character.mesh.position) : '';
+  const officeTxt = (officeJobManager && character) ? officeJobManager.getPrompt(character.mesh.position) : '';
   let tvTxt = '';
   if (!inCar && voxelWorld && character) {
     const pPos = character.mesh.position;
@@ -2123,7 +2152,7 @@ function updateCrosshair() {
       }
     }
   }
-  const promptTxt = (inCar ? (dealerTxt || gasTxt || takeawayTxt) : '') || airportTxt || consulateTxt || courierTxt || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (corpseLoot ? corpseLoot.text : '') || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || tvTxt;
+  const promptTxt = (inCar ? (dealerTxt || gasTxt || officeTxt || takeawayTxt) : '') || officeTxt || airportTxt || consulateTxt || courierTxt || supermarketTxt || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (corpseLoot ? corpseLoot.text : '') || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || tvTxt;
   promptEl.style.display = promptTxt ? 'block' : 'none';
   if (promptTxt) promptEl.innerText = promptTxt;
 
@@ -2281,6 +2310,22 @@ function useHammer() {
     screenShake = 0.08;
     if (broke && dh.door.kind !== 'vault') sound.playWoodHit();
   }
+  if (voxelWorld.collapse?.rayHitChunk) {
+    const ch = voxelWorld.collapse.rayHitChunk(camera.position, dir, HAMMER_REACH);
+    if (ch) {
+      voxelWorld.collapse.damageChunkAt(ch.point, 0.95, 2.2, dir, ch.chunk);
+      screenShake = 0.08;
+      sound.playHammerHit();
+    }
+  }
+  if (voxelWorld.traffic?.rayHitSign) {
+    const sh = voxelWorld.traffic.rayHitSign(camera.position, dir, HAMMER_REACH);
+    if (sh) {
+      voxelWorld.traffic.snapSign(sh.sign, dir, 9);
+      screenShake = 0.08;
+      sound.playHammerHit();
+    }
+  }
 
   for (let dist = 0.4; dist <= HAMMER_REACH; dist += VOXEL_SIZE * 0.4) {
     const checkPos = charPos.clone().addScaledVector(dir, dist);
@@ -2344,6 +2389,18 @@ function setupEventListeners() {
       forexManager.closeBureau();
       return;
     }
+    if (e.code === 'Escape' && supermarketManager && supermarketManager.isOpen()) {
+      supermarketManager._cancelAndUnload();
+      return;
+    }
+    if (officeJobManager && officeJobManager.isOpen() && e.code !== 'KeyI') {
+      if (e.code === 'Escape') {
+        officeJobManager.closeDialog(true);
+        officeJobManager.closePC(true);
+        return;
+      }
+      if (officeJobManager.handleKeyDown(e)) return;
+    }
     if (e.code === 'Escape' && gangMission && gangMission.isOpen()) {
       gangMission.closeModal();
       return;
@@ -2358,6 +2415,12 @@ function setupEventListeners() {
         if (e.code === 'KeyA') { realEstateManager.stepPhoto(-1); return; }
         if (e.code === 'KeyD') { realEstateManager.stepPhoto(1); return; }
       }
+    }
+    if (e.code === 'KeyC' && !e.repeat && character && !inCar && (!storyManager || !storyManager.controlsLocked)) {
+      if (!character.toggleCrouch()) {
+        showNotice('⚠️ Üstün kapalı — burada doğrulamazsın.');
+      }
+      return;
     }
     if (e.code === 'KeyI' && !e.repeat && realEstateManager) {
       realEstateManager.toggleInventory();
@@ -2451,7 +2514,9 @@ function setupEventListeners() {
       if (phoneSystem && phoneSystem.tryInteract()) return;
       if (!inCar && airportManager && airportManager.tryInteract(character.mesh.position)) return;
       if (!inCar && consulateManager && consulateManager.tryInteract(character.mesh.position)) return;
+      if (officeJobManager && officeJobManager.tryInteract(character.mesh.position)) return;
       if (!inCar && courierManager && courierManager.tryInteract(character.mesh.position, spendMoney)) return;
+      if (!inCar && supermarketManager && supermarketManager.tryInteract(character.mesh.position)) return;
       if (dealershipManager && dealershipManager.tryInteract(character.mesh.position, 'E')) return;
       if (gasStationManager && gasStationManager.tryInteract(character.mesh.position)) return;
       if (inCar && takeawayManager && takeawayManager.stowInCar()) return;
@@ -2686,6 +2751,8 @@ function setupEventListeners() {
         (realEstateManager && realEstateManager.isOpen()) ||
         (forexManager && forexManager.isOpen()) ||
         (gangMission && gangMission.isOpen()) ||
+        (supermarketManager && supermarketManager.isOpen()) ||
+        (officeJobManager && officeJobManager.isOpen()) ||
         (voxelWorld.coffeeManager && voxelWorld.coffeeManager.isMenuOpen()) ||
         (voxelWorld.siteManager && voxelWorld.siteManager.isUIOpen())) return;
     if (furnitureManager && furnitureManager.isDesigning) {
@@ -2695,7 +2762,7 @@ function setupEventListeners() {
       return;
     }
     if (furnitureManager && furnitureManager.isModalOpen()) return;
-    if (e.target.closest && e.target.closest('.weapon-selector, #game-phone-shell, #game-phone-btn, #dining-order-ui, #gunshop-ui, #coffee-order-ui, #site-intercom-ui, #site-elev-ui, #takeaway-hud, #takeaway-menu-ui, #inventory-hud-btn, #ev-dizayn-hud-btn, #deed-office-ui, #inventory-ui, #market-checkout-ui, #home-design-panel, #forex-bureau-ui, #gang-mission-ui')) return;
+    if (e.target.closest && e.target.closest('.weapon-selector, #game-phone-shell, #game-phone-btn, #dining-order-ui, #gunshop-ui, #coffee-order-ui, #site-intercom-ui, #site-elev-ui, #takeaway-hud, #takeaway-menu-ui, #inventory-hud-btn, #ev-dizayn-hud-btn, #deed-office-ui, #inventory-ui, #market-checkout-ui, #office-pc-ui, #office-dialog-ui, #home-design-panel, #forex-bureau-ui, #gang-mission-ui')) return;
     // Canlı ayarlar menüsü açıkken ateş etme — arka planda sürükleyerek kamerayı çevirip gölgeleri/havayı incele!
     if (settingsManager && settingsManager.isOpen) {
       if (e.button === 0 || e.button === 2) dragLookActive = true;

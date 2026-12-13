@@ -149,29 +149,30 @@ export function buildVilla(world) {
     const [ua, ub] = rng(u0, u1), [wa, wb] = rng(w0, w1);
     for (let u = ua; u <= ub; u++) for (let r = lo(r0, r1); r <= hi(r0, r1); r++) for (let w = wa; w <= wb; w++) world.voxels.delete(`${vx(u)},${YB + r},${vz(w)}`);
   };
-  // Cam cephe (x ekseni boyunca, sabit w) ve (z ekseni boyunca, sabit u): siyah çıtalı
-  const glassW = (u0, u1, w, r0, r1) => { put(u0, r0, w, u1, r1, w, GLASS); for (let u = u0; u <= u1; u += 7) put(u, r0, w, u, r1, w, BLACK); put(u1, r0, w, u1, r1, w, BLACK); put(u0, r1, w, u1, r1, w, BLACK); };
-  const glassU = (u, w0, w1, r0, r1) => { put(u, r0, w0, u, r1, w1, GLASS); for (let w = w0; w <= w1; w += 7) put(u, r0, w, u, r1, w, BLACK); put(u, r0, w1, u, r1, w1, BLACK); put(u, r1, w0, u, r1, w1, BLACK); };
+  // Cam cephe (x ekseni boyunca, sabit w) ve (z ekseni boyunca, sabit u): siyah çıtalı (3 katmanlı sandviç duvarı temizler)
+  const glassW = (u0, u1, w, r0, r1) => { clr(u0, r0, w - 1, u1, r1, w + 1); put(u0, r0, w, u1, r1, w, GLASS); for (let u = u0; u <= u1; u += 7) put(u, r0, w, u, r1, w, BLACK); put(u1, r0, w, u1, r1, w, BLACK); put(u0, r1, w, u1, r1, w, BLACK); };
+  const glassU = (u, w0, w1, r0, r1) => { clr(u - 1, r0, w0, u + 1, r1, w1); put(u, r0, w0, u, r1, w1, GLASS); for (let w = w0; w <= w1; w += 7) put(u, r0, w, u, r1, w, BLACK); put(u, r0, w1, u, r1, w1, BLACK); put(u, r1, w0, u, r1, w1, BLACK); };
   const ring = (u0, w0, u1, w1, r0, r1, mat) => { put(u0, r0, w0, u1, r1, w0, mat); put(u0, r0, w1, u1, r1, w1, mat); put(u0, r0, w0, u0, r1, w1, mat); put(u1, r0, w0, u1, r1, w1, mat); };
 
-  // Kapılar: openings kendi voxel aralığında açılır, gerçek kapı nesnesi eklenir
+  // Kapılar: 3 katmanlı sandviç duvarlarda tüm katmanlar açılır
   const doors = world.doors;
   const hinged = (axis, a0, a1, t, r0, r1) => {      // axis 'u': açıklık u boyunca (duvar w=t); 'w': w boyunca (duvar u=t)
     const dn = bnd(a1 + 1) - bnd(a0), y = Yb(r0), height = (r1 - r0 + 1) * 0.5 - 0.05, width = dn * 0.5 - 0.08;
-    if (axis === 'u') { clr(a0, r0, t, a1, r1, t); doors.addHinged({ hx: Xs(a0) + 0.04, hz: Zc(t), ax: 1, az: 0, width, height, y }); }
-    else { clr(t, r0, a0, t, r1, a1); doors.addHinged({ hx: Xc(t), hz: Zs(a0) + 0.04, ax: 0, az: 1, width, height, y }); }
+    if (axis === 'u') { clr(a0, r0, t - 1, a1, r1, t + 1); doors.addHinged({ hx: Xs(a0) + 0.04, hz: Zc(t), ax: 1, az: 0, width, height, y }); }
+    else { clr(t - 1, r0, a0, t + 1, r1, a1); doors.addHinged({ hx: Xc(t), hz: Zs(a0) + 0.04, ax: 0, az: 1, width, height, y }); }
   };
   const sliding = (axis, a0, a1, t, r0, r1) => {
     const dn = bnd(a1 + 1) - bnd(a0), y = Yb(r0), height = (r1 - r0 + 1) * 0.5 - 0.05, width = dn * 0.5 - 0.08;
-    if (axis === 'u') { clr(a0, r0, t, a1, r1, t); doors.addSliding({ sx: Xs(a0) + 0.04, sz: Zc(t), ax: 1, az: 0, width, height, y }); }
-    else { clr(t, r0, a0, t, r1, a1); doors.addSliding({ sx: Xc(t), sz: Zs(a0) + 0.04, ax: 0, az: 1, width, height, y }); }
+    if (axis === 'u') { clr(a0, r0, t - 1, a1, r1, t + 1); doors.addSliding({ sx: Xs(a0) + 0.04, sz: Zc(t), ax: 1, az: 0, width, height, y }); }
+    else { clr(t - 1, r0, a0, t + 1, r1, a1); doors.addSliding({ sx: Xc(t), sz: Zs(a0) + 0.04, ax: 0, az: 1, width, height, y }); }
   };
 
   // ── 1. PODYUM, HAVUZ, TERAS ──
   put(4, 0, 0, 100, 0, 76, CONCRETE);                       // villa + havuz terası (plato yüzeyinin 0.5 m üstü)
   put(36, 0, 77, 44, 0, 108, CONCRETE);                     // giriş yürüyüş yolu (ön avlu asfaltına uzanır)
-  put(5, -1, 33, 74, -1, 74, WHITE);                         // zemin kat ahşap altında bembeyaz beton katman (Teardown sandviç)
-  for (let w = 33; w <= 74; w++) {                           // zemin kat iç döşemesi: koyu + açık ahşap şeritler
+  put(5, -2, 33, 74, -2, 74, WOOD);                          // alt ince tahta tabakası
+  put(5, -1, 33, 74, -1, 74, WHITE);                         // ortada bembeyaz beton çekirdek (Teardown sandviç)
+  for (let w = 33; w <= 74; w++) {                           // üst ince koyu + açık ahşap şeritler
     put(5, 0, w, 74, 0, w, ((w >> 1) & 1) ? RICH_WOOD : WOOD);
   }
   put(8, 0, 46, 16, 0, 62, WHITE);                           // salon halısı
@@ -187,19 +188,21 @@ export function buildVilla(world) {
   put(8, 0, -2, 100, 2, -2, GRASS);                          // kuzey çit (yaşıl)
   put(100, 0, -2, 100, 2, 31, GRASS);
 
-  // ── 2. ZEMİN KAT KABUĞU (beyaz kutu, cam cephe, ahşap kaplama) ──
-  put(4, 1, 32, 75, 7, 32, WHITE); glassW(10, 50, 32, 1, 7);
-  for (let r = 1; r <= 7; r++) put(51, r, 32, 75, r, 32, (r & 1) ? RICH_WOOD : WOOD);             // kuzey: koyu/açık ahşap cephe
-  put(51, 1, 33, 74, 7, 33, WHITE);                                                               // arkasında beyaz beton sandviç katmanı
-  put(4, 1, 75, 75, 7, 75, WHITE); glassW(23, 58, 75, 1, 7);
-  for (let r = 1; r <= 7; r++) put(59, r, 75, 75, r, 75, (r & 1) ? RICH_WOOD : WOOD);             // güney (ön): koyu/açık ahşap cephe
-  put(59, 1, 74, 74, 7, 74, WHITE);                                                               // arkasında beyaz beton sandviç katmanı
-  put(4, 1, 32, 4, 7, 75, WHITE);                                                                // batı: ekran duvarı
+  // ── 2. ZEMİN KAT KABUĞU (ince ahşap + beyaz beton çekirdek + ince ahşap sandviç duvarlar + cam cephe) ──
+  put(4, 1, 31, 75, 7, 31, WOOD); put(4, 1, 32, 75, 7, 32, WHITE); put(4, 1, 33, 75, 7, 33, RICH_WOOD);
+  for (let r = 1; r <= 7; r++) put(51, r, 31, 75, r, 31, (r & 1) ? RICH_WOOD : WOOD);
+  glassW(10, 50, 32, 1, 7);
+
+  put(4, 1, 74, 75, 7, 74, RICH_WOOD); put(4, 1, 75, 75, 7, 75, WHITE); put(4, 1, 76, 75, 7, 76, WOOD);
+  for (let r = 1; r <= 7; r++) put(59, r, 76, 75, r, 76, (r & 1) ? RICH_WOOD : WOOD);
+  glassW(23, 58, 75, 1, 7);
+
+  put(3, 1, 32, 3, 7, 75, WOOD); put(4, 1, 32, 4, 7, 75, WHITE); put(5, 1, 32, 5, 7, 75, RICH_WOOD); // batı sandviç
   glassU(75, 33, 74, 1, 7);                                                                      // doğu: cam, konsol altına bakar
   for (const [u, w] of [[4, 32], [75, 32], [4, 75], [75, 75]]) put(u, 1, w, u, 7, w, BLACK);      // siyah köşe kolonları
-  put(4, 8, 32, 75, 8, 75, WHITE);                                                               // tavan / üst kat döşemesi
+  put(4, 7, 32, 75, 7, 75, WHITE); put(4, 8, 32, 75, 8, 75, WHITE);                              // zemin tavan beyaz beton sandviç çekirdeği
   // Konsol (kantilever): üst kat doğuya 10 m taşar; altında oturma alanı
-  put(76, 8, 36, 95, 8, 71, WHITE);
+  put(76, 7, 36, 95, 7, 71, WOOD); put(76, 8, 36, 95, 8, 71, WHITE);
   for (const w of [36, 49, 59, 71]) put(95, 1, w, 95, 7, w, BLACK);
   // Güney balkon (üst kat önünde): zemin katın çatısı + 2 m konsol, cam korkuluk
   put(40, 8, 72, 90, 8, 76, WHITE);
@@ -210,18 +213,21 @@ export function buildVilla(world) {
   put(18, 9, 48, 20, 9, 52, WOOD); put(18, 10, 48, 20, 10, 52, BLACK);
   put(6, 9, 66, 9, 11, 69, GRASS); put(6, 9, 34, 9, 11, 36, GRASS);
 
-  // ── 3. ÜST KAT (siyah kutu, cam cephe), çatı, LED şerit ──
-  put(28, 9, 36, 28, 15, 71, BLACK);                                                             // batı duvarı
-  put(28, 9, 36, 95, 15, 36, BLACK); put(30, 10, 36, 38, 14, 36, GLASS); put(88, 10, 36, 94, 14, 36, GLASS);   // kuzey (ekran duvarı) + küçük pencereler
-  put(28, 9, 71, 95, 15, 71, BLACK); glassW(29, 80, 71, 9, 15);
-  for (let r = 9; r <= 15; r++) put(85, r, 71, 94, r, 71, (r & 1) ? RICH_WOOD : WOOD);            // güney: cam + koyu/açık ahşap
-  put(85, 9, 70, 94, 15, 70, WHITE);                                                              // arkasında beyaz beton katman
+  // ── 3. ÜST KAT (siyah/ahşap dış + beyaz beton çekirdek + ince ahşap iç sandviç), çatı, LED şerit ──
+  put(27, 9, 36, 27, 15, 71, BLACK); put(28, 9, 36, 28, 15, 71, WHITE);                           // batı duvarı (dış siyah, iç beyaz beton çekirdek)
+  put(28, 9, 35, 95, 15, 35, WOOD); put(28, 9, 36, 95, 15, 36, WHITE);                            // kuzey sandviç
+  put(30, 10, 35, 38, 14, 36, GLASS); put(88, 10, 35, 94, 14, 36, GLASS);
+  put(28, 9, 70, 95, 15, 70, RICH_WOOD); put(28, 9, 71, 95, 15, 71, WHITE); put(28, 9, 72, 95, 15, 72, BLACK);
+  for (let r = 9; r <= 15; r++) put(85, r, 72, 94, r, 72, (r & 1) ? RICH_WOOD : WOOD);
+  glassW(29, 80, 71, 9, 15);
   glassU(95, 37, 70, 9, 15);                                                                     // doğu: panoramik cam
   for (const [u, w] of [[28, 36], [95, 36], [28, 71], [95, 71]]) put(u, 9, w, u, 15, w, BLACK);
   for (let w = 37; w <= 70; w++) {                                                               // üst kat iç döşemesi: koyu/açık ahşap
     put(29, 8, w, 94, 8, w, ((w >> 1) & 1) ? RICH_WOOD : WOOD);
   }
-  put(27, 16, 35, 96, 16, 72, WHITE);                                                            // çatı (1 voxel taşkın)
+  put(27, 15, 35, 96, 15, 72, RICH_WOOD);                                                        // tavan altı ince ahşap
+  put(27, 16, 35, 96, 16, 72, WHITE);                                                            // çatı beyaz beton çekirdeği
+  put(27, 17, 35, 96, 17, 72, WOOD);                                                             // çatı üstü ince ahşap kaplama
   ring(27, 35, 96, 72, 17, 17, BLACK);
   for (let u = 28; u <= 95; u += 2) { put(u, 17, 72, u, 17, 72, LAMP_BLUE); }                    // çatı kenarı LED şerit (güney)
   for (let w = 36; w <= 71; w += 2) { put(96, 17, w, 96, 17, w, LAMP_PURPLE); }                  // doğu kenarı LED
