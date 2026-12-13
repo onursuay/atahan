@@ -1215,6 +1215,23 @@ export class HandWeapons {
         return;
       }
     }
+    if (this.voxelWorld.smartTVs && this.voxelWorld.smartTVs.length) {
+      const maxD = hit ? origin.distanceTo(hit) : o.range;
+      let bestTVHit = null;
+      for (let i = 0; i < this.voxelWorld.smartTVs.length; i++) {
+        const th = this.voxelWorld.smartTVs[i].rayHit(origin, dir, bestTVHit ? bestTVHit.dist : maxD);
+        if (th) bestTVHit = th;
+      }
+      if (bestTVHit) {
+        this._spawnTracer(muzzle, bestTVHit.point);
+        bestTVHit.tv.hitAt(bestTVHit.point);
+        if (this.particleSystem.createSpark) this.particleSystem.createSpark(bestTVHit.point);
+        this.flashTimer = 0.04; this.kick = Math.min(1, this.kick + 0.35);
+        this.flashLight.position.copy(muzzle);
+        this._shotSound(o);
+        return;
+      }
+    }
     if (this.voxelWorld.breakableMenus && this.voxelWorld.breakableMenus.length) {
       const maxD = hit ? origin.distanceTo(hit) : o.range;
       const r = new THREE.Ray(origin, dir);
@@ -1253,7 +1270,7 @@ export class HandWeapons {
       if (dh) {
         this._spawnTracer(muzzle, dh.point);
         const normal = dir.clone().negate();
-        this.voxelWorld.doors.damage(dh.door, o.carDmg, 'bullet', dh.point, normal);
+        this.voxelWorld.doors.damage(dh.door, o.carDmg, o.kind || 'bullet', dh.point, normal);
         if (dh.door.kind !== 'vault' && this.particleSystem.createSpark) this.particleSystem.createSpark(dh.point);
         this.flashTimer = 0.04; this.kick = Math.min(1, this.kick + 0.35);
         this.flashLight.position.copy(muzzle);
@@ -1296,6 +1313,20 @@ export class HandWeapons {
         this._spawnTracer(muzzle, ph.point);
         for (let i = 0; i < o.planeDmg; i++) this.planes.bulletHit(ph.plane);
         if (this.particleSystem.createSpark) this.particleSystem.createSpark(ph.point);
+        this.flashTimer = 0.04; this.kick = Math.min(1, this.kick + 0.35);
+        this.flashLight.position.copy(muzzle);
+        this._shotSound(o);
+        return;
+      }
+    }
+
+    // Havalimanı yolcu uçağı koltuğuna mı çarptı? (parçalanır!)
+    if (this.voxelWorld.airportManager?.rayHitAirliner) {
+      const ah = this.voxelWorld.airportManager.rayHitAirliner(origin, dir, hit ? origin.distanceTo(hit) : o.range);
+      if (ah) {
+        this._spawnTracer(muzzle, ah.point);
+        this.voxelWorld.airportManager.damageAirlinerAt(ah.point, 0.75);
+        if (this.particleSystem.createSpark) this.particleSystem.createSpark(ah.point);
         this.flashTimer = 0.04; this.kick = Math.min(1, this.kick + 0.35);
         this.flashLight.position.copy(muzzle);
         this._shotSound(o);

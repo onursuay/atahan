@@ -128,14 +128,14 @@ export class Character {
   }
 
   initVoxelMesh() {
-    // ── MODERN GÜNDELİK STİL KARAKTER (Blok/Minecraft görünümden tamamen arındırılmış, ne zengin ne fakir şehirli tarz) ──
-    this._skinMat   = new THREE.MeshStandardMaterial({ color: 0xdfb292, roughness: 0.56, metalness: 0.04 });
-    this._hairMat   = new THREE.MeshStandardMaterial({ color: 0x2d1d14, roughness: 0.48, metalness: 0.08 });
-    this._shirtMat  = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.62, metalness: 0.08 }); // şık antrasit günlük ceket
-    this._teeMat    = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72, metalness: 0.02 }); // temiz ekru tişört
-    this._pantsMat  = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.68, metalness: 0.05 }); // koyu kot pantolon
-    this._shoeMat   = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55, metalness: 0.08 });
-    this._soleMat   = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65, metalness: 0.02 });
+    // ── MODERN ŞEHİR KAHRAMANI KARAKTER (Temiz, aydınlık mavi-kobalt tarz; suçlu görünümden tamamen arındırılmış) ──
+    this._skinMat   = new THREE.MeshStandardMaterial({ color: 0xebc2a0, roughness: 0.54, metalness: 0.04 });
+    this._hairMat   = new THREE.MeshStandardMaterial({ color: 0x4a2c18, roughness: 0.44, metalness: 0.08 });
+    this._shirtMat  = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.55, metalness: 0.12 }); // temiz kobalt mavi spor ceket
+    this._teeMat    = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.68, metalness: 0.02 }); // kar beyazı tişört & yaka
+    this._pantsMat  = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.65, metalness: 0.05 }); // koyu lacivert modern pantolon
+    this._shoeMat   = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.45, metalness: 0.10 }); // mavi-beyaz spor ayakkabı
+    this._soleMat   = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58, metalness: 0.04 });
     this._beltMat   = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.5, metalness: 0.15 });
     this._eyeWhite  = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.18 });
     this._eyeIris   = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.15 });

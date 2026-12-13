@@ -124,12 +124,28 @@ export class DiningManager {
     return !!(el && el.classList.contains('open'));
   }
 
+  _isVenueRobbed(v) {
+    if (!v) return false;
+    if (v.robbed) return true;
+    const zones = this.ctx.voxelWorld?.robberyZones;
+    if (!zones || !v.counterPos) return false;
+    for (let i = 0; i < zones.length; i++) {
+      const z = zones[i];
+      if (!z.robbed && !z.robState) continue;
+      if (Math.hypot((z.x ?? 0) - v.counterPos.x, (z.z ?? 0) - v.counterPos.z) < 28) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   getSeatPrompt(playerPos) {
     if (this.session || !playerPos) return null;
     const venues = this.ctx.voxelWorld?.diningVenues;
     if (!venues || !venues.length) return null;
     let best = null, bd = 2.6;
     for (const v of venues) {
+      if (this._isVenueRobbed(v)) continue;
       for (const tbl of v.tables || []) {
         for (const seat of tbl.seats || []) {
           const d = Math.hypot(playerPos.x - seat.x, playerPos.z - seat.z);
@@ -174,26 +190,36 @@ export class DiningManager {
     const hit = this.getSeatPrompt(playerPos);
     if (!hit) return false;
     const { venue, table, seat } = hit;
+    if (this._isVenueRobbed(venue)) {
+      this.ctx.notify?.('🚨 Bu restoran soyuldu — sipariş kapalı!');
+      return false;
+    }
     const waiter = this._ensureWaiter(venue);
     const otherBusy = (venue.tables || []).filter(t => t !== table && t.busyNPC);
     const firstState = otherBusy.length >= 2 ? 'serving_others' : 'approaching';
+
+    const ch = this.ctx.character;
+    const preSitBodyPos = ch
+      ? { x: ch.body.position.x, y: ch.body.position.y, z: ch.body.position.z }
+      : null;
 
     this.session = {
       venue,
       table,
       seat,
       waiter,
+      preSitBodyPos,
       state: firstState,
       otherQueue: otherBusy.slice(0, 2),
       timer: 0,
       dish: null
     };
 
-    const ch = this.ctx.character;
     if (ch) {
-      const targetY = (seat.y ?? 0.5) + 0.35;
-      ch.resetPosition(seat.x, targetY, seat.z);
+      ch.body.position.set(seat.x, (seat.y ?? 0.5) + 0.55, seat.z);
+      ch.body.velocity.set(0, 0, 0);
       if (ch.vel) ch.vel.set(0, 0, 0);
+      ch.mesh.position.set(seat.x, (seat.y ?? 0.5) + 0.02, seat.z);
     }
     this._setStatus(
       firstState === 'serving_others'
@@ -205,18 +231,40 @@ export class DiningManager {
 
   standUp() {
     if (!this.session) return;
-    if (this.session.waiter && this.session.waiter.tray) {
-      this.session.waiter.tray.visible = false;
+    const s = this.session;
+    if (s.waiter && s.waiter.tray) {
+      s.waiter.tray.visible = false;
     }
     this._closeOrderUI();
     this._setStatus('');
     this.session = null;
+    const ch = this.ctx.character;
+    if (ch) {
+      const dx = s.seat.x - s.table.x, dz = s.seat.z - s.table.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const fallbackX = s.seat.x + (dx / len) * 0.9;
+      const fallbackZ = s.seat.z + (dz / len) * 0.9;
+      const px = s.preSitBodyPos ? s.preSitBodyPos.x : fallbackX;
+      const pz = s.preSitBodyPos ? s.preSitBodyPos.z : fallbackZ;
+      const py = Math.max((s.seat.y ?? 0.5) + 1.35, s.preSitBodyPos ? s.preSitBodyPos.y + 0.08 : (s.seat.y ?? 0.5) + 1.35);
+      ch.body.position.set(px, py, pz);
+      ch.body.velocity.set(0, 0, 0);
+      ch.body.angularVelocity.set(0, 0, 0);
+      if (ch.vel) ch.vel.set(0, 0, 0);
+      ch.isGrounded = true;
+      ch.mesh.position.set(px, (s.seat.y ?? 0.5) + 0.05, pz);
+    }
     if (this.ctx.lockPointer) this.ctx.lockPointer();
   }
 
   _openOrderUI() {
     const el = document.getElementById('dining-order-ui');
     if (!el || !this.session) return;
+    if (this._isVenueRobbed(this.session.venue)) {
+      this.ctx.notify?.('🚨 Restoran soyuldu — artık sipariş verilemez!');
+      this.standUp();
+      return;
+    }
     if (document.pointerLockElement) {
       try { document.exitPointerLock(); } catch (_) {}
     }
@@ -288,6 +336,11 @@ export class DiningManager {
   update(dt) {
     const s = this.session;
     if (!s) return;
+    if (this._isVenueRobbed(s.venue)) {
+      this.ctx.notify?.('🚨 Restoran soyuldu — masadan kalktın!');
+      this.standUp();
+      return;
+    }
 
     // Karakter sandalyede oturma konumunda sabit kalır
     const ch = this.ctx.character;

@@ -43,6 +43,8 @@ import { GasStationManager } from './gasstation.js';
 import { ConsulateManager } from './consulate.js';
 import { AirportManager } from './airport.js';
 import { CourierManager } from './courier.js';
+import { AccountManager, showAccountGate } from './accounts.js';
+import { LANGUAGES, getLang, setLang, translateText, installAutoTranslator } from './i18n.js';
 
 let scene, camera, renderer;
 let physicsWorld;
@@ -415,6 +417,7 @@ function init() {
     damagePlayer,
     notify: showNotice
   });
+  voxelWorld.airportManager = airportManager;
   courierManager = new CourierManager({
     scene, voxelWorld, npcs, character, phoneSystem, realEstateManager,
     notify: showNotice
@@ -868,7 +871,14 @@ function updateGame(dt) {
   if (!introActive && (!storyManager || !storyManager.controlsLocked)) eyeOffset += ((seated ? INTRO_SEAT_EYE : EYE_STAND) - eyeOffset) * (1 - Math.exp(-5 * dt));
   if (voxelWorld.homeTV) {
     voxelWorld.homeTV.light.intensity = voxelWorld.homeTV.broken ? 0 : (14 + Math.sin(performance.now() * 0.011) * 2 + Math.sin(performance.now() * 0.0047) * 2.5);   // TV ışığı hafifçe titrer, kırılınca söner
-    if (voxelWorld.homeTV.update) voxelWorld.homeTV.update(dt);
+    if (voxelWorld.homeTV.update) voxelWorld.homeTV.update(dt, camera ? camera.position : null);
+  }
+  if (voxelWorld.smartTVs && voxelWorld.smartTVs.length) {
+    const camP = camera ? camera.position : null;
+    for (let i = 0; i < voxelWorld.smartTVs.length; i++) {
+      const tv = voxelWorld.smartTVs[i];
+      if (tv && tv.update) tv.update(dt, camP);
+    }
   }
   // Birinci kişi: karakter her zaman baktığımız yöne dönük olsun (silah öne baksın)
   if (firstPerson && !inCar) character.mesh.rotation.y = cameraYaw + Math.PI;
@@ -1219,6 +1229,24 @@ function startIntro() {
     window.__startExperiment = () => startMapByIndex(1);
     window.__startShowcase = () => startMapByIndex(2);
     window.__startApartment = () => startMapByIndex(5);
+    window.__openAccountSwitcher = () => showAccountGate(() => { AccountManager._syncMenuBadge(); }, { allowClose: true });
+
+    const accBtn = $('mm-account-btn');
+    if (accBtn) accBtn.onclick = () => window.__openAccountSwitcher();
+    AccountManager._syncMenuBadge();
+
+    document.querySelectorAll('[data-lang-select]').forEach(sel => {
+      if (!sel.options.length) {
+        LANGUAGES.forEach(l => {
+          const opt = document.createElement('option');
+          opt.value = l.code;
+          opt.textContent = `${l.flag} ${l.name}`;
+          sel.appendChild(opt);
+        });
+      }
+      sel.value = getLang();
+      sel.onchange = () => setLang(sel.value);
+    });
     introMenuEl = menu;
   }
   // Oyun ana menüyle başlar: harita seçilene kadar koltukta bekler
@@ -1755,7 +1783,7 @@ function showNotice(msg) {
   const popup = document.createElement('div');
   popup.className = 'score-popup';
   popup.style.color = '#f8fafc';
-  popup.innerText = msg;
+  popup.innerText = translateText(msg);
   popup.style.left = `${window.innerWidth / 2}px`;
   popup.style.top = `${window.innerHeight * 0.34}px`;
   scorePopupsEl.appendChild(popup);
@@ -1995,7 +2023,7 @@ let rightHeld = false;
 const crosshairEl = document.getElementById('crosshair');
 const RETICLE_MAP = {
   0: 'circle', 1: 'circle', 5: 'dot', 6: 'brackets', 7: 'cross', 8: 'dot', 9: 'circle',
-  18: 'circle', 19: 'circle', 21: 'dot', 22: 'dot', 23: 'brackets', 24: 'circle'
+  18: 'circle', 19: 'circle', 21: 'dot', 22: 'dot', 23: 'brackets', 24: 'circle', 25: 'dot'
 };
 function syncCrosshairReticle() {
   if (!crosshairEl || !weaponSystem) return;
@@ -2080,7 +2108,22 @@ function updateCrosshair() {
   const consulateTxt = (!inCar && consulateManager && character) ? consulateManager.getPrompt(character.mesh.position) : '';
   const airportTxt = (!inCar && airportManager && character) ? airportManager.getPrompt(character.mesh.position) : '';
   const courierTxt = (!inCar && courierManager && character) ? courierManager.getPrompt(character.mesh.position) : '';
-  const promptTxt = (inCar ? (dealerTxt || gasTxt || takeawayTxt) : '') || airportTxt || consulateTxt || courierTxt || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || (corpseLoot ? corpseLoot.text : '');
+  let tvTxt = '';
+  if (!inCar && voxelWorld && character) {
+    const pPos = character.mesh.position;
+    if (voxelWorld.homeTV && !voxelWorld.homeTV.broken && voxelWorld.homeTV.pos && pPos.distanceTo(voxelWorld.homeTV.pos) < 5.0) {
+      tvTxt = `[E] 📺 Kanal Değiştir (${voxelWorld.homeTV.getChannelLabel()})`;
+    } else if (voxelWorld.smartTVs && voxelWorld.smartTVs.length) {
+      for (let i = 0; i < voxelWorld.smartTVs.length; i++) {
+        const stv = voxelWorld.smartTVs[i];
+        if (!stv.broken && stv.pos && pPos.distanceTo(stv.pos) < 4.5) {
+          tvTxt = `[E] 📺 Kanal Değiştir (${stv.getChannelLabel()})`;
+          break;
+        }
+      }
+    }
+  }
+  const promptTxt = (inCar ? (dealerTxt || gasTxt || takeawayTxt) : '') || airportTxt || consulateTxt || courierTxt || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (corpseLoot ? corpseLoot.text : '') || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || tvTxt;
   promptEl.style.display = promptTxt ? 'block' : 'none';
   if (promptTxt) promptEl.innerText = promptTxt;
 
@@ -2118,8 +2161,8 @@ function fireWeapon() {
     return;   // kapı/el tutulurken silah ateşlenmez
   }
   sound.init();
-  if (airportManager) airportManager.notifyPlayerShotNear(character.mesh.position);
   const cur = weaponSystem.currentWeapon;
+  if (airportManager && cur !== 25) airportManager.notifyPlayerShotNear(character.mesh.position);
 
   if (cur === 2) { handWeapons.startSpin(); return; }    // Işın kılıcı: sol tık = çift bıçağı döndür
   if (cur === 1 || cur === 9) { handWeapons.fireHeld = true; return; } // Minigun / çift minigun: basılı tutunca ateş
@@ -2130,6 +2173,7 @@ function fireWeapon() {
   if (cur === 21) { handWeapons.fireGun('hunting'); screenShake = 0.09; return; }
   if (cur === 22) { handWeapons.fireGun('revolver'); screenShake = 0.08; return; }
   if (cur === 17) { handWeapons.fireHeld = true; return; } // Plazma lazeri: basılı tutunca ateş
+  if (cur === 25) { handWeapons.fireHeld = true; return; } // Sessiz lazer kesici: paneller açılır ve lazer keser
   if (cur >= 10 && cur <= 15 || cur === 18 || cur === 19) { handWeapons.arsenal.fire(cur); return; }   // cephanelik: kara delik, yıldırım, eritici, deprem, yıkım topu, testere, nuke, cryo
   if (cur === 16) { handWeapons.octopus.onLeftClick((s) => { screenShake = Math.max(screenShake, s); }); return; } // Ahtapot: sol tıkla dokunaç at / sar / tut / fırlat
   if (cur === 20) {
@@ -2219,6 +2263,12 @@ function useHammer() {
   if (voxelWorld.homeTV) {
     const th = voxelWorld.homeTV.rayHit(camera.position, dir, HAMMER_REACH);
     if (th) { voxelWorld.homeTV.hitAt(th.point.y, th.point.z); if (particleSystem.createSpark) particleSystem.createSpark(th.point); screenShake = 0.08; sound.playHammerHit(); }
+  }
+  if (voxelWorld.smartTVs && voxelWorld.smartTVs.length) {
+    for (let i = 0; i < voxelWorld.smartTVs.length; i++) {
+      const th = voxelWorld.smartTVs[i].rayHit(camera.position, dir, HAMMER_REACH);
+      if (th) { th.tv.hitAt(th.point); if (particleSystem.createSpark) particleSystem.createSpark(th.point); screenShake = 0.08; sound.playHammerHit(); break; }
+    }
   }
   if (props) {
     const ph = props.rayHit(camera.position, dir, HAMMER_REACH);
@@ -2412,6 +2462,21 @@ function setupEventListeners() {
       if (!inCar && takeawayManager && takeawayManager.tryInteract(character.mesh.position)) return;
       if (voxelWorld.siteManager && voxelWorld.siteManager.tryInteract(character.mesh.position)) return;
       if (voxelWorld.coffeeManager && voxelWorld.coffeeManager.tryInteract(character.mesh.position, cameraYaw)) return;
+      if (voxelWorld.homeTV && !voxelWorld.homeTV.broken && voxelWorld.homeTV.pos && character.mesh.position.distanceTo(voxelWorld.homeTV.pos) < 5.0) {
+        const ch = voxelWorld.homeTV.nextChannel();
+        if (ch) showNotice(`📺 ${ch.short}`);
+        return;
+      }
+      if (voxelWorld.smartTVs && voxelWorld.smartTVs.length) {
+        for (let i = 0; i < voxelWorld.smartTVs.length; i++) {
+          const stv = voxelWorld.smartTVs[i];
+          if (!stv.broken && stv.pos && character.mesh.position.distanceTo(stv.pos) < 4.5) {
+            const ch = stv.nextChannel();
+            if (ch) showNotice(`📺 ${ch.short}`);
+            return;
+          }
+        }
+      }
       if (diningManager && diningManager.isSeated()) { diningManager.standUp(); return; }
       if (busManager && busManager.passengerState && busManager.passengerState.inBus) {
         busManager.exitBus();
@@ -2422,6 +2487,17 @@ function setupEventListeners() {
       else {
         const gHit = gunShopManager ? gunShopManager.getPrompt(character.mesh.position) : null;
         if (gHit) { gunShopManager.open(); return; }
+        // Soygun parası / ceset ganimeti restoranda oturmadan ÖNCE toplanır!
+        if (npcs && npcs.tryLootCorpse && npcs.tryLootCorpse(character.mesh.position, addMoney, showNotice)) return;
+        const loot = npcs && npcs.nearestLoot ? npcs.nearestLoot(character.mesh.position, 2.8) : null;
+        if (loot && npcs.collectLoot) {
+          const got = npcs.collectLoot(loot);
+          if (got) {
+            if (got.value > 0) addMoney(got.value, got.label);
+            if (sound.playMoneyPickup) sound.playMoneyPickup();
+          }
+          return;
+        }
         if (diningManager && diningManager.trySit(character.mesh.position)) return;
         const bz = voxelWorld.bazaarManager ? voxelWorld.bazaarManager.getPrompt(character.mesh.position) : null;
         if (bz) {
@@ -2452,16 +2528,6 @@ function setupEventListeners() {
           showNotice(`✅ Alındı! (-${bz.price} BR)`);
           return;
         }
-        if (npcs && npcs.tryLootCorpse && npcs.tryLootCorpse(character.mesh.position, addMoney, showNotice)) return;
-        const loot = npcs && npcs.nearestLoot ? npcs.nearestLoot(character.mesh.position, 2.8) : null;
-        if (loot && npcs.collectLoot) {
-          const got = npcs.collectLoot(loot);
-          if (got) {
-            if (got.value > 0) addMoney(got.value, got.label);
-            if (sound.playMoneyPickup) sound.playMoneyPickup();
-          }
-          return;
-        }
         const car = cars.nearestEnterable(character.mesh.position);
         if (car) beginCarjack(car);
         else if (!handsFree) useHammer();
@@ -2476,8 +2542,9 @@ function setupEventListeners() {
       else selectWeapon(16);
     }
 
-    // Y tuşu: Elemental Robot silahını seç / Ateş elementindeyse Alev Kılıcını çek/kına sok
+    // Y tuşu: Elemental Robot silahını seç / Ateş elementindeyse Alev Kılıcını çek/kına sok (Hikaye modunda kapalı)
     if ((key === 'y' || e.code === 'KeyY') && !e.repeat && !inCar) {
+      if (levelManager && levelManager.currentLevelIndex === 3) return;
       releaseHand();
       if (weaponSystem.currentWeapon !== 20) {
         selectWeapon(20);
@@ -2855,8 +2922,9 @@ function buildLevelSelectButtons() {
   });
 }
 
-// Başlat: Önce siyah ekranda 3D A Studios introsu görünür, ardından oyun dünyası yüklenir
+// Başlat: Önce siyah ekranda 3D A Studios introsu görünür, ardından Hesap Girişi ve oyun dünyası yüklenir
 function safeInit() {
+  installAutoTranslator();
   initSplashScreen(sound, () => {
     try {
       init();
@@ -2864,6 +2932,9 @@ function safeInit() {
       console.error('Kritik başlatma hatası yakalandı:', err);
     } finally {
       finishLoadingUI();
+      showAccountGate(() => {
+        AccountManager._syncMenuBadge();
+      }, { allowClose: true });
     }
   });
 }

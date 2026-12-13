@@ -5,11 +5,62 @@ import { PAINT_SWATCHES } from './painters.js';
 import { CURRENCIES } from './forex.js';
 
 const FOOD_MENU = [
-  { id: 'doner', name: '🌯 Et Döner Menü', price: 120, props: ['wrap', 'ayran'], heal: 30 },
-  { id: 'waffle_cup', name: '🧇 Bardakta Waffle', price: 250, props: ['waffle_cup'], heal: 25 },
-  { id: 'waffle_bucket', name: '🪣 Kovada Waffle', price: 350, props: ['waffle_bucket'], heal: 40 },
-  { id: 'donut', name: '🍩 Çikolatalı Donat', price: 90, props: ['donut_choco', 'coffee'], heal: 20 },
-  { id: 'menemen', name: '🍳 Sıcak Menemen', price: 110, props: ['plate'], heal: 30 }
+  // Kebap & Izgara
+  { id: 'doner', cat: 'doner', name: '🌯 Et Döner Menü', price: 120, props: ['wrap', 'ayran'], heal: 30 },
+  { id: 'adana_kebap', cat: 'kebap', name: '🍢 Adana Kebap & Lavaş', price: 185, props: ['kebap_plate', 'ayran'], heal: 42 },
+  { id: 'urfa_kebap', cat: 'kebap', name: '🍢 Urfa Kebap (Acısız)', price: 180, props: ['kebap_plate', 'ayran'], heal: 42 },
+  { id: 'iskender', cat: 'kebap', name: '🍖 Tereyağlı İskender', price: 220, props: ['doner_plate', 'ayran'], heal: 50 },
+  { id: 'beyti', cat: 'kebap', name: '🌯 Sarma Beyti Kebap', price: 210, props: ['wrap', 'ayran'], heal: 46 },
+  { id: 'ali_nazik', cat: 'kebap', name: '🍆 Ali Nazik Kebap', price: 230, props: ['kebap_plate'], heal: 48 },
+  { id: 'karisik_izgara', cat: 'kebap', name: '🔥 Karışık Izgara Tabağı', price: 295, props: ['kebap_plate', 'ayran'], heal: 60 },
+  { id: 'kuzu_sis', cat: 'kebap', name: '🥩 Kuzu Şiş Porsiyon', price: 240, props: ['kebap_plate'], heal: 48 },
+  { id: 'tavuk_sis', cat: 'kebap', name: '🍗 Izgara Tavuk Şiş', price: 155, props: ['kebap_plate', 'ayran'], heal: 38 },
+  { id: 'cop_sis', cat: 'kebap', name: '🍢 Çöp Şiş & Köz Biber', price: 175, props: ['kebap_plate'], heal: 40 },
+  // Döner & Dürüm
+  { id: 'tavuk_durum', cat: 'doner', name: '🌯 Zurna Tavuk Dürüm', price: 95, props: ['wrap', 'ayran'], heal: 28 },
+  { id: 'et_iskender_wrap', cat: 'doner', name: '🌯 Hatay Soslu Et Döner', price: 140, props: ['wrap', 'ayran'], heal: 35 },
+  { id: 'pilav_ustu_doner', cat: 'doner', name: '🍚 Pilav Üstü Et Döner', price: 165, props: ['doner_plate'], heal: 40 },
+  { id: 'tantuni', cat: 'doner', name: '🌮 Mersin Biftek Tantuni', price: 115, props: ['wrap', 'ayran'], heal: 32 },
+  { id: 'kokorec', cat: 'doner', name: '🥖 Çıtır İzmir Kokoreç', price: 145, props: ['wrap'], heal: 34 },
+  { id: 'cigkofte', cat: 'doner', name: '🥬 Acılı Çiğköfte Dürüm', price: 65, props: ['wrap', 'ayran'], heal: 22 },
+  // Burger & Sandviç
+  { id: 'cheeseburger', cat: 'burger', name: '🍔 Klasik Cheeseburger', price: 135, props: ['burger'], heal: 34 },
+  { id: 'double_burger', cat: 'burger', name: '🍔 Double Steak Burger Menü', price: 190, props: ['burger'], heal: 46 },
+  { id: 'tavuk_burger', cat: 'burger', name: '🍗 Çıtır Tavuk Burger', price: 120, props: ['burger'], heal: 30 },
+  { id: 'truffle_burger', cat: 'burger', name: '🍄 Trüf Mantarlı Gurme Burger', price: 225, props: ['burger'], heal: 48 },
+  { id: 'club_sandwich', cat: 'burger', name: '🥪 Üç Katlı Club Sandviç', price: 115, props: ['burger'], heal: 28 },
+  { id: 'kumru', cat: 'burger', name: '🌭 İzmir Sıcak Kumru', price: 110, props: ['wrap'], heal: 30 },
+  // Pizza & Pide & Lahmacun
+  { id: 'margarita', cat: 'pizza', name: '🍕 Napoli Margarita Pizza', price: 160, props: ['pizzabox'], heal: 38 },
+  { id: 'pepperoni', cat: 'pizza', name: '🍕 Bol Pepperoni Pizza', price: 195, props: ['pizzabox'], heal: 44 },
+  { id: 'karisik_pizza', cat: 'pizza', name: '🍕 Süper Karışık Aile Boy', price: 245, props: ['pizzabox', 'pizzaslice'], heal: 55 },
+  { id: 'lahmacun_3', cat: 'pizza', name: '🫓 Çıtır 3lü Lahmacun', price: 130, props: ['lahmacun', 'ayran'], heal: 36 },
+  { id: 'kasarli_pide', cat: 'pizza', name: '🥐 Kaşarlı Kuşbaşılı Pide', price: 175, props: ['lahmacun'], heal: 42 },
+  { id: 'kiymali_pide', cat: 'pizza', name: '🫓 Bafra Kıymalı Kapalı Pide', price: 165, props: ['lahmacun', 'ayran'], heal: 40 },
+  // Asya & Dünya Mutfağı
+  { id: 'sushi_set', cat: 'asya', name: '🍣 12 Parça Somon Sushi Set', price: 260, props: ['plate'], heal: 46 },
+  { id: 'ramen', cat: 'asya', name: '🍜 Sıcak Tonkotsu Ramen', price: 185, props: ['plate'], heal: 42 },
+  { id: 'noodle', cat: 'asya', name: '🥢 Tavuklu Wok Noodle', price: 135, props: ['plate'], heal: 34 },
+  { id: 'taco_trio', cat: 'asya', name: '🌮 Meksika Baharatlı Taco x3', price: 150, props: ['wrap'], heal: 36 },
+  { id: 'alfredo_makarna', cat: 'asya', name: '🍝 Kremalı Tavuklu Alfredo', price: 145, props: ['plate'], heal: 36 },
+  { id: 'paella', cat: 'asya', name: '🥘 İspanyol Deniz Mahsullü Paella', price: 255, props: ['plate'], heal: 50 },
+  // Ev Yemekleri & Çorba
+  { id: 'menemen', cat: 'ev', name: '🍳 Kaşarlı Sıcak Menemen', price: 110, props: ['plate'], heal: 30 },
+  { id: 'mercimek', cat: 'ev', name: '🥣 Tereyağlı Mercimek Çorbası', price: 75, props: ['plate'], heal: 24 },
+  { id: 'manti', cat: 'ev', name: '🥟 Yoğurtlu Kayseri Mantısı', price: 155, props: ['plate'], heal: 40 },
+  { id: 'kuru_pilav', cat: 'ev', name: '🍛 Kuru Fasulye & Tereyağlı Pilav', price: 125, props: ['plate', 'ayran'], heal: 38 },
+  { id: 'karniyarik', cat: 'ev', name: '🍆 Fırın Karnıyarık & Cacık', price: 145, props: ['plate'], heal: 40 },
+  { id: 'serpme_kahvalti', cat: 'ev', name: '🧀 Zengin Serpme Kahvaltı', price: 270, props: ['plate', 'coffee'], heal: 56 },
+  // Tatlı & Fırın
+  { id: 'waffle_cup', cat: 'tatli', name: '🧇 Bardakta Waffle', price: 250, props: ['waffle_cup'], heal: 25 },
+  { id: 'waffle_bucket', cat: 'tatli', name: '🪣 Kovada Dev Waffle', price: 350, props: ['waffle_bucket'], heal: 40 },
+  { id: 'donut', cat: 'tatli', name: '🍩 Çikolatalı Donat & Kahve', price: 90, props: ['donut_choco', 'coffee'], heal: 20 },
+  { id: 'baklava', cat: 'tatli', name: '🍯 Antep Fıstıklı Baklava', price: 195, props: ['plate'], heal: 38 },
+  { id: 'kunefe', cat: 'tatli', name: '🧀 Sıcak Hatay Künefe', price: 170, props: ['plate'], heal: 35 },
+  { id: 'san_sebastian', cat: 'tatli', name: '🍰 Çikolata Soslu Cheesecake', price: 165, props: ['plate'], heal: 32 },
+  // İçecek & Atıştırmalık
+  { id: 'simit_cay', cat: 'icecek', name: '🥨 Çıtır Simit & Kaşar & Çay', price: 55, props: ['simit'], heal: 18 },
+  { id: 'buzlu_latte', cat: 'icecek', name: '🧋 Karamel Iced Latte & Kruvasan', price: 95, props: ['coffee', 'donut_choco'], heal: 22 }
 ];
 
 // ⚡ JETPAZAR: İnternet mağazası ürünleri (fiziksel mağazalardan daha ucuz, motorlu kurye eve getirir!)
@@ -55,6 +106,9 @@ export class PhoneSystem {
     this._gpsLastDraw = 0;
     this._lastFxTick = -1;
     this._marketQuery = '';
+    this._selectedMarketItem = null;
+    this._marketViewAngle = 'side';
+    this._foodCategory = 'all';
     this.paintDraft = { propId: null, step: 0, colors: {} };
     this._createDOM();
   }
@@ -286,16 +340,45 @@ export class PhoneSystem {
       back.onclick = () => this.setApp('home');
       b.appendChild(back);
     } else if (this.activeApp === 'food') {
-      FOOD_MENU.forEach(item => {
+      const cats = [
+        { id: 'all', lbl: 'Tümü' },
+        { id: 'kebap', lbl: 'Kebap' },
+        { id: 'doner', lbl: 'Döner' },
+        { id: 'burger', lbl: 'Burger' },
+        { id: 'pizza', lbl: 'Pizza' },
+        { id: 'asya', lbl: 'Dünya' },
+        { id: 'ev', lbl: 'Ev' },
+        { id: 'tatli', lbl: 'Tatlı' },
+        { id: 'icecek', lbl: 'İçecek' }
+      ];
+      const catBar = document.createElement('div');
+      catBar.style.cssText = 'display:flex;gap:4px;overflow-x:auto;padding-bottom:4px;flex-shrink:0;';
+      for (const ct of cats) {
+        const cb = document.createElement('button');
+        cb.type = 'button';
+        cb.textContent = ct.lbl;
+        const on = this._foodCategory === ct.id;
+        cb.style.cssText = `padding:4px 7px;border-radius:7px;border:none;font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap;background:${on ? '#f97316' : '#1e293b'};color:#fff;`;
+        cb.onclick = () => { this._foodCategory = ct.id; this._render(); };
+        catBar.appendChild(cb);
+      }
+      b.appendChild(catBar);
+
+      const list = document.createElement('div');
+      list.style.cssText = 'display:flex;flex-direction:column;gap:5px;overflow-y:auto;flex:1;padding-right:2px;';
+      const items = this._foodCategory === 'all' ? FOOD_MENU : FOOD_MENU.filter(it => it.cat === this._foodCategory);
+      items.forEach(item => {
         const row = document.createElement('div');
         row.className = 'gp-food-item';
-        row.innerHTML = `<span>${item.name}</span>`;
+        row.innerHTML = `<span style="font-size:11px;">${item.name}</span>`;
         const buy = document.createElement('button');
         buy.textContent = `${item.price} BR`;
         buy.onclick = () => this._orderFood(item);
         row.appendChild(buy);
-        b.appendChild(row);
+        list.appendChild(row);
       });
+      b.appendChild(list);
+
       const back = document.createElement('button');
       back.className = 'gp-btn back';
       back.textContent = '← Ana Ekran';
@@ -653,7 +736,7 @@ export class PhoneSystem {
     for (const z of (vw.robberyZones || [])) {
       const p = z.counterPos || z.dropPos;
       if (!p) continue;
-      if (z.isBank) {
+      if (z.isBank || z.kind === 'bank') {
         spots.push({ id: 'bnk_' + spots.length, icon: '🏦', name: z.name || 'Banka', x: p.x, z: p.z, col: '#38bdf8' });
       } else if (z.kind === 'market') {
         spots.push({ id: 'mkt_' + spots.length, icon: '🛒', name: z.name || 'Mega Süpermarket', x: p.x, z: p.z, col: '#4ade80' });
@@ -698,6 +781,11 @@ export class PhoneSystem {
     // 10. Benzin İstasyonları
     for (const gs of (vw.gasStations || [])) {
       spots.push({ id: 'gas_' + gs.id, icon: '⛽', name: gs.name, x: gs.roadPoint.x, z: gs.roadPoint.z, col: '#f87171' });
+    }
+
+    // 11. Büyük Sinema Salonları
+    for (const cn of (vw.cinemas || [])) {
+      spots.push({ id: cn.id || ('cin_' + spots.length), icon: '🎬', name: cn.name || 'GRAND GALAXY SİNEMASI', x: cn.x, z: cn.z, col: '#f43f5e' });
     }
     return spots;
   }
@@ -1321,74 +1409,285 @@ export class PhoneSystem {
     b.appendChild(wrap);
   }
 
+  _drawMarketProductCanvas(cv, it, angle = 'side') {
+    if (!cv || typeof cv.getContext !== 'function') return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#0f172a');
+    bg.addColorStop(1, '#1e293b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const col = it.color || '#38bdf8';
+    const cx = W * 0.5, cy = H * 0.52;
+
+    if (it.propKind === 'airport_luggage') {
+      if (angle === 'inside') {
+        // Açılmış valiz içi: sol bölme kemerli kıyafetler, sağ bölme fermuarlı file cep
+        const bw = W * 0.78, bh = H * 0.68, x0 = cx - bw * 0.5, y0 = cy - bh * 0.45;
+        ctx.fillStyle = col;
+        ctx.fillRect(x0 - 4, y0 - 4, bw + 8, bh + 8);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(x0, y0, bw * 0.48, bh);
+        ctx.fillRect(x0 + bw * 0.52, y0, bw * 0.48, bh);
+        // İç giysiler & çapraz elastik kayışlar
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(x0 + 5, y0 + 8, bw * 0.36, bh * 0.42);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(x0 + 5, y0 + bh * 0.54, bw * 0.36, bh * 0.36);
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(x0 + 4, y0 + 5); ctx.lineTo(x0 + bw * 0.44, y0 + bh - 5);
+        ctx.moveTo(x0 + bw * 0.44, y0 + 5); ctx.lineTo(x0 + 4, y0 + bh - 5);
+        ctx.stroke();
+        // Sağ fermuarlı bölmeler & küçük eşyalar
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(x0 + bw * 0.55, y0 + 6, bw * 0.41, bh * 0.44);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(x0 + bw * 0.55, y0 + bh * 0.55, bw * 0.41, bh * 0.37);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(x0 + bw * 0.48, y0 + 4, 4, bh - 8);
+      } else if (angle === 'top') {
+        // Üst görünüm: teleskopik tutma kolu + çift fermuar rayı + TSA kilit
+        const bw = W * 0.62, bh = H * 0.36, x0 = cx - bw * 0.5, y0 = cy - bh * 0.5;
+        ctx.fillStyle = col;
+        ctx.fillRect(x0, y0, bw, bh);
+        ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.5;
+        ctx.strokeRect(x0 + 2, y0 + 2, bw - 4, bh - 4);
+        ctx.beginPath(); ctx.moveTo(x0, cy); ctx.lineTo(x0 + bw, cy); ctx.stroke();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(cx - 16, cy - 6, 32, 12);
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(cx - 10, cy - 3, 20, 6);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(cx + bw * 0.28, cy - 4, 8, 8);
+      } else {
+        // Ön/Yan görünüm (3D model ile tıpatıp aynı: gövde rengi + desen + çekme kolu + 4 döner tekerlek)
+        const bw = W * 0.42, bh = H * 0.54, x0 = cx - bw * 0.5, y0 = cy - bh * 0.38;
+        ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 3;
+        ctx.strokeRect(cx - 10, y0 - 14, 20, 14);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(cx - 14, y0 - 17, 28, 5);
+        ctx.fillStyle = col;
+        ctx.fillRect(x0, y0, bw, bh);
+        // Desen detayı (pattern)
+        ctx.fillStyle = 'rgba(255,255,255,0.62)';
+        if (it.id === 'valiz_kirmizi') {
+          ctx.fillRect(cx - 5, y0 + 2, 3, bh - 4);
+          ctx.fillRect(cx + 2, y0 + 2, 3, bh - 4);
+        } else if (it.id === 'valiz_altin') {
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath(); ctx.moveTo(cx, y0 + 6); ctx.lineTo(cx + 10, cy); ctx.lineTo(cx, y0 + bh - 6); ctx.lineTo(cx - 10, cy); ctx.closePath(); ctx.fill();
+        } else {
+          ctx.fillRect(x0 + 4, y0 + bh * 0.25, bw - 8, 3);
+          ctx.fillRect(x0 + 4, y0 + bh * 0.52, bw - 8, 3);
+          ctx.fillRect(x0 + 4, y0 + bh * 0.78, bw - 8, 3);
+        }
+        // Köşe tamponlar ve 4 tekerlek
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(x0, y0, 6, 6); ctx.fillRect(x0 + bw - 6, y0, 6, 6);
+        ctx.fillRect(x0 + 3, y0 + bh, 7, 7); ctx.fillRect(x0 + bw - 10, y0 + bh, 7, 7);
+      }
+      return;
+    }
+
+    if (it.category === 'dinnerware') {
+      if (angle === 'inside') {
+        ctx.fillStyle = '#451a03'; ctx.fillRect(cx - 34, cy - 26, 68, 52);
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(cx - 30, cy - 22, 60, 44);
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.arc(cx - 12, cy, 14, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(cx + 8, cy - 14, 4, 28);
+        ctx.fillRect(cx + 16, cy - 14, 4, 28);
+      } else if (angle === 'top') {
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.arc(cx, cy, 24, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, 15, 0, Math.PI * 2); ctx.stroke();
+      } else {
+        for (let i = 0; i < 4; i++) {
+          ctx.fillStyle = col;
+          ctx.fillRect(cx - 22, cy + 12 - i * 7, 44, 5);
+          ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1;
+          ctx.strokeRect(cx - 22, cy + 12 - i * 7, 44, 5);
+        }
+      }
+      return;
+    }
+
+    if (it.propKind === 'tv_box' || it.propKind === 'laptop' || it.propKind === 'game_console') {
+      if (angle === 'inside') {
+        ctx.fillStyle = '#064e3b'; ctx.fillRect(cx - 34, cy - 22, 68, 44);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(cx - 26, cy - 14, 14, 14);
+        ctx.fillRect(cx + 8, cy - 12, 16, 10);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(cx - 26, cy + 6, 52, 8);
+      } else if (angle === 'top') {
+        ctx.fillStyle = '#475569'; ctx.fillRect(cx - 32, cy - 14, 64, 28);
+        ctx.fillStyle = '#38bdf8'; ctx.fillRect(cx - 26, cy - 3, 52, 4);
+      } else {
+        ctx.fillStyle = '#090d16'; ctx.fillRect(cx - 32, cy - 22, 64, 40);
+        ctx.fillStyle = col; ctx.fillRect(cx - 28, cy - 18, 56, 32);
+        ctx.fillStyle = '#38bdf8'; ctx.fillRect(cx - 20, cy - 10, 40, 14);
+        ctx.fillStyle = '#94a3b8'; ctx.fillRect(cx - 10, cy + 18, 20, 6);
+      }
+      return;
+    }
+
+    // Diğer tüm kutu/mutfak/kamp/atıştırmalık ürünleri için görsel 3D temsili + Yan/Üst/İç
+    if (angle === 'inside') {
+      ctx.fillStyle = '#334155'; ctx.fillRect(cx - 30, cy - 22, 60, 44);
+      ctx.fillStyle = col; ctx.fillRect(cx - 24, cy - 16, 20, 14); ctx.fillRect(cx + 4, cy - 16, 20, 14);
+      ctx.fillStyle = '#fde047'; ctx.fillRect(cx - 24, cy + 3, 48, 12);
+    } else if (angle === 'top') {
+      ctx.fillStyle = col; ctx.fillRect(cx - 26, cy - 20, 52, 40);
+      ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2; ctx.strokeRect(cx - 26, cy - 20, 52, 40);
+    } else {
+      ctx.fillStyle = col; ctx.fillRect(cx - 24, cy - 18, 48, 38);
+      ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fillRect(cx - 24, cy - 18, 48, 10);
+      ctx.fillStyle = '#f8fafc'; ctx.fillRect(cx - 6, cy - 18, 12, 38);
+    }
+  }
+
   _renderMarketApp(b) {
     const head = document.createElement('div');
     head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;background:linear-gradient(90deg,#ea580c,#db2777);padding:7px 10px;border-radius:10px;';
-    head.innerHTML = '<div><div style="font-weight:900;font-size:13px;">⚡ JETPAZAR KARGO</div><div style="font-size:10px;color:#fef3c7;">İnternete Özel %30 İndirim • Kapıya Moto Kurye</div></div>';
+    head.innerHTML = '<div><div style="font-weight:900;font-size:13px;">⚡ JETPAZAR</div><div style="font-size:10px;color:#fef3c7;">Görsele Tıkla • Detaylı İncele</div></div>';
     const back = document.createElement('button');
     back.type = 'button';
     back.textContent = '←';
     back.style.cssText = 'background:rgba(0,0,0,0.3);color:#fff;border:none;border-radius:7px;padding:4px 8px;font-weight:900;cursor:pointer;';
-    back.onclick = () => this.setApp('home');
+    back.onclick = () => {
+      if (this._selectedMarketItem) {
+        this._selectedMarketItem = null;
+        this._render();
+      } else {
+        this.setApp('home');
+      }
+    };
     head.appendChild(back);
     b.appendChild(head);
+
+    // Ürün detay görünümü: tıklandığında Yan / Üst / İç 3 görseli açar!
+    if (this._selectedMarketItem) {
+      const it = this._selectedMarketItem;
+      const detail = document.createElement('div');
+      detail.style.cssText = 'display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex:1;';
+
+      const mainCv = document.createElement('canvas');
+      mainCv.width = 220; mainCv.height = 132;
+      mainCv.style.cssText = 'width:100%;height:132px;border-radius:10px;border:1.5px solid #475569;display:block;';
+      this._drawMarketProductCanvas(mainCv, it, this._marketViewAngle || 'side');
+      detail.appendChild(mainCv);
+
+      const anglesRow = document.createElement('div');
+      anglesRow.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;';
+      for (const ang of [
+        { id: 'side', label: 'Yan Görünüm' },
+        { id: 'top', label: 'Üst Görünüm' },
+        { id: 'inside', label: 'İç Görünüm' }
+      ]) {
+        const ab = document.createElement('button');
+        ab.type = 'button';
+        const active = (this._marketViewAngle || 'side') === ang.id;
+        ab.style.cssText = `background:#1e293b;border:2px solid ${active ? '#38bdf8' : '#334155'};border-radius:8px;padding:4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;`;
+        const miniCv = document.createElement('canvas');
+        miniCv.width = 72; miniCv.height = 48;
+        miniCv.style.cssText = 'width:100%;height:44px;border-radius:5px;display:block;';
+        this._drawMarketProductCanvas(miniCv, it, ang.id);
+        const cap = document.createElement('span');
+        cap.textContent = ang.label;
+        cap.style.cssText = `font-size:9.5px;font-weight:800;color:${active ? '#38bdf8' : '#cbd5e1'};`;
+        ab.appendChild(miniCv);
+        ab.appendChild(cap);
+        ab.onclick = () => {
+          this._marketViewAngle = ang.id;
+          this._render();
+        };
+        anglesRow.appendChild(ab);
+      }
+      detail.appendChild(anglesRow);
+
+      const info = document.createElement('div');
+      info.style.cssText = 'background:#1e293b;border-radius:9px;padding:8px;font-size:11px;';
+      info.innerHTML = `
+        <div style="font-weight:800;color:#f8fafc;margin-bottom:3px;">${it.name}</div>
+        ${it.pattern ? `<div style="color:#fde047;font-size:10px;">✨ ${it.pattern}</div>` : ''}
+        <div style="margin-top:4px;"><span style="color:#94a3b8;text-decoration:line-through;margin-right:6px;">${it.storePrice} BR</span><b style="color:#4ade80;font-size:13px;">${it.price} BR</b></div>
+      `;
+      detail.appendChild(info);
+
+      const buyBtn = document.createElement('button');
+      buyBtn.type = 'button';
+      buyBtn.textContent = `🛒 Satın Al & Kargola (${it.price} BR)`;
+      buyBtn.style.cssText = 'padding:10px;border:none;border-radius:10px;background:#ea580c;color:#fff;font-weight:900;font-size:12px;cursor:pointer;';
+      buyBtn.onclick = () => this._orderMarketItem(it);
+      detail.appendChild(buyBtn);
+
+      b.appendChild(detail);
+      return;
+    }
 
     const search = document.createElement('input');
     search.id = 'gp-mkt-search';
     search.type = 'search';
-    search.placeholder = '🔍 Ara (ör. valiz, yemek, tv, kamp)...';
+    search.placeholder = '🔍 Ara (valiz, tv, mutfak...)';
     search.value = this._marketQuery || '';
     search.style.cssText = 'width:100%;box-sizing:border-box;padding:7px 10px;border-radius:9px;border:1px solid #475569;background:#1e293b;color:#f8fafc;font-size:11.5px;outline:none;';
     search.addEventListener('keydown', (e) => e.stopPropagation());
     b.appendChild(search);
 
-    const listEl = document.createElement('div');
-    listEl.id = 'gp-market-list';
-    listEl.style.cssText = 'display:flex;flex-direction:column;gap:7px;overflow-y:auto;flex:1;padding-right:2px;';
-    b.appendChild(listEl);
+    const gridEl = document.createElement('div');
+    gridEl.id = 'gp-market-list';
+    gridEl.style.cssText = 'display:grid;grid-template-columns:repeat(2,1fr);gap:7px;overflow-y:auto;flex:1;padding-right:2px;';
+    b.appendChild(gridEl);
 
-    const drawList = () => {
+    const drawGrid = () => {
       const q = (this._marketQuery || '').trim().toLowerCase();
       const filtered = !q ? JETPAZAR_CATALOG : JETPAZAR_CATALOG.filter(it =>
         it.name.toLowerCase().includes(q) ||
         (it.pattern && it.pattern.toLowerCase().includes(q)) ||
         (it.tags && it.tags.toLowerCase().includes(q))
       );
-      listEl.innerHTML = '';
+      gridEl.innerHTML = '';
       if (!filtered.length) {
-        listEl.innerHTML = '<div style="text-align:center;color:#94a3b8;font-size:11.5px;padding:18px;">Aramanızla eşleşen ürün bulunamadı.</div>';
+        gridEl.innerHTML = '<div style="grid-column:span 2;text-align:center;color:#94a3b8;font-size:11.5px;padding:18px;">Aramanızla eşleşen ürün bulunamadı.</div>';
         return;
       }
       for (const it of filtered) {
-        const card = document.createElement('div');
-        card.style.cssText = 'background:#1e293b;border:1px solid #334155;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:5px;';
-        const swatch = it.color ? `<span style="display:inline-block;width:13px;height:13px;border-radius:3px;background:${it.color};border:1px solid rgba(255,255,255,0.5);vertical-align:middle;margin-right:5px;"></span>` : '';
-        card.innerHTML = `
-          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;">
-            <div style="font-size:11.5px;font-weight:800;line-height:1.25;">${it.icon} ${swatch}${it.name}</div>
-          </div>
-          ${it.pattern ? `<div style="font-size:10px;color:#fde047;">✨ ${it.pattern}</div>` : ''}
-          ${it.desc ? `<div style="font-size:10px;color:#94a3b8;">${it.desc}</div>` : ''}
-        `;
-        const foot = document.createElement('div');
-        foot.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-top:2px;';
-        foot.innerHTML = `<div><span style="font-size:10px;color:#94a3b8;text-decoration:line-through;margin-right:5px;">${it.storePrice} BR</span><b style="color:#4ade80;font-size:12px;">${it.price} BR</b></div>`;
-        const buyBtn = document.createElement('button');
-        buyBtn.type = 'button';
-        buyBtn.textContent = '🛒 Al & Kargola';
-        buyBtn.style.cssText = 'background:#ea580c;color:#fff;border:none;border-radius:7px;padding:5px 9px;font-size:10.5px;font-weight:800;cursor:pointer;';
-        buyBtn.onclick = () => this._orderMarketItem(it);
-        foot.appendChild(buyBtn);
-        card.appendChild(foot);
-        listEl.appendChild(card);
+        // Ana liste: yazı yerine tamamen temiz görsel ürün kartı + fiyat etiketi!
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.title = it.name;
+        tile.style.cssText = 'background:#1e293b;border:1.5px solid #334155;border-radius:10px;padding:5px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;position:relative;';
+        const cv = document.createElement('canvas');
+        cv.width = 104; cv.height = 76;
+        cv.style.cssText = 'width:100%;height:72px;border-radius:7px;display:block;';
+        this._drawMarketProductCanvas(cv, it, 'side');
+        const priceTag = document.createElement('div');
+        priceTag.style.cssText = 'width:100%;display:flex;justify-content:space-between;align-items:center;font-size:10.5px;font-weight:900;color:#4ade80;padding:0 2px;';
+        priceTag.innerHTML = `<span style="color:${it.color || '#38bdf8'};font-size:12px;">●</span><span>${it.price} BR</span>`;
+        tile.appendChild(cv);
+        tile.appendChild(priceTag);
+        tile.onclick = () => {
+          this._selectedMarketItem = it;
+          this._marketViewAngle = 'side';
+          this._render();
+        };
+        gridEl.appendChild(tile);
       }
     };
 
     search.oninput = () => {
       this._marketQuery = search.value;
-      drawList();
+      drawGrid();
     };
-    drawList();
+    drawGrid();
   }
 
   _orderMarketItem(it) {

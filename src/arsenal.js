@@ -12,7 +12,7 @@ import { VOXEL_SIZE, PALETTE } from './teardown.js';
 //   15  TESTERE DİSKİ     tıkla: bumerang disk; yatay (kat keser) ya da dikey (dilim keser) — Z ile değişir; gidip kesip geri gelir
 // Hasar hep mevcut yıkım sistemini kullanır: voxel kesme, zemin kırma, araç/kapı/insan/uçak/köprü ipi.
 // ─────────────────────────────────────────────────────────────────────────────
-export const ARSENAL_IDS = [10, 11, 12, 13, 14, 15, 17, 18, 19];
+export const ARSENAL_IDS = [10, 11, 12, 13, 14, 15, 17, 18, 19, 25];
 const S = VOXEL_SIZE;
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -30,7 +30,8 @@ const HINTS = {
   15: 'TESTERE DİSKİ: sol tık = bumerang disk fırlat   Z = yatay / dikey kesim',
   17: 'PLAZMA LAZERİ: sol tık basılı tut = kesintisiz gök plazması (binaları buharlaştırıp keser)',
   18: 'MİNİ NUKE: sol tık = taktik nükleer roket fırlat (devasa patlama ve krater)',
-  19: 'CRYO TOPU: sol tık = buz küresi fırlat (yapıyı dondurup tuzla buz eder)'
+  19: 'CRYO TOPU: sol tık = buz küresi fırlat (yapıyı dondurup tuzla buz eder)',
+  25: 'SESSİZ LAZER KESİCİ: sol tık basılı tut = panelleri açılıp döner, duvar/kasa kapısını sessizce keser'
 };
 
 export class Arsenal {
@@ -52,6 +53,11 @@ export class Arsenal {
     this.plasmaLight = new THREE.PointLight(0x00f0ff, 0, 16); hw.mainScene.add(this.plasmaLight);
     this.plasmaBeamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1, 8), glow(0x00ffff, 0.85, true));
     this.plasmaBeamMesh.visible = false; hw.mainScene.add(this.plasmaBeamMesh);
+    this.silentLight = new THREE.PointLight(0x38bdf8, 0, 6); hw.mainScene.add(this.silentLight);
+    this.silentBeamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.020, 1, 8), glow(0x7dd3fc, 0.92, true));
+    this.silentBeamMesh.visible = false; hw.mainScene.add(this.silentBeamMesh);
+    this.silentPanelOpen = 0;
+    this.silentCutAccum = 0;
     this.nukes = []; this.cryos = [];
     this.zapT = 0;
   }
@@ -143,6 +149,40 @@ export class Arsenal {
     this.cryoShard.position.set(0, 0, -0.65);
     this.models[19] = mk([cryoBody, this.cryoShard, B(0.07, 0.18, 0.09, dark, 0, -0.16, -0.08), B(0.15, 0.15, 0.04, glow(0x38bdf8), 0, 0, -0.45)], [0.26, -0.23, -0.5]);
 
+    // 25 Sessiz Lazer Kesici: Teardown tarzı gri detaylı tabanca gövde + orta/yan açılıp yavaşça dönen 6 mekanik panel
+    const gunGrey = lam(0x94a3b8);
+    const gunSlate = lam(0x475569);
+    const gunDark = lam(0x1e293b);
+    const gunSilver = lam(0xcbd5e1);
+    const cutterCore = glow(0x38bdf8, 0.95);
+    this.silentCollar = new THREE.Group();
+    this.silentCollar.position.set(0, 0.015, -0.24);
+    this.silentPanels = [];
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const piv = new THREE.Group();
+      piv.rotation.z = ang;
+      const hinge = new THREE.Group();
+      hinge.position.set(0, 0.052, 0);
+      const blade = B(0.044, 0.016, 0.19, i % 2 === 0 ? gunGrey : gunSilver, 0, 0, -0.02);
+      const fin = B(0.022, 0.010, 0.11, cutterCore, 0, -0.008, -0.04);
+      hinge.add(blade, fin);
+      piv.add(hinge);
+      this.silentCollar.add(piv);
+      this.silentPanels.push(hinge);
+    }
+    this.silentTip = B(0.028, 0.028, 0.05, cutterCore, 0, 0.015, -0.46);
+    this.models[25] = mk([
+      B(0.072, 0.092, 0.34, gunGrey, 0, 0.01, -0.14),     // üst sürgü/gövde
+      B(0.084, 0.045, 0.22, gunSlate, 0, -0.02, -0.10),   // alt ray gövde
+      B(0.056, 0.16, 0.085, gunDark, 0, -0.11, 0.02),     // ergonomik kabza
+      B(0.048, 0.05, 0.10, gunSilver, 0, 0.06, -0.06),    // nişangâh bloğu
+      B(0.014, 0.02, 0.06, glow(0x22d3ee), 0, 0.065, -0.12), // enerji göstergesi
+      B(0.06, 0.06, 0.14, gunDark, 0, 0.015, -0.37),      // odak namlu ucu
+      this.silentCollar,
+      this.silentTip
+    ], [0.24, -0.22, -0.48]);
+
     // Tüm cephanelik silahlarına eller ekle (top/lazer/bazuka = 2 el; diğerleri = 1 el; ahtapot hariç)
     if (this.hw && typeof this.hw.makeArm === 'function') {
       const addHands = (id, twoHanded, rPos, lPos = null) => {
@@ -170,6 +210,7 @@ export class Arsenal {
       addHands(12, false, [0.02, -0.13, -0.08]);
       addHands(13, false, [0.02, -0.18, 0.10]);
       addHands(15, false, [0.02, -0.24, -0.18]);
+      addHands(25, false, [0.02, -0.14, 0.04]);
     }
   }
 
@@ -201,7 +242,11 @@ export class Arsenal {
     this.orbs = []; this.wells = []; this.globs = []; this.melts = []; this.quakes = []; this.balls = []; this.saw = null; this.bolts = [];
     this.nukes = []; this.cryos = [];
     if (this.plasmaBeamMesh) this.plasmaBeamMesh.visible = false;
+    if (this.silentBeamMesh) this.silentBeamMesh.visible = false;
+    this.silentPanelOpen = 0;
+    this.silentCutAccum = 0;
     this.zapLight.intensity = 0; this.meltLight.intensity = 0; this.wellLight.intensity = 0; this.plasmaLight.intensity = 0;
+    if (this.silentLight) this.silentLight.intensity = 0;
     sound.stopWell && sound.stopWell(); sound.updateSaw && sound.updateSaw(false);
   }
 
@@ -248,6 +293,7 @@ export class Arsenal {
       case 17: this.hw.fireHeld = true; break;
       case 18: this.cd[id] = now + 2.5; this._fireNuke(); break;
       case 19: this.cd[id] = now + 1.2; this._fireCryo(); break;
+      case 25: this.hw.fireHeld = true; break;
     }
     return true;
   }
@@ -708,6 +754,16 @@ export class Arsenal {
       if (cur === 12) this.meltTip.scale.setScalar(1 + 0.25 * Math.sin(t * 12));
       if (cur === 13) this.quakePlate.position.y = -0.12 - hw.kick * 0.06;
       if (cur === 15 && !this.saw) this.sawDiscHand.rotation.y += dt * 6;
+      if (cur === 25 && this.silentCollar) {
+        const want = hw.fireHeld ? 1 : 0;
+        this.silentPanelOpen += (want - this.silentPanelOpen) * Math.min(1, dt * 8);
+        this.silentCollar.rotation.z += (want ? 1.45 : 0.15) * dt;
+        for (let pi = 0; pi < this.silentPanels.length; pi++) {
+          const p = this.silentPanels[pi];
+          p.position.y = 0.052 + this.silentPanelOpen * 0.028;
+          p.rotation.x = this.silentPanelOpen * 0.56;
+        }
+      }
     }
     // Yıldırım: basılı tutunca
     if (cur === 11 && hw.fireHeld) {
@@ -758,6 +814,15 @@ export class Arsenal {
       this.plasmaLight.intensity = 0;
     }
 
+    // ── 25 SESSİZ LAZER KESİCİ ──
+    if (cur === 25 && hw.fireHeld) {
+      this._fireSilentLaser(dt);
+    } else {
+      if (this.silentBeamMesh && this.silentBeamMesh.visible) this.silentBeamMesh.visible = false;
+      if (this.silentLight) this.silentLight.intensity = 0;
+      this.silentCutAccum = 0;
+    }
+
     for (let i = this.nukes.length - 1; i >= 0; i--) this._updateNuke(this.nukes[i], dt);
     for (let i = this.cryos.length - 1; i >= 0; i--) this._updateCryo(this.cryos[i], dt);
     if (!this.melts.length && this.meltLight.intensity > 0) this.meltLight.intensity = 0;
@@ -791,6 +856,82 @@ export class Arsenal {
     if (window._storyManager) { window._storyManager.checkBulletHit(m, dir, dist); window._storyManager.checkSphereHit(hitP, 2.4); }
     this._shake(0.04);
     if (Math.random() < 0.2) sound.playLaserShot && sound.playLaserShot();
+  }
+
+  // ── 25 SESSİZ LAZER KESİCİ METODU (yüzeysel kesim, tahliye tetiklemez, kasa kapısını ortadan ikiye keser) ──
+  _fireSilentLaser(dt) {
+    const hw = this.hw, vw = this.vw;
+    const m = this._muzzle({ x: 0.24, y: -0.20, z: -0.72 }), dir = this._fwd();
+    const maxD = 14;
+    let tr = this.trace(m, dir, maxD);
+
+    // Televizyon ekranı kontrolü (kısa menzilli ışın ilk engelde durur)
+    let bestTV = null;
+    if (vw.homeTV) {
+      const th = vw.homeTV.rayHit(m, dir, tr.dist);
+      if (th) bestTV = { ...th, tv: vw.homeTV };
+    }
+    if (vw.smartTVs && vw.smartTVs.length) {
+      for (let i = 0; i < vw.smartTVs.length; i++) {
+        const th = vw.smartTVs[i].rayHit(m, dir, bestTV ? bestTV.dist : tr.dist);
+        if (th) bestTV = th;
+      }
+    }
+    if (bestTV && bestTV.dist < tr.dist) {
+      tr = { dist: bestTV.dist, point: bestTV.point, type: 'tv', obj: bestTV.tv };
+    }
+
+    const hitP = tr.point || m.clone().addScaledVector(dir, maxD);
+    const dist = Math.max(0.15, m.distanceTo(hitP));
+
+    if (this.silentBeamMesh) {
+      this.silentBeamMesh.visible = true;
+      const mid = m.clone().add(hitP).multiplyScalar(0.5);
+      this.silentBeamMesh.position.copy(mid);
+      const pulse = 0.85 + Math.sin(performance.now() * 0.04) * 0.18;
+      this.silentBeamMesh.scale.set(pulse, dist, pulse);
+      this.silentBeamMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    }
+    if (this.silentLight) {
+      this.silentLight.position.copy(hitP);
+      this.silentLight.intensity = tr.type !== 'none' ? 1.8 : 0.4;
+    }
+
+    if (tr.type === 'none') return;
+
+    this.silentCutAccum += dt;
+    if (tr.type === 'tv' && tr.obj) {
+      if (this.silentCutAccum >= 0.18) {
+        this.silentCutAccum = 0;
+        tr.obj.hitAt(hitP);
+      }
+      return;
+    }
+    if (tr.type === 'door' && tr.obj) {
+      if (tr.obj.kind === 'vault' && vw.doors.cutVaultWithLaser) {
+        vw.doors.cutVaultWithLaser(tr.obj, hitP, dt);
+      } else {
+        vw.doors.damage(tr.obj, 28 * dt, 'laser', hitP, dir.clone().negate());
+      }
+      if (hw.particleSystem?.createSpark && Math.random() < 0.3) hw.particleSystem.createSpark(hitP);
+      return;
+    }
+    if (tr.type === 'npc' && hw.npcs) {
+      hw.npcs.killNpc(tr.obj, hitP);
+      return;
+    }
+    if (tr.type === 'car' && hw.cars) {
+      hw.cars.bladeHit(hitP, 0.8);
+      return;
+    }
+
+    // Yavaş ve yüzeysel kesim: tutulan yüzeyi 0.095 sn arayla 0.44m yarıçapla deler; öbür duvara sıçramaz, sessizdir!
+    if (this.silentCutAccum >= 0.095) {
+      this.silentCutAccum = 0;
+      const n = vw.sweepCut(hitP, 0.44, null, { silent: true, allowVault: false });
+      if (n > 0) this._score(n, 'SESSİZ KESİM');
+      if (hw.particleSystem?.createSpark) hw.particleSystem.createSpark(hitP);
+    }
   }
 
   // ── 18 MİNİ NUKE METODLARI ──

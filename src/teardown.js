@@ -53,8 +53,10 @@ function makeCubeTexture(def, colorOverride = null) {
 
     const img = g.createImageData(N, N);
     const d = img.data;
-    const isWood = !!def.isWood || def.id === 2;
-    const isIron = !!def.isIron || def.id === 3 || def.id === 7;
+    const isWood = !!def.isWood || def.id === 2 || def.id === 38;
+    const isRichWood = !!def.isRichWood || def.id === 38;
+    const isTanTile = !!def.isTanTile || def.id === 37;
+    const isIron = !!def.isIron || def.id === 3 || def.id === 7 || def.id === 36;
     const isGlass = !!def.isGlass || def.id === 4 || def.id === 35;
     const isFrosted = !!def.frosted || def.id === 35;
     const isAsphalt = def.id === 9;
@@ -62,18 +64,46 @@ function makeCubeTexture(def, colorOverride = null) {
     const isSand = def.id === 8;
     const isStone = def.id === 30 || def.id === 32;
     const isClay = def.id === 1 || def.id === 31 || def.id === 5;
+    const isPaintedWall = [11, 13, 19, 20, 21, 22, 23, 24, 28, 29, 31, 32, 33, 34].includes(def.id);
 
     for (let y = 0; y < N; y++) {
       for (let x = 0; x < N; x++) {
         let m = 0, warm = 0;
+        let cr = br, cg = bg, cb = bb;
         if (isGlass) {
           const sheen = Math.sin(((x + y) / N) * Math.PI * 2) * 0.04;
           m = sheen + (isFrosted ? vnoise(x / 6, y / 6, 21, 21, seed) * 0.09 : vnoise(x / 16, y / 16, 8, 8, seed) * 0.03);
+        } else if (isTanTile) {
+          // 4'lü kare kare ten rengi banyo betonu (2x2 büyük kare + belirgin çizgiler)
+          const gx = x % 64, gy = y % 64;
+          const seam = gx <= 1 || gy <= 1 || gx === 63 || gy === 63;
+          const tileIdx = Math.floor(x / 64) + Math.floor(y / 64) * 2;
+          const tone = (tileIdx % 2 === 0 ? 0.015 : -0.015) + vnoise(x / 8, y / 8, 16, 16, seed) * 0.025;
+          m = seam ? -0.22 : tone;
         } else if (isWood) {
-          const fiber = vnoise(x / 24, y / 4, 5, 32, seed) * 0.045 + vnoise(x / 8, y / 2, 16, 64, seed + 13) * 0.02;
-          m = fiber; warm = fiber * 0.3;
+          // Sırayla dizilmiş tam, yarım ve çeyrek boy tahtalar
+          const rowH = 16; // 8 sıra / 128px (her küpte 2 tahta sırası)
+          const row = Math.floor(y / rowH);
+          const ry = y % rowH;
+          const jointPattern = [0, 64, 32, 96, 16, 80, 48, 112];
+          const jShift = jointPattern[row % jointPattern.length];
+          const boardLen = (row % 3 === 0) ? 128 : ((row % 3 === 1) ? 64 : 32); // tam, yarım, çeyrek tahta boyları
+          const bx = (x + jShift) % boardLen;
+          const isSeam = ry === 0 || ry === rowH - 1 || bx === 0;
+          const boardId = Math.floor((x + jShift) / boardLen) + row * 7;
+          const plankTint = ((boardId % 5) - 2) * (isRichWood ? 0.095 : 0.048);
+          if (isRichWood) {
+            const darkPlank = (boardId % 2 === 0);
+            cr = darkPlank ? 92 : 164;
+            cg = darkPlank ? 56 : 114;
+            cb = darkPlank ? 32 : 66;
+          }
+          const grain = vnoise(x / 20, y / 3, 6, 42, seed + (boardId % 11)) * 0.05;
+          m = isSeam ? -0.34 : (plankTint + grain);
+          warm = grain * 0.25;
         } else if (isIron) {
-          m = vnoise(x / 32, y / 3, 4, 42, seed) * 0.025 + vnoise(x / 8, y / 8, 16, 16, seed + 5) * 0.012;
+          const seam = (x % 64 === 0 || y % 64 === 0);
+          m = (seam ? -0.10 : 0) + vnoise(x / 32, y / 3, 4, 42, seed) * 0.025 + vnoise(x / 8, y / 8, 16, 16, seed + 5) * 0.012;
         } else if (isAsphalt) {
           const coarse = vnoise(x / 8, y / 8, 16, 16, seed) * 0.03;
           const grit = (hash2(x, y, seed + 31) - 0.5) * 0.045;
@@ -86,20 +116,27 @@ function makeCubeTexture(def, colorOverride = null) {
           const ripple = Math.sin((y / N) * Math.PI * 6 + vnoise(x / 16, y / 16, 8, 8, seed) * 2.5) * 0.015;
           const speck = (hash2(x, y, seed + 41) - 0.5) * 0.02;
           m = ripple + speck;
+        } else if (isPaintedWall) {
+          // Boyalı pürüzsüz mimari duvar (beton lekesi yok, temiz ince küp/panel çizgileri var)
+          const gridLine = (x % 32 === 0 || y % 32 === 0);
+          const sheen = vnoise(x / 24, y / 24, 5, 5, seed) * 0.012;
+          m = (gridLine ? -0.075 : 0) + sheen;
         } else if (isStone || isClay) {
+          const gridLine = (x % 32 === 0 || y % 32 === 0);
           const vein = vnoise(x / 20, y / 7, 6, 18, seed) * 0.035;
           const fine = vnoise(x / 4, y / 4, 32, 32, seed + 23) * 0.018;
-          m = vein + fine; warm = vein * 0.25;
+          m = (gridLine ? -0.09 : 0) + vein + fine; warm = vein * 0.25;
         } else {
-          // Gerçekçi sıva / beton / cephe boyası (belirgin kare leke yapmadan çok hafif doku)
+          // Yapısal beton: ince çizgili blok ayrımı
+          const gridLine = (x % 32 === 0 || y % 32 === 0);
           const macro = vnoise(x / 16, y / 16, 8, 8, seed) * 0.025;
           const micro = vnoise(x / 4, y / 4, 32, 32, seed + 11) * 0.015;
-          m = macro + micro; warm = macro * 0.2;
+          m = (gridLine ? -0.10 : 0) + macro + micro; warm = macro * 0.2;
         }
         const i = (y * N + x) * 4;
-        d[i]     = Math.max(0, Math.min(255, Math.round(br * (1 + m + warm * 0.35))));
-        d[i + 1] = Math.max(0, Math.min(255, Math.round(bg * (1 + m))));
-        d[i + 2] = Math.max(0, Math.min(255, Math.round(bb * (1 + m - warm * 0.40))));
+        d[i]     = Math.max(0, Math.min(255, Math.round(cr * (1 + m + warm * 0.35))));
+        d[i + 1] = Math.max(0, Math.min(255, Math.round(cg * (1 + m))));
+        d[i + 2] = Math.max(0, Math.min(255, Math.round(cb * (1 + m - warm * 0.40))));
         d[i + 3] = 255;
       }
     }
@@ -160,7 +197,9 @@ export const PALETTE = {
   WARM_GRAY:     { id: 33, color: 0x9c968e, name: 'Sıcak Mimari Gri', canBreakWithHammer: true },
   PEACH:         { id: 34, color: 0xd99e84, name: 'Sıcak Somon / Pastel Ten', canBreakWithHammer: true },
   FROSTED_GLASS: { id: 35, color: 0xb6d6eb, name: 'Buzlu Gökdelen Camı', canBreakWithHammer: true, isGlass: true, frosted: true },
-  VAULT_IRON:    { id: 36, color: 0xb4becb, name: 'Kasa Çeliği', canBreakWithHammer: false, isIron: true, isVaultIron: true }
+  VAULT_IRON:    { id: 36, color: 0xb4becb, name: 'Kasa Çeliği', canBreakWithHammer: false, isIron: true, isVaultIron: true },
+  TAN_TILE:      { id: 37, color: 0xd9b89c, name: 'Ten Rengi Banyo Betonu', canBreakWithHammer: true, isTanTile: true },
+  RICH_WOOD:     { id: 38, color: 0x734a28, name: 'Lüks Çift Ton Parke', canBreakWithHammer: true, isWood: true, isRichWood: true }
 };
 PALETTE.STEEL = PALETTE.IRON; // Geriye dönük uyumluluk (Çelik = Demir)
 
@@ -185,7 +224,9 @@ export const MATERIAL_HARDNESS = {
   [25]: 0.3, [26]: 0.3,
   [28]: 1.3, [29]: 1.2, [30]: 1.5, [31]: 1.3, [32]: 1.6, [33]: 1.4, [34]: 1.2,
   [35]: 0.3,
-  [36]: Infinity
+  [36]: Infinity,
+  [37]: 1.4,
+  [38]: 0.6
 };
 
 export class VoxelWorld {
@@ -223,6 +264,8 @@ export class VoxelWorld {
     this.frostedBuildings = [];
     this.glassWindows = [];
     this.breakableMenus = [];
+    this.smartTVs = [];
+    this.cinemas = [];
     this.bazaarInteractables = [];
     this.taxiDepot = null;
     this.bazaarManager = null;
@@ -708,14 +751,14 @@ export class VoxelWorld {
   }
 
   // Her voxel kaldırması buradan geçer. Çukur kenarı küpü yok olursa altındaki zemin hücresi de kırılır.
-  _kill(v) {
+  _kill(v, silent = false) {
     if (!v.active) return;
     v.active = false;
     this.notifySupportLost(v.x, v.y, v.z, 1.4);
     if (v.groundCell === undefined) {
       this.destroyedVoxels++;
       this.collapse.queue(v); // bağlantısı kopan parçalar düşer
-      this.notifyBuildingDamage(v.x, v.z, 1);
+      if (!silent) this.notifyBuildingDamage(v.x, v.z, 1);
       return;
     }
     // Kenar küpünün diğer sırası ve altındaki üst katman hücresi birlikte gider
@@ -778,11 +821,15 @@ export class VoxelWorld {
     this.doors.explode(blastPos, blastRadius);    // yakındaki kapılar kırılır
     if (window._storyManager) window._storyManager.checkSphereHit(blastPos, blastRadius * 1.5);
     if (this.homeTV) this.homeTV.hitSphere(blastPos, blastRadius);   // yakındaki TV ekranı kırılır ve kararır
+    if (this.smartTVs && this.smartTVs.length) {
+      for (let i = 0; i < this.smartTVs.length; i++) this.smartTVs[i].hitSphere(blastPos, blastRadius);
+    }
     if (this.props) this.props.impulse(blastPos, blastRadius, force);   // yakındaki eşyalar savrulur
     if (this.bridge) this.bridge.hitSphere(blastPos, blastRadius);   // köprü iplerini koparır
     if (this.collapse?.damageChunkAt) this.collapse.damageChunkAt(blastPos, blastRadius, (force || 100) * 0.02);
     if (this.megaHighway) this.megaHighway.damageAt(blastPos, blastRadius, force);
     if (this.siteManager?.damageLightAt) this.siteManager.damageLightAt(blastPos, blastRadius);
+    if (this.airportManager?.damageAirlinerAt) this.airportManager.damageAirlinerAt(blastPos, blastRadius);
 
     // Zemin üst katmanını kır (taban kayası etkilenmez)
     const groundBroken = this.breakGround(blastPos, blastRadius, force);
@@ -1120,7 +1167,7 @@ export class VoxelWorld {
             if (hd === Infinity && stats.skipIron) { stats.hitIron = true; continue; }
             stats.cost = (stats.cost || 0) + (hd === Infinity ? 3 : hd);
           }
-          this._kill(v);
+          this._kill(v, !!(stats && stats.silent));
           this._hideVoxel(v);
           removed++;
           if (v.type.isTNT && !tnt) tnt = new THREE.Vector3(v.x, v.y, v.z);
@@ -1392,6 +1439,8 @@ export class VoxelWorld {
     this.frostedBuildings = [];
     this.glassWindows = [];
     this.breakableMenus = [];
+    this.smartTVs = [];
+    this.cinemas = [];
     this.bazaarInteractables = [];
     this.taxiDepot = null;
     this.bazaarManager = null;

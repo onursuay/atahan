@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
+import { translateText } from './i18n.js';
 import { FOOT_OFFSET_Y } from './character.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -605,7 +606,7 @@ export class StoryManager {
   advanceDialog() {
     if (this.isTyping && this.activeDialog) {
       this.isTyping = false;
-      this.dialogTextEl.innerText = this.activeDialog.text;
+      this.dialogTextEl.innerText = translateText(this.activeDialog.text);
       return;
     }
 
@@ -620,7 +621,7 @@ export class StoryManager {
     if (this.activeDialog && typeof this.activeDialog.onStart === 'function') {
       try { this.activeDialog.onStart(); } catch (e) { console.error(e); }
     }
-    this.dialogSpeakerEl.innerText = this.activeDialog.name;
+    this.dialogSpeakerEl.innerText = translateText(this.activeDialog.name);
     this.dialogSpeakerEl.style.color = this.activeDialog.color || '#facc15';
     this.dialogPortraitEl.innerHTML = this._getPortraitSVG(this.activeDialog.speaker);
     this.dialogTextEl.innerText = '';
@@ -1267,43 +1268,59 @@ export class StoryManager {
     }
   }
 
-  // İsyancı Vurulma Mantığı (Tek atışta patlayarak parçalanma, et ve kan küpleri saçılması)
+  // İsyancı Vurulma Mantığı (Kanlar akar, yere düşer; elindeki tabela yere düşüp kırılır)
   onHitProtester(protesterMesh, hitPoint) {
     if (!protesterMesh || !protesterMesh.userData || protesterMesh.userData.dead) return;
     protesterMesh.userData.dead = true;
+    protesterMesh.userData.dying = true;
+    protesterMesh.userData.fallT = 0;
     protesterMesh.userData.hp = 0;
 
-    // Patlama, vurulma ve parçalanma sesleri
-    sound.playExplosion(0.75);
+    sound.playExplosion(0.55);
     sound.playNpcHit();
     sound.playBlockHit();
 
-    // Büyük kırmızı kan ve et küpleri fışkırması / patlama parçalanması
+    // Kan fışkırması & yerde kan gölü
     if (this.voxelWorld && this.voxelWorld.spawnLooseVoxel) {
       const bloodCols = [0x991b1b, 0xdc2626, 0xef4444, 0x7f1d1d, 0xb91c1c];
       const pos = hitPoint || protesterMesh.position.clone().add(new THREE.Vector3(0, 1.2, 0));
-      for (let i = 0; i < 38; i++) {
-        const spread = (Math.random() - 0.5) * 0.9;
+      for (let i = 0; i < 24; i++) {
         this.voxelWorld.spawnLooseVoxel(
-          pos.x + spread,
-          pos.y + (Math.random() - 0.1) * 1.2,
-          pos.z + (Math.random() - 0.5) * 0.9,
+          pos.x + (Math.random() - 0.5) * 0.7,
+          pos.y + (Math.random() - 0.1) * 1.1,
+          pos.z + (Math.random() - 0.5) * 0.7,
           { color: bloodCols[i % bloodCols.length] },
-          pos,
-          1.8 + Math.random() * 2.2,
-          3.5 + Math.random() * 2.5,
-          120,
-          null,
-          1.8
+          pos, 1.4 + Math.random() * 1.8, 2.8 + Math.random() * 2.0, 90, null, 1.4
         );
       }
     }
+    const baseY = protesterMesh.userData.baseY ?? protesterMesh.position.y;
+    const pool = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.65, 0.72, 0.03, 14),
+      new THREE.MeshBasicMaterial({ color: 0x7f1d1d })
+    );
+    pool.position.set(protesterMesh.position.x, baseY + 0.02, protesterMesh.position.z);
+    this.cinematicGroup.add(pool);
 
-    // İsyancı gövdesi ve tabelası anında gizlenir ve sahneden tamamen kaldırılır
-    protesterMesh.visible = false;
-    if (protesterMesh.userData.placard) protesterMesh.userData.placard.visible = false;
-    if (protesterMesh.parent) protesterMesh.parent.remove(protesterMesh);
-    this.cinematicGroup.remove(protesterMesh);
+    // Elindeki tabelayı düşür (yere çarpınca kırılacak)
+    const placard = protesterMesh.userData.placard;
+    if (placard) {
+      const wPos = new THREE.Vector3();
+      placard.getWorldPosition(wPos);
+      if (placard.parent) placard.parent.remove(placard);
+      placard.position.copy(wPos);
+      this.cinematicGroup.add(placard);
+      this._fallingPlacards = this._fallingPlacards || [];
+      this._fallingPlacards.push({
+        mesh: placard,
+        vx: (Math.random() - 0.5) * 2.2,
+        vy: 1.8,
+        vz: (Math.random() - 0.5) * 2.2,
+        floorY: baseY + 0.06,
+        broken: false
+      });
+      protesterMesh.userData.placard = null;
+    }
 
     this.updateCombatMissionHUD();
   }
@@ -1511,8 +1528,8 @@ export class StoryManager {
     this.setMission('PİŞMANLIK & DÖNÜŞ', 'Her şeyinizi kaybettiniz... Yıkılmış halde eve doğru yürüyorsunuz.');
     this.setFade(0, 600);
 
-    // Oyuncuyu Batı Şehir'deki ana caddenin kaldırımına yerleştir (-60'tan -105'e yürür)
-    const startX = -60.0, startY = 0.5, startZ = 27.5;
+    // Oyuncuyu Batı Şehir'deki binalardan uzak açık ana cadde kaldırımına yerleştir (-60'tan -105'e z=5.25'te yürür)
+    const startX = -60.0, startY = 0.5, startZ = 5.25;
     if (this.character) {
       this.character.setFirstPerson(false);
       this.character.mesh.position.set(startX, startY + 0.475, startZ);
@@ -1526,13 +1543,13 @@ export class StoryManager {
     // Yolda geçen 2-3 sivil vatandaş modeli ekle
     const npc1 = this._buildProtesterModel();
     if (npc1.userData && npc1.userData.placard) npc1.remove(npc1.userData.placard);
-    npc1.position.set(-78.0, 1.0, 24.5);
+    npc1.position.set(-78.0, 0.5, 4.1);
     npc1.rotation.y = Math.PI / 2; // Karşı yöne yürür
     this.cinematicGroup.add(npc1);
 
     const npc2 = this._buildProtesterModel();
     if (npc2.userData && npc2.userData.placard) npc2.remove(npc2.userData.placard);
-    npc2.position.set(-92.0, 1.0, 30.5);
+    npc2.position.set(-92.0, 0.5, 6.4);
     npc2.rotation.y = Math.PI / 2;
     this.cinematicGroup.add(npc2);
 
@@ -1568,20 +1585,20 @@ export class StoryManager {
     this.cameraZoomingToFace = false;
     this.cinematicGroup.clear();
 
-    const couchX = -110.25, couchY = 6.45, couchZ = 19.75;
+    const couchX = -110.25, couchY = 5.84, couchZ = 19.75;
 
-    // Oyuncu 2. kattaki koltukta düzgünce oturur (doğuya, odaya ve kameraya doğru)
+    // Oyuncu 2. kattaki koltukta ayakları yere değerek oturur (havada kalmaz)
     if (this.character) {
       this.character.setFirstPerson(false);
       this.character.mesh.position.set(couchX, couchY, couchZ);
       this.character.mesh.rotation.set(0, Math.PI / 2, 0); // Doğuya bakar
       if (this.character.body) {
-        this.character.body.position.set(couchX, 7.0, couchZ);
+        this.character.body.position.set(couchX, couchY + 1.0, couchZ);
         this.character.body.velocity.set(0, 0, 0);
       }
-      // Düzgün koltuk oturuşu: Dizler 90 derece bükük, eller dizlerde
-      if (this.character.leftLeg) this.character.leftLeg.rotation.set(-Math.PI / 2, 0, 0);
-      if (this.character.rightLeg) this.character.rightLeg.rotation.set(-Math.PI / 2, 0, 0);
+      // Gerçekçi oturuş: dizler öne, ayaklar 2. kat zeminine değer
+      if (this.character.leftLeg) this.character.leftLeg.rotation.set(-0.92, 0, 0);
+      if (this.character.rightLeg) this.character.rightLeg.rotation.set(-0.92, 0, 0);
       if (this.character.torso) this.character.torso.rotation.set(0.18, 0, 0);
       if (this.character.leftArm) this.character.leftArm.rotation.set(0.65, 0, 0.1);
       if (this.character.rightArm) this.character.rightArm.rotation.set(0.65, 0, -0.1);
@@ -2280,16 +2297,63 @@ export class StoryManager {
       this._updateLimoRide(dt);
     }
 
-    // İsyancıların pankart sallama animasyonu
+    // İsyancıların pankart sallama + vurulunca yere devrilme animasyonu & düşen tabelaların kırılması
     if (this.protesters && this.protesters.length > 0) {
       for (const p of this.protesters) {
-        if (p.userData.dead) continue;
+        if (p.userData.dead) {
+          if (p.userData.dying) {
+            p.userData.fallT = Math.min(1, (p.userData.fallT || 0) + dt * 3.2);
+            const f = p.userData.fallT;
+            p.rotation.x = -f * (Math.PI * 0.48);
+            p.position.y = THREE.MathUtils.lerp(p.userData.baseY, p.userData.baseY + 0.16, f);
+            if (f >= 1) p.userData.dying = false;
+          }
+          continue;
+        }
         const t = this.phaseTimer * 5.0 + (p.userData.animOffset || 0);
         p.position.y = p.userData.baseY + Math.abs(Math.sin(t)) * 0.28;
         const placard = p.userData.placard;
         if (placard) {
           placard.rotation.z = Math.sin(t * 1.5) * 0.25;
           placard.rotation.x = -Math.sin(t * 1.2) * 0.15;
+        }
+      }
+    }
+    if (this._fallingPlacards && this._fallingPlacards.length) {
+      for (let i = this._fallingPlacards.length - 1; i >= 0; i--) {
+        const pl = this._fallingPlacards[i];
+        if (pl.broken) {
+          for (const fr of pl.frags) {
+            fr.vy -= 14 * dt;
+            fr.mesh.position.addScaledVector(new THREE.Vector3(fr.vx, fr.vy, fr.vz), dt);
+            if (fr.mesh.position.y <= pl.floorY) {
+              fr.mesh.position.y = pl.floorY;
+              fr.vy = 0; fr.vx *= 0.65; fr.vz *= 0.65;
+            }
+          }
+          continue;
+        }
+        pl.vy -= 14 * dt;
+        pl.mesh.position.x += pl.vx * dt;
+        pl.mesh.position.y += pl.vy * dt;
+        pl.mesh.position.z += pl.vz * dt;
+        pl.mesh.rotation.z += 4.5 * dt;
+        if (pl.mesh.position.y <= pl.floorY) {
+          pl.broken = true;
+          const pos = pl.mesh.position.clone();
+          this.cinematicGroup.remove(pl.mesh);
+          pl.frags = [];
+          for (let k = 0; k < 4; k++) {
+            const fm = new THREE.Mesh(
+              new THREE.BoxGeometry(0.28, 0.05, 0.18),
+              new THREE.MeshLambertMaterial({ color: k % 2 === 0 ? 0xf8fafc : 0x78350f })
+            );
+            fm.position.copy(pos);
+            fm.rotation.set(Math.random(), Math.random() * 3, Math.random());
+            this.cinematicGroup.add(fm);
+            pl.frags.push({ mesh: fm, vx: (Math.random() - 0.5) * 3.5, vy: 1.5 + Math.random() * 1.5, vz: (Math.random() - 0.5) * 3.5 });
+          }
+          sound.playWoodHit && sound.playWoodHit();
         }
       }
     }
@@ -2381,14 +2445,14 @@ export class StoryManager {
       }
     }
 
-    // Sahne 10: Hüzünlü, Kaldırımda İleriye Doğru Dümdüz Yürüyüş (-X batı yönünde)
+    // Sahne 10: Hüzünlü, Açık Ana Cadde Kaldırımında İleriye Doğru Dümdüz Yürüyüş (-X batı yönünde, z=5.25)
     if (this.currentPhase === STORY_PHASES.DEJECTED_WALK_HOME) {
       if (this.character && this.character.mesh) {
         const curX = Math.max(-105.0, this.character.mesh.position.x - dt * 2.2);
-        this.character.mesh.position.set(curX, 0.5 + 0.475, 27.5);
-        this.character.mesh.rotation.set(0, -Math.PI / 2, 0); // Karakter kesinlikle ileri (batıya) bakar, sağa/sola kaymaz!
+        this.character.mesh.position.set(curX, 0.5 + 0.475, 5.25);
+        this.character.mesh.rotation.set(0, -Math.PI / 2, 0);
         if (this.character.body) {
-          this.character.body.position.set(curX, 0.5 + 1.0, 27.5);
+          this.character.body.position.set(curX, 0.5 + 1.0, 5.25);
           this.character.body.velocity.set(0, 0, 0);
         }
 
@@ -2400,20 +2464,20 @@ export class StoryManager {
         if (this.character.leftLeg) this.character.leftLeg.rotation.set(-Math.sin(t) * 0.45, 0, 0);
         if (this.character.rightLeg) this.character.rightLeg.rotation.set(Math.sin(t) * 0.45, 0, 0);
 
-        // Geniş açık cadde hizasından takip (araya bina girmez!)
-        this.camera.position.set(curX - 4.2, 0.5 + 1.8, 27.5 + 3.8);
-        this.camera.lookAt(curX + 0.6, 0.5 + 1.2, 27.5);
+        // Geniş açık ana cadde hizasından takip (araya kesinlikle bina girmez!)
+        this.camera.position.set(curX - 4.2, 0.5 + 1.8, 5.25 - 4.2);
+        this.camera.lookAt(curX + 0.6, 0.5 + 1.2, 5.25);
       }
     }
 
-    // Sahne 11: Koltukta Pişman Oturuş & Kararlı Yüze Yakınlaşma
+    // Sahne 11: Koltukta Pişman Oturuş (ayaklar yere değer) & Kararlı Yüze Yakınlaşma
     if (this.currentPhase === STORY_PHASES.HOME_COUCH_REVELATION) {
-      const couchX = -110.25, couchY = 6.45, couchZ = 19.75;
+      const couchX = -110.25, couchY = 5.84, couchZ = 19.75;
       if (this.character && this.character.mesh) {
         this.character.mesh.position.set(couchX, couchY, couchZ);
-        this.character.mesh.rotation.set(0, Math.PI / 2, 0); // Karşıya bakar
+        this.character.mesh.rotation.set(0, Math.PI / 2, 0);
         if (this.character.body) {
-          this.character.body.position.set(couchX, 7.0, couchZ);
+          this.character.body.position.set(couchX, couchY + 1.0, couchZ);
           this.character.body.velocity.set(0, 0, 0);
         }
       }
@@ -2485,14 +2549,16 @@ export class StoryManager {
       }
 
       if (this.workshopTentacles && this.workshopTentacles.length > 0) {
-        const tTime = this.phaseTimer * 3.5;
+        const tTime = this.phaseTimer * 2.8;
         this.workshopTentacles.forEach((tObj, idx) => {
           const side = tObj.cfg.side;
           const isTop = tObj.cfg.isTop;
+          tObj.root.rotation.y = side * (isTop ? 0.58 : 1.05);
+          tObj.root.rotation.x = isTop ? 0.34 : -0.22;
           tObj.segs.forEach((segGroup, sIdx) => {
-            const wave = Math.sin(tTime + sIdx * 0.4 + idx) * 0.15;
-            segGroup.rotation.x = (isTop ? -0.18 : 0.12) + wave;
-            segGroup.rotation.y = side * (0.16 + wave * 0.5);
+            const wave = Math.sin(tTime + sIdx * 0.35 + idx * 1.5) * 0.05;
+            segGroup.rotation.x = (isTop ? -0.10 : 0.08) + wave;
+            segGroup.rotation.y = side * (0.06 + wave * 0.3);
           });
         });
       }
@@ -2874,7 +2940,7 @@ export class StoryManager {
     }
 
     // 4. Parlak, Aydınlık Endüstriyel Tavan Aydınlatması (Kullanıcı isteği: biraz aydınlık olsun)
-    const labAmb = new THREE.AmbientLight(0xffffff, 0.9);
+    const labAmb = new THREE.AmbientLight(0xffffff, 1.5);
     g.add(labAmb);
 
     const lightPositions = [
@@ -2882,12 +2948,12 @@ export class StoryManager {
       [-6, 6.4,  5], [6, 6.4,  5]
     ];
     for (const [lx, ly, lz] of lightPositions) {
-      const panel = new THREE.Mesh(BOX(3.6, 0.12, 2.2), MAT(0xf8fafc, { emissive: 0xf8fafc, emissiveIntensity: 2.2 }));
+      const panel = new THREE.Mesh(BOX(3.6, 0.12, 2.2), MAT(0xf8fafc, { emissive: 0xf8fafc, emissiveIntensity: 2.6 }));
       panel.position.set(lx, ly, lz);
       g.add(panel);
 
-      const pl = new THREE.PointLight(0xf1f5f9, 2.0, 18);
-      pl.position.set(lx, ly - 0.25, lz);
+      const pl = new THREE.PointLight(0xf8fafc, 22.0, 28, 1);
+      pl.position.set(lx, ly - 0.3, lz);
       g.add(pl);
     }
 
@@ -2919,10 +2985,18 @@ export class StoryManager {
     weldArm.rotation.z = -0.55;
     g.add(weldArm);
 
-    const sparkLight = new THREE.PointLight(0x67e8f9, 3.0, 6.0);
+    const sparkLight = new THREE.PointLight(0x67e8f9, 16.0, 14.0, 1);
     sparkLight.position.set(-3.5, 1.7, -1.8);
     g.add(sparkLight);
     this.sparkLight = sparkLight;
+
+    // Örs üzerinde parlayan dövülen titanyum parça & ek sıcak tezgah ışığı (2. sahneyi net aydınlatır!)
+    const hotBillet = new THREE.Mesh(BOX(0.32, 0.12, 0.42), MAT(0xf97316, { emissive: 0xfb923c, emissiveIntensity: 2.4 }));
+    hotBillet.position.set(-4.3, 1.62, -3.2);
+    g.add(hotBillet);
+    const forgeLamp = new THREE.PointLight(0xfde047, 18.0, 16.0, 1);
+    forgeLamp.position.set(-4.1, 2.8, -2.5);
+    g.add(forgeLamp);
 
     // 7. Sağ Hologram / Bilgisayar Konsolu & Dönen 3D Blueprint Hologramı
     const terminalBase = new THREE.Mesh(BOX(1.5, 1.1, 3.2), darkMetalMat);

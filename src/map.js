@@ -984,6 +984,8 @@ export class MapSystem {
       { id: 'cons_air', icon: '🛂', name: 'Havalimanı Konsolosluğu', x: -450, z: -78, bg: '#1e3a8a', col: '#fde047' },
       { id: 'cons_ctr', icon: '🛂', name: 'Merkez Konsolosluğu', x: -369, z: -27, bg: '#1e3a8a', col: '#fde047' },
       { id: 'cons_bog', icon: '🛂', name: 'Boğazyaka Konsolosluğu', x: 338, z: -296, bg: '#1e3a8a', col: '#fde047' },
+      { id: 'site_main', icon: '🏘️', name: 'Kristal Vadi Sitesi', x: -423.75, z: 291, bg: '#2e1065', col: '#a78bfa' },
+      { id: 'cinema_main', icon: '🎬', name: 'GRAND GALAXY SİNEMASI', x: 285.75, z: 0, bg: '#881337', col: '#fef08a' }
     ];
     const dynamicSpots = this.phoneSystem ? this.phoneSystem._collectGpsSpots() : [];
     const pois = [...baseIcons];

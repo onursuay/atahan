@@ -344,7 +344,8 @@ export class AirportManager {
 
   _buildAirliners() {
     if (!this._seatGeo) {
-      this._seatGeo = new THREE.BoxGeometry(0.46, 0.78, 0.48);
+      // Koltuklar normalinden 2 kat büyük ve kabin tabanına tam oturur
+      this._seatGeo = new THREE.BoxGeometry(0.84, 1.32, 0.88);
       this._seatMat = new THREE.MeshLambertMaterial({ color: 0x1d4ed8 });
       this._flagTexs = [0, 1, 2].map(v => createFlagTexture(v));
     }
@@ -376,8 +377,8 @@ export class AirportManager {
       const cabLen = 34;
       const flr = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.25, cabLen), floorMat);
       flr.position.set(0, 2.0, -1);
-      const aisle = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.04, cabLen - 2), carpetMat);
-      aisle.position.set(-0.2, 2.14, -1);
+      const aisle = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.04, cabLen - 2), carpetMat);
+      aisle.position.set(0, 2.14, -1);
       const roof = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.28, cabLen), whiteMat);
       roof.position.set(0, 5.15, -1);
       const belly = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.7, cabLen), darkMat);
@@ -460,19 +461,20 @@ export class AirportManager {
         pg.add(st, wh);
       }
 
-      // TAM 50 ADET KOLTUK (Tek InstancedMesh = uçak başına sadece 1 draw call!)
-      const seatInst = new THREE.InstancedMesh(this._seatGeo, this._seatMat, 50);
+      // TAM 40 ADET 2x BÜYÜK KOLTUK (2+2 düzen, dar koridor, kabin zeminine tam basar ve kırılabilir!)
+      const seatInst = new THREE.InstancedMesh(this._seatGeo, this._seatMat, 40);
       const dummy = new THREE.Object3D();
       const seatLocalCoords = [];
       let sIdx = 0;
-      const xSlots = [-1.75, -1.15, 0.65, 1.25, 1.85]; // 2 + 3 sıra = her sırada 5 koltuk
+      const xSlots = [-1.66, -0.78, 0.78, 1.66]; // 2 + 2 geniş koltuk = daha dar koridor
       for (let row = 0; row < 10; row++) {
         const sz = -10.5 + row * 2.25;
         for (const sx of xSlots) {
-          dummy.position.set(sx, 2.52, sz);
+          dummy.position.set(sx, 2.79, sz); // Taban y = 2.13 (zemin üstüne sıfır değer!)
           dummy.updateMatrix();
-          seatInst.setMatrixAt(sIdx++, dummy.matrix);
-          seatLocalCoords.push({ x: sx, y: 2.32, z: sz, occupied: false });
+          seatInst.setMatrixAt(sIdx, dummy.matrix);
+          seatLocalCoords.push({ x: sx, y: 2.13, centerY: 2.79, z: sz, idx: sIdx, occupied: false, alive: true });
+          sIdx++;
         }
       }
       seatInst.instanceMatrix.needsUpdate = true;
@@ -540,6 +542,7 @@ export class AirportManager {
         stairGrp,
         tGroup,
         zigPanels,
+        seatInst,
         toiletOpen: false,
         toiletOpenFrac: 0,
         homeX, homeY, homeZ, homeYaw,
@@ -587,6 +590,67 @@ export class AirportManager {
       }
     }
     return false;
+  }
+
+  damageAirlinerAt(point, radius = 1.6) {
+    if (!point || !this.planes.length) return false;
+    const inv = new THREE.Matrix4();
+    const loc = new THREE.Vector3();
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    let brokenAny = false;
+    const r2 = (radius + 0.65) ** 2;
+    for (const pl of this.planes) {
+      pl.group.updateMatrixWorld(true);
+      inv.copy(pl.group.matrixWorld).invert();
+      loc.copy(point).applyMatrix4(inv);
+      let dirty = false;
+      for (const s of pl.seats) {
+        if (!s.alive) continue;
+        const dx = loc.x - s.x, dy = loc.y - (s.centerY ?? 2.79), dz = loc.z - s.z;
+        if (dx * dx + dy * dy + dz * dz <= r2) {
+          s.alive = false;
+          pl.seatInst.setMatrixAt(s.idx, zero);
+          dirty = true;
+          brokenAny = true;
+        }
+      }
+      if (dirty) pl.seatInst.instanceMatrix.needsUpdate = true;
+    }
+    if (brokenAny) {
+      sound.playWoodHit && sound.playWoodHit();
+      if (this.ctx.voxelWorld?.particleSystem?.createSpark) this.ctx.voxelWorld.particleSystem.createSpark(point);
+    }
+    return brokenAny;
+  }
+
+  rayHitAirliner(origin, dir, maxDist = 120) {
+    if (!this.planes.length) return null;
+    const inv = new THREE.Matrix4();
+    const lo = new THREE.Vector3(), ld = new THREE.Vector3();
+    const box = new THREE.Box3(), pt = new THREE.Vector3();
+    let best = null, bestD = maxDist;
+    for (const pl of this.planes) {
+      pl.group.updateMatrixWorld(true);
+      inv.copy(pl.group.matrixWorld).invert();
+      lo.copy(origin).applyMatrix4(inv);
+      ld.copy(dir).transformDirection(inv).normalize();
+      const ray = new THREE.Ray(lo, ld);
+      for (const s of pl.seats) {
+        if (!s.alive) continue;
+        const cy = s.centerY ?? 2.79;
+        box.min.set(s.x - 0.44, cy - 0.68, s.z - 0.46);
+        box.max.set(s.x + 0.44, cy + 0.68, s.z + 0.46);
+        if (ray.intersectBox(box, pt)) {
+          const wPt = pt.clone().applyMatrix4(pl.group.matrixWorld);
+          const d = origin.distanceTo(wPt);
+          if (d > 0.1 && d < bestD) {
+            bestD = d;
+            best = { plane: pl, seat: s, point: wPt, dist: d };
+          }
+        }
+      }
+    }
+    return best;
   }
 
   getPrompt(playerPos) {

@@ -1362,12 +1362,20 @@ export class NPCManager {
     body.g.scale.setScalar(SCALE);
     if (spec.stationary || !spec.route || !spec.route.length) {
       const x = spec.x ?? 0, y = spec.y ?? 0.5, z = spec.z ?? 0, yaw = spec.yaw ?? 0;
-      body.g.position.set(x, y, z);
+      const sitDrop = spec.sit ? 0.16 : 0;
+      body.g.position.set(x, y - sitDrop, z);
       body.g.rotation.y = yaw;
+      if (spec.sit) {
+        body.lLeg.rotation.x = -Math.PI * 0.48;
+        body.rLeg.rotation.x = -Math.PI * 0.48;
+        body.lArm.rotation.x = -0.82;
+        body.rArm.rotation.x = -0.82;
+      }
       this.scene.add(body.g);
       this.npcs.push({
         ...body, group: body.g, x, y, z, vy: 0, heading: yaw, turnTimer: 0, pause: 0, cycle: Math.random() * 6, grounded: true,
-        stationary: true, buildingId: spec.buildingId || null, doorPos: spec.doorPos || null,
+        stationary: true, stayAtDesk: !!spec.stayAtDesk, sit: !!spec.sit, drop: sitDrop,
+        buildingId: spec.buildingId || null, doorPos: spec.doorPos || null,
         respawn: () => this._spawnBoss(spec), value: spec.style === 'guard' ? 300 : 1200, boss: !spec.style, guard: spec.style === 'guard'
       });
       return;
@@ -1412,7 +1420,7 @@ export class NPCManager {
     ];
     for (const n of this.npcs) {
       if (n.buildingId !== buildingId) continue;
-      if (n.afkInBuilding || n.heldChunk) continue;
+      if (n.afkInBuilding || n.heldChunk || n.stayAtDesk) continue;
       if (n.boss) {
         if (panic && n.doorPos && !n.evacPhase) {
           n.worker = true; n.sit = false; n.drop = 0;
@@ -3030,9 +3038,17 @@ export class NPCManager {
     }
     if (n.stationary) {
       n.cycle += dt * 1.4;
+      n.group.position.set(n.x, n.y - (n.drop || 0), n.z);
       n.group.rotation.y = n.heading + Math.sin(n.cycle * 0.35) * 0.06;
-      n.lArm.rotation.x = -0.18 + Math.sin(n.cycle) * 0.06;
-      n.rArm.rotation.x = -0.22 + Math.cos(n.cycle * 0.9) * 0.08;
+      if (n.sit) {
+        n.lLeg.rotation.x = -Math.PI * 0.48;
+        n.rLeg.rotation.x = -Math.PI * 0.48;
+        n.lArm.rotation.x = -0.82 + Math.sin(n.cycle * 0.7) * 0.06;
+        n.rArm.rotation.x = -0.82 + Math.cos(n.cycle * 0.8) * 0.08;
+      } else {
+        n.lArm.rotation.x = -0.18 + Math.sin(n.cycle) * 0.06;
+        n.rArm.rotation.x = -0.22 + Math.cos(n.cycle * 0.9) * 0.08;
+      }
       n.head.rotation.y = Math.sin(n.cycle * 0.5) * 0.12;
       return;
     }

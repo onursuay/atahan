@@ -42,7 +42,8 @@ export class WeaponSystem {
       { id: 21, type: 'hunting', name: 'Avcı Tüfeği', ammo: Infinity, desc: 'Uzun namlulu ahşap dipçikli güçlü avcı tüfeği — yüksek delici hasar' },
       { id: 22, type: 'revolver', name: 'Kovboy Tabancası', ammo: Infinity, desc: 'Altıpatlar .44 kovboy tabancası — ağır kalibre mermi ve sert geri tepme' },
       { id: 23, type: 'autoshotgun', name: 'Otomatik Pompalı', ammo: Infinity, desc: 'Tambur şarjörlü AA-12 otomatik pompalı — basılı tut, yakın mesafe seri saçma fırtınası' },
-      { id: 24, type: 'smg', name: 'Hafif Makineli (SMG)', ammo: Infinity, desc: 'MP5 taktik hafif makineli — yüksek atış hızı ve çevik kontrol' }
+      { id: 24, type: 'smg', name: 'Hafif Makineli (SMG)', ammo: Infinity, desc: 'MP5 taktik hafif makineli — yüksek atış hızı ve çevik kontrol' },
+      { id: 25, type: 'silentlaser', name: 'Sessiz Lazer Kesici', ammo: Infinity, desc: 'Basılı tut: panelleri açılıp dönen sessiz lazer — duvarları yüzeysel keser, kasa kapısını ikiye böler, kimseyi uyarmaz' }
     ];
 
     this.cooldown = 0;

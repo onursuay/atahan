@@ -286,7 +286,7 @@ const FOOD = {
   kahve: { name: 'KAHVE EVİ', wall: P.DGREEN, trim: P.WHITE, sign: [0x14532d, 0xfef3c7], arches: false, chair: [0x3f2a1d, 0xf3f4f6], menu: P.WHITE }
 };
 function restaurant(f, theme) {
-  const T = FOOD[theme], u0 = 3, u1 = f.W - 4, d0 = 4, d1 = Math.min(f.D - 4, d0 + 22), H = 8, mid = Math.floor((u0 + u1) / 2);
+  const T = FOOD[theme], u0 = 2, u1 = f.W - 3, d0 = 3, d1 = Math.min(f.D - 2, d0 + 28), H = 8, mid = Math.floor((u0 + u1) / 2);
   f.b(0, f.W - 1, 0, f.D - 1, 1, 1, P.CONCRETE);
   f.b(u0, u1, d0, d1, 1, H, T.wall); f.clr(u0 + 1, u1 - 1, d0 + 1, d1 - 1, 1, H);
   f.b(u0, u1, d0, d1, H + 1, H + 1, T.trim); f.b(u0 - 1, u1 + 1, d0 - 2, d1 + 1, H + 2, H + 2, T.trim);   // çatı + saçak
@@ -322,7 +322,7 @@ function restaurant(f, theme) {
     for (let u = u0 + 5; u <= u1 - 5; u += 6) { f.prop('coffee', u, cd + 0.5, 4); f.prop('donut', u + 0.4, cd + 0.5, 4); }
   }
 
-  // Yemek alanı: 6 masa, 4'er sandalye (tutulabilir), menü & rezerv kartları
+  // Yemek alanı: kasadan iyice uzak (geniş yürüyüş ve soygun koridoru), 6 masa + 4'er sandalye
   const tables = [[u0 + 5, d0 + 4], [mid, d0 + 4], [u1 - 5, d0 + 4], [u0 + 5, d0 + 11], [mid, d0 + 11], [u1 - 5, d0 + 11]];
   tables.forEach(([u, d], i) => {
     f.b(u, u, d, d, 1, 2, P.IRON); f.b(u - 1, u + 1, d - 1, d + 1, 3, 3, i % 2 ? T.trim : P.WHITE);

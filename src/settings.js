@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { LANGUAGES, getLang, setLang } from './i18n.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CAR PARKING MULTIPLAYER TARZI CANLI AYARLAR & GRAFİK / HAVA DURUMU SİSTEMİ
@@ -599,6 +600,12 @@ export class GraphicsSettings {
               <button class="cpm-opt-btn" data-cam="tp">🎥 3. Şahıs</button>
             </div>
           </div>
+          <div class="cpm-group">
+            <div class="cpm-label-row"><span>🌐 Dil / Language</span></div>
+            <select id="cpm-lang-select" data-lang-select="1" style="width:100%;padding:8px 10px;border-radius:8px;background:#0f172a;color:#f8fafc;border:1px solid rgba(148,163,184,0.35);font-size:12.5px;font-weight:700;cursor:pointer;">
+              ${LANGUAGES.map(l => `<option value="${l.code}" ${l.code === getLang() ? 'selected' : ''}>${l.flag} ${l.name}</option>`).join('')}
+            </select>
+          </div>
           <button class="cpm-reset-btn" id="cpm-reset-btn">↺ VARSAYILAN (NORMAL) AYARLARA SIFIRLA</button>
         </div>
       </div>
@@ -675,6 +682,11 @@ export class GraphicsSettings {
         this._saveTimer = setTimeout(() => { saveBtn.textContent = '💾 AYARLARI KAYDET'; }, 2000);
       }
     });
+    const langSel = this.panelEl.querySelector('#cpm-lang-select');
+    if (langSel) {
+      langSel.value = getLang();
+      langSel.addEventListener('change', () => setLang(langSel.value));
+    }
     this.panelEl.querySelector('#cpm-reset-btn').addEventListener('click', () => {
       try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
       this.state = this._defaultState();

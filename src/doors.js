@@ -139,7 +139,7 @@ export class DoorSystem {
     }
     root.position.set(hx, y, hz);
     this.group.add(root);
-    const d = { kind: 'hinged', cabinet, autoClose: !!autoClose, locked: false, root, hx, hz, ax, az, width, height, y, thick: th, minAngle, maxAngle, color: color || 0x8a5a2b, angle: 0, vel: 0, hp: cabinet ? 8 : DOOR_HP, broken: false };
+    const d = { kind: 'hinged', isWood: !cabinet, maxHp: cabinet ? 8 : DOOR_HP, midHits: 0, midSplit: false, cabinet, autoClose: !!autoClose, locked: false, root, hx, hz, ax, az, width, height, y, thick: th, minAngle, maxAngle, color: color || 0x8a5a2b, angle: 0, vel: 0, hp: cabinet ? 8 : DOOR_HP, broken: false };
     return this._register(d);
   }
 
@@ -177,7 +177,7 @@ export class DoorSystem {
     root.add(pane, topBar, botBar, stileL, stileR, midBar, handleBar, standoffTop, standoffBot, closer);
     root.position.set(hx, y, hz);
     this.group.add(root);
-    const d = { kind: 'hinged', cabinet: false, autoClose: !!autoClose, locked: !!locked, root, hx, hz, ax, az, width, height, y, thick: th, minAngle: -ANGLE_LIMIT, maxAngle: ANGLE_LIMIT, color: 0x334155, angle: 0, vel: 0, hp: DOOR_HP * 1.4, broken: false };
+    const d = { kind: 'hinged', isGlass: true, maxHp: DOOR_HP * 1.4, cabinet: false, autoClose: !!autoClose, locked: !!locked, root, hx, hz, ax, az, width, height, y, thick: th, minAngle: -ANGLE_LIMIT, maxAngle: ANGLE_LIMIT, color: 0x334155, angle: 0, vel: 0, hp: DOOR_HP * 1.4, broken: false };
     return this._register(d);
   }
 
@@ -229,7 +229,7 @@ export class DoorSystem {
 
     root.position.set(hx, y, hz);
     this.group.add(root);
-    const d = { kind: 'hinged', cabinet: false, autoClose: false, locked: !!locked, root, hx, hz, ax, az, width, height, y, thick: th, minAngle: -ANGLE_LIMIT, maxAngle: ANGLE_LIMIT, color: 0x6b3e26, angle: 0, vel: 0, hp: DOOR_HP * 0.95, broken: false };
+    const d = { kind: 'hinged', isWood: true, maxHp: DOOR_HP * 0.95, midHits: 0, midSplit: false, cabinet: false, autoClose: false, locked: !!locked, root, hx, hz, ax, az, width, height, y, thick: th, minAngle: -ANGLE_LIMIT, maxAngle: ANGLE_LIMIT, color: 0x6b3e26, angle: 0, vel: 0, hp: DOOR_HP * 0.95, broken: false };
     return this._register(d);
   }
 
@@ -326,11 +326,24 @@ export class DoorSystem {
       return g;
     };
     const a = mk(-1), b = mk(1);
+    if (!gate) {
+      // Duvara sıfır boşluk kapatan metal çevre kasası & yan açık ray alanı
+      const jambMat = this.frameMat;
+      const postL = new THREE.Mesh(new THREE.BoxGeometry(0.14, height + 0.08, 0.82), jambMat);
+      postL.position.set(0.02, height / 2, 0);
+      const postR = new THREE.Mesh(new THREE.BoxGeometry(0.14, height + 0.08, 0.82), jambMat);
+      postR.position.set(width - 0.02, height / 2, 0);
+      const topBox = new THREE.Mesh(new THREE.BoxGeometry(width + 0.24, 0.16, 0.84), jambMat);
+      topBox.position.set(width / 2, height + 0.06, 0);
+      const railBar = new THREE.Mesh(new THREE.BoxGeometry(width * 1.85, 0.09, 0.12), jambMat);
+      railBar.position.set(width / 2, height + 0.02, 0.28);
+      root.add(postL, postR, topBox, railBar);
+    }
     root.add(a, b);
     root.position.set(sx, y, sz);
     root.rotation.y = -Math.atan2(az, ax);
     this.group.add(root);
-    const d = { kind: 'sliding', gate, root, a, b, sx, sz, ax, az, width, height, y, open: 0, target: 0, hold: 0, hp: DOOR_HP * (gate ? 6 : 1.5), broken: false, wasMoving: false };
+    const d = { kind: 'sliding', isGlass: !gate, maxHp: DOOR_HP * (gate ? 6 : 1.5), gate, root, a, b, sx, sz, ax, az, width, height, y, open: 0, target: 0, hold: 0, hp: DOOR_HP * (gate ? 6 : 1.5), broken: false, wasMoving: false };
     return this._register(d);
   }
 
@@ -359,7 +372,7 @@ export class DoorSystem {
       root.add(pane, topF, botF, sideHinge, sideMeet, bar);
       root.position.set(hx, y, hz);
       this.group.add(root);
-      const d = { kind: 'hinged', cabinet: false, autoClose: true, root, hx, hz, ax: lax, az: laz, width: halfW, height, y, thick: th + 0.02, minAngle: -ANGLE_LIMIT, maxAngle: ANGLE_LIMIT, color: 0xbae6fd, angle: 0, vel: 0, hp: DOOR_HP, broken: false };
+      const d = { kind: 'hinged', isGlass: true, maxHp: DOOR_HP, cabinet: false, autoClose: true, root, hx, hz, ax: lax, az: laz, width: halfW, height, y, thick: th + 0.02, minAngle: -ANGLE_LIMIT, maxAngle: ANGLE_LIMIT, color: 0xbae6fd, angle: 0, vel: 0, hp: DOOR_HP, broken: false };
       return this._register(d);
     };
 
@@ -470,9 +483,9 @@ export class DoorSystem {
     if (d.kind === 'drawer') {
       return [[d.hx + d.nx * d.open, d.hz + d.nz * d.open, d.ax, d.az, d.width, 0.07]];
     }
-    const half = d.width / 2, shift = (closed ? 0 : d.open) * half;
-    const px = -d.az, pz = d.ax;                     // açıklığın dik yönü (kanatlar çerçevenin 0.2 m içinde kayar)
-    const off = 0.15;
+    const half = d.width / 2, shift = (closed ? 0 : d.open) * half * (d.gate ? 1.0 : 0.88);
+    const px = -d.az, pz = d.ax;                     // açıklığın dik yönü
+    const off = d.gate ? 0.15 : 0.28;
     return [
       [d.sx + d.ax * (-shift) + px * off, d.sz + d.az * (-shift) + pz * off, d.ax, d.az, half, 0.08],
       [d.sx + d.ax * (half + shift) + px * off, d.sz + d.az * (half + shift) + pz * off, d.ax, d.az, half, 0.08]
@@ -495,9 +508,10 @@ export class DoorSystem {
     } else if (d.kind === 'drawer') {
       d.root.position.set(d.hx + d.nx * d.open, d.y, d.hz + d.nz * d.open);
     } else {
-      const half = d.width / 2, shift = d.open * half;
-      d.a.position.set(half / 2 - shift, 0, 0.15);
-      d.b.position.set(half + half / 2 + shift, 0, 0.15);
+      const half = d.width / 2, shift = d.open * half * (d.gate ? 1.0 : 0.88);
+      const off = d.gate ? 0.15 : 0.28;
+      d.a.position.set(half / 2 - shift, 0, off);
+      d.b.position.set(half + half / 2 + shift, 0, off);
       d.a.updateMatrix();
       d.b.updateMatrix();
     }
@@ -625,7 +639,176 @@ export class DoorSystem {
     return this.rayHit(a, seg.multiplyScalar(1 / len), len);
   }
 
-  // ── Hasar ──
+  // ── Hasar, Cam Kırığı, Tahta Deliği & Orta Bölünme, Lazer Kasa Kesimi ──
+  _toLocalUV(d, hitPoint) {
+    if (!hitPoint) return { u: d.width * 0.5, ly: d.height * 0.5 };
+    const originX = d.kind === 'hinged' ? d.hx : d.sx;
+    const originZ = d.kind === 'hinged' ? d.hz : d.sz;
+    const dx = d.kind === 'hinged' ? (d.ax * Math.cos(d.angle) - d.az * Math.sin(d.angle)) : d.ax;
+    const dz = d.kind === 'hinged' ? (d.az * Math.cos(d.angle) + d.ax * Math.sin(d.angle)) : d.az;
+    const relX = hitPoint.x - originX, relZ = hitPoint.z - originZ;
+    const u = THREE.MathUtils.clamp(relX * dx + relZ * dz, 0.08, d.width - 0.08);
+    const ly = THREE.MathUtils.clamp(hitPoint.y - d.y, 0.08, d.height - 0.08);
+    return { u, ly };
+  }
+
+  _addGlassCrack(d, hitPoint) {
+    if (!hitPoint || !d.root) return;
+    d._cracks = (d._cracks || 0) + 1;
+    if (d._cracks > 6) return;
+    const { u, ly } = this._toLocalUV(d, hitPoint);
+    const grp = new THREE.Group();
+    const crackMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.9 });
+    const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.075, 8), crackMat);
+    dot.rotation.x = Math.PI / 2;
+    grp.add(dot);
+    for (let i = 0; i < 7; i++) {
+      const ang = (i / 7) * Math.PI * 2 + Math.random() * 0.4;
+      const len = 0.22 + Math.random() * 0.24;
+      const ray = new THREE.Mesh(new THREE.BoxGeometry(len, 0.014, 0.07), crackMat);
+      ray.position.set(Math.cos(ang) * len * 0.5, Math.sin(ang) * len * 0.5, 0);
+      ray.rotation.z = ang;
+      grp.add(ray);
+    }
+    if (d.kind === 'sliding') {
+      const half = d.width * 0.5, shift = d.open * half * (d.gate ? 1 : 0.88);
+      if (u <= half) {
+        grp.position.set(u - half * 0.5 + shift, ly, 0);
+        d.a.add(grp);
+      } else {
+        grp.position.set(u - half * 1.5 - shift, ly, 0);
+        d.b.add(grp);
+      }
+    } else {
+      grp.position.set(u, ly, 0);
+      d.root.add(grp);
+    }
+  }
+
+  _addWoodHole(d, hitPoint) {
+    if (!hitPoint || !d.root || d.midSplit) return;
+    d._holes = (d._holes || 0) + 1;
+    if (d._holes > 10) return;
+    const { u, ly } = this._toLocalUV(d, hitPoint);
+    const th = (d.thick || THICK) + 0.016;
+    const grp = new THREE.Group();
+    grp.position.set(u, ly, 0);
+    // Yuvarlak ten rengi kırık tahta iç halkası + koyu mermi deliği
+    const tanRing = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, th, 12), new THREE.MeshLambertMaterial({ color: 0xd8b48a }));
+    tanRing.rotation.x = Math.PI / 2;
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, th + 0.01, 10), new THREE.MeshBasicMaterial({ color: 0x1a1108 }));
+    bore.rotation.x = Math.PI / 2;
+    grp.add(tanRing, bore);
+    for (let s = 0; s < 5; s++) {
+      const a = (s / 5) * Math.PI * 2 + Math.random() * 0.5;
+      const chip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.018, th + 0.008), new THREE.MeshLambertMaterial({ color: 0xc29563 }));
+      chip.position.set(Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0);
+      chip.rotation.z = a;
+      grp.add(chip);
+    }
+    d.root.add(grp);
+  }
+
+  _splitWoodDoorMid(d, hitNormal = null) {
+    if (d.midSplit || d.broken) return;
+    d.midSplit = true;
+    const midY = d.height * 0.5;
+    const th = d.thick || THICK;
+    for (const c of d.root.children) c.visible = false;
+
+    const woodMat = new THREE.MeshLambertMaterial({ color: d.color || 0x8a5a2b });
+    const tanEdgeMat = new THREE.MeshLambertMaterial({ color: 0xd8b48a });
+    // Sallanmaya başlayan üst kanat
+    const topPivot = new THREE.Group();
+    topPivot.position.set(0, d.height, 0);
+    const topBody = new THREE.Mesh(new THREE.BoxGeometry(d.width, midY - 0.02, th), woodMat);
+    topBody.position.set(d.width * 0.5, -midY * 0.5, 0);
+    const topCutRim = new THREE.Mesh(new THREE.BoxGeometry(d.width, 0.08, th + 0.01), tanEdgeMat);
+    topCutRim.position.set(d.width * 0.5, -midY + 0.04, 0);
+    topPivot.add(topBody, topCutRim);
+    d.root.add(topPivot);
+    d.topPivot = topPivot;
+    d.topWobble = 0.14;
+    d.topWobbleVel = 6.5;
+    this.wobblingHalves = this.wobblingHalves || [];
+    this.wobblingHalves.push(d);
+
+    // Kırılıp yere düşen alt kanat (fiziksel savrulma)
+    const botSlab = new THREE.Group();
+    const botBody = new THREE.Mesh(new THREE.BoxGeometry(d.width, midY - 0.02, th), woodMat);
+    const botCutRim = new THREE.Mesh(new THREE.BoxGeometry(d.width, 0.08, th + 0.01), tanEdgeMat);
+    botCutRim.position.y = midY * 0.5 - 0.04;
+    botSlab.add(botBody, botCutRim);
+    const cx = d.hx + d.ax * d.width * 0.5, cz = d.hz + d.az * d.width * 0.5;
+    botSlab.position.set(cx, d.y + midY * 0.5, cz);
+    botSlab.rotation.y = -Math.atan2(d.az, d.ax);
+    this.group.add(botSlab);
+    const pushX = hitNormal ? -hitNormal.x * 2.4 : (-d.az * 2.2);
+    const pushZ = hitNormal ? -hitNormal.z * 2.4 : (d.ax * 2.2);
+    this.cutHalves = this.cutHalves || [];
+    this.cutHalves.push({
+      mesh: botSlab,
+      vx: pushX, vy: 1.4, vz: pushZ,
+      rx: (Math.random() - 0.5) * 4, rz: (Math.random() - 0.5) * 4,
+      floorY: d.y + 0.08, life: 12.0
+    });
+    sound.playWoodHit && sound.playWoodHit();
+  }
+
+  cutVaultWithLaser(d, hitPoint, dt) {
+    if (!d || d.broken || d.kind !== 'vault') return false;
+    d.cutProgress = (d.cutProgress || 0) + dt * 0.55;
+    if (!d.cutSeam) {
+      const seam = new THREE.Mesh(
+        new THREE.BoxGeometry(0.055, d.height, (d.thick || 0.34) + 0.04),
+        new THREE.MeshBasicMaterial({ color: 0xf97316 })
+      );
+      seam.position.set(d.width * 0.5, d.height * 0.5, 0);
+      d.root.add(seam);
+      d.cutSeam = seam;
+    }
+    d.cutSeam.scale.y = Math.min(1, d.cutProgress);
+    d.cutSeam.position.y = d.height * (1 - Math.min(1, d.cutProgress) * 0.5);
+    if (d.cutProgress >= 1.0) {
+      this._splitVaultInHalf(d);
+    }
+    return true;
+  }
+
+  _splitVaultInHalf(d) {
+    if (d.broken) return;
+    d.broken = true;
+    this.group.remove(d.root);
+    const halfW = d.width * 0.5 - 0.02;
+    const th = d.thick || 0.34;
+    const steelMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xfb923c });
+    const nx = -d.az, nz = d.ax;
+    this.cutHalves = this.cutHalves || [];
+    for (const side of [-1, 1]) {
+      const halfGrp = new THREE.Group();
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(halfW, d.height, th), steelMat);
+      const hotEdge = new THREE.Mesh(new THREE.BoxGeometry(0.04, d.height, th + 0.01), glowMat);
+      hotEdge.position.x = -side * (halfW * 0.5);
+      halfGrp.add(slab, hotEdge);
+      const centerU = side < 0 ? d.width * 0.25 : d.width * 0.75;
+      halfGrp.position.set(d.sx + d.ax * centerU, d.y + d.height * 0.5, d.sz + d.az * centerU);
+      halfGrp.rotation.y = -Math.atan2(d.az, d.ax);
+      this.group.add(halfGrp);
+      this.cutHalves.push({
+        mesh: halfGrp,
+        vx: d.ax * side * 1.4 + nx * 1.5,
+        vy: 0.6,
+        vz: d.az * side * 1.4 + nz * 1.5,
+        rx: 1.8 * (Math.random() > 0.5 ? 1 : -1),
+        rz: -side * 1.4,
+        floorY: d.y + 0.25,
+        life: 16.0
+      });
+    }
+    sound.playIronHit && sound.playIronHit();
+  }
+
   damage(d, amt, source = 'generic', hitPoint = null, hitNormal = null) {
     if (d.broken) return false;
     if (d.kind === 'vault') {
@@ -643,9 +826,26 @@ export class DoorSystem {
         this.vw.particleSystem.createMetalSparks(pt, hitNormal, 10);
       }
     }
-    d.hp -= amt;
+
+    const heavyFire = source === 'minigun' || source === 'dualminigun' || source === 'autoshotgun' || source === 'shotgun';
+    const effAmt = (!d.gate && d.kind !== 'vault' && heavyFire) ? amt * 2.8 : amt;
+
+    if (d.isGlass && hitPoint) this._addGlassCrack(d, hitPoint);
+    if (d.isWood && hitPoint) {
+      this._addWoodHole(d, hitPoint);
+      const { ly } = this._toLocalUV(d, hitPoint);
+      if (!d.midSplit && ly >= d.height * 0.25 && ly <= d.height * 0.75) {
+        d.midHits = (d.midHits || 0) + 1;
+        if (d.midHits >= 2 && !heavyFire && d.hp - effAmt > 0) {
+          this._splitWoodDoorMid(d, hitNormal);
+        }
+      }
+      if (d.midSplit) d.topWobbleVel = (d.topWobbleVel || 0) + 7.5;
+    }
+
+    d.hp -= effAmt;
     if (d.hp <= 0) this.breakDoor(d);
-    else if (d.kind === 'hinged') { d.vel += (Math.random() - 0.5) * 0.8; this.movingHinged.add(d); }   // vurulan kapı titrer
+    else if (d.kind === 'hinged') { d.vel += (Math.random() - 0.5) * 1.4; this.movingHinged.add(d); }   // vurulan kapı titrer
     return true;
   }
 
@@ -871,6 +1071,41 @@ export class DoorSystem {
       if (moving && !d.wasMoving) sound.playDoorSlide();
       d.wasMoving = moving;
       if (moving) this._pose(d);
+    }
+
+    if (this.wobblingHalves && this.wobblingHalves.length) {
+      for (let i = this.wobblingHalves.length - 1; i >= 0; i--) {
+        const d = this.wobblingHalves[i];
+        if (d.broken || !d.topPivot) { this.wobblingHalves.splice(i, 1); continue; }
+        d.topWobbleVel = (d.topWobbleVel || 0) - d.topWobble * 22 * dt;
+        d.topWobbleVel *= Math.exp(-2.8 * dt);
+        d.topWobble += d.topWobbleVel * dt;
+        d.topPivot.rotation.x = d.topWobble;
+        d.topPivot.rotation.z = d.topWobble * 0.35;
+      }
+    }
+    if (this.cutHalves && this.cutHalves.length) {
+      for (let i = this.cutHalves.length - 1; i >= 0; i--) {
+        const h = this.cutHalves[i];
+        h.life -= dt;
+        if (h.life <= 0) {
+          this.group.remove(h.mesh);
+          this.cutHalves.splice(i, 1);
+          continue;
+        }
+        h.vy -= 14 * dt;
+        h.mesh.position.x += h.vx * dt;
+        h.mesh.position.y += h.vy * dt;
+        h.mesh.position.z += h.vz * dt;
+        if (h.mesh.position.y > h.floorY + 0.15) {
+          h.mesh.rotation.x += h.rx * dt;
+          h.mesh.rotation.z += h.rz * dt;
+        }
+        if (h.mesh.position.y <= h.floorY) {
+          h.mesh.position.y = h.floorY;
+          h.vy = 0; h.vx *= 0.72; h.vz *= 0.72; h.rx *= 0.5; h.rz *= 0.5;
+        }
+      }
     }
   }
 

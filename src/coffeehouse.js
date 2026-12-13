@@ -547,9 +547,9 @@ export function buildCoffeehouses(lm) {
     w.rawClear(3 * (midX + 4) - 1, 5, 3 * z1 - 1, 3 * (x1 - 3) + 1, 19, 3 * z1 + 1);
     w.fillBox(midX + 4, 2, z1, x1 - 3, 6, z1, PALETTE.GLASS);
 
-    // Çift Kanatlı İnce Camlı Kapı (_doorway çakışması olmaması için rawClear kullanılır)
-    w.rawClear(3 * midX - 6, 2, 3 * z1 - 1, 3 * midX + 6, 13, 3 * z1 + 1);
-    vw.doors.addGlassDoubleDoor({ cx: midX * 0.75, cz: z1 * 0.75, ax: 1, az: 0, totalWidth: 3.4, height: 2.95, y: 0.5, frameColor: 0x090d16 });
+    // Otomatik Sürgülü Kafe Kapısı (boşluksuz duvar bitişimli, dış raylı)
+    w.rawClear(3 * midX - 7, 2, 3 * z1 - 1, 3 * midX + 7, 13, 3 * z1 + 1);
+    vw.doors.addSliding({ sx: midX * 0.75 - 1.75, sz: z1 * 0.75, ax: 1, az: 0, width: 3.5, height: 2.95, y: 0.5 });
     kit.sign(br.name, { neon: true, color: 0xea580c, fg: 0xfef3c7, w: 7.4, h: 1.15 }, midX * 0.75, 4.4, z1 * 0.75 + 0.3, 0);
 
     // İçeride tavanda asılı turuncu LED lambalar + loş turuncu atmosfer ışığı (PointLight)

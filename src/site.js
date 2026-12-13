@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { PALETTE } from './teardown.js';
 import { Kit } from './kit.js';
 import { sound } from './audio.js';
+import { getSpeechLang, translateText } from './i18n.js';
 import { createLuxuryBedMesh, createMiniFridgeMesh, createArtPaintingMesh } from './luxury.js';
+import { createSmartTV, registerSmartTV } from './tv.js';
 
 const FLOOR_H = 4.0; // Kat arası 8 voxel = 4.0m
 const NUM_FLOORS = 14; // 14 kat (~56m yükseklik)
@@ -96,6 +98,8 @@ export class SiteManager {
     this.parkingSpots = [];     // Boyacı otobüsü & nakliyeci kamyonu için park noktaları
     this.occupiedDoors = [];    // Komşu daire kapıları: çalma / kovma / içeri davet & kurabiye
     this.occupiedApts = [];     // Yaklaşınca doğan aile NPC'leri için daire tanımları
+    this.toilets = [];          // Etkileşimli klozet kapağı animasyonları
+    this.faucets = [];          // Mutfak & banyo çeşme su akışı
     this.gazeboGuests = [];     // Çardaklarda oturan & cips yiyen site sakinleri
     this.siteWalkers = [];      // Site yollarında ve parkta yürüyen site sakinleri
     this.activeIntercom = null;
@@ -427,6 +431,18 @@ export class SiteManager {
       }
     }
 
+    for (const tl of this.toilets) {
+      if (Math.abs(playerPos.y - tl.y) < 2.2 && Math.hypot(playerPos.x - tl.x, playerPos.z - tl.z) < 2.3) {
+        return `[E] 🚽 Tuvalet Kapağını ${tl.open ? 'Kapat' : 'Aç'}`;
+      }
+    }
+
+    for (const fc of this.faucets) {
+      if (Math.abs(playerPos.y - fc.y) < 2.2 && Math.hypot(playerPos.x - fc.x, playerPos.z - fc.z) < 2.3) {
+        return `[E] 🚰 Çeşmeyi ${fc.on ? 'Kapat' : 'Aç'}`;
+      }
+    }
+
     if (this.activeCouch) {
       return '[E] veya [Space] Koltuktan Kalk';
     }
@@ -508,6 +524,25 @@ export class SiteManager {
         sw.on = !sw.on;
         sw.lights.forEach(l => { l.intensity = sw.on ? 1.85 : 0; });
         sw.shades.forEach(s => { s.material.emissiveIntensity = sw.on ? 0.9 : 0.04; });
+        return true;
+      }
+    }
+
+    for (const tl of this.toilets) {
+      if (Math.abs(playerPos.y - tl.y) < 2.2 && Math.hypot(playerPos.x - tl.x, playerPos.z - tl.z) < 2.3) {
+        tl.open = !tl.open;
+        if (sound.playDoorClose) sound.playDoorClose();
+        this.ctx.notify?.(tl.open ? '🚽 Tuvalet kapağı açıldı.' : '🚽 Tuvalet kapağı kapatıldı.');
+        return true;
+      }
+    }
+
+    for (const fc of this.faucets) {
+      if (Math.abs(playerPos.y - fc.y) < 2.2 && Math.hypot(playerPos.x - fc.x, playerPos.z - fc.z) < 2.3) {
+        fc.on = !fc.on;
+        if (fc.streamMesh) fc.streamMesh.visible = fc.on;
+        if (sound.playHeal) sound.playHeal();
+        this.ctx.notify?.(fc.on ? '🚰 Çeşme açıldı — su akıyor.' : '🚰 Çeşme kapatıldı.');
         return true;
       }
     }
@@ -766,19 +801,41 @@ export class SiteManager {
           if (d < 40) {
             for (const act of ap.actors) {
               if (act.dead) continue;
-              if (act._role === 'cook') {
-                act.rArm.rotation.x = -0.65 + Math.sin(this.t * 4.5) * 0.16;
-                act.lArm.rotation.x = -0.35;
-              } else if (act._role === 'tv' || act._role === 'eat') {
+              if (act._role === 'cook' || act._role === 'wash') {
+                act.rArm.rotation.x = -0.68 + Math.sin(this.t * 4.8) * 0.18;
+                act.lArm.rotation.x = -0.52 - Math.cos(this.t * 4.8) * 0.12;
+              } else if (act._role === 'tv' || act._role === 'eat' || act._role === 'seeds') {
                 act.lLeg.rotation.x = -Math.PI * 0.44;
                 act.rLeg.rotation.x = -Math.PI * 0.44;
-                act.rArm.rotation.x = act._role === 'eat' ? (-0.4 + Math.sin(this.t * 3.2) * 0.14) : -0.18;
+                if (act._role === 'seeds') {
+                  act.lArm.rotation.x = -0.62;
+                  act.rArm.rotation.x = -0.82 - 0.36 * (0.5 + 0.5 * Math.sin(this.t * 5.2 + (act._seedPhase || 0)));
+                } else {
+                  act.rArm.rotation.x = act._role === 'eat' ? (-0.4 + Math.sin(this.t * 3.2) * 0.14) : -0.18;
+                }
               } else if (act._role === 'sleep') {
                 act.lArm.rotation.x = 0.05;
                 act.rArm.rotation.x = 0.05;
               }
             }
           }
+        }
+      }
+    }
+
+    // Tuvalet kapağı animasyonu & çeşme su akışı efekti (oyuncu yakınındayken)
+    for (const tl of this.toilets) {
+      const targetRot = tl.open ? -Math.PI * 0.48 : 0;
+      if (tl.lidPivot) {
+        tl.lidPivot.rotation.x += (targetRot - tl.lidPivot.rotation.x) * Math.min(1, dt * 8);
+      }
+    }
+    for (const fc of this.faucets) {
+      if (fc.streamMesh) {
+        fc.streamMesh.visible = !!fc.on;
+        if (fc.on) {
+          fc.streamMesh.scale.x = 0.85 + Math.sin(this.t * 24) * 0.2;
+          fc.streamMesh.scale.z = 0.85 + Math.cos(this.t * 22) * 0.2;
         }
       }
     }
@@ -886,8 +943,8 @@ export class SiteManager {
   _speakNeighbor(text) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'tr-TR';
+      const u = new SpeechSynthesisUtterance(translateText(text));
+      u.lang = getSpeechLang();
       u.rate = 0.96;
       u.pitch = 1.05;
       window.speechSynthesis.speak(u);
@@ -906,6 +963,14 @@ export class SiteManager {
       body.g.scale.setScalar(r.child ? 1.15 : 1.52);
       body.g.position.set(r.x, r.y, r.z);
       body.g.rotation.y = r.yaw || 0;
+      if (r.role === 'seeds') {
+        const bag = new THREE.Mesh(
+          new THREE.BoxGeometry(0.14, 0.20, 0.06),
+          new THREE.MeshLambertMaterial({ color: 0x0f172a })
+        );
+        bag.position.set(0, -0.42, 0.09);
+        body.lArm.add(bag);
+      }
       this.ctx.scene.add(body.g);
       const rec = {
         ...body,
@@ -917,9 +982,10 @@ export class SiteManager {
         heading: r.yaw || 0,
         grounded: true,
         worker: true,
-        sit: r.role === 'tv' || r.role === 'eat',
+        sit: r.role === 'tv' || r.role === 'eat' || r.role === 'seeds',
         value: r.child ? 35 : 75,
-        _role: r.role
+        _role: r.role,
+        _seedPhase: r.seedPhase || 0
       };
       this.ctx.npcs.npcs.push(rec);
       ap.actors.push(rec);
@@ -937,19 +1003,19 @@ export function buildResidentialSite(lm) {
 
   const U = 0.75;
   const toV = (u) => Math.round(1.5 * u);
-  const X0 = -642, X1 = -368, Z0 = 388, Z1 = 592;
+  const X0 = -644, X1 = -366, Z0 = 386, Z1 = 594;
   w.footprints.push({ minX: X0 - 4, maxX: X1 + 4, minZ: Z0 - 4, maxZ: Z1 + 4 });
 
   // Tüm site zeminini düz ve yürüyüşe uygun yeşillik yap
   w.fillBox(X0, 0, Z0, X1, 0, Z1, PALETTE.GRASS);
 
-  // Büyük site blokları (40x38U = 30m x 28.5m; geniş 4+1 daireler, Gizemli Kulübe'den tamamen ayrı)
+  // Büyük site blokları (56x50U = 42m x 37.5m; 4x büyük salon, 3x banyo, 3-4x mutfak + büyük balkon!)
   const BLOCK_DEFS = [
-    { x0: -634, z0: 424, x1: -594, z1: 462, side: 'x2', name: 'A BLOK', baseAptNo: 100, toneIdx: 0 },
-    { x0: -634, z0: 472, x1: -594, z1: 510, side: 'x2', name: 'B BLOK', baseAptNo: 200, toneIdx: 1 },
-    { x0: -634, z0: 520, x1: -594, z1: 558, side: 'x2', name: 'C BLOK', baseAptNo: 300, toneIdx: 2 },
-    { x0: -416, z0: 400, x1: -376, z1: 438, side: 'x1', name: 'D BLOK', baseAptNo: 400, toneIdx: 0 },
-    { x0: -416, z0: 516, x1: -376, z1: 554, side: 'x1', name: 'E BLOK', baseAptNo: 500, toneIdx: 1 }
+    { x0: -640, z0: 392, x1: -584, z1: 442, side: 'x2', name: 'A BLOK', baseAptNo: 100, toneIdx: 0 },
+    { x0: -640, z0: 452, x1: -584, z1: 502, side: 'x2', name: 'B BLOK', baseAptNo: 200, toneIdx: 1 },
+    { x0: -640, z0: 512, x1: -584, z1: 562, side: 'x2', name: 'C BLOK', baseAptNo: 300, toneIdx: 2 },
+    { x0: -426, z0: 392, x1: -370, z1: 442, side: 'x1', name: 'D BLOK', baseAptNo: 400, toneIdx: 0 },
+    { x0: -426, z0: 512, x1: -370, z1: 562, side: 'x1', name: 'E BLOK', baseAptNo: 500, toneIdx: 1 }
   ];
   const insideAnyBlock = (u, z, pad = 4) => BLOCK_DEFS.some(b =>
     u >= b.x0 - pad && u <= b.x1 + pad && z >= b.z0 - pad && z <= b.z1 + pad
@@ -1064,13 +1130,13 @@ export function buildResidentialSite(lm) {
   diagRoad(-434, 404, -434, 576, 7.6);                  // Doğu bloklar & otopark bulvarı (D, E önü)
   diagRoad(-580, 574, -430, 574, 7.6);                  // Güney ana bulvarı
   diagRoad(backGateX, 572, backGateX, Z1 - 4, 8.0);     // Arka kapı çıkış bulvarı
-  diagRoad(-576, 443, -593, 443, 6.4);                  // A Blok giriş yolu
-  diagRoad(-576, 491, -593, 491, 6.4);                  // B Blok giriş yolu
-  diagRoad(-576, 539, -593, 539, 6.4);                  // C Blok giriş yolu
-  diagRoad(-434, 419, -417, 419, 6.4);                  // D Blok giriş yolu
-  diagRoad(-434, 535, -417, 535, 6.4);                  // E Blok giriş yolu
-  diagRoad(-434, 477, -416, 477, 6.8);                  // Doğu Yan Otopark 1 girişi
-  diagRoad(-434, 574, -416, 574, 6.8);                  // Güney-Doğu Yan Otopark 2 girişi
+  diagRoad(-576, 417, -585, 417, 6.4);                  // A Blok giriş yolu
+  diagRoad(-576, 477, -585, 477, 6.4);                  // B Blok giriş yolu
+  diagRoad(-576, 537, -585, 537, 6.4);                  // C Blok giriş yolu
+  diagRoad(-434, 417, -425, 417, 6.4);                  // D Blok giriş yolu
+  diagRoad(-434, 537, -425, 537, 6.4);                  // E Blok giriş yolu
+  diagRoad(-434, 477, -425, 477, 6.8);                  // Doğu Yan Otopark 1 girişi
+  diagRoad(-434, 578, -425, 578, 6.8);                  // Güney-Doğu Yan Otopark 2 girişi
 
   // Sitenin Yanlarında Taş Döşeli Otoparklar (Arabalar YAN YANA park eder!)
   const addSideParkingLot = (px0, pz0, px1, pz1, carSpecs) => {
@@ -1106,7 +1172,7 @@ export function buildResidentialSite(lm) {
     });
     kit.sign('🅿️ SİTE OTOPARKI', { bg: 0x0f172a, fg: 0x38bdf8, w: 3.4, h: 0.7 }, (px0 + 4) * U, 2.4, pz0 * U + 0.6, 0);
   };
-  addSideParkingLot(-418, 446, -374, 508, [
+  addSideParkingLot(-426, 448, -370, 506, [
     { kind: 'sedan',    color: 0x2563eb, zU: 459 },
     { kind: 'suv',      color: 0xdc2626, zU: 465 },
     { kind: 'bvm',      color: 0xf8fafc, zU: 471 },
@@ -1114,11 +1180,11 @@ export function buildResidentialSite(lm) {
     { kind: 'mini',     color: 0x16a34a, zU: 483 },
     { kind: 'sport',    color: 0xf59e0b, zU: 489 }
   ]);
-  addSideParkingLot(-418, 560, -374, 588, [
-    { kind: 'suv',      color: 0x16a34a, zU: 565 },
-    { kind: 'sedan',    color: 0xf59e0b, zU: 571 },
-    { kind: 'bvm',      color: 0x3b82f6, zU: 577 },
-    { kind: 'merzedes', color: 0x94a3b8, zU: 583 }
+  addSideParkingLot(-426, 566, -370, 592, [
+    { kind: 'suv',      color: 0x16a34a, zU: 571 },
+    { kind: 'sedan',    color: 0xf59e0b, zU: 577 },
+    { kind: 'bvm',      color: 0x3b82f6, zU: 583 },
+    { kind: 'merzedes', color: 0x94a3b8, zU: 589 }
   ]);
 
   // ── 4. KOCA SİTE ORMAN PARKI, 3 AHŞAP ÇARDAK, CİPS YİYENLER & BOŞ CİPS PAKETLERİ ──
@@ -1291,8 +1357,8 @@ export function buildResidentialSite(lm) {
     { route: [{ x: -436 * U, z: 574 * U }, { x: -574 * U, z: 574 * U }], female: true,  shirt: 0xf43f5e },
     { route: [{ x: -524 * U, z: 450 * U }, { x: -482 * U, z: 492 * U }, { x: -520 * U, z: 534 * U }], female: false, shirt: 0x0ea5e9 },
     { route: [{ x: -520 * U, z: 534 * U }, { x: -482 * U, z: 492 * U }, { x: -524 * U, z: 450 * U }], female: true,  shirt: 0xa855f7 },
-    { route: [{ x: -565 * U, z: 396 * U }, { x: -565 * U, z: 443 * U }, { x: -592 * U, z: 443 * U }], female: false, shirt: 0x64748b },
-    { route: [{ x: -445 * U, z: 582 * U }, { x: -445 * U, z: 535 * U }, { x: -418 * U, z: 535 * U }], child: true, shirt: 0xfacc15 }
+    { route: [{ x: -565 * U, z: 396 * U }, { x: -565 * U, z: 417 * U }, { x: -582 * U, z: 417 * U }], female: false, shirt: 0x64748b },
+    { route: [{ x: -445 * U, z: 582 * U }, { x: -445 * U, z: 537 * U }, { x: -427 * U, z: 537 * U }], child: true, shirt: 0xfacc15 }
   ];
   for (const wr of walkerRoutes) {
     mgr.siteWalkers.push({
@@ -1587,7 +1653,7 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
   }
 
   // Koridor cilalı zemin şeridi (asansör köşe kuyusunun önünden temizce durur)
-  const corStartD = 6, corEndD = 49;
+  const corStartD = 6, corEndD = D - 8;
   const corLen = (corEndD - corStartD) * 0.5;
   const corMat = new THREE.MeshStandardMaterial({
     color: 0xffffff, map: tileTex ? tileTex.clone() : null, roughness: 0.16, metalness: 0.12
@@ -1614,13 +1680,14 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
   btnLed.position.set(btnX, (fy + 1) * 0.5 + 1.25, btnZ);
   vw.scene.add(btnPanel, btnLed); vw.decor.push(btnPanel, btnLed);
 
-  // Merdiven (koridor ortası uMid-4..uMid+2, d=26..34)
+  // Merdiven (koridor ortası)
   if (hasStairs) {
     const even = k % 2 === 0;
     const laneU = even ? [uMid - 3, uMid - 2] : [uMid + 1, uMid + 2];
-    clr(laneU[0], laneU[1], 26, 34, fy + 8, fy + 8);
+    const stD0 = Math.max(18, Math.floor(D * 0.42)), stD1 = stD0 + 8;
+    clr(laneU[0], laneU[1], stD0, stD1, fy + 8, fy + 8);
     for (let st = 1; st <= 7; st++) {
-      const dd = even ? (26 + st - 1) : (34 - st + 1);
+      const dd = even ? (stD0 + st - 1) : (stD1 - st + 1);
       put(laneU[0], laneU[1], dd, dd, fy + 1, fy + st, PALETTE.CONCRETE);
     }
   }
@@ -1638,12 +1705,43 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
   put(uMid + 6, W - 2, dSplit, dSplit, fy + 1, fy + 7, PALETTE.WHITE);
 
   for (const ap of aptSpecs) {
-    const wallU = ap.sideSgn < 0 ? uMid - 5 : uMid + 5;
-    const doorD = ap.front ? Math.floor(dSplit * 0.5) - 2 : dSplit + Math.floor((D - dSplit) * 0.5) - 2;
-    clr(wallU, wallU, doorD, doorD + 2, fy + 1, fy + 5);
+    const uMin = ap.sideSgn < 0 ? 1 : uMid + 6;
+    const uMax = ap.sideSgn < 0 ? uMid - 6 : W - 2;
+    const dMin = ap.front ? 1 : dSplit + 1;
+    const dMax = ap.front ? dSplit - 1 : D - 2;
+    const wSpan = uMax - uMin + 1;
+    const dSpan = dMax - dMin + 1;
 
-    const pA = mapUV(wallU, doorD);
-    const pB = mapUV(wallU, doorD + 2);
+    // Yerel daire koordinatları: su = 0 koridor duvarı -> wSpan-1 dış duvar; sd = 0 dış uç -> dSpan-1 ara bölme
+    const uIn = (su) => ap.sideSgn < 0 ? (uMax - su) : (uMin + su);
+    const dIn = (sd) => ap.front ? (dMin + sd) : (dMax - sd);
+    const pLocal = (su0, sd0, su1, sd1, r0, r1, mat) => {
+      const ua = uIn(su0), ub = uIn(su1), da = dIn(sd0), db = dIn(sd1);
+      put(Math.min(ua, ub), Math.max(ua, ub), Math.min(da, db), Math.max(da, db), r0, r1, mat);
+    };
+    const cLocal = (su0, sd0, su1, sd1, r0, r1) => {
+      const ua = uIn(su0), ub = uIn(su1), da = dIn(sd0), db = dIn(sd1);
+      clr(Math.min(ua, ub), Math.max(ua, ub), Math.min(da, db), Math.max(da, db), r0, r1);
+    };
+    const wxL = (su, sd) => wx(uIn(su), dIn(sd));
+    const wzL = (su, sd) => wz(uIn(su), dIn(sd));
+
+    // Evlerin zemini bina sınırları dışına taşmayan sıralı tahta (PALETTE.WOOD)
+    put(uMin, uMax, dMin, dMax, fy, fy, PALETTE.WOOD);
+
+    // Genişletilmiş (3x+) Penceresiz Banyo/Tuvalet köşesi: iç koridor+bölme köşesi -> hiç cam yok!
+    const bSu0 = 0, bSu1 = Math.min(9, Math.floor(wSpan * 0.30));
+    const bSd0 = Math.max(dSpan - 10, Math.floor(dSpan * 0.72)), bSd1 = dSpan - 1;
+    pLocal(bSu0, bSd0, bSu1, bSd1, fy, fy, PALETTE.TAN_TILE); // kırılabilir ten rengi kare banyo betonu!
+
+    const wallU = ap.sideSgn < 0 ? uMid - 5 : uMid + 5;
+    const entSd = Math.max(19, Math.min(bSd0 - 3, 21));
+    const dDoorA = dIn(entSd), dDoorB = dIn(entSd + 2);
+    const doorLo = Math.min(dDoorA, dDoorB), doorHi = Math.max(dDoorA, dDoorB);
+    clr(wallU, wallU, doorLo, doorHi, fy + 1, fy + 5);
+
+    const pA = mapUV(wallU, doorLo);
+    const pB = mapUV(wallU, doorHi);
     const dVecX = pB[0] - pA[0], dVecZ = pB[1] - pA[1];
     const dLen = Math.hypot(dVecX, dVecZ) || 1;
     const ax = dVecX / dLen, az = dVecZ / dLen;
@@ -1651,56 +1749,77 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
     const hingeZ = 0.5 * pA[1] - az * 0.25;
     const baseY = (fy + 1) * 0.5;
 
+    const aptState = (!unlockAllDoors && (ap.num + k) % 8 === 7)
+      ? 'vacation'
+      : ['tv_seeds', 'tv_seeds', 'washing', 'solo'][(ap.num + k) % 4];
+
     const aptDoor = vw.doors.addApartmentDoor({
       hx: hingeX, hz: hingeZ, ax, az,
       width: 1.50, height: 2.50, y: baseY,
-      number: ap.num, locked: !unlockAllDoors
+      number: ap.num, locked: !unlockAllDoors || aptState === 'vacation'
     });
 
-    const roomCenterU = ap.sideSgn < 0 ? Math.floor((uMid - 5) / 2) : Math.floor((uMid + 5 + W - 1) / 2);
-    const roomCenterD = ap.front ? Math.floor(dSplit * 0.52) : (dSplit + Math.floor((D - dSplit) * 0.48));
-    const rx = wx(roomCenterU, roomCenterD), rz = wz(roomCenterU, roomCenterD);
-
-    if (showBalcony) {
-      const balU = ap.sideSgn < 0 ? -3 : (W + 2);
-      const bx = wx(balU, roomCenterD), bz = wz(balU, roomCenterD);
-      const bSlab = new THREE.Mesh(
-        new THREE.BoxGeometry(alongX ? 2.6 : 8.8, 0.22, alongX ? 8.8 : 2.6),
-        new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })
-      );
-      bSlab.position.set(bx, baseY - 0.1, bz);
-      const rail = new THREE.Mesh(
-        new THREE.BoxGeometry(alongX ? 2.5 : 8.7, 1.05, alongX ? 8.7 : 2.5),
-        new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.34 })
-      );
-      rail.position.set(bx, baseY + 0.55, bz);
-      vw.scene.add(bSlab, rail); vw.decor.push(bSlab, rail);
-    }
+    const rx = wxL(Math.floor(wSpan * 0.5), Math.floor(dSpan * 0.45));
+    const rz = wzL(Math.floor(wSpan * 0.5), Math.floor(dSpan * 0.45));
 
     const isBuyableShell = previewMix ? (ap.sideSgn > 0) : ((k === 1 || k === 4) && ap.num % 2 === 1);
     if (forceInterior) {
-      const uMin = ap.sideSgn < 0 ? 1 : uMid + 6;
-      const uMax = ap.sideSgn < 0 ? uMid - 6 : W - 2;
-      const dMin = ap.front ? 1 : dSplit + 1;
-      const dMax = ap.front ? dSplit - 1 : D - 2;
-      const uHalf = Math.floor((uMin + uMax) / 2);
-      const dHalf = Math.floor((dMin + dMax) / 2);
-
       const partMat = isBuyableShell ? PALETTE.CONCRETE : PALETTE.WHITE;
-      put(uHalf, uHalf, dMin, dMax, fy + 1, fy + 7, partMat);
-      put(uMin, uMax, dHalf, dHalf, fy + 1, fy + 7, partMat);
-      clr(uHalf, uHalf, dMin + 3, dMin + 5, fy + 1, fy + 5);
-      clr(uHalf, uHalf, dMax - 5, dMax - 3, fy + 1, fy + 5);
-      clr(uMin + 3, uMin + 5, dHalf, dHalf, fy + 1, fy + 5);
-      clr(uMax - 5, uMax - 3, dHalf, dHalf, fy + 1, fy + 5);
+      const salEndSd = Math.min(18, bSd0 - 5);
+      const kitStartSu = Math.max(bSu1 + 6, Math.floor(wSpan * 0.48));
+      const bedStartSd = Math.max(salEndSd + 8, bSd0);
 
-      // Kompakt Banyo / Tuvalet kabini (arka dış köşe)
-      const bathU0 = ap.sideSgn < 0 ? uMin : uMax - 5, bathU1 = ap.sideSgn < 0 ? uMin + 5 : uMax;
-      const bathD0 = ap.front ? dMax - 5 : dMin, bathD1 = ap.front ? dMax : dMin + 5;
-      put(bathU0, bathU1, bathD0, bathD1, fy + 1, fy + 6, partMat);
-      clr(bathU0 + 1, bathU1 - 1, bathD0 + 1, bathD1 - 1, fy + 1, fy + 5);
-      const bDoorWall = ap.sideSgn < 0 ? bathU1 : bathU0;
-      clr(bDoorWall, bDoorWall, bathD0 + 1, bathD0 + 2, fy + 1, fy + 5);
+      // Salon / Mutfak bölmesi + Mutfak / Yatak odası bölmesi + Antre açıklığı
+      pLocal(kitStartSu, salEndSd, wSpan - 1, salEndSd, fy + 1, fy + 7, partMat);
+      pLocal(kitStartSu, salEndSd, kitStartSu, bedStartSd - 1, fy + 1, fy + 7, partMat);
+      cLocal(kitStartSu, salEndSd + 2, kitStartSu, salEndSd + 5, fy + 1, fy + 5);
+      pLocal(bSu1 + 1, bedStartSd, wSpan - 1, bedStartSd, fy + 1, fy + 7, partMat);
+      cLocal(bSu1 + 2, bedStartSd, bSu1 + 4, bedStartSd, fy + 1, fy + 5);
+
+      // Banyo duvarları (tamamen iç köşede -> sıfır pencere!)
+      pLocal(bSu1, bSd0, bSu1, bSd1, fy + 1, fy + 6, partMat);
+      pLocal(bSu0, bSd0, bSu1, bSd0, fy + 1, fy + 6, partMat);
+      cLocal(bSu0 + 2, bSd0, bSu0 + 4, bSd0, fy + 1, fy + 5);
+      pLocal(bSu0, bSd0, bSu1, bSd1, fy + 7, fy + 7, partMat);
+
+      // Büyük Mutfak Balkonu (mutfak dış duvarına kapı + geniş balkon + sandalye-masa-sandalye)
+      const balSd = Math.round((salEndSd + bedStartSd) * 0.5);
+      if (showBalcony || !isBuyableShell) {
+        const extWallU = ap.sideSgn < 0 ? 0 : (W - 1);
+        const bdA = Math.min(dIn(balSd - 1), dIn(balSd + 1));
+        const bdB = Math.max(dIn(balSd - 1), dIn(balSd + 1));
+        clr(extWallU, extWallU, bdA, bdB, fy + 1, fy + 5);
+        const bpA = mapUV(extWallU, bdA), bpB = mapUV(extWallU, bdB);
+        const bxV = bpB[0] - bpA[0], bzV = bpB[1] - bpA[1];
+        const bLen = Math.hypot(bxV, bzV) || 1;
+        vw.doors.addSingleGlassIronDoor({
+          hx: 0.5 * bpA[0] - (bxV / bLen) * 0.2, hz: 0.5 * bpA[1] - (bzV / bLen) * 0.2,
+          ax: bxV / bLen, az: bzV / bLen,
+          width: 1.45, height: 2.45, y: baseY, locked: false
+        });
+
+        const balU = ap.sideSgn < 0 ? -3.2 : (W + 2.2);
+        const bx = wx(balU, dIn(balSd)), bz = wz(balU, dIn(balSd));
+        const bSlab = new THREE.Mesh(
+          new THREE.BoxGeometry(alongX ? 3.0 : 5.8, 0.22, alongX ? 5.8 : 3.0),
+          new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })
+        );
+        bSlab.position.set(bx, baseY - 0.1, bz);
+        const rail = new THREE.Mesh(
+          new THREE.BoxGeometry(alongX ? 2.9 : 5.7, 0.98, alongX ? 5.7 : 2.9),
+          new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.34 })
+        );
+        rail.position.set(bx, baseY + 0.52, bz);
+        const bTbl = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 0.85), fMat.woodLight);
+        bTbl.position.set(bx, baseY + 0.36, bz);
+        const uDirX = Math.cos(uYaw), uDirZ = -Math.sin(uYaw);
+        const c1 = new THREE.Mesh(fGeo.chair, fMat.woodDark);
+        c1.position.set(bx - (alongX ? 0 : 0.75), baseY + 0.24, bz - (alongX ? 0.75 : 0));
+        const c2 = new THREE.Mesh(fGeo.chair, fMat.woodDark);
+        c2.position.set(bx + (alongX ? 0 : 0.75), baseY + 0.24, bz + (alongX ? 0.75 : 0));
+        void uDirX; void uDirZ;
+        vw.scene.add(bSlab, rail, bTbl, c1, c2); vw.decor.push(bSlab, rail, bTbl, c1, c2);
+      }
 
       if (isBuyableShell) {
         const shellLight = new THREE.PointLight(0xfef3c7, 1.35, 14);
@@ -1716,7 +1835,7 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
           block: name,
           floor: k,
           aptNo: ap.num,
-          roomsLabel: '4+1 Geniş (Salon, Mutfak, Ebeveyn, Çocuk, Banyo)',
+          roomsLabel: '4+1 Geniş (4x Salon, Mutfak + Balkon, Ebeveyn, 3x Banyo)',
           price: 42000 + k * 4500,
           door: aptDoor,
           bounds: { minX: rMinX, maxX: rMaxX, minY: baseY, maxY: baseY + 3.8, minZ: rMinZ, maxZ: rMaxZ },
@@ -1732,14 +1851,6 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
           inspected: false
         });
       } else {
-        const uCor = ap.sideSgn < 0 ? Math.round((uHalf + uMax) * 0.5) : Math.round((uMin + uHalf) * 0.5);
-        const uOut = ap.sideSgn < 0 ? Math.round((uMin + uHalf) * 0.5) : Math.round((uHalf + uMax) * 0.5);
-        const dFrontQ = ap.front ? Math.round((dMin + dHalf) * 0.5) : Math.round((dHalf + dMax) * 0.5);
-        const dBackQ = ap.front ? Math.round((dHalf + dMax) * 0.5) : Math.round((dMin + dHalf) * 0.5);
-
-        const mutX = wx(uOut, dFrontQ), mutZ = wz(uOut, dFrontQ);
-        const bedX = wx(uCor, dBackQ), bedZ = wz(uCor, dBackQ);
-
         const aptGrp = new THREE.Group();
         aptGrp.position.set(rx, baseY, rz);
         const addLocal = (mesh, wx0, wyRel, wz0, rotY = 0) => {
@@ -1749,72 +1860,135 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
           return mesh;
         };
 
-        const sofaFaceYaw = inYaw + (ap.front ? Math.PI : 0);
-        const sofaPosU = uCor, sofaPosD = dFrontQ + (ap.front ? 1.5 : -1.5);
-        const tvPosD = dFrontQ + (ap.front ? -3.0 : 3.0);
-        const sofaWX = wx(sofaPosU, sofaPosD), sofaWZ = wz(sofaPosU, sofaPosD);
-        const tvWX = wx(uCor, tvPosD), tvWZ = wz(uCor, tvPosD);
-        const midSalX = (sofaWX + tvWX) * 0.5, midSalZ = (sofaWZ + tvWZ) * 0.5;
+        // 1. DEV 4x SALON: 2 büyük uzun koltuk + orta sehpa + çekirdek kaseleri + canlı piksel Smart TV
+        const salCenterSu = Math.round(wSpan * 0.48);
+        const tvSu = salCenterSu, tvSd = 2.0;
+        const sofa1Su = salCenterSu - 4, sofa1Sd = 9.0;
+        const sofa2Su = salCenterSu + 5, sofa2Sd = 9.0;
+        const tvWX = wxL(tvSu, tvSd), tvWZ = wzL(tvSu, tvSd);
+        const sofa1WX = wxL(sofa1Su, sofa1Sd), sofa1WZ = wzL(sofa1Su, sofa1Sd);
+        const sofa2WX = wxL(sofa2Su, sofa2Sd), sofa2WZ = wzL(sofa2Su, sofa2Sd);
+        const midWX = wxL(salCenterSu, 5.5), midWZ = wzL(salCenterSu, 5.5);
+        const lookToTV = Math.atan2(tvWX - midWX, tvWZ - midWZ);
+        const lookToSofa = lookToTV + Math.PI;
 
-        addLocal(new THREE.Mesh(fGeo.rug1, ap.front ? fMat.rugWarm : fMat.rugCool), midSalX, 0.02, midSalZ, sofaFaceYaw);
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.03, 3.6), ap.front ? fMat.rugWarm : fMat.rugCool), midWX, 0.02, midWZ, lookToSofa);
         const sofaMat = ap.num % 2 === 0 ? fMat.sofaA : fMat.sofaB;
-        addLocal(new THREE.Mesh(fGeo.sofaBase, sofaMat), sofaWX, 0.21, sofaWZ, sofaFaceYaw);
-        addLocal(new THREE.Mesh(fGeo.sofaBack, sofaMat), sofaWX - Math.sin(sofaFaceYaw) * 0.44, 0.52, sofaWZ - Math.cos(sofaFaceYaw) * 0.44, sofaFaceYaw);
-        addLocal(new THREE.Mesh(fGeo.table, fMat.woodDark), midSalX, 0.21, midSalZ, sofaFaceYaw);
-        addLocal(new THREE.Mesh(fGeo.remote, fMat.remote), midSalX + 0.25, 0.44, midSalZ, sofaFaceYaw + 0.3);
-        addLocal(new THREE.Mesh(fGeo.tvCab, fMat.woodLight), tvWX, 0.26, tvWZ, sofaFaceYaw + Math.PI);
-        addLocal(new THREE.Mesh(fGeo.tvBody, fMat.tvFrame), tvWX, 1.02, tvWZ, sofaFaceYaw + Math.PI);
-        const scr = new THREE.Mesh(fGeo.tvScr, (ap.num % 3 === 0) ? fMat.tvScreen2 : fMat.tvScreen);
-        addLocal(scr, tvWX - Math.sin(sofaFaceYaw) * 0.05, 1.02, tvWZ - Math.cos(sofaFaceYaw) * 0.05, sofaFaceYaw + Math.PI);
+        const addLongCouch = (cx, cz, yaw) => {
+          addLocal(new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.44, 1.15), sofaMat), cx, 0.22, cz, yaw);
+          addLocal(new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.60, 0.22), sofaMat), cx - Math.sin(yaw) * 0.48, 0.54, cz - Math.cos(yaw) * 0.48, yaw);
+        };
+        addLongCouch(sofa1WX, sofa1WZ, lookToTV);
+        addLongCouch(sofa2WX, sofa2WZ, lookToTV);
 
-        const lampWX = wx(uCor - ap.sideSgn * 2, dFrontQ + 2), lampWZ = wz(uCor - ap.sideSgn * 2, dFrontQ + 2);
-        addLocal(new THREE.Mesh(fGeo.lampPole, fMat.pole), lampWX, 0.95, lampWZ);
-        const lampShade = addLocal(new THREE.Mesh(fGeo.lampShade, new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde047, emissiveIntensity: 0.9 })), lampWX, 1.95, lampWZ);
-        const roomLight = new THREE.PointLight(0xfef08a, 1.85, 13);
-        addLocal(roomLight, lampWX, 2.1, lampWZ);
-
-        if ((ap.num + k) % 2 === 0) {
-          const bkX = wx(uCor + ap.sideSgn * 3, dFrontQ), bkZ = wz(uCor + ap.sideSgn * 3, dFrontQ);
-          addLocal(new THREE.Mesh(fGeo.bookshelf, fMat.woodDark), bkX, 1.02, bkZ, uYaw);
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.42, 0.9), fMat.woodDark), midWX, 0.21, midWZ, lookToSofa);
+        addLocal(new THREE.Mesh(fGeo.remote, fMat.remote), midWX + 0.35, 0.44, midWZ, lookToSofa + 0.2);
+        // Çekirdek kasesi & kabukları
+        const bowlMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+        const seedMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+        for (const ox of [-0.35, 0.08]) {
+          addLocal(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, 0.12, 10), bowlMat), midWX + ox, 0.48, midWZ);
+          addLocal(new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.10, 8), seedMat), midWX + ox, 0.54, midWZ);
         }
 
-        const fridge = createMiniFridgeMesh();
-        fridge.scale.setScalar(1.35);
-        addLocal(fridge, wx(uOut + ap.sideSgn * 2, dFrontQ - (ap.front ? 2 : -2)), 0.01, wz(uOut + ap.sideSgn * 2, dFrontQ - (ap.front ? 2 : -2)), inYaw);
-        const cntX = wx(uOut - ap.sideSgn * 1.5, dFrontQ - (ap.front ? 2.5 : -2.5));
-        const cntZ = wz(uOut - ap.sideSgn * 1.5, dFrontQ - (ap.front ? 2.5 : -2.5));
-        addLocal(new THREE.Mesh(fGeo.counter, fMat.whiteCab), cntX, 0.46, cntZ, sofaFaceYaw);
-        addLocal(new THREE.Mesh(fGeo.stoveTop, fMat.granite), cntX, 0.96, cntZ, sofaFaceYaw);
-        const dinX = mutX, dinZ = mutZ + (ap.front ? 0.5 : -0.5);
-        addLocal(new THREE.Mesh(fGeo.dinTable, fMat.woodLight), dinX, 0.38, dinZ, sofaFaceYaw);
-        addLocal(new THREE.Mesh(fGeo.chair, fMat.woodDark), dinX - 0.5, 0.24, dinZ - 0.72, sofaFaceYaw);
-        addLocal(new THREE.Mesh(fGeo.chair, fMat.woodDark), dinX + 0.5, 0.24, dinZ + 0.72, sofaFaceYaw);
-        addLocal(new THREE.Mesh(fGeo.plate, fMat.plate), dinX - 0.4, 0.78, dinZ - 0.2);
-        addLocal(new THREE.Mesh(fGeo.plate, fMat.plate), dinX + 0.4, 0.78, dinZ + 0.2);
+        // TV Ünitesi + Canlı Haber/Spor/Sinema/Mutfak/Hava Durumu Piksel TV
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.56, 0.52), fMat.woodLight), tvWX, 0.28, tvWZ, lookToSofa);
+        const smartTV = createSmartTV({
+          vw,
+          pos: { x: tvWX, y: baseY + 1.38, z: tvWZ },
+          yaw: lookToSofa,
+          width: 2.75,
+          height: 1.54,
+          autoSwitch: aptState !== 'vacation',
+          withLight: false
+        });
+        if (aptState === 'vacation') smartTV.broken = false;
+        registerSmartTV(vw, smartTV);
 
+        const lampWX = wxL(salCenterSu - 6, 4), lampWZ = wzL(salCenterSu - 6, 4);
+        addLocal(new THREE.Mesh(fGeo.lampPole, fMat.pole), lampWX, 0.95, lampWZ);
+        const lampShade = addLocal(new THREE.Mesh(fGeo.lampShade, new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde047, emissiveIntensity: aptState === 'vacation' ? 0.04 : 0.9 })), lampWX, 1.95, lampWZ);
+        const roomLight = new THREE.PointLight(0xfef08a, aptState === 'vacation' ? 0 : 1.85, 16);
+        addLocal(roomLight, lampWX, 2.1, lampWZ);
+
+        // 2. GENİŞ MUTFAK (girişte duvara yaslı tezgah, ocak, dolap + etkileşimli çeşmeli lavabo + yemek masası)
+        const cntWX = wxL(kitStartSu + 3.5, salEndSd + 1.3), cntWZ = wzL(kitStartSu + 3.5, salEndSd + 1.3);
+        const frgWX = wxL(kitStartSu + 7.5, salEndSd + 1.3), frgWZ = wzL(kitStartSu + 7.5, salEndSd + 1.3);
+        const fridge = createMiniFridgeMesh();
+        fridge.scale.setScalar(1.38);
+        addLocal(fridge, frgWX, 0.01, frgWZ, lookToSofa);
+        addLocal(new THREE.Mesh(fGeo.counter, fMat.whiteCab), cntWX, 0.46, cntWZ, lookToTV);
+        addLocal(new THREE.Mesh(fGeo.stoveTop, fMat.granite), cntWX + 0.65, 0.96, cntWZ, lookToTV);
+
+        // Mutfak Lavabosu & Etkileşimli Çeşme ([E])
+        const kSinkWX = cntWX - 0.65, kSinkWZ = cntWZ;
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, 0.52), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })), kSinkWX, 0.95, kSinkWZ, lookToTV);
+        const kTap = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.24, 6), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
+        addLocal(kTap, kSinkWX, 1.12, kSinkWZ, lookToTV);
+        const kStream = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.26, 6), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 }));
+        kStream.visible = (aptState === 'washing');
+        addLocal(kStream, kSinkWX, 0.98, kSinkWZ, lookToTV);
+        mgr.faucets.push({ x: kSinkWX, y: baseY, z: kSinkWZ, streamMesh: kStream, on: aptState === 'washing' });
+
+        const dinWX = wxL(kitStartSu + 5.0, balSd + 2.0), dinWZ = wzL(kitStartSu + 5.0, balSd + 2.0);
+        addLocal(new THREE.Mesh(fGeo.dinTable, fMat.woodLight), dinWX, 0.38, dinWZ, lookToSofa);
+        addLocal(new THREE.Mesh(fGeo.chair, fMat.woodDark), dinWX - 0.55, 0.24, dinWZ - 0.72, lookToSofa);
+        addLocal(new THREE.Mesh(fGeo.chair, fMat.woodDark), dinWX + 0.55, 0.24, dinWZ + 0.72, lookToSofa);
+        addLocal(new THREE.Mesh(fGeo.plate, fMat.plate), dinWX - 0.4, 0.78, dinWZ - 0.2);
+        addLocal(new THREE.Mesh(fGeo.plate, fMat.plate), dinWX + 0.4, 0.78, dinWZ + 0.2);
+        if (aptState === 'tv_seeds') {
+          addLocal(new THREE.Mesh(fGeo.plate, fMat.plate), kSinkWX + 0.25, 1.02, kSinkWZ);
+          addLocal(new THREE.Mesh(fGeo.plate, fMat.plate), kSinkWX + 0.25, 1.06, kSinkWZ);
+        }
+
+        // 3. GENİŞ BANYO / TUVALET (ten rengi kırılabilir zemin + açılır/kapanır kapaklı klozet + çeşmeli lavabo)
+        const ceramMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+        const tlWX = wxL(bSu0 + 2.2, bSd1 - 2.0), tlWZ = wzL(bSu0 + 2.2, bSd1 - 2.0);
+        addLocal(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.42, 10), ceramMat), tlWX, 0.21, tlWZ, lookToTV);
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 0.20), ceramMat), tlWX, 0.62, tlWZ - Math.cos(lookToTV) * 0.20, lookToTV);
+        const lidPivot = new THREE.Group();
+        const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.44), ceramMat);
+        lidMesh.position.set(0, 0.02, 0.20);
+        lidPivot.add(lidMesh);
+        addLocal(lidPivot, tlWX, 0.43, tlWZ - Math.cos(lookToTV) * 0.18, lookToTV);
+        mgr.toilets.push({ x: tlWX, y: baseY, z: tlWZ, lidPivot, open: false });
+
+        const bSinkWX = wxL(bSu1 - 2.2, bSd1 - 2.0), bSinkWZ = wzL(bSu1 - 2.2, bSd1 - 2.0);
+        addLocal(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.80, 8), ceramMat), bSinkWX, 0.40, bSinkWZ, lookToTV);
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.48), ceramMat), bSinkWX, 0.86, bSinkWZ, lookToTV);
+        addLocal(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.20, 6), new THREE.MeshLambertMaterial({ color: 0x94a3b8 })), bSinkWX, 1.02, bSinkWZ, lookToTV);
+        const bStream = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.22, 6), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 }));
+        bStream.visible = false;
+        addLocal(bStream, bSinkWX, 0.90, bSinkWZ, lookToTV);
+        mgr.faucets.push({ x: bSinkWX, y: baseY, z: bSinkWZ, streamMesh: bStream, on: false });
+
+        // 4. EBEVEYN YATAK ODASI
+        const bedWX = wxL(bSu1 + 8.5, Math.round((bedStartSd + dSpan) * 0.5)), bedWZ = wzL(bSu1 + 8.5, Math.round((bedStartSd + dSpan) * 0.5));
         const bed = createLuxuryBedMesh((ap.num % 2 === 0) ? 0x1e3a8a : 0x7c2d12, 0x18181b);
-        addLocal(bed, bedX, 0.01, bedZ, sofaFaceYaw);
-        addLocal(new THREE.Mesh(fGeo.nightstand, fMat.woodDark), bedX + 1.45, 0.26, bedZ, sofaFaceYaw);
-        addLocal(new THREE.Mesh(fGeo.wardrobe, fMat.whiteCab), wx(uCor - ap.sideSgn * 2.8, dBackQ), 1.12, wz(uCor - ap.sideSgn * 2.8, dBackQ), uYaw);
-        addLocal(createArtPaintingMesh(ap.num % 5, 1.8, 1.15), bedX, 1.55, bedZ - Math.cos(sofaFaceYaw) * 1.4, sofaFaceYaw);
+        addLocal(bed, bedWX, 0.01, bedWZ, lookToSofa);
+        addLocal(new THREE.Mesh(fGeo.nightstand, fMat.woodDark), bedWX + 1.45, 0.26, bedWZ, lookToSofa);
+        addLocal(new THREE.Mesh(fGeo.wardrobe, fMat.whiteCab), wxL(bSu1 + 3.0, Math.round((bedStartSd + dSpan) * 0.5)), 1.12, wzL(bSu1 + 3.0, Math.round((bedStartSd + dSpan) * 0.5)), uYaw);
+        addLocal(createArtPaintingMesh(ap.num % 5, 1.8, 1.15), bedWX, 1.55, bedWZ - Math.cos(lookToSofa) * 1.35, lookToSofa);
 
         vw.scene.add(aptGrp);
         vw.decor.push(aptGrp);
 
-        const swX = wx(wallU - ap.sideSgn * 2, doorD + 3), swZ = wz(wallU - ap.sideSgn * 2, doorD + 3);
+        const swX = wxL(1.5, entSd + 3), swZ = wzL(1.5, entSd + 3);
         const swBox = new THREE.Mesh(fGeo.swBox, fMat.sw);
         swBox.position.set(swX, baseY + 1.25, swZ);
         vw.scene.add(swBox); vw.decor.push(swBox);
-        mgr.lightSwitches.push({ x: swX, y: baseY, z: swZ, on: true, lights: [roomLight], shades: [lampShade] });
+        mgr.lightSwitches.push({ x: swX, y: baseY, z: swZ, on: aptState !== 'vacation', lights: [roomLight], shades: [lampShade] });
 
-        if (spawnResidents) {
-          const hasChild = (k + ap.num) % 2 === 0;
-          const residents = [
-            { role: 'tv', x: sofaWX, y: baseY + 0.22, z: sofaWZ, yaw: sofaFaceYaw, female: false, shirt: 0x2563eb },
-            { role: 'cook', x: cntX + Math.sin(sofaFaceYaw) * 0.9, y: baseY + 0.04, z: cntZ + Math.cos(sofaFaceYaw) * 0.9, yaw: sofaFaceYaw + Math.PI, female: true, shirt: 0xdb2777 }
-          ];
-          if (hasChild) {
-            residents.push({ role: 'eat', x: dinX + 0.5, y: baseY + 0.22, z: dinZ + 0.72, yaw: 0, child: true, shirt: 0xf59e0b });
+        if (spawnResidents && aptState !== 'vacation') {
+          const residents = [];
+          if (aptState === 'tv_seeds') {
+            residents.push({ role: 'seeds', x: sofa1WX, y: baseY + 0.22, z: sofa1WZ, yaw: lookToTV, female: false, shirt: 0x2563eb, seedPhase: 0 });
+            residents.push({ role: 'seeds', x: sofa2WX, y: baseY + 0.22, z: sofa2WZ, yaw: lookToTV, female: true, shirt: 0xdb2777, seedPhase: 1.7 });
+          } else if (aptState === 'washing') {
+            residents.push({ role: 'tv', x: sofa1WX, y: baseY + 0.22, z: sofa1WZ, yaw: lookToTV, female: false, shirt: 0x0ea5e9 });
+            residents.push({ role: 'wash', x: kSinkWX + Math.sin(lookToTV) * 0.65, y: baseY + 0.04, z: kSinkWZ + Math.cos(lookToTV) * 0.65, yaw: lookToTV + Math.PI, female: true, shirt: 0x10b981 });
+          } else {
+            residents.push({ role: 'tv', x: sofa1WX, y: baseY + 0.22, z: sofa1WZ, yaw: lookToTV, female: (ap.num % 2 === 1), shirt: 0x6366f1 });
           }
           const aptRec = { cx: rx, y: baseY, cz: rz, spawned: false, actors: [], residents };
           mgr.occupiedApts.push(aptRec);
@@ -1830,7 +2004,7 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
             reaction,
             invited: false,
             servedCookie: false,
-            couchPos: { x: sofaWX, y: baseY, z: sofaWZ },
+            couchPos: { x: sofa1WX, y: baseY, z: sofa1WZ },
             aptRec
           });
         }
@@ -1838,9 +2012,9 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
     }
   }
 
-  put(uMid, uMid, 8, 8, fy + 6, fy + 6, PALETTE.LAMP);
-  put(uMid, uMid, 24, 24, fy + 6, fy + 6, PALETTE.LAMP);
-  put(uMid, uMid, 42, 42, fy + 6, fy + 6, PALETTE.LAMP);
+  for (const ld of [8, 24, 42, D - 10]) {
+    put(uMid, uMid, ld, ld, fy + 6, fy + 6, PALETTE.LAMP);
+  }
 }
 
 function buildSiteEntryAndElevator(bCtx, opts = {}) {
@@ -1957,11 +2131,11 @@ export function buildApartmentTestMap(lm) {
   vw.buyableProperties = vw.buyableProperties || [];
 
   const toV = (u) => Math.round(1.5 * u);
-  // Küçük platform alanı (düz yeşil çevre + beton avlu)
-  w.fillBox(-36, 0, -34, 36, 0, 34, PALETTE.GRASS);
-  w.fillBox(-26, 0, -26, 26, 0, 26, PALETTE.CONCRETE);
+  // Genişletilmiş platform alanı (düz yeşil çevre + beton avlu + büyütülmüş 56x50U örnek kat)
+  w.fillBox(-50, 0, -40, 50, 0, 40, PALETTE.GRASS);
+  w.fillBox(-38, 0, -34, 38, 0, 34, PALETTE.CONCRETE);
 
-  const bCfg = { x0: -20, z0: -18, x1: 20, z1: 20, side: 'z2', name: 'ÖRNEK KAT', baseAptNo: 100, toneIdx: 0 };
+  const bCfg = { x0: -28, z0: -24, x1: 28, z1: 26, side: 'z2', name: 'ÖRNEK KAT', baseAptNo: 100, toneIdx: 0 };
   const bCtx = makeSiteBlockContext(vw, kit, mgr, toV, bCfg);
   const assets = createSiteFurnitureAssets();
 
@@ -1974,7 +2148,7 @@ export function buildApartmentTestMap(lm) {
     forceInterior: true,
     previewMix: true,
     unlockAllDoors: true,
-    spawnResidents: false
+    spawnResidents: true
   });
 
   // Tek kat üst tavanı & köşe asansörü makine çıkıntısı
