@@ -121,21 +121,49 @@ class ScaledBuilder {
     const T = WALL_T;
 
     if (minY !== 1) {
-      w.fillBox(X0, Y0, Z0, X1, Y0 + T - 1, Z1, floorMat || wallMat); // üst yüzey tahta / döşeme
+      w.fillBox(X0, Y0, Z0, X1, Y0 + T - 1, Z1, floorMat || wallMat); // üst ince yüzey tahta / döşeme
       if ((X1 - X0) >= 6 && (Z1 - Z0) >= 6 && (Y1 - Y0) <= 32) {
-        w.fillBox(X0, Y0 - 2, Z0, X1, Y0 - 1, Z1, PALETTE.WHITE);     // sandviç beyaz beton çekirdek
-        if (Y0 >= 6) w.fillBox(X0, Y0 - 4, Z0, X1, Y0 - 3, Z1, PALETTE.WOOD); // alt tavan ince tahta kaplaması
+        // Katmanlı döşeme sandviçi: yapışkan harç + taşıyıcı iskelet kirişleri + alt ince tahta
+        w.fillBox(X0, Y0 - 2, Z0, X1, Y0 - 1, Z1, PALETTE.ADHESIVE);
+        for (let sx = X0 + 2; sx <= X1 - 2; sx += 10) w.fillBox(sx, Y0 - 2, Z0, sx, Y0 - 1, Z1, PALETTE.SKELETON);
+        if (Y0 >= 6) w.fillBox(X0, Y0 - 4, Z0, X1, Y0 - 3, Z1, PALETTE.WOOD);
       }
     }
     w.fillBox(X0, Y1 - T + 1, Z0, X1, Y1, Z1, wallMat);              // tavan / çatı
     if ((X1 - X0) >= 6 && (Z1 - Z0) >= 6 && (Y1 - Y0) <= 32) {
-      w.fillBox(X0, Y1 - 2, Z0, X1, Y1 - 1, Z1, PALETTE.WHITE);      // çatı beyaz beton çekirdek katmanı
+      w.fillBox(X0, Y1 - 2, Z0, X1, Y1 - 1, Z1, PALETTE.ADHESIVE);   // çatı yapışkan harç & iskelet kirişleri
+      for (let sx = X0 + 2; sx <= X1 - 2; sx += 10) w.fillBox(sx, Y1 - 2, Z0, sx, Y1 - 1, Z1, PALETTE.SKELETON);
     }
     const yA = Y0 + T, yB = Y1 - T;
-    w.fillBox(X0, yA, Z0, X1, yB, Z0 + T - 1, wallMat);              // duvarlar
-    w.fillBox(X0, yA, Z1 - T + 1, X1, yB, Z1, wallMat);
-    w.fillBox(X0, yA, Z0, X0 + T - 1, yB, Z1, wallMat);
-    w.fillBox(X1 - T + 1, yA, Z0, X1, yB, Z1, wallMat);
+    if (T >= 3 && (X1 - X0) >= 6 && (Z1 - Z0) >= 6 && wallMat !== PALETTE.IRON && wallMat !== PALETTE.VAULT_IRON && wallMat !== PALETTE.GLASS) {
+      // Katmanlı duvar sandviçi: dış cephe + orta iskelet/harç çekirdek + iç kaplama
+      const innerMat = wallMat === PALETTE.WOOD ? PALETTE.WOOD : wallMat;
+      // Kuzey duvarı (Z0..Z0+2)
+      w.fillBox(X0, yA, Z0, X1, yB, Z0, wallMat);
+      w.fillBox(X0, yA, Z0 + 1, X1, yB, Z0 + 1, PALETTE.ADHESIVE);
+      for (let sx = X0 + 2; sx <= X1 - 2; sx += 8) w.fillBox(sx, yA, Z0 + 1, sx, yB, Z0 + 1, PALETTE.SKELETON);
+      w.fillBox(X0, yA, Z0 + 2, X1, yB, Z0 + 2, innerMat);
+      // Güney duvarı (Z1-2..Z1)
+      w.fillBox(X0, yA, Z1 - 2, X1, yB, Z1 - 2, innerMat);
+      w.fillBox(X0, yA, Z1 - 1, X1, yB, Z1 - 1, PALETTE.ADHESIVE);
+      for (let sx = X0 + 2; sx <= X1 - 2; sx += 8) w.fillBox(sx, yA, Z1 - 1, sx, yB, Z1 - 1, PALETTE.SKELETON);
+      w.fillBox(X0, yA, Z1, X1, yB, Z1, wallMat);
+      // Batı duvarı (X0..X0+2)
+      w.fillBox(X0, yA, Z0, X0, yB, Z1, wallMat);
+      w.fillBox(X0 + 1, yA, Z0 + 1, X0 + 1, yB, Z1 - 1, PALETTE.ADHESIVE);
+      for (let sz = Z0 + 2; sz <= Z1 - 2; sz += 8) w.fillBox(X0 + 1, yA, sz, X0 + 1, yB, sz, PALETTE.SKELETON);
+      w.fillBox(X0 + 2, yA, Z0 + 2, X0 + 2, yB, Z1 - 2, innerMat);
+      // Doğu duvarı (X1-2..X1)
+      w.fillBox(X1 - 2, yA, Z0 + 2, X1 - 2, yB, Z1 - 2, innerMat);
+      w.fillBox(X1 - 1, yA, Z0 + 1, X1 - 1, yB, Z1 - 1, PALETTE.ADHESIVE);
+      for (let sz = Z0 + 2; sz <= Z1 - 2; sz += 8) w.fillBox(X1 - 1, yA, sz, X1 - 1, yB, sz, PALETTE.SKELETON);
+      w.fillBox(X1, yA, Z0, X1, yB, Z1, wallMat);
+    } else {
+      w.fillBox(X0, yA, Z0, X1, yB, Z0 + T - 1, wallMat);            // duvarlar
+      w.fillBox(X0, yA, Z1 - T + 1, X1, yB, Z1, wallMat);
+      w.fillBox(X0, yA, Z0, X0 + T - 1, yB, Z1, wallMat);
+      w.fillBox(X1 - T + 1, yA, Z0, X1, yB, Z1, wallMat);
+    }
   }
 
   // Kapı / delik aç (eski birim koordinatlarıyla)
@@ -2646,7 +2674,8 @@ export class LevelManager {
         x: 0.5 * Math.floor((X0 + 12 + X0 + 21) / 2), y: 0.5 * 9, z: 0.5 * (Z1 - 5),
         seatX: 0.5 * Math.floor((X0 + 12 + X0 + 21) / 2), seatY: 0.5 * 9, seatZ: 0.5 * (Z1 - 7.4),
         yaw: 0, floor: 1
-      }
+      },
+      coffeeStations: []
     };
     vw.officeBuildings = vw.officeBuildings || [];
     vw.officeBuildings.push(skyRec);
@@ -2770,6 +2799,10 @@ export class LevelManager {
         kit.prop('coffee', 0.5 * (cmx - 0.8), cTopY, 0.5 * (cmz - 0.8));
         kit.prop('mug', 0.5 * (cmx - 0.9), cTopY, 0.5 * (cmz + 0.9));
         kit.prop('donut', 0.5 * cmx, cTopY, 0.5 * (cmz + 0.3));
+        skyRec.coffeeStations.push({
+          x: 0.5 * (cmx - 0.8), y: 0.5 * r, z: 0.5 * cmz,
+          topY: cTopY
+        });
         kit.prop('chair', 0.5 * (cmx - 4.2), 0.5 * r, 0.5 * cmz, { yaw: Math.PI / 2, color: 0x7c2d12 });
         if (k <= 15) {
           vw.workers.push({
@@ -2872,15 +2905,19 @@ export class LevelManager {
     kit.prop('laptop', 0.5 * (bdX0 + 0.8), topY + 1.0, 0.5 * (zMid + 1.8), { yaw: -Math.PI / 2 });
     kit.prop('chair', 0.5 * (X1 - 7.8), topY, 0.5 * zMid, { yaw: -Math.PI / 2, color: 0x7c2d12 });
 
-    // Sabit (gezmeyen, masasında oturan) Şişman Patron
+    // Sabit (gezmeyen, masasında oturan) Smokinli Şişman Patron (kolunda altın saatle)
     vw.bosses = vw.bosses || [];
     vw.bosses.push({
       stationary: true,
       stayAtDesk: true,
       sit: true,
       fat: true,
+      tuxedo: true,
+      watch: true,
+      shirt: 0x0b0f19,
+      pants: 0x0b0f19,
       x: 0.5 * (X1 - 7.85),
-      y: topY,
+      y: topY + 0.52,
       z: 0.5 * zMid,
       yaw: -Math.PI / 2,
       name: 'SKYLINE PATRONU',
@@ -3388,7 +3425,8 @@ export class LevelManager {
           yaw: Math.atan2(officeDoorPos.outX, officeDoorPos.outZ),
           female: (Math.abs(x1 + z1) % 2 === 0)
         },
-        playerDesk: null
+        playerDesk: null,
+        coffeeStations: []
       };
       this.world.officeBuildings.push(officeRec);
       this.world.workers.push({
@@ -3424,6 +3462,16 @@ export class LevelManager {
           const isPlayerDeskSlot = officeRec && !officeRec.playerDesk && fi === 0;
           if (isPlayerDeskSlot) {
             officeRec.playerDesk = { x: wx, y: wy, z: (z + 0.5) * 0.75, seatX: wx, seatY: wy, seatZ: wz, yaw: Math.PI, floor: 0 };
+            // Ofis içi kahve & donut mola köşesi (oyuncunun masasına yakın)
+            if (officeRec.coffeeStations.length === 0) {
+              const bx = Math.min(xb - 1, x + 4), bz = z;
+              F(b, bx, bz, bx + 1, bz + 1, 3, PALETTE.CREAM);
+              const cx = (bx + 0.5) * 0.75, cz = (bz + 0.5) * 0.75;
+              this.world.propSpawns.push({ kind: 'coffee_machine', x: cx + 0.35, y: deskTopY + 0.28, z: cz, yaw: Math.PI });
+              this.world.propSpawns.push({ kind: 'coffee', x: cx - 0.15, y: deskTopY + 0.18, z: cz });
+              this.world.propSpawns.push({ kind: 'donut', x: cx - 0.35, y: deskTopY + 0.14, z: cz + 0.25 });
+              officeRec.coffeeStations.push({ x: cx, y: wy, z: cz, topY: deskTopY });
+            }
             continue;
           }
           // Merdivenlerden dar çıkış kapısına iniş rotası
@@ -5172,9 +5220,10 @@ export class LevelManager {
     const doorX = Math.round((x1 + x2) / 2);
     const spanW = x2 - x1;
     const spanD = z2 - z1;
-    w.clearBox(doorX - 3, y1, z2, doorX + 3, y1 + 5, z2);
-    w.fillBox(doorX - 4, y1, z2, doorX - 4, y1 + 5, z2, PALETTE.IRON);
-    w.fillBox(doorX + 4, y1, z2, doorX + 4, y1 + 5, z2, PALETTE.IRON);
+    // Giriş kapısı tamamen açık ve önü engelsiz (sütunlar kapıdan iyice uzakta)
+    w.clearBox(doorX - 4, y1, z2 - 2, doorX + 4, y1 + 6, z2 + 2);
+    w.fillBox(x1 + 2, y1, z2, x1 + 3, y1 + 5, z2, PALETTE.IRON);
+    w.fillBox(x2 - 3, y1, z2, x2 - 2, y1 + 5, z2, PALETTE.IRON);
     // Ön cephe şeffaf güvenlik camları (kapının iki yanında)
     if (doorX - 5 > x1 + 1) w.fillBox(x1 + 2, y1 + 1, z2, doorX - 4, y1 + 4, z2, PALETTE.GLASS);
     if (x2 - 2 > doorX + 4) w.fillBox(doorX + 4, y1 + 1, z2, x2 - 2, y1 + 4, z2, PALETTE.GLASS);
@@ -5186,8 +5235,9 @@ export class LevelManager {
     bKit.sign(bankName, { bg: corpHex, fg: 0xffffff, w: Math.min(7.4, spanW * 0.45), h: 1.15 }, doorX * 0.75, 4.35, z2 * 0.75 + 0.35, 0);
 
     // Dış kaldırım güvenlik babaları (çelik mantar dubalar)
+    // Çelik güvenlik babaları kapı önünden iyice uzağa çekildi
     for (let bx = x1 + 2; bx <= x2 - 2; bx += 4) {
-      if (Math.abs(bx - doorX) <= 2) continue;
+      if (Math.abs(bx - doorX) <= 5) continue;
       w.fillBox(bx, y1, z2 + 2, bx, y1 + 1, z2 + 2, PALETTE.IRON);
     }
 
@@ -5228,9 +5278,9 @@ export class LevelManager {
     // 1. BÖLÜM: GİRİŞ GÜVENLİK HOLÜ (X-Ray Dedektör Kapısı + Sıramatik Kiosku)
     const gateZ = Math.max(z1 + 10, z2 - 4);
     if (spanD >= 18) {
-      // Yüksek metal dedektör kemeri (kapıdan 3-4 birim içeride, 3.25m yükseklikle geçişi asla tıkamaz)
-      w.fillBox(doorX - 2, y1, gateZ, doorX - 2, y1 + 4, gateZ, PALETTE.BLACK);
-      w.fillBox(doorX + 2, y1, gateZ, doorX + 2, y1 + 4, gateZ, PALETTE.BLACK);
+      // Geniş metal dedektör kemeri (kapı önünü asla daraltmaz)
+      w.fillBox(doorX - 3, y1, gateZ, doorX - 3, y1 + 4, gateZ, PALETTE.BLACK);
+      w.fillBox(doorX + 3, y1, gateZ, doorX + 3, y1 + 4, gateZ, PALETTE.BLACK);
       w.fillBox(doorX - 2, y1 + 5, gateZ, doorX + 2, y1 + 5, gateZ, PALETTE.SLATE);
       w.fillBox(doorX, y1 + 5, gateZ, doorX, y1 + 5, gateZ, PALETTE.LAMP_GREEN);
     }

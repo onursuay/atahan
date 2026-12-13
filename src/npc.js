@@ -587,18 +587,32 @@ export class NPCManager {
       rArm.add(watchBand, watchDial);
       bodyExtras.push(watchBand, watchDial);
     }
-    if (rich || o.fat) {
-      // Şişman patron göbeği & lüks takım elbise detayları
-      torso.scale.set(1.26, 1.0, 1.42);
-      const belly = new THREE.Mesh(boxGeo(0.48, 0.44, 0.16), mat(shirt));
-      belly.position.set(0, 0.88, 0.12);
-      const shirtFront = new THREE.Mesh(boxGeo(0.16, 0.42, 0.02), mat(0xffffff)); shirtFront.position.set(0, 0.96, 0.205);
-      const tie = new THREE.Mesh(boxGeo(0.055, 0.30, 0.02), mat(0xb91c1c)); tie.position.set(0, 0.94, 0.218);
+    if (rich || o.fat || o.tuxedo) {
+      // Şişman patron göbeği & smokin takım elbise detayları
+      if (rich || o.fat) torso.scale.set(1.26, 1.0, 1.42);
+      const bellyZ = (rich || o.fat) ? 0.12 : 0.06;
+      const frontZ = (rich || o.fat) ? 0.205 : 0.14;
+      const belly = new THREE.Mesh(boxGeo(0.48, 0.44, 0.16), mat(o.tuxedo ? 0x090d16 : shirt));
+      belly.position.set(0, 0.88, bellyZ);
+      const shirtFront = new THREE.Mesh(boxGeo(0.16, 0.42, 0.02), mat(0xffffff)); shirtFront.position.set(0, 0.96, frontZ);
+      const tie = o.tuxedo
+        ? new THREE.Mesh(boxGeo(0.12, 0.055, 0.025), mat(0x09090b))
+        : new THREE.Mesh(boxGeo(0.055, 0.30, 0.02), mat(0xb91c1c));
+      tie.position.set(0, o.tuxedo ? 1.13 : 0.94, frontZ + 0.013);
       const shades = new THREE.Mesh(boxGeo(0.3, 0.07, 0.02), mat(0x050505)); shades.position.set(0, 1.4, 0.175);
-      const watch = new THREE.Mesh(boxGeo(0.16, 0.05, 0.16), mat(0xfacc15)); watch.position.set(0, -0.42, 0); rArm.add(watch);
+      // Kolunda altın & kadranlı lüks kol saati
+      const watch = new THREE.Mesh(boxGeo(0.175, 0.055, 0.175), mat(0xfacc15)); watch.position.set(0, -0.41, 0);
+      const watchDial = new THREE.Mesh(boxGeo(0.085, 0.048, 0.03), mat(0x0f172a)); watchDial.position.set(0, -0.41, 0.09);
+      rArm.add(watch, watchDial);
       g.add(belly, shirtFront, tie, shades);
+      if (o.tuxedo) {
+        const pocketSq = new THREE.Mesh(boxGeo(0.07, 0.035, 0.02), mat(0xfacc15));
+        pocketSq.position.set(0.13, 1.07, frontZ + 0.008);
+        g.add(pocketSq);
+        bodyExtras.push(pocketSq);
+      }
       headExtras.push(shades);
-      bodyExtras.push(belly, shirtFront, tie);
+      bodyExtras.push(belly, shirtFront, tie, watch, watchDial);
     }
     if (style === 'doctor') {
       const steth = new THREE.Mesh(boxGeo(0.24, 0.28, 0.03), mat(0x1e293b)); steth.position.set(0, 0.95, 0.125); g.add(steth);
@@ -1830,8 +1844,8 @@ export class NPCManager {
         if (n.evacPhase || n.thrownVel || n.grabbed) {
           this._step(n, dt);
         } else {
-          // Sıradan başıboş gezen yaya oyuncudan çok uzaklaştıysa (>165m), oyuncu yakınına geri kazandır
-          if (!n.resident && !n.worker && !n.stroller && !n.chatGroup && !n.playgroundKid && !n.bankVisitor && !n.frozenShowcase && !n.customControlled && distSq > 165 * 165 && Math.random() < 0.05) {
+          // Sıradan başıboş gezen yaya oyuncudan çok uzaklaştıysa (>165m), oyuncu yakınına geri kazandır (patron, güvenlik, sekreter ve görev NPC'leri asla silinmez)
+          if (!n.boss && !n.stationary && !n.guard && !n.secretary && !n.resident && !n.worker && !n.stroller && !n.chatGroup && !n.playgroundKid && !n.bankVisitor && !n.frozenShowcase && !n.customControlled && distSq > 165 * 165 && Math.random() < 0.05) {
             this.scene.remove(n.group);
             this.npcs.splice(i, 1);
             this.respawnQueue.push(0.3);

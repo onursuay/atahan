@@ -124,7 +124,7 @@ function hudTexture(kind) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 export function buildVilla(world) {
-  const { WHITE, WOOD, RICH_WOOD, BLACK, GLASS, CONCRETE, GRASS, IRON, GOLD, BRICK, LAMP, LAMP_BLUE, LAMP_PINK, LAMP_GREEN, LAMP_PURPLE, LAMP_ORANGE, BLUE } = PALETTE;
+  const { WHITE, WOOD, RICH_WOOD, BLACK, GLASS, CONCRETE, GRASS, IRON, GOLD, BRICK, LAMP, LAMP_BLUE, LAMP_PINK, LAMP_GREEN, LAMP_PURPLE, LAMP_ORANGE, BLUE, SKELETON, ADHESIVE } = PALETTE;
   const OXV = 754, OZV = -278, YB = 25;           // yerel (0,0,0): x=377 m, z=-139 m, taban satırı y=12.5 m (plato yüzeyi)
   // Villa ilk tasarımın yatayda 1.25 katıdır: tasarım koordinatları (u, w) hücre sınırlarından büyütülür, satırlar (yükseklik) aynıdır.
   // Bir tasarım hücresi 1 ya da 2 voxel olur; komşu parçalar aynı sınır tablosunu kullandığı için dikiş/boşluk kalmaz.
@@ -171,7 +171,8 @@ export function buildVilla(world) {
   put(4, 0, 0, 100, 0, 76, CONCRETE);                       // villa + havuz terası (plato yüzeyinin 0.5 m üstü)
   put(36, 0, 77, 44, 0, 108, CONCRETE);                     // giriş yürüyüş yolu (ön avlu asfaltına uzanır)
   put(5, -2, 33, 74, -2, 74, WOOD);                          // alt ince tahta tabakası
-  put(5, -1, 33, 74, -1, 74, WHITE);                         // ortada bembeyaz beton çekirdek (Teardown sandviç)
+  put(5, -1, 33, 74, -1, 74, ADHESIVE);                      // yapışkan harç & taşıyıcı çekirdek (Teardown sandviç)
+  for (let su = 6; su <= 73; su += 6) put(su, -1, 33, su, -1, 74, SKELETON); // zemin iskelet kirişleri
   for (let w = 33; w <= 74; w++) {                           // üst ince koyu + açık ahşap şeritler
     put(5, 0, w, 74, 0, w, ((w >> 1) & 1) ? RICH_WOOD : WOOD);
   }
@@ -188,19 +189,23 @@ export function buildVilla(world) {
   put(8, 0, -2, 100, 2, -2, GRASS);                          // kuzey çit (yaşıl)
   put(100, 0, -2, 100, 2, 31, GRASS);
 
-  // ── 2. ZEMİN KAT KABUĞU (ince ahşap + beyaz beton çekirdek + ince ahşap sandviç duvarlar + cam cephe) ──
+  // ── 2. ZEMİN KAT KABUĞU (ince ahşap + yapışkan harç/iskelet/beton çekirdek + ince ahşap sandviç duvarlar + cam cephe) ──
   put(4, 1, 31, 75, 7, 31, WOOD); put(4, 1, 32, 75, 7, 32, WHITE); put(4, 1, 33, 75, 7, 33, RICH_WOOD);
+  for (let su = 52; su <= 74; su += 5) put(su, 1, 32, su, 7, 32, SKELETON);
   for (let r = 1; r <= 7; r++) put(51, r, 31, 75, r, 31, (r & 1) ? RICH_WOOD : WOOD);
   glassW(10, 50, 32, 1, 7);
 
-  put(4, 1, 74, 75, 7, 74, RICH_WOOD); put(4, 1, 75, 75, 7, 75, WHITE); put(4, 1, 76, 75, 7, 76, WOOD);
+  put(4, 1, 74, 75, 7, 74, RICH_WOOD); put(4, 1, 75, 75, 7, 75, ADHESIVE); put(4, 1, 76, 75, 7, 76, WOOD);
+  for (let su = 60; su <= 74; su += 5) put(su, 1, 75, su, 7, 75, SKELETON);
   for (let r = 1; r <= 7; r++) put(59, r, 76, 75, r, 76, (r & 1) ? RICH_WOOD : WOOD);
   glassW(23, 58, 75, 1, 7);
 
-  put(3, 1, 32, 3, 7, 75, WOOD); put(4, 1, 32, 4, 7, 75, WHITE); put(5, 1, 32, 5, 7, 75, RICH_WOOD); // batı sandviç
+  put(3, 1, 32, 3, 7, 75, WOOD); put(4, 1, 32, 4, 7, 75, ADHESIVE); put(5, 1, 32, 5, 7, 75, RICH_WOOD); // batı sandviç + iskelet
+  for (let sw = 34; sw <= 73; sw += 5) put(4, 1, sw, 4, 7, sw, SKELETON);
   glassU(75, 33, 74, 1, 7);                                                                      // doğu: cam, konsol altına bakar
   for (const [u, w] of [[4, 32], [75, 32], [4, 75], [75, 75]]) put(u, 1, w, u, 7, w, BLACK);      // siyah köşe kolonları
-  put(4, 7, 32, 75, 7, 75, WHITE); put(4, 8, 32, 75, 8, 75, WHITE);                              // zemin tavan beyaz beton sandviç çekirdeği
+  put(4, 7, 32, 75, 7, 75, WHITE); put(4, 8, 32, 75, 8, 75, ADHESIVE);
+  for (let su = 6; su <= 73; su += 6) put(su, 7, 32, su, 8, 75, SKELETON);                       // zemin tavan iskelet & harç sandviç çekirdeği
   // Konsol (kantilever): üst kat doğuya 10 m taşar; altında oturma alanı
   put(76, 7, 36, 95, 7, 71, WOOD); put(76, 8, 36, 95, 8, 71, WHITE);
   for (const w of [36, 49, 59, 71]) put(95, 1, w, 95, 7, w, BLACK);
@@ -213,11 +218,14 @@ export function buildVilla(world) {
   put(18, 9, 48, 20, 9, 52, WOOD); put(18, 10, 48, 20, 10, 52, BLACK);
   put(6, 9, 66, 9, 11, 69, GRASS); put(6, 9, 34, 9, 11, 36, GRASS);
 
-  // ── 3. ÜST KAT (siyah/ahşap dış + beyaz beton çekirdek + ince ahşap iç sandviç), çatı, LED şerit ──
-  put(27, 9, 36, 27, 15, 71, BLACK); put(28, 9, 36, 28, 15, 71, WHITE);                           // batı duvarı (dış siyah, iç beyaz beton çekirdek)
+  // ── 3. ÜST KAT (siyah/ahşap dış + iskelet/harç/beyaz beton çekirdek + ince ahşap iç sandviç), çatı, LED şerit ──
+  put(27, 9, 36, 27, 15, 71, BLACK); put(28, 9, 36, 28, 15, 71, ADHESIVE);                       // batı duvarı (dış siyah, iç harç + iskelet çekirdek)
+  for (let sw = 38; sw <= 69; sw += 5) put(28, 9, sw, 28, 15, sw, SKELETON);
   put(28, 9, 35, 95, 15, 35, WOOD); put(28, 9, 36, 95, 15, 36, WHITE);                            // kuzey sandviç
+  for (let su = 40; su <= 86; su += 6) put(su, 9, 36, su, 15, 36, SKELETON);
   put(30, 10, 35, 38, 14, 36, GLASS); put(88, 10, 35, 94, 14, 36, GLASS);
-  put(28, 9, 70, 95, 15, 70, RICH_WOOD); put(28, 9, 71, 95, 15, 71, WHITE); put(28, 9, 72, 95, 15, 72, BLACK);
+  put(28, 9, 70, 95, 15, 70, RICH_WOOD); put(28, 9, 71, 95, 15, 71, ADHESIVE); put(28, 9, 72, 95, 15, 72, BLACK);
+  for (let su = 85; su <= 94; su += 4) put(su, 9, 71, su, 15, 71, SKELETON);
   for (let r = 9; r <= 15; r++) put(85, r, 72, 94, r, 72, (r & 1) ? RICH_WOOD : WOOD);
   glassW(29, 80, 71, 9, 15);
   glassU(95, 37, 70, 9, 15);                                                                     // doğu: panoramik cam
@@ -226,7 +234,8 @@ export function buildVilla(world) {
     put(29, 8, w, 94, 8, w, ((w >> 1) & 1) ? RICH_WOOD : WOOD);
   }
   put(27, 15, 35, 96, 15, 72, RICH_WOOD);                                                        // tavan altı ince ahşap
-  put(27, 16, 35, 96, 16, 72, WHITE);                                                            // çatı beyaz beton çekirdeği
+  put(27, 16, 35, 96, 16, 72, ADHESIVE);                                                         // çatı yapışkan harç & iskelet çekirdeği
+  for (let su = 29; su <= 94; su += 6) put(su, 16, 35, su, 16, 72, SKELETON);
   put(27, 17, 35, 96, 17, 72, WOOD);                                                             // çatı üstü ince ahşap kaplama
   ring(27, 35, 96, 72, 17, 17, BLACK);
   for (let u = 28; u <= 95; u += 2) { put(u, 17, 72, u, 17, 72, LAMP_BLUE); }                    // çatı kenarı LED şerit (güney)

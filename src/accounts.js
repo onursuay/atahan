@@ -2,12 +2,13 @@
 const ACCOUNTS_KEY = 'atahan_accounts_v1';
 const ACTIVE_KEY = 'atahan_active_account_v1';
 
-const BAD_WORDS = [
-  'amk', 'aq', 'orospu', 'orspu', 'oç', 'oc', 'piç', 'pic', 'sik', 'siktir', 'yarrak', 'yarak',
-  'göt', 'got', 'amcık', 'amcik', 'pezevenk', 'kahpe', 'kaltak', 'ibne', 'puşt', 'pust',
-  'şerefsiz', 'serefsiz', 'gerizekalı', 'gerizekali', 'salak', 'aptal', 'mal', 'öküz', 'okuz',
-  'fuck', 'shit', 'bitch', 'asshole', 'dick', 'pussy', 'cunt', 'whore', 'slut', 'bastard',
-  'nigger', 'nigga', 'faggot', 'retard', 'idiot', 'moron', 'porn', 'sex'
+const EXACT_BAD_WORDS = [
+  'amk', 'aq', 'oc', 'pic', 'sik', 'got', 'mal', 'sex', 'ass'
+];
+const SUBSTRING_BAD_WORDS = [
+  'orospu', 'orspu', 'siktir', 'yarrak', 'yarak', 'amcik', 'pezevenk', 'kahpe', 'kaltak', 'ibne', 'pust',
+  'serefsiz', 'gerizekali', 'fuck', 'shit', 'bitch', 'asshole', 'pussy', 'cunt', 'whore', 'slut', 'bastard',
+  'nigger', 'nigga', 'faggot', 'retard', 'porn'
 ];
 
 function normalizeForFilter(raw) {
@@ -20,9 +21,16 @@ function normalizeForFilter(raw) {
 }
 
 export function isOffensiveName(name) {
-  const clean = normalizeForFilter(name);
-  if (!clean) return false;
-  return BAD_WORDS.some(w => clean.includes(normalizeForFilter(w)));
+  const raw = String(name || '');
+  const tokens = raw
+    .toLowerCase()
+    .split(/[^a-zçğıöşü0-9]+/)
+    .map(t => normalizeForFilter(t))
+    .filter(Boolean);
+  if (!tokens.length) return false;
+  if (tokens.some(tok => EXACT_BAD_WORDS.includes(tok))) return true;
+  const clean = normalizeForFilter(raw);
+  return SUBSTRING_BAD_WORDS.some(w => clean.includes(w));
 }
 
 function readStorage(key, fallback) {
@@ -66,7 +74,7 @@ export const AccountManager = {
       return { ok: false, error: 'Kullanıcı adı 2 ile 20 karakter arasında olmalıdır.' };
     }
     if (isOffensiveName(name)) {
-      return { ok: false, error: 'Uygunsuz veya küfürlü kullanıcı adı kullanılamaz!' };
+      return { ok: false, error: 'Üzgünüz, yanlış kelimeyle olamaz.' };
     }
     if (pass.length < 2) {
       return { ok: false, error: 'Lütfen en az 2 karakterli bir şifre girin.' };

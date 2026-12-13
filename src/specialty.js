@@ -116,16 +116,18 @@ function bank(f, theme) {
   const bankLight = new THREE.PointLight(0xffffff, 1.9, 20);
   bankLight.position.set(f.wx(mid, Math.floor((d0 + d1) / 2)), 4.6, f.wz(mid, Math.floor((d0 + d1) / 2)));
   f.world.scene.add(bankLight); f.world.decor.push(bankLight);
-  // Cephe: beyaz sütunlar arası cam; portik + insan boyutlu kapı
-  f.clr(u0 + 1, u1 - 1, d0, d0, 1, H - 1);
+  // Cephe: beyaz sütunlar arası cam; portik + geniş engelsiz banka girişi (iç duvar d0+1 önü tamamen açık)
+  f.clr(u0 + 1, u1 - 1, d0, d0 + 1, 1, H - 1);
   f.b(u0 + 1, u1 - 1, d0, d0, 1, 9, P.GLASS);
   for (let u = u0 + 1; u <= u1 - 1; u += 6) {
-    if (u + 1 >= mid - 3 && u <= mid + 2) continue; // Kapı önünü tıkayan sütunu atla
+    if (u + 1 >= mid - 5 && u <= mid + 4) continue; // Kapı önünden iyice uzak sütun bırak
     f.b(u, u + 1, d0 - 3, d0 - 2, 1, H, P.WHITE);
   }
   f.b(u0, u1, d0 - 4, d0, H, H, P.WHITE); f.b(u0, u1, d0 - 4, d0 - 4, H - 1, H, T.trim); f.b(u0, u1, d0 - 4, d0, H + 1, H + 1, P.GOLD);
   f.b(u0 - 1, u1 + 1, d0 - 6, d0 - 5, 1, 1, P.WHITE); f.b(u0 - 2, u1 + 2, d0 - 8, d0 - 7, 1, 1, P.CONCRETE);
-  f.door(mid - 2, mid + 1, 1, 7, d0);
+  // Banka kapısı sonuna kadar açık ve önü/arkası tamamen boş
+  f.clr(mid - 3, mid + 2, d0 - 4, d0 + 4, 1, 8);
+  f.door(mid - 3, mid + 2, 1, 7, d0);
   f.b(mid - 3, mid + 2, d0 - 1, d0 - 1, 10, 13, T.trim); f.b(u0, u1, d0, d0, 10, 13, T.wall);
   f.sign(T.name, { bg: T.sign[0], fg: T.sign[1], w: 8.5, h: 1.5 }, mid, 11.4);
   for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (a * a + b * b <= 5) f.b(mid + a, mid + a, d0 - 1, d0 - 1, H + 5 + b, H + 5 + b, P.GOLD);
@@ -138,10 +140,10 @@ function bank(f, theme) {
     f.b(au - 1, au + 1, d0 - 4, d0 - 2, 6, 6, T.wall);
     f.kit.sign('ATM 7/24', { bg: T.sign[0], fg: 0xfacc15, w: 1.5, h: 0.42 }, f.wx(au, d0 - 4) + f.out[0] * 0.35, 3.0, f.wz(au, d0 - 4) + f.out[1] * 0.35, f.rot);
   }
-  // Giriş X-Ray Güvenlik Dedektör Kemeri & Sıramatik Kiosku
-  f.b(mid - 3, mid - 3, d0 + 3, d0 + 3, 1, 5, P.BLACK);
-  f.b(mid + 2, mid + 2, d0 + 3, d0 + 3, 1, 5, P.BLACK);
-  f.b(mid - 3, mid + 2, d0 + 3, d0 + 3, 6, 6, P.SLATE);
+  // Geniş güvenlik tarayıcısı (kapıdan uzakta ve geniş açıklıklı)
+  f.b(mid - 4, mid - 4, d0 + 3, d0 + 3, 1, 5, P.BLACK);
+  f.b(mid + 3, mid + 3, d0 + 3, d0 + 3, 1, 5, P.BLACK);
+  f.b(mid - 4, mid + 3, d0 + 3, d0 + 3, 6, 6, P.SLATE);
   f.b(mid, mid, d0 + 3, d0 + 3, 6, 6, P.LAMP_GREEN);
   f.b(u1 - 3, u1 - 2, d0 + 3, d0 + 3, 1, 3, P.SLATE);
   f.b(u1 - 3, u1 - 3, d0 + 3, d0 + 3, 3, 3, P.LAMP_BLUE);
@@ -464,12 +466,14 @@ function tower(f, theme) {
   const bldId = `kule-${theme}-${cx}-${cz}`;
   const doorPos = { x: f.wx(uc, lobbyD0), y: 0.5, z: f.wz(uc, lobbyD0), outX: f.out[0], outZ: f.out[1], chokeX: f.wx(uc, lobbyD1), chokeZ: f.wz(uc, lobbyD1) };
   world.officeBuildings = world.officeBuildings || [];
-  world.officeBuildings.push({
+  const towerRec = {
     id: bldId,
     minX: 0.5 * f.box.X0 - 1.5, maxX: 0.5 * f.box.X1 + 1.5,
     minZ: 0.5 * f.box.Z0 - 1.5, maxZ: 0.5 * f.box.Z1 + 1.5,
-    damage: 0, evacuated: false, doorPos
-  });
+    damage: 0, evacuated: false, doorPos,
+    coffeeStations: []
+  };
+  world.officeBuildings.push(towerRec);
 
   // Giriş katı resepsiyonu + Z-fighting'siz sanatsal tablo
   const rdFront = dc - Math.max(6, rd - 8);
@@ -598,7 +602,10 @@ function tower(f, theme) {
     if (k === 1 || k === F - 1) {
       f.b(uc - 2, uc + 2, dc - 10, dc - 9, r, r + 1, P.WOOD);
       f.prop('coffee_machine', uc, dc - 9.5, r + 2, { yaw: f.yawOut() });
+      f.prop('coffee', uc - 0.9, dc - 9.5, r + 2);
+      f.prop('donut', uc - 1.5, dc - 9.5, r + 2);
       f.prop('mug', uc + 1.2, dc - 9.5, r + 2);
+      towerRec.coffeeStations.push({ x: f.wx(uc, dc - 9.5), y: 0.5 * r, z: f.wz(uc, dc - 9.5), topY: 0.5 * (r + 2) });
       f.worker(uc - 1.5, dc - 7.8, r, f.yawIn(), 'stand', 'office');
     }
 

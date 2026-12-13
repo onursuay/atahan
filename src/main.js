@@ -438,10 +438,12 @@ function init() {
     scene, vw: voxelWorld, character, camera, realEstateManager, dayNight, phoneSystem, props,
     getMoney: () => currentMoney,
     addMoney,
+    isHandsFree: () => handsFree,
     notify: showNotice,
     unlockPointer: () => { try { document.exitPointerLock?.(); } catch(e){} },
     lockPointer: () => { try { renderer?.domElement?.requestPointerLock?.(); } catch(e){} }
   });
+  voxelWorld.officeJobManager = officeJobManager;
   phoneSystem.ctx.officeJobManager = officeJobManager;
   if (typeof document !== 'undefined' && !document.getElementById('fp-armor-hud')) {
     const hud = document.createElement('div');

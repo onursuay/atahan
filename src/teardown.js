@@ -64,6 +64,8 @@ function makeCubeTexture(def, colorOverride = null) {
     const isSand = def.id === 8;
     const isStone = def.id === 30 || def.id === 32;
     const isClay = def.id === 1 || def.id === 31 || def.id === 5;
+    const isSkeleton = !!def.isSkeleton || def.id === 39;
+    const isAdhesive = !!def.isAdhesive || def.id === 40;
     const isPaintedWall = [11, 13, 19, 20, 21, 22, 23, 24, 28, 29, 31, 32, 33, 34].includes(def.id);
 
     for (let y = 0; y < N; y++) {
@@ -121,6 +123,16 @@ function makeCubeTexture(def, colorOverride = null) {
           const gridLine = (x % 32 === 0 || y % 32 === 0);
           const sheen = vnoise(x / 24, y / 24, 5, 5, seed) * 0.012;
           m = (gridLine ? -0.075 : 0) + sheen;
+        } else if (isSkeleton) {
+          // Bina iskelet demiri & çapraz destek kiriş dokusu
+          const stud = (x % 32 < 6) || (y % 32 < 5);
+          const diag = Math.abs((x % 32) - (y % 32)) <= 2;
+          m = (stud || diag) ? -0.14 : (0.04 + vnoise(x / 8, y / 8, 16, 16, seed) * 0.03);
+        } else if (isAdhesive) {
+          // Döşeme & duvar arası yapışkan harç / yapı tutkalı (taraklı mala izli)
+          const comb = Math.sin((y / N) * Math.PI * 16 + vnoise(x / 10, y / 10, 12, 12, seed) * 1.4) * 0.045;
+          const stipple = (hash2(x, y, seed + 17) - 0.5) * 0.03;
+          m = comb + stipple; warm = 0.06;
         } else if (isStone || isClay) {
           const gridLine = (x % 32 === 0 || y % 32 === 0);
           const vein = vnoise(x / 20, y / 7, 6, 18, seed) * 0.035;
@@ -205,7 +217,9 @@ export const PALETTE = {
   FROSTED_GLASS: { id: 35, color: 0xb6d6eb, name: 'Buzlu Gökdelen Camı', canBreakWithHammer: true, isGlass: true, frosted: true },
   VAULT_IRON:    { id: 36, color: 0xb4becb, name: 'Kasa Çeliği', canBreakWithHammer: false, isIron: true, isVaultIron: true },
   TAN_TILE:      { id: 37, color: 0xd9b89c, name: 'Ten Rengi Banyo Betonu', canBreakWithHammer: true, isTanTile: true },
-  RICH_WOOD:     { id: 38, color: 0x734a28, name: 'Lüks Çift Ton Parke', canBreakWithHammer: true, isWood: true, isRichWood: true }
+  RICH_WOOD:     { id: 38, color: 0x734a28, name: 'Lüks Çift Ton Parke', canBreakWithHammer: true, isWood: true, isRichWood: true },
+  SKELETON:      { id: 39, color: 0x6b7280, name: 'İskelet Destek', canBreakWithHammer: true, isSkeleton: true },
+  ADHESIVE:      { id: 40, color: 0xe2d4b7, name: 'Yapışkan Harç', canBreakWithHammer: true, isAdhesive: true }
 };
 PALETTE.STEEL = PALETTE.IRON; // Geriye dönük uyumluluk (Çelik = Demir)
 
@@ -232,7 +246,9 @@ export const MATERIAL_HARDNESS = {
   [35]: 0.3,
   [36]: Infinity,
   [37]: 1.4,
-  [38]: 0.6
+  [38]: 0.6,
+  [39]: 0.9,
+  [40]: 0.7
 };
 
 export class VoxelWorld {
@@ -729,10 +745,10 @@ export class VoxelWorld {
     if (!this.officeBuildings) return;
     for (let i = 0; i < this.officeBuildings.length; i++) {
       const b = this.officeBuildings[i];
-      if (b.evacuated) continue;
       if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) {
         b.damage += amount;
-        if (b.damage >= 4) {
+        this.officeJobManager?.onBuildingDamaged?.(b.id, amount, b.damage);
+        if (!b.evacuated && b.damage >= 4) {
           b.evacuated = true;
           if (this.npcs && this.npcs.evacuateBuilding) {
             this.npcs.evacuateBuilding(b.id, true);
@@ -763,10 +779,10 @@ export class VoxelWorld {
     this.notifySupportLost(v.x, v.y, v.z, 1.4);
     if (v.groundCell === undefined) {
       this.destroyedVoxels++;
-      // Sandviç duvar/döşeme kırıldığında hem ince tahta kıymıkları hem bembeyaz beton kırıntıları görünsün
+      // Sandviç duvar/döşeme kırıldığında hem ince tahta kıymıkları hem bembeyaz beton/harç ve iskelet kırıntıları görünsün
       if (!silent && this.particleSystem?.emit && (this.destroyedVoxels % 3 === 0)) {
         const pt = new THREE.Vector3(v.x, v.y, v.z);
-        this.particleSystem.emit(pt, 2, 0xf8fafc, 3.2);
+        this.particleSystem.emit(pt, 2, v.type === 39 ? 0x64748b : (v.type === 40 ? 0xe5d3b3 : 0xf8fafc), 3.2);
         this.particleSystem.emit(pt, 2, 0x9c6638, 2.8);
       }
       this.collapse.queue(v); // bağlantısı kopan parçalar düşer

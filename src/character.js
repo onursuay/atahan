@@ -34,7 +34,7 @@ export const WORLD_BOUNDS = {
   maxX: 560,
   minZ: -680,
   maxZ: 500,
-  maxY: 68
+  maxY: 130
 };
 const WATER_ENTER_DEPTH = 1.25;  // sığ sularda ayak yere basarken yürünür, göğüs hizasını geçip taban desteği kesilince yüzülür
 const FLOAT_DEPTH = 1.2;     // yüzerken ayak tabanının yüzeyin altında kalacağı derinlik (su göğüs hizasında)
