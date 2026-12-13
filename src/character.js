@@ -23,6 +23,7 @@ const HALF_W = 0.4;          // karakter yarı genişliği (x, z)
 const BODY_H = 2.32;         // ayakta çarpışma kutusu yüksekliği
 const BODY_H_CROUCH = 1.32;  // eğilirken çarpışma kutusu yüksekliği (dar/alçak alanlardan rahat geçer)
 const CROUCH_SPEED_MUL = 0.62;
+const SPRINT_SPEED_MUL = 1.62;
 const EPS = 1e-4;
 const GRAVITY = 25;
 const MAX_FALL = 40;
@@ -80,6 +81,7 @@ export class Character {
     this.stepTimer = 0;
     this.crouching = false;
     this.crouchBlend = 0;
+    this.isSprinting = false;
 
     // Uzuv Grupları
     this.head = null;
@@ -605,7 +607,8 @@ export class Character {
         }
       }
 
-      const speedMul = (this.inWater ? WATER_SPEED_MUL : 1) * carryMul * (this.crouching ? CROUCH_SPEED_MUL : 1);
+      const speedMul = (this.inWater ? WATER_SPEED_MUL : 1) * carryMul * (this.crouching ? CROUCH_SPEED_MUL : 1) * (inputState.sprint && !this.crouching && !this.inWater ? SPRINT_SPEED_MUL : 1);
+      this.isSprinting = !!(inputState.sprint && !this.crouching && !this.inWater);
       this.vel.x = worldX * this.moveSpeed * speedMul;
       this.vel.z = worldZ * this.moveSpeed * speedMul;
 
@@ -618,7 +621,7 @@ export class Character {
       }
       this.mesh.rotation.y = lerpAngle(this.mesh.rotation.y, targetAngle, 14 * dt);
 
-      this.walkCycle += dt * 14;
+      this.walkCycle += dt * (this.isSprinting ? 21 : 14);
       const swing = Math.sin(this.walkCycle) * 0.75;
 
       this.leftLeg.rotation.x  = swing;
@@ -636,11 +639,12 @@ export class Character {
       this.rightArm.rotation.x = THREE.MathUtils.lerp(this.rightArm.rotation.x, (this.twoHandedHeld ? -0.95 : -0.45) + swing * 0.2, 10 * dt);
 
       this.stepTimer += dt;
-      if (this.stepTimer > 0.3 && !this.inWater && this.isGrounded) {
+      if (this.stepTimer > (this.isSprinting ? 0.20 : 0.30) && !this.inWater && this.isGrounded) {
         this.stepTimer = 0;
         this.particleSystem.createDust(this._feetPosition());
       }
     } else {
+      this.isSprinting = false;
       const damp = Math.pow(0.8, dt * 60);
       this.vel.x *= damp;
       this.vel.z *= damp;

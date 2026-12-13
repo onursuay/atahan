@@ -134,6 +134,8 @@ export class HandWeapons {
     this.elemental = new ElementalSystem(this); // Elemental Robot silahı (kimlik 20)
     this.gunCooldown = 0;
     this.scoped = false;
+    this.ads = false;
+    this._adsBlend = 0;
     this.reloadSpeedMult = 1.0;
     this.magCapMult = 1.0;
     this.pistolOptic = false;
@@ -953,14 +955,16 @@ export class HandWeapons {
     const md = Math.exp(-6 * dt); this.mx *= md; this.my *= md; // fare hareketi zamanla söner
 
     // Yürüyüş sallanması (silahın hafifçe oynaması)
+    this._adsBlend += ((this.ads ? 1 : 0) - this._adsBlend) * Math.min(1, dt * 14);
+    const adsScale = 1 - this._adsBlend * 0.72;
     this.bob += ((ctx.moving ? 1 : 0) - this.bob) * (1 - Math.exp(-8 * dt));
     const t = ctx.walkCycle;
-    const swayX = Math.sin(t) * 0.012 * this.bob;
-    const swayY = Math.abs(Math.sin(t)) * 0.012 * this.bob;
+    const swayX = Math.sin(t) * 0.012 * this.bob * adsScale;
+    const swayY = Math.abs(Math.sin(t)) * 0.012 * this.bob * adsScale;
     const drop = (1 - this.switchT) * 0.45; // silah değiştirirken aşağıdan çıkar
 
     // Roket
-    this.rocketModel.position.set(0.3 + swayX, -0.26 - swayY - drop, -0.62 + this.kick * 0.1);
+    this.rocketModel.position.set(lerp(0.3, 0.08, this._adsBlend) + swayX, lerp(-0.26, -0.17, this._adsBlend) - swayY - drop, -0.62 + this.kick * 0.1);
     this.rocketModel.rotation.x = this.kick * 0.1;
 
     this.bombModel.position.set(0.3 + swayX, -0.28 - swayY - drop, -0.55 + this.kick * 0.12);
@@ -968,7 +972,10 @@ export class HandWeapons {
     if (this.gunModels[this.current]) {
       const g = this.gunModels[this.current];
       const isPistol = this.current === 5 || this.current === 22;
-      g.position.set((isPistol ? 0.20 : 0.26) + swayX, (isPistol ? -0.11 : -0.23) - swayY - drop, (isPistol ? -0.58 : -0.52) + this.kick * 0.1);
+      const baseX = isPistol ? 0.20 : 0.26;
+      const baseY = isPistol ? -0.11 : -0.23;
+      const adsY = isPistol ? -0.065 : -0.145;
+      g.position.set(lerp(baseX, 0.0, this._adsBlend) + swayX, lerp(baseY, adsY, this._adsBlend) - swayY - drop, (isPistol ? -0.58 : -0.52) + this.kick * 0.1);
       g.rotation.set(this.kick * 0.08, 0, 0);
       if (this.current === 22 && this.revolverHammer) {
         if (this.revolverHammerT > 0) this.revolverHammerT = Math.max(0, this.revolverHammerT - dt * 6);
@@ -1147,8 +1154,8 @@ export class HandWeapons {
   _fireMinigunBullet(ctx, o = GUNS.minigun, muzzleOff = { x: 0.26, y: -0.27, z: -1.0 }) {
     const cam = this.camera;
     const fwd = new THREE.Vector3(); cam.getWorldDirection(fwd);
-    // Hafif saçılma
-    let spread = this.scoped && o.spread > 0 ? o.spread * 0.3 : o.spread;
+    // Hafif saçılma (nişan alma / dürbün modunda isabet yükselir)
+    let spread = (this.scoped || this.ads) && o.spread > 0 ? o.spread * (this.scoped ? 0.3 : 0.42) : o.spread;
     if (o.kind === 'pistol' && this.pistolOptic) spread *= 0.25;
     const dir = fwd.clone();
     const right = new THREE.Vector3().crossVectors(fwd, cam.up).normalize();
@@ -2004,6 +2011,10 @@ export class HandWeapons {
     if (on && this.current !== 8) return false;
     this.scoped = on;
     return true;
+  }
+
+  setAds(on) {
+    this.ads = !!on;
   }
 
   _spawnTracer(from, to) {

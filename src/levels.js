@@ -226,7 +226,7 @@ export class LevelManager {
         desc: 'Evimiz, sokaklar, AVM, okullar, polis merkezi, bankalar, dev asma köprü, havalimanı ve tepede zengin villa.',
         targetPercent: 70,
         spawn: { x: -110.25, y: 7.05, z: 19.75, yaw: 0, pitch: 0.0 },
-        bounds: { minX: -14000, maxX: 16000, minZ: -12000, maxZ: 12000, maxY: 220 },
+        bounds: { minX: -32000, maxX: 36000, minZ: -27000, maxZ: 27000, maxY: 240 },
         water: { x: 112.5, y: -0.15, z: 0 },
         features: {
           traffic: true,
@@ -296,7 +296,7 @@ export class LevelManager {
         isStoryMode: true,
         targetPercent: 70,
         spawn: { x: -110.25, y: 7.05, z: 19.75, yaw: 0, pitch: 0.0 },
-        bounds: { minX: -14000, maxX: 16000, minZ: -12000, maxZ: 12000, maxY: 220 },
+        bounds: { minX: -32000, maxX: 36000, minZ: -27000, maxZ: 27000, maxY: 240 },
         water: { x: 112.5, y: -0.15, z: 0 },
         features: {
           traffic: true,
@@ -1215,18 +1215,19 @@ export class LevelManager {
     for (let z = z1 + 8; z < z2 - 4; z += 14) { this.lamp(cx - 2, z, 0, 0); this.lamp(cx + 1, z + 7, 0, 0); }
   }
 
-  // Şehir merkezi cep parkı (eski küçük site alanı)
+  // Açık Basketbol Sahası Meydanı & Cep Parkı (etrafı çitli saha + köşe ağaçları & banklar)
   buildPocketParkPlaza(x1, z1, x2, z2) {
     const w = this.b;
     w.beginBuilding();
     w.footprints.push({ minX: Math.min(x1, x2), maxX: Math.max(x1, x2), minZ: Math.min(z1, z2), maxZ: Math.max(z1, z2) });
     w.fillBox(x1, 0, z1, x2, 0, z2, PALETTE.GRASS);
     const cx = Math.round((x1 + x2) / 2), cz = Math.round((z1 + z2) / 2);
-    w.fillBox(cx - 4, 0, cz - 4, cx + 4, 0, cz + 4, PALETTE.STONE);
-    this.fountain(cx, cz);
-    this.tree(x1 + 5, z1 + 6, 7); this.tree(x2 - 5, z1 + 6, 7);
-    this.tree(x1 + 5, z2 - 6, 7); this.tree(x2 - 5, z2 - 6, 7);
-    this.bench(cx - 5, cz, 'x'); this.bench(cx + 5, cz, 'x');
+    w.fillBox(cx - 12, 0, cz - 19, cx + 12, 0, cz + 19, PALETTE.CONCRETE);
+    w.fillBox(cx - 11, 0, cz - 18, cx + 11, 0, cz + 18, PALETTE.ASPHALT);
+    this.tree(x1 + 2, z1 + 2, 7); this.tree(x2 - 2, z1 + 2, 7);
+    this.tree(x1 + 2, z2 - 2, 7); this.tree(x2 - 2, z2 - 2, 7);
+    this.bench(cx - 5, z2 - 2, 'z'); this.bench(cx + 5, z2 - 2, 'z');
+    this.world.basketballCourt = { cx: -50.25, cz: -74.0 };
   }
 
   // İKİ ŞEHİR İSMİ (KÖRFEZKENT & BOĞAZYAKA), HER ŞEHİRDE 1 BENZERSİZ SİMGE (SAAT KULESİ & DENİZ FENERİ),

@@ -45,17 +45,18 @@ import { AirportManager } from './airport.js';
 import { CourierManager } from './courier.js';
 import { SupermarketManager } from './supermarket.js';
 import { OfficeJobManager } from './officejob.js';
+import { BasketballCourtManager } from './basketball.js';
 import { AccountManager, showAccountGate } from './accounts.js';
 import { LANGUAGES, getLang, setLang, translateText, installAutoTranslator } from './i18n.js';
 
 let scene, camera, renderer;
 let physicsWorld;
-let inCar = false, carjack = null, scopeOn = false, scopeStage = 0, _savedCamFar = 360, _savedFogFar = 220, baseFov = 70, targetFov = 70, handsFree = false;
+let inCar = false, carjack = null, scopeOn = false, scopeStage = 0, adsActive = false, _savedCamFar = 360, _savedFogFar = 220, baseFov = 70, targetFov = 70, handsFree = false;
 let settingsManager = null, dragLookActive = false, lightPool = null, snapCamera = true;
 let cars, hp = 100, lastHitT = 0, invulnUntil = 0;
 let waterMesh = null, fakeOceanMesh = null;
 let planes, bombs, npcs, handWeapons, character, weaponSystem, levelManager, particleSystem, voxelWorld;
-let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, gunShopManager = null, takeawayManager = null, realEstateManager = null, painterCrewManager = null, furnitureManager = null, forexManager = null, gangMission = null, carRadio = null, dealershipManager = null, gasStationManager = null, consulateManager = null, airportManager = null, courierManager = null, supermarketManager = null, officeJobManager = null, _lastFootStepIdx = 0;
+let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, gunShopManager = null, takeawayManager = null, realEstateManager = null, painterCrewManager = null, furnitureManager = null, forexManager = null, gangMission = null, carRadio = null, dealershipManager = null, gasStationManager = null, consulateManager = null, airportManager = null, courierManager = null, supermarketManager = null, officeJobManager = null, basketballManager = null, _lastFootStepIdx = 0;
 
 let currentScore = 0;
 let currentMoney = 0;
@@ -96,7 +97,8 @@ const inputState = {
   backward: false,
   left: false,
   right: false,
-  jump: false
+  jump: false,
+  sprint: false
 };
 
 // UI DOM Elemanları
@@ -445,6 +447,18 @@ function init() {
   });
   voxelWorld.officeJobManager = officeJobManager;
   phoneSystem.ctx.officeJobManager = officeJobManager;
+  basketballManager = new BasketballCourtManager({
+    scene, vw: voxelWorld, character, camera,
+    isHandsFree: () => handsFree,
+    setHandsFree: (v) => {
+      handsFree = !!v;
+      if (handsFree) {
+        setAds(false);
+        if (handWeapons) handWeapons.fireHeld = false;
+      }
+    },
+    notify: showNotice
+  });
   if (typeof document !== 'undefined' && !document.getElementById('fp-armor-hud')) {
     const hud = document.createElement('div');
     hud.id = 'fp-armor-hud';
@@ -874,10 +888,19 @@ function updateGame(dt) {
                (voxelWorld.coffeeManager && voxelWorld.coffeeManager.isSeated()) ||
                (voxelWorld.siteManager && voxelWorld.siteManager.activeRide) ||
                (realEstateManager && realEstateManager.cinematic) ||
+               (basketballManager && basketballManager.isCinematicActive()) ||
                (furnitureManager && furnitureManager.isDesigning)) {
       for (const k in inputState) inputState[k] = false;
     } else {
       character.update(dt, inputState, cameraYaw, cameraPitch);
+      if (basketballManager && character.mesh && !character.elementalFlight) {
+        const prevX = character.mesh.position.x, prevZ = character.mesh.position.z;
+        basketballManager.constrainPlayer(character.mesh.position);
+        if (character.body && (character.mesh.position.x !== prevX || character.mesh.position.z !== prevZ)) {
+          character.body.position.x = character.mesh.position.x;
+          character.body.position.z = character.mesh.position.z;
+        }
+      }
       if (!seated && character.isGrounded && !character.inWater && Math.hypot(character.vel.x, character.vel.z) > 1.2) {
         const stepIdx = Math.floor(character.walkCycle / Math.PI);
         if (stepIdx !== _lastFootStepIdx) {
@@ -906,7 +929,10 @@ function updateGame(dt) {
     }
   }
   // Birinci kişi: karakter her zaman baktığımız yöne dönük olsun (silah öne baksın)
-  if (firstPerson && !inCar) character.mesh.rotation.y = cameraYaw + Math.PI;
+  if (firstPerson && !inCar && !(basketballManager && basketballManager.isCinematicActive())) character.mesh.rotation.y = cameraYaw + Math.PI;
+  if (!inCar && !scopeOn && !adsActive) {
+    targetFov = character && character.isSprinting ? Math.min(95, baseFov + 5) : baseFov;
+  }
   // Nişangâh yakınlaştırması (yumuşak; sadece değişim varken projeksiyon matrisini güncelle)
   if (Math.abs(targetFov - camera.fov) > 0.01) {
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
@@ -966,8 +992,9 @@ function updateGame(dt) {
     if (character.leftHeldWeaponGroup) character.leftHeldWeaponGroup.visible = !handsFree && weaponSystem.currentWeapon === 9 && character.currentMode !== 'cyborg';
   }
   if (handWeapons) {
-    handWeapons.setFirstPerson(firstPerson && !inCar && !handsFree);
-    handWeapons.root.visible = firstPerson && !inCar && !handsFree && !(storyManager && storyManager.weaponsLocked) && !introActive;
+    const bballLocked = !!(basketballManager && (basketballManager.playerBall || basketballManager.isWeaponsLocked()));
+    handWeapons.setFirstPerson(firstPerson && !inCar && !handsFree && !bballLocked);
+    handWeapons.root.visible = firstPerson && !inCar && !handsFree && !bballLocked && !(storyManager && storyManager.weaponsLocked) && !introActive;
   }
   // Otomatik (sürgülü) kapıları açan hareketliler: yalnız yakındaki (65m) oyuncu, yayalar ve trafik
   doorActors.length = 0;
@@ -1053,6 +1080,12 @@ function updateGame(dt) {
   if (courierManager) courierManager.update(dt, character.mesh.position);
   if (supermarketManager) supermarketManager.update(dt);
   if (officeJobManager) officeJobManager.update(dt, character.mesh.position);
+  if (basketballManager) {
+    basketballManager.update(dt, character.mesh.position, camera);
+    if (!inCar && !handsFree && handWeapons && handWeapons.fireHeld && [1, 7, 9, 17, 23, 24, 25].includes(weaponSystem.currentWeapon)) {
+      basketballManager.onPlayerFired(camera.position);
+    }
+  }
   if (furnitureManager) {
     furnitureManager.update(dt);
     if (rightHeld && !inCar && !props.held && !(npcs && npcs.heldCorpse) && !furnitureManager.isDesigning) {
@@ -1376,6 +1409,9 @@ function updateCamera(dt) {
   if (voxelWorld && voxelWorld.siteManager && voxelWorld.siteManager.applyCCTVCamera(camera)) {
     return;
   }
+  if (basketballManager && basketballManager.applyCinematicCamera(camera)) {
+    return;
+  }
   const charPos = character.mesh.position;
 
   if (inCar && cars.driven) {
@@ -1536,6 +1572,7 @@ function loadLevel(index) {
   if (courierManager) courierManager.reset();
   if (supermarketManager) supermarketManager.reset();
   if (officeJobManager) officeJobManager.reset();
+  if (basketballManager) basketballManager.reset();
   if (bombs) { bombs.fragAmmo = 0; bombs.c4Mk2 = false; }
   _lastFootStepIdx = 0;
   _syncCarCameraClip();
@@ -1668,6 +1705,7 @@ function loadLevel(index) {
   if (dealershipManager) dealershipManager.init();
   if (gasStationManager) gasStationManager.init();
   if (airportManager) airportManager.initLevel();
+  if (basketballManager) basketballManager.rebuild();
 
   // 8. Gökyüzü / Gündüz-Gece Döngüsü
   try {
@@ -2069,23 +2107,54 @@ function setCrosshair(mode) {
   crosshairEl.classList.toggle('grab', mode === 'grab');
   syncCrosshairReticle();
 }
-function grabDoor() {
-  if (inCar || rightHeld) return;
-  if (document.getElementById('weapon-selector').classList.contains('menu-open')) return;
-  // Sağ tık HER ZAMAN el olur (zarar vermez, ateş etmez): açık dolap/çekmece/fırın içindeki eşya daha yakınsa eşyayı, değilse kapağı tutar
-  rightHeld = true;
+function setAds(on) {
+  if (!on) {
+    adsActive = false;
+    if (handWeapons) handWeapons.setAds(false);
+    if (scopeOn) {
+      scopeStage = 0;
+      scopeOn = false;
+      if (handWeapons) handWeapons.setScoped(false);
+      targetFov = baseFov;
+      if (camera) {
+        camera.far = _savedCamFar || 360;
+        camera.updateProjectionMatrix();
+      }
+      if (scene?.fog) scene.fog.far = _savedFogFar || 220;
+      const scEl = document.getElementById('scope');
+      if (scEl) scEl.classList.remove('on');
+      const badge = document.getElementById('scope-zoom-badge');
+      if (badge) badge.style.display = 'none';
+    }
+    return;
+  }
+  if (inCar || handsFree || (basketballManager && basketballManager.isWeaponsLocked()) || (storyManager && (storyManager.controlsLocked || storyManager.weaponsLocked))) return;
+  adsActive = true;
+  if (weaponSystem && weaponSystem.currentWeapon === 8) {
+    if (!scopeOn) toggleScope();
+  } else {
+    if (handWeapons) handWeapons.setAds(true);
+    targetFov = (weaponSystem && weaponSystem.currentWeapon === 21) ? 36 : Math.max(40, baseFov * 0.70);
+  }
+}
 
-  // Işık Anahtarı Kontrolü (Sağ tık ile evin lambalarını aç/kapa yapma)
+function grabDoor() {
+  if (inCar || rightHeld) return false;
+  if (document.getElementById('weapon-selector').classList.contains('menu-open')) return false;
   if (voxelWorld.switches) {
     const sp = voxelWorld.switches.pick(camera);
     if (sp) {
+      rightHeld = true;
       voxelWorld.switches.toggle(sp.switch);
       setCrosshair('grab');
-      return;
+      return true;
     }
   }
 
-  if (airportManager && airportManager.tryToggleToiletDoor(camera)) return;
+  if (airportManager && airportManager.tryToggleToiletDoor(camera)) {
+    rightHeld = true;
+    return true;
+  }
 
   const dp = voxelWorld.doors.pick(camera);
   const pp = props.pick(camera);
@@ -2100,7 +2169,12 @@ function grabDoor() {
   if (!grabbed && pp) grabbed = props.beginGrab(camera);
   if (!grabbed && cp) grabbed = npcs.beginCorpseGrab(camera);
   if (!grabbed && chk) grabbed = voxelWorld.collapse.beginChunkGrab(camera);
-  setCrosshair(grabbed ? 'grab' : 'hand');
+  if (grabbed) {
+    rightHeld = true;
+    setCrosshair('grab');
+    return true;
+  }
+  return false;
 }
 function releaseHand() {
   if (!rightHeld) return;
@@ -2139,6 +2213,7 @@ function updateCrosshair() {
   const courierTxt = (!inCar && courierManager && character) ? courierManager.getPrompt(character.mesh.position) : '';
   const supermarketTxt = (!inCar && supermarketManager && character) ? supermarketManager.getPrompt(character.mesh.position) : '';
   const officeTxt = (officeJobManager && character) ? officeJobManager.getPrompt(character.mesh.position) : '';
+  const bballTxt = (!inCar && basketballManager && character) ? basketballManager.getPrompt(character.mesh.position, camera) : '';
   let tvTxt = '';
   if (!inCar && voxelWorld && character) {
     const pPos = character.mesh.position;
@@ -2154,7 +2229,7 @@ function updateCrosshair() {
       }
     }
   }
-  const promptTxt = (inCar ? (dealerTxt || gasTxt || officeTxt || takeawayTxt) : '') || officeTxt || airportTxt || consulateTxt || courierTxt || supermarketTxt || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (corpseLoot ? corpseLoot.text : '') || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || tvTxt;
+  const promptTxt = (inCar ? (dealerTxt || gasTxt || officeTxt || takeawayTxt) : '') || bballTxt || officeTxt || airportTxt || consulateTxt || courierTxt || supermarketTxt || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (corpseLoot ? corpseLoot.text : '') || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || tvTxt;
   promptEl.style.display = promptTxt ? 'block' : 'none';
   if (promptTxt) promptEl.innerText = promptTxt;
 
@@ -2170,6 +2245,7 @@ function updateCrosshair() {
 
 function fireWeapon() {
   if (inCar || handsFree) return;
+  if (basketballManager && basketballManager.isWeaponsLocked()) return;
   if (gunShopManager && gunShopManager.isInsideShop && gunShopManager.isInsideShop(character.mesh.position)) {
     window._triedFireInShop = true;
     return;
@@ -2192,6 +2268,7 @@ function fireWeapon() {
     return;   // kapı/el tutulurken silah ateşlenmez
   }
   sound.init();
+  if (basketballManager) basketballManager.onPlayerFired(camera.position);
   const cur = weaponSystem.currentWeapon;
   if (airportManager && cur !== 25) airportManager.notifyPlayerShotNear(character.mesh.position);
 
@@ -2243,6 +2320,11 @@ function fireWeapon() {
 
 function selectWeapon(idx) {
   if (storyManager && storyManager.weaponsLocked) return;
+  if (basketballManager && basketballManager.isWeaponsLocked()) {
+    showNotice('🏀 Maç bitene kadar silah çıkaramazsın!');
+    return;
+  }
+  setAds(false);
   handsFree = false;
   if (window._onlyOctopusMode && idx !== 16 && idx !== 0) return;
   if (idx === 16 && !window._octopusUnlocked) return;
@@ -2471,6 +2553,7 @@ function setupEventListeners() {
     if (key === 's' || e.code === 'KeyS') inputState.backward = true;
     if (key === 'a' || e.code === 'KeyA') inputState.left = true;
     if (key === 'd' || e.code === 'KeyD') inputState.right = true;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') inputState.sprint = true;
     if (e.code === 'Space') {
       if (voxelWorld.coffeeManager && voxelWorld.coffeeManager.isSeated()) {
         if (!e.repeat) voxelWorld.coffeeManager.standUp();
@@ -2624,6 +2707,10 @@ function setupEventListeners() {
 
     // Q tuşu: Ahtapot modundaysa süper zıplama; diğer durumlarda Eller Serbest / Silah Çek geçişi
     if ((key === 'q' || e.code === 'KeyQ') && !e.repeat && !inCar) {
+      if (basketballManager && basketballManager.isWeaponsLocked() && handsFree) {
+        showNotice('🏀 Maç bitene kadar ellerin boş kalmalı! Şut için [Sol Tık] kullan.');
+        return;
+      }
       if (weaponSystem.currentWeapon === 16 && !handsFree) {
         if (seated) seated = false;
         handWeapons.octopus.superJump(character, camera);
@@ -2713,6 +2800,7 @@ function setupEventListeners() {
     if (key === 's' || e.code === 'KeyS') inputState.backward = false;
     if (key === 'a' || e.code === 'KeyA') inputState.left = false;
     if (key === 'd' || e.code === 'KeyD') inputState.right = false;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') inputState.sprint = false;
     if (e.code === 'Space') inputState.jump = false;
   });
 
@@ -2721,12 +2809,14 @@ function setupEventListeners() {
     if (e.button === 0) handWeapons.fireHeld = false;
     if (e.button === 2) {
       if (handWeapons && handWeapons.elemental) handWeapons.elemental.setDragonBreath(false);
+      setAds(false);
       releaseHand();
     }
   });
   window.addEventListener('blur', () => {
     dragLookActive = false;
     if (handWeapons && handWeapons.elemental) handWeapons.elemental.setDragonBreath(false);
+    setAds(false);
     releaseHand();
   });
   window.addEventListener('wheel', (e) => {
@@ -2780,22 +2870,26 @@ function setupEventListeners() {
       if (e.button === 2 && takeawayManager.onRightClick()) return;
     }
     if (e.button === 0) {
+      if (!inCar && basketballManager && basketballManager.onLeftClick(camera)) return;
       fireWeapon();
     }
     if (e.button === 2) {
+      if (!inCar && basketballManager && basketballManager.tryRightClick(camera, character.mesh.position)) return;
       if (!inCar && furnitureManager && furnitureManager.tryRightClickPickup(character.mesh.position, camera)) {
         rightHeld = true;
         return;
       }
-      if (weaponSystem.currentWeapon === 16) {
+      if (weaponSystem.currentWeapon === 16 && !handsFree) {
         const handled = handWeapons.octopus.onRightClick((s) => { screenShake = Math.max(screenShake, s); });
         if (!handled) {
-          grabDoor();
+          if (!grabDoor()) setAds(true);
         }
-      } else if (weaponSystem.currentWeapon === 20 && handWeapons && handWeapons.elemental && handWeapons.elemental.currentElement === 'fire') {
+      } else if (weaponSystem.currentWeapon === 20 && !handsFree && handWeapons && handWeapons.elemental && handWeapons.elemental.currentElement === 'fire') {
         handWeapons.elemental.setDragonBreath(true);
       } else {
-        grabDoor();
+        if (!grabDoor() && !inCar && !handsFree) {
+          setAds(true);
+        }
       }
     }
   });
@@ -2825,12 +2919,13 @@ function setupEventListeners() {
     // Fare kilitli değilken (ana menü, imleç serbest) imleci gezdirmek kamerayı döndürmesin
     if (document.pointerLockElement !== canvasContainer) return;
     if (storyManager && storyManager.controlsLocked) return;
+    if (basketballManager && basketballManager.isCinematicActive()) return;
     // Kapı tutulurken fare bakışı değil kapıyı sürükler
     if (voxelWorld.doors.drag) {
       voxelWorld.doors.dragMove(e.movementX, e.movementY, camera);
       return;
     }
-    const sensitivity = (scopeOn ? 0.0011 : 0.0035) * mouseSens;
+    const sensitivity = (scopeOn ? 0.0011 : (adsActive ? 0.0022 : 0.0035)) * mouseSens;
     if (handWeapons) {
       handWeapons.mx += e.movementX;
       handWeapons.my += e.movementY;

@@ -356,13 +356,13 @@ export class MapSystem {
     // Kontrol Butonları
     document.getElementById('lmap-zoom-in').addEventListener('click', (e) => {
       e.stopPropagation();
-      this.largeZoom = Math.min(22.0, this.largeZoom * 1.4);
+      this.largeZoom = Math.min(65.0, this.largeZoom * 1.45);
       this._drawLarge();
     });
 
     document.getElementById('lmap-zoom-out').addEventListener('click', (e) => {
       e.stopPropagation();
-      this.largeZoom = Math.max(0.45, this.largeZoom / 1.4);
+      this.largeZoom = Math.max(0.25, this.largeZoom / 1.45);
       this._drawLarge();
     });
 
@@ -407,7 +407,7 @@ export class MapSystem {
       const [mx, my] = getCanvasXY(e);
       const [wxBefore, wzBefore] = pixelToWorld(mx, my);
       const zoomFactor = e.deltaY < 0 ? 1.22 : 0.82;
-      this.largeZoom = Math.max(0.45, Math.min(22.0, this.largeZoom * zoomFactor));
+      this.largeZoom = Math.max(0.25, Math.min(65.0, this.largeZoom * zoomFactor));
       const [wxAfter, wzAfter] = pixelToWorld(mx, my);
       this.largePan.x += (wxBefore - wxAfter);
       this.largePan.z += (wzBefore - wzAfter);
@@ -649,9 +649,17 @@ export class MapSystem {
     ctx.fillStyle = '#090d16'; // Görünmez duvarın dışı (boşluk / harita dışı)
     ctx.fillRect(0, 0, width, height);
 
-    // Harita Sınırı: Orijinal şehir boyutuna göre dinamik ölçeklenir
+    // Harita Sınırı: 5× Büyütülmüş Metropol Varsa Tam Dünya Sınırlarını Göster!
+    const mh = this.voxelWorld?.megaHighway;
     const tb = this.voxelWorld?.terrain?.bounds;
-    if (tb && tb.maxX - tb.minX > 40) {
+    if (mh) {
+      this.worldBounds = {
+        minX: WORLD_BOUNDS.minX < -15000 ? WORLD_BOUNDS.minX : -32000,
+        maxX: WORLD_BOUNDS.maxX > 16000 ? WORLD_BOUNDS.maxX : 36000,
+        minZ: WORLD_BOUNDS.minZ < -12000 ? WORLD_BOUNDS.minZ : -27000,
+        maxZ: WORLD_BOUNDS.maxZ > 12000 ? WORLD_BOUNDS.maxZ : 27000,
+      };
+    } else if (tb && tb.maxX - tb.minX > 40) {
       this.worldBounds = {
         minX: Math.max(-700, tb.minX - 25),
         maxX: Math.min(580, tb.maxX + 25),
@@ -663,6 +671,23 @@ export class MapSystem {
     }
     rect(this.worldBounds.minX, this.worldBounds.minZ, this.worldBounds.maxX, this.worldBounds.maxZ, '#0284c7');
     rect(this.worldBounds.minX, this.worldBounds.minZ, this.worldBounds.maxX, this.worldBounds.maxZ, 'rgba(56, 189, 248, 0.12)');
+    if (mh && mh.landRects) {
+      for (const L of mh.landRects) {
+        rect(L.x0, L.z0, L.x1, L.z1, L.x0 < 80 ? '#273449' : '#2f3e46');
+      }
+      ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+      ctx.lineWidth = Math.max(0.8, 1.2 * zoom);
+      for (let gx = -24000; gx <= 28000; gx += 4800) {
+        const [rx0, rz0] = pt(gx, -24000);
+        const [, rz1] = pt(gx, 24000);
+        ctx.beginPath(); ctx.moveTo(rx0, rz0); ctx.lineTo(rx0, rz1); ctx.stroke();
+      }
+      for (let gz = -24000; gz <= 24000; gz += 4800) {
+        const [rx0, rz0] = pt(-28000, gz);
+        const [rx1,] = pt(32000, gz);
+        ctx.beginPath(); ctx.moveTo(rx0, rz0); ctx.lineTo(rx1, rz0); ctx.stroke();
+      }
+    }
 
     // Görünmez Duvar Sınır Çizgisi (Kesik çizgili neon sınır hattı)
     ctx.strokeStyle = '#38bdf8';
@@ -821,12 +846,12 @@ export class MapSystem {
     ctx.lineTo(b1x, b0z);
     ctx.stroke();
 
-    // Haritanın ÖNÜNDEKİ (Güney) 8 Şeritli Otoyol & Şehir Yolu Bağlantı Rampaları (z = 520, x = -4500..4500)
+    // Haritanın ÖNÜNDEKİ (Güney) 8 Şeritli Otoyol & Şehir Yolu Bağlantı Rampaları (z = 520, x = -10000..10000)
     if (this.worldBounds.maxX > 1500) {
-      rect(-4500, 504, 4500, 536, '#334155');
+      rect(-10000, 504, 10000, 536, '#334155');
       ctx.strokeStyle = '#facc15';
       ctx.lineWidth = Math.max(1, 1.5 * zoom);
-      const [h0x, h0z] = pt(-4500, 520), [h1x, h1z] = pt(4500, 520);
+      const [h0x, h0z] = pt(-10000, 520), [h1x, h1z] = pt(10000, 520);
       ctx.beginPath(); ctx.moveTo(h0x, h0z); ctx.lineTo(h1x, h1z); ctx.stroke();
 
       // Şehir yolu (s6-guney x=-65.25) -> Ön Otoyol (z=520) doğrudan bağlantı & Çıkış Rampaları
@@ -838,10 +863,14 @@ export class MapSystem {
       };
       drawRamp(-65.25, 450, 25, 507);   // Körfezkent ana şehir yolu girişi
       drawRamp(274.5, 412, 300, 507);   // Boğazyaka doğu şehir girişi
+      drawRamp(-8200, 534, -8098, 636);
+      drawRamp(-5800, 534, -5698, 636);
       drawRamp(-3200, 534, -3098, 636);
       drawRamp(-1400, 534, -1298, 636);
       drawRamp(1200, 534, 1302, 636);
       drawRamp(3200, 534, 3302, 636);
+      drawRamp(5800, 534, 5902, 636);
+      drawRamp(8200, 534, 8302, 636);
       drawRamp(2200, 506, 2098, 404);
       drawRamp(-2200, 506, -2302, 404);
     }
@@ -985,10 +1014,16 @@ export class MapSystem {
       { id: 'cons_ctr', icon: '🛂', name: 'Merkez Konsolosluğu', x: -369, z: -27, bg: '#1e3a8a', col: '#fde047' },
       { id: 'cons_bog', icon: '🛂', name: 'Boğazyaka Konsolosluğu', x: 338, z: -296, bg: '#1e3a8a', col: '#fde047' },
       { id: 'site_main', icon: '🏘️', name: 'Kristal Vadi Sitesi', x: -423.75, z: 291, bg: '#2e1065', col: '#a78bfa' },
-      { id: 'cinema_main', icon: '🎬', name: 'GRAND GALAXY SİNEMASI', x: 285.75, z: 0, bg: '#881337', col: '#fef08a' }
+      { id: 'cinema_main', icon: '🎬', name: 'GRAND GALAXY SİNEMASI', x: 285.75, z: 0, bg: '#881337', col: '#fef08a' },
+      { id: 'bball', icon: '🏀', name: 'Açık Basketbol Sahası', x: -50.25, z: -74.0, bg: '#7c2d12', col: '#fb923c' }
     ];
     const dynamicSpots = this.phoneSystem ? this.phoneSystem._collectGpsSpots() : [];
     const pois = [...baseIcons];
+    if (this.voxelWorld?.megaHighway?.plazaLandmarks) {
+      for (const pl of this.voxelWorld.megaHighway.plazaLandmarks) {
+        pois.push({ id: pl.id, icon: pl.icon || '🏙️', name: pl.name, x: pl.x, z: pl.z, bg: '#1e293b', col: '#38bdf8' });
+      }
+    }
     for (const ds of dynamicSpots) {
       if (!pois.some(p => Math.hypot(p.x - ds.x, p.z - ds.z) < 22 && p.icon === ds.icon)) {
         pois.push(ds);

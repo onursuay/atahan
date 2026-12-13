@@ -291,6 +291,7 @@ export class VoxelWorld {
     this.bazaarInteractables = [];
     this.taxiDepot = null;
     this.bazaarManager = null;
+    this.basketballCourt = null;
     this.diningVenues = [];
     this.gunShops = [];
     this.coffeehouses = [];
@@ -1306,7 +1307,23 @@ export class VoxelWorld {
     if (this._cullTimer >= 0.06 && camPos && this.chunkMeshes.length > 0) {
       this._cullTimer = 0;
       const camX = camPos.x, camZ = camPos.z;
-      const streamD = this.streamDist || CHUNK_STREAM_DIST;
+      const outsideCore = camX < -920 || camX > 780 || camZ < -740 || camZ > 680;
+      if (outsideCore) {
+        if (!this._coreHidden) {
+          this._coreHidden = true;
+          for (let i = 0; i < this.chunkMeshes.length; i++) {
+            const m = this.chunkMeshes[i];
+            m.visible = false;
+            m.castShadow = false;
+          }
+          for (let i = 0; i < this.decor.length; i++) {
+            const o = this.decor[i];
+            if (o && !o.isLight) o.visible = false;
+          }
+        }
+      } else {
+        this._coreHidden = false;
+        const streamD = this.streamDist || CHUNK_STREAM_DIST;
       const maxDistSq = streamD * streamD;
       const shadowD = this.shadowDist || 0;
       const shadowDistSq = shadowD * shadowD;
@@ -1369,6 +1386,7 @@ export class VoxelWorld {
           const vis = (dx * dx + dz * dz) <= (u.farDecor ? farSq : nearSq);
           if (o.visible !== vis) o.visible = vis;
         }
+      }
       }
     }
     for (let i = this.dynamicDebris.length - 1; i >= 0; i--) {
@@ -1473,6 +1491,7 @@ export class VoxelWorld {
     this.bazaarInteractables = [];
     this.taxiDepot = null;
     this.bazaarManager = null;
+    this.basketballCourt = null;
     this.diningVenues = [];
     this.gunShops = [];
     this.coffeehouses = [];
