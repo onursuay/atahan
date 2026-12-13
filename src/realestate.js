@@ -862,20 +862,30 @@ export function buildDeedOfficesAndEmptyHomes(lm) {
     });
   }
 
-  // En Ucuz Satılık Boş 2+1 & 3+1 Şehir Daireleri (24.000 BR & 31.000 BR)
+  // En Ucuz Satılık Boş 2+1 & 3+1 Çok Katlı Şehir Apartmanları (24.000 BR & 31.000 BR)
   const CHEAP_HOMES = [
-    { x0: -252, z0: 142, x1: -234, z1: 164, title: 'KÖRFEZKENT 2+1 DAİRE #1', roomsLabel: '2+1 (Salon, Mutfak, Yatak, Banyo — Boş)', price: 24000 },
-    { x0: -252, z0: -190, x1: -230, z1: -162, title: 'KÖRFEZKENT 3+1 DAİRE #2', roomsLabel: '3+1 (Salon, Mutfak, 2 Yatak, Banyo — Boş)', price: 31000 }
+    { x0: -252, z0: 142, x1: -234, z1: 164, title: 'KÖRFEZKENT 2+1 DAİRE #1', roomsLabel: '2+1 (Salon, Mutfak, Yatak, Banyo — Boş Apartman)', price: 24000 },
+    { x0: -252, z0: -190, x1: -230, z1: -162, title: 'KÖRFEZKENT 3+1 DAİRE #2', roomsLabel: '3+1 (Salon, Mutfak, 2 Yatak, Banyo — Boş Apartman)', price: 31000 }
   ];
   for (const ch of CHEAP_HOMES) {
     w.beginBuilding();
     w.footprints.push({ minX: ch.x0 - 1, maxX: ch.x1 + 1, minZ: ch.z0 - 1, maxZ: ch.z1 + 1 });
-    w.fillHollowBox(ch.x0, 1, ch.z0, ch.x1, 8, ch.z1, PALETTE.CONCRETE, PALETTE.CONCRETE);
-    w.fillBox(ch.x0, 9, ch.z0, ch.x1, 9, ch.z1, PALETTE.SLATE);
+    w.fillHollowBox(ch.x0, 1, ch.z0, ch.x1, 15, ch.z1, PALETTE.CONCRETE, PALETTE.WOOD);
+    w.fillBox(ch.x0, 16, ch.z0, ch.x1, 16, ch.z1, PALETTE.SLATE);
     const mx = Math.round((ch.x0 + ch.x1) / 2);
-    // Tamamen boş & boyasız iç bölme duvarları
-    w.fillBox(mx, 1, ch.z0 + 1, mx, 7, ch.z1 - 1, PALETTE.CONCRETE);
+    // 2. Kat döşemesi, merdiven ve balkon (her konut artık çok katlı & balkonlu apartman)
+    w.fillBox(ch.x0 + 1, 7, ch.z0 + 1, ch.x1 - 1, 7, ch.z1 - 1, PALETTE.WOOD);
+    w.clearBox(ch.x0 + 2, 7, ch.z0 + 2, ch.x0 + 5, 7, ch.z0 + 4);
+    for (let s = 0; s < 6; s++) w.fillBox(ch.x0 + 2 + s, 1, ch.z0 + 2, ch.x0 + 2 + s, 1 + s, ch.z0 + 4, PALETTE.WOOD);
+    // Üst kat balkon (katı döşeme + korkuluk)
+    w.fillBox(mx - 3, 7, ch.z0 - 2, mx + 3, 7, ch.z0, PALETTE.CONCRETE);
+    w.fillBox(mx - 3, 8, ch.z0 - 2, mx + 3, 8, ch.z0 - 2, PALETTE.IRON);
+    w.clearBox(mx - 1, 8, ch.z0, mx + 1, 11, ch.z0);
+    // Tamamen boş & boyasız iç bölme duvarları (zemin + üst kat odaları)
+    w.fillBox(mx, 1, ch.z0 + 1, mx, 6, ch.z1 - 1, PALETTE.CONCRETE);
     w.clearBox(mx, 1, ch.z0 + 4, mx, 5, ch.z0 + 6);
+    w.fillBox(mx, 8, ch.z0 + 1, mx, 14, ch.z1 - 1, PALETTE.CONCRETE);
+    w.clearBox(mx, 8, ch.z0 + 4, mx, 12, ch.z0 + 6);
     w.rawClear(3 * mx - 3, 2, 3 * ch.z1 - 1, 3 * mx + 3, 12, 3 * ch.z1 + 1);
     const door = vw.doors.addApartmentDoor({
       hx: (mx - 1) * U, hz: ch.z1 * U, ax: 1, az: 0, width: 1.5, height: 2.5, y: 0.5, number: 1, locked: true
@@ -893,19 +903,29 @@ export function buildDeedOfficesAndEmptyHomes(lm) {
     });
   }
 
-  // Satılık Boş Lüks Villa (BOĞAZYAKA — 120.000 BR)
+  // Satılık Boş Lüks Rezidans Apartmanı (BOĞAZYAKA — 120.000 BR, çok katlı, odalı & balkonlu)
   {
     const vx0 = 374, vz0 = 134, vx1 = 406, vz1 = 166;
     w.beginBuilding();
     w.footprints.push({ minX: vx0 - 1, maxX: vx1 + 1, minZ: vz0 - 1, maxZ: vz1 + 1 });
-    w.fillHollowBox(vx0, 1, vz0, vx1, 10, vz1, PALETTE.CONCRETE, PALETTE.CONCRETE);
-    w.fillBox(vx0, 11, vz0, vx1, 11, vz1, PALETTE.SLATE);
+    w.fillHollowBox(vx0, 1, vz0, vx1, 16, vz1, PALETTE.CONCRETE, PALETTE.WOOD);
+    w.fillBox(vx0, 17, vz0, vx1, 17, vz1, PALETTE.SLATE);
     const mx = Math.round((vx0 + vx1) / 2), mz = Math.round((vz0 + vz1) / 2);
-    w.fillBox(mx, 1, vz0 + 1, mx, 9, vz1 - 1, PALETTE.CONCRETE);
+    // Üst kat döşemesi, merdiven, üst kat odaları ve katı balkon
+    w.fillBox(vx0 + 1, 8, vz0 + 1, vx1 - 1, 8, vz1 - 1, PALETTE.WOOD);
+    w.clearBox(vx0 + 2, 8, vz0 + 2, vx0 + 5, 8, vz0 + 4);
+    for (let s = 0; s < 7; s++) w.fillBox(vx0 + 2 + s, 1, vz0 + 2, vx0 + 2 + s, 1 + s, vz0 + 4, PALETTE.WOOD);
+    w.fillBox(vx0 - 2, 8, mz - 4, vx0, 8, mz + 4, PALETTE.CONCRETE);
+    w.fillBox(vx0 - 2, 9, mz - 4, vx0 - 2, 9, mz + 4, PALETTE.IRON);
+    w.clearBox(vx0, 9, mz - 1, vx0, 13, mz + 1);
+    w.fillBox(mx, 1, vz0 + 1, mx, 15, vz1 - 1, PALETTE.CONCRETE);
     w.clearBox(mx, 1, mz - 2, mx, 5, mz + 1);
-    w.fillBox(vx0 + 1, 1, mz, vx1 - 1, 9, mz, PALETTE.CONCRETE);
+    w.clearBox(mx, 9, mz - 2, mx, 13, mz + 1);
+    w.fillBox(vx0 + 1, 1, mz, vx1 - 1, 15, mz, PALETTE.CONCRETE);
     w.clearBox(vx0 + 4, 1, mz, vx0 + 6, 5, mz);
     w.clearBox(vx1 - 6, 1, mz, vx1 - 4, 5, mz);
+    w.clearBox(vx0 + 4, 9, mz, vx0 + 6, 13, mz);
+    w.clearBox(vx1 - 6, 9, mz, vx1 - 4, 13, mz);
     w.rawClear(3 * vx0 - 1, 2, 3 * mz - 3, 3 * vx0 + 1, 12, 3 * mz + 3);
     const vDoor = vw.doors.addApartmentDoor({
       hx: vx0 * U, hz: (mz - 1) * U, ax: 0, az: 1, width: 1.5, height: 2.5, y: 0.5, number: 77, locked: true

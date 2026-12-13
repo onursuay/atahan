@@ -356,13 +356,13 @@ export class MapSystem {
     // Kontrol Butonları
     document.getElementById('lmap-zoom-in').addEventListener('click', (e) => {
       e.stopPropagation();
-      this.largeZoom = Math.min(65.0, this.largeZoom * 1.45);
+      this.largeZoom = Math.min(700.0, this.largeZoom * 1.5);
       this._drawLarge();
     });
 
     document.getElementById('lmap-zoom-out').addEventListener('click', (e) => {
       e.stopPropagation();
-      this.largeZoom = Math.max(0.25, this.largeZoom / 1.45);
+      this.largeZoom = Math.max(0.15, this.largeZoom / 1.5);
       this._drawLarge();
     });
 
@@ -407,7 +407,7 @@ export class MapSystem {
       const [mx, my] = getCanvasXY(e);
       const [wxBefore, wzBefore] = pixelToWorld(mx, my);
       const zoomFactor = e.deltaY < 0 ? 1.22 : 0.82;
-      this.largeZoom = Math.max(0.25, Math.min(65.0, this.largeZoom * zoomFactor));
+      this.largeZoom = Math.max(0.15, Math.min(700.0, this.largeZoom * zoomFactor));
       const [wxAfter, wzAfter] = pixelToWorld(mx, my);
       this.largePan.x += (wxBefore - wxAfter);
       this.largePan.z += (wzBefore - wzAfter);
@@ -551,6 +551,7 @@ export class MapSystem {
     if (x >= 262 && x <= 330 && z >= 148 && z <= 258) return '🏫 Şehir Koleji & Okul Kampüsü';
     if (x >= 320 && x <= 366 && z >= 38 && z <= 134) return '🏥 Devasa Şehir Hastanesi (Tıp Merkezi)';
     if (x >= -580 && x <= 15 && Math.abs(z) <= 520) return '🏙️ Büyük Metropol Şehri & Bulvarlar';
+    if (x >= 463 && x <= 538 && z >= -222 && z <= -108) return '🌲 Büyük Çam Ormanı (Doğa & Hayvanlar)';
     if (x >= 335 && x <= 503 && z >= 14 && z <= 186) return '🌳 Merkez Park (New York Tarzı)';
     if (x >= 370 && x <= 450 && z >= -148 && z <= -48) return '🏰 David Sterling Tepedeki Zengin Villası';
     if (x >= 242 && x <= 270 && z >= -95 && z <= -38) return '🏬 Büyük AVM (Alışveriş Merkezi)';
@@ -579,12 +580,13 @@ export class MapSystem {
       const w = c.width, h = c.height;
       ctx.clearRect(0, 0, w, h);
 
-      // Oyuncu merkezli yerel görünüm (zoom = 4.6)
-      this._renderWorldMap(ctx, w, h, 4.6, { x: this.playerX, z: this.playerZ }, true);
+      // Oyuncu merkezli yerel görünüm (her ölçekte ~320m çevreyi net gösterir)
+      const baseSpan = Math.max(this.worldBounds.maxX - this.worldBounds.minX, this.worldBounds.maxZ - this.worldBounds.minZ);
+      const miniZoom = Math.max(4.6, baseSpan / 320);
+      this._renderWorldMap(ctx, w, h, miniZoom, { x: this.playerX, z: this.playerZ }, true);
 
       // Radar mesafe halkaları (50m, 100m, 140m)
-      const baseSpan = Math.max(this.worldBounds.maxX - this.worldBounds.minX, this.worldBounds.maxZ - this.worldBounds.minZ);
-      const ppm = (Math.min(w, h) / baseSpan) * 4.6;
+      const ppm = (Math.min(w, h) / baseSpan) * miniZoom;
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
       ctx.lineWidth = 1;
       [50, 100, 140].forEach(r => {
@@ -649,15 +651,15 @@ export class MapSystem {
     ctx.fillStyle = '#090d16'; // Görünmez duvarın dışı (boşluk / harita dışı)
     ctx.fillRect(0, 0, width, height);
 
-    // Harita Sınırı: 5× Büyütülmüş Metropol Varsa Tam Dünya Sınırlarını Göster!
+    // Harita Sınırı: Her yönden 10× Büyütülmüş 680 km × 540 km Metropol Varsa Tam Dünya Sınırlarını Göster!
     const mh = this.voxelWorld?.megaHighway;
     const tb = this.voxelWorld?.terrain?.bounds;
     if (mh) {
       this.worldBounds = {
-        minX: WORLD_BOUNDS.minX < -15000 ? WORLD_BOUNDS.minX : -32000,
-        maxX: WORLD_BOUNDS.maxX > 16000 ? WORLD_BOUNDS.maxX : 36000,
-        minZ: WORLD_BOUNDS.minZ < -12000 ? WORLD_BOUNDS.minZ : -27000,
-        maxZ: WORLD_BOUNDS.maxZ > 12000 ? WORLD_BOUNDS.maxZ : 27000,
+        minX: WORLD_BOUNDS.minX < -200000 ? WORLD_BOUNDS.minX : -320000,
+        maxX: WORLD_BOUNDS.maxX > 200000 ? WORLD_BOUNDS.maxX : 360000,
+        minZ: WORLD_BOUNDS.minZ < -200000 ? WORLD_BOUNDS.minZ : -270000,
+        maxZ: WORLD_BOUNDS.maxZ > 200000 ? WORLD_BOUNDS.maxZ : 270000,
       };
     } else if (tb && tb.maxX - tb.minX > 40) {
       this.worldBounds = {
@@ -677,14 +679,14 @@ export class MapSystem {
       }
       ctx.strokeStyle = 'rgba(148,163,184,0.22)';
       ctx.lineWidth = Math.max(0.8, 1.2 * zoom);
-      for (let gx = -24000; gx <= 28000; gx += 4800) {
-        const [rx0, rz0] = pt(gx, -24000);
-        const [, rz1] = pt(gx, 24000);
+      for (let gx = -280000; gx <= 320000; gx += 40000) {
+        const [rx0, rz0] = pt(gx, -260000);
+        const [, rz1] = pt(gx, 260000);
         ctx.beginPath(); ctx.moveTo(rx0, rz0); ctx.lineTo(rx0, rz1); ctx.stroke();
       }
-      for (let gz = -24000; gz <= 24000; gz += 4800) {
-        const [rx0, rz0] = pt(-28000, gz);
-        const [rx1,] = pt(32000, gz);
+      for (let gz = -240000; gz <= 240000; gz += 40000) {
+        const [rx0, rz0] = pt(-300000, gz);
+        const [rx1,] = pt(340000, gz);
         ctx.beginPath(); ctx.moveTo(rx0, rz0); ctx.lineTo(rx1, rz0); ctx.stroke();
       }
     }
@@ -846,12 +848,12 @@ export class MapSystem {
     ctx.lineTo(b1x, b0z);
     ctx.stroke();
 
-    // Haritanın ÖNÜNDEKİ (Güney) 8 Şeritli Otoyol & Şehir Yolu Bağlantı Rampaları (z = 520, x = -10000..10000)
+    // Haritanın ÖNÜNDEKİ (Güney) 200 km 8 Şeritli Otoyol & Şehir Yolu Bağlantı Rampaları (z = 520, x = -100000..100000)
     if (this.worldBounds.maxX > 1500) {
-      rect(-10000, 504, 10000, 536, '#334155');
+      rect(-100000, 504, 100000, 536, '#334155');
       ctx.strokeStyle = '#facc15';
       ctx.lineWidth = Math.max(1, 1.5 * zoom);
-      const [h0x, h0z] = pt(-10000, 520), [h1x, h1z] = pt(10000, 520);
+      const [h0x, h0z] = pt(-100000, 520), [h1x, h1z] = pt(100000, 520);
       ctx.beginPath(); ctx.moveTo(h0x, h0z); ctx.lineTo(h1x, h1z); ctx.stroke();
 
       // Şehir yolu (s6-guney x=-65.25) -> Ön Otoyol (z=520) doğrudan bağlantı & Çıkış Rampaları
@@ -863,14 +865,9 @@ export class MapSystem {
       };
       drawRamp(-65.25, 450, 25, 507);   // Körfezkent ana şehir yolu girişi
       drawRamp(274.5, 412, 300, 507);   // Boğazyaka doğu şehir girişi
-      drawRamp(-8200, 534, -8098, 636);
-      drawRamp(-5800, 534, -5698, 636);
-      drawRamp(-3200, 534, -3098, 636);
-      drawRamp(-1400, 534, -1298, 636);
-      drawRamp(1200, 534, 1302, 636);
-      drawRamp(3200, 534, 3302, 636);
-      drawRamp(5800, 534, 5902, 636);
-      drawRamp(8200, 534, 8302, 636);
+      for (const rx of [-92000, -72000, -52000, -36000, -28000, -20000, -14000, -8200, -5800, -3200, -1400, 1200, 3200, 5800, 8200, 14000, 20000, 28000, 36000, 52000, 72000, 92000]) {
+        drawRamp(rx, 534, rx + 102, 636);
+      }
       drawRamp(2200, 506, 2098, 404);
       drawRamp(-2200, 506, -2302, 404);
     }
@@ -879,6 +876,7 @@ export class MapSystem {
     // 6. DOĞU ADASI (Lüks Şehir, Sağlık, Eğitim, Park & Villa)
     // ══════════════════════════════════════════════════════════
     rect(193.5, -160, 480, 270, '#15803d'); // Doğu adası zümrüt yeşili doğası
+    rect(463.5, -221.25, 537, -108.75, '#14532d'); // Büyük Çam Ormanı
     rect(193.5, -140, 290, 140, '#475569'); // Doğu metropol zemini
 
     // Doğu Ana Otoyolu (Köprü çıkışından kuzeye ve güneye uzanan geniş yol)
@@ -1006,6 +1004,7 @@ export class MapSystem {
       { id: 'airp', icon: '✈️', name: 'Uluslararası Havalimanı', x: -480, z: -315, bg: '#3b0764', col: '#c084fc' },
       { id: 'home', icon: '🏠', name: 'Ana Ev & Garaj', x: -110, z: 20, bg: '#082f49', col: '#38bdf8' },
       { id: 'cpark', icon: '🌳', name: 'Merkez Park', x: 419, z: 100, bg: '#14532d', col: '#4ade80' },
+      { id: 'pforest', icon: '🌲', name: 'Büyük Çam Ormanı (Tavşan, Kedi, Köpek, Böcek)', x: 500, z: -165, bg: '#052e16', col: '#86efac' },
       { id: 'villa', icon: '🏰', name: 'Tepedeki Zengin Villası', x: 400, z: -100, bg: '#422006', col: '#fde047' },
       { id: 'bridge_m', icon: '🌉', name: 'Boğaz Asma Köprüsü', x: 92, z: 0, bg: '#1e293b', col: '#94a3b8' },
       { id: 'hosp_c', icon: '🏥', name: 'Merkez Hastanesi', x: 257, z: 67, bg: '#7f1d1d', col: '#f87171' },

@@ -372,6 +372,7 @@ export class VoxelWorld {
         roughness: isFrosted ? 0.94 : (isVaultIron ? 0.22 : (isGlass ? 0.25 : 0.88)),
         metalness: isVaultIron ? 0.78 : ((isIron || isGold) ? 0.22 : 0.0),
         transparent: isGlass,
+        depthWrite: !(isGlass && !isFrosted),
         opacity: isFrosted ? 0.94 : (isGlass ? 0.58 : 1.0),
         ...(matDef.isLamp ? { emissive: new THREE.Color(matDef.emissive || 0xffe4a0), emissiveIntensity: 0.9, roughness: 0.5 } : {})
       });
@@ -858,6 +859,7 @@ export class VoxelWorld {
     if (this.collapse?.damageChunkAt) this.collapse.damageChunkAt(blastPos, blastRadius, (force || 100) * 0.02);
     if (this.megaHighway) this.megaHighway.damageAt(blastPos, blastRadius, force);
     if (this.siteManager?.damageLightAt) this.siteManager.damageLightAt(blastPos, blastRadius);
+    if (this.siteManager?.damageElevator) this.siteManager.damageElevator(blastPos, (force || 100) * 0.35, blastPos);
     if (this.airportManager?.damageAirlinerAt) this.airportManager.damageAirlinerAt(blastPos, blastRadius);
     if (this.traffic?.hitSignsInSphere) this.traffic.hitSignsInSphere(blastPos, blastRadius * 1.15);
 
@@ -1068,6 +1070,7 @@ export class VoxelWorld {
   gunHit(hitPoint, gunPower = 1.0, radius = 1.25) {
     if (this.megaHighway) this.megaHighway.damageAt(hitPoint, radius + 0.5, 45 * gunPower);
     if (this.siteManager?.damageLightAt) this.siteManager.damageLightAt(hitPoint, radius + 0.6);
+    if (this.siteManager?.damageElevator) this.siteManager.damageElevator(hitPoint, 18 * gunPower, hitPoint);
     const dummy = new THREE.Object3D();
     dummy.scale.set(0, 0, 0);
     dummy.updateMatrix();
@@ -1231,6 +1234,7 @@ export class VoxelWorld {
     for (let dist = 0.5; dist <= maxRange; dist += step) {
       const pos = startPos.clone().addScaledVector(direction, dist);
       if (this.doors) this.doors.hitSphere(pos, hitRadius + 0.4, 18, 'laser');
+      if (this.siteManager?.damageElevator) this.siteManager.damageElevator(pos, 16, startPos);
 
       const minIx = Math.floor((pos.x - hitRadius) / VOXEL_SIZE);
       const maxIx = Math.ceil((pos.x + hitRadius) / VOXEL_SIZE);

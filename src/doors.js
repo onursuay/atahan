@@ -35,7 +35,7 @@ export class DoorSystem {
     this.woodMat = new THREE.MeshLambertMaterial({ color: 0x8a5a2b });
     this.darkMat = new THREE.MeshLambertMaterial({ color: 0x2b2118 });
     this.insetMat = new THREE.MeshLambertMaterial({ color: 0x6b4423 });   // kapı panelleri: kapıdan biraz koyu ahşap
-    this.glassMat = new THREE.MeshLambertMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.45 });
+    this.glassMat = new THREE.MeshLambertMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.45, depthWrite: false });
     this.frameMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
     this.ironMat = new THREE.MeshLambertMaterial({ color: 0x1f2328 });
     this.goldMat = new THREE.MeshLambertMaterial({ color: 0xd4a017 });
@@ -149,7 +149,7 @@ export class DoorSystem {
     const th = 0.09;
     const fMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
     const hMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
-    const gMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.36, roughness: 0.08, metalness: 0.18 });
+    const gMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.36, roughness: 0.08, metalness: 0.18, depthWrite: false });
 
     const pane = new THREE.Mesh(new THREE.BoxGeometry(width - 0.14, height - 0.24, 0.035), gMat);
     pane.position.set(width / 2, height / 2 + 0.04, 0);
@@ -353,7 +353,7 @@ export class DoorSystem {
     const th = 0.032; // çok ince cam panel
     const fMat = new THREE.MeshLambertMaterial({ color: frameColor });
     const hMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.36, roughness: 0.08, metalness: 0.15 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.36, roughness: 0.08, metalness: 0.15, depthWrite: false });
 
     const makeLeaf = (hx, hz, lax, laz) => {
       const root = new THREE.Group();

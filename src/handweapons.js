@@ -1327,6 +1327,20 @@ export class HandWeapons {
       }
     }
 
+    // Site asansör kabinine mi çarptı? (Alttan hasar almaz, üstten/tavandan vurulursa halatları kopup düşer!)
+    if (this.voxelWorld.siteManager?.rayHitElevator) {
+      const eh = this.voxelWorld.siteManager.rayHitElevator(origin, dir, hit ? origin.distanceTo(hit) : effRange);
+      if (eh) {
+        this._spawnTracer(muzzle, eh.point);
+        const dmg = o.kind === 'shotgun' || o.kind === 'autoshotgun' ? 28 : (o.kind === 'sniper' || o.kind === 'revolver' ? 35 : 18);
+        this.voxelWorld.siteManager.damageElevator(eh.point, dmg, origin);
+        this.flashTimer = 0.04; this.kick = Math.min(1, this.kick + 0.35);
+        this.flashLight.position.copy(muzzle);
+        this._shotSound(o);
+        return;
+      }
+    }
+
     // Havalimanı yolcu uçağı koltuğuna mı çarptı? (parçalanır!)
     if (this.voxelWorld.airportManager?.rayHitAirliner) {
       const ah = this.voxelWorld.airportManager.rayHitAirliner(origin, dir, hit ? origin.distanceTo(hit) : o.range);

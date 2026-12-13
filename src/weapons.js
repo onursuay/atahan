@@ -190,6 +190,18 @@ export class WeaponSystem {
           if (ch) { p.mesh.position.copy(ch.point); this.explode(p); continue; }
         }
 
+        // Roket site asansör kabinine çarptı mı?
+        if (this.voxelWorld.siteManager?.rayHitElevator) {
+          const sFrom = new THREE.Vector3(from.x, from.y, from.z);
+          const sTo = new THREE.Vector3(to.x, to.y, to.z);
+          const sDir = sTo.clone().sub(sFrom);
+          const sLen = sDir.length();
+          if (sLen > 1e-4) {
+            const eh = this.voxelWorld.siteManager.rayHitElevator(sFrom, sDir.divideScalar(sLen), sLen);
+            if (eh) { p.mesh.position.copy(eh.point); this.explode(p); continue; }
+          }
+        }
+
         // Roket havadaki uçağa çarptı mı?
         if (this.voxelWorld.planes) {
           const ph = this.voxelWorld.planes.segmentHit(new THREE.Vector3(from.x, from.y, from.z), new THREE.Vector3(to.x, to.y, to.z), 3.2);

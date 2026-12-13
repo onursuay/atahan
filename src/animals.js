@@ -363,7 +363,7 @@ export class CatManager {
     this.cats.push({ m, type: 'sleeping', x, y, z, t: 0, fleeT: 0 });
   }
 
-  addSidewalkCat(x, y, z, coat = Math.floor(Math.random() * 3)) {
+  addSidewalkCat(x, y, z, coat = Math.floor(Math.random() * 3), bounds = null) {
     const m = makeCat(coat);
     m.g.position.set(x, y, z);
     this.scene.add(m.g);
@@ -371,6 +371,7 @@ export class CatManager {
       m, type: 'walking',
       x, y, z,
       startX: x, startZ: z,
+      bounds,
       heading: Math.random() * Math.PI * 2,
       speed: 0.9, t: Math.random() * 4, tt: 1.5, idle: 0, fleeT: 0, fleeFrom: null
     });
@@ -482,7 +483,11 @@ export class CatManager {
         const nx = cat.x + Math.sin(cat.heading) * cat.speed * dt;
         const nz = cat.z + Math.cos(cat.heading) * cat.speed * dt;
         if (!vw || (!_isBlocked(vw, nx, cat.y, nz, 0.25) && (onRd || !_isRoad(vw, nx, nz)))) {
-          cat.x = nx; cat.z = nz;
+          if (!cat.bounds || (nx >= cat.bounds.minX && nx <= cat.bounds.maxX && nz >= cat.bounds.minZ && nz <= cat.bounds.maxZ)) {
+            cat.x = nx; cat.z = nz;
+          } else {
+            cat.heading = Math.atan2((cat.bounds.minX + cat.bounds.maxX) * 0.5 - cat.x, (cat.bounds.minZ + cat.bounds.maxZ) * 0.5 - cat.z);
+          }
         } else {
           const alt = _pickSafeHeading(vw, cat.x, cat.y, cat.z, cat.heading + 1.2, onRd);
           if (alt !== null) cat.heading = alt;
@@ -513,6 +518,171 @@ export class CatManager {
           }
         }
       }
+    }
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ORMAN TAVŞANLARI: zıplayarak gezen, uzun kulaklı, ponpon kuyruklu voxel tavşanlar
+// ─────────────────────────────────────────────────────────────────────────────
+const RABBIT_COATS = [[0xf8fafc, 0xfecdd3], [0xd6d3d1, 0xf8fafc], [0xb45309, 0xfef3c7], [0x57534e, 0xd6d3d1]];
+
+export function makeRabbit(coat = Math.floor(Math.random() * RABBIT_COATS.length)) {
+  const [main, accent] = RABBIT_COATS[coat % RABBIT_COATS.length];
+  const g = new THREE.Group();
+  const add = (geo, color, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat(color)); m.position.set(x, y, z); parent.add(m); return m; };
+  const body = add(box(0.24, 0.22, 0.36), main, 0, 0.16, 0);
+  const head = new THREE.Group(); head.position.set(0, 0.28, 0.16); g.add(head);
+  add(box(0.18, 0.17, 0.18), main, 0, 0, 0.04, head);
+  add(box(0.05, 0.20, 0.04), main, -0.055, 0.15, 0.0, head);
+  add(box(0.05, 0.20, 0.04), main, 0.055, 0.15, 0.0, head);
+  add(box(0.03, 0.14, 0.02), accent, -0.055, 0.15, 0.015, head);
+  add(box(0.03, 0.14, 0.02), accent, 0.055, 0.15, 0.015, head);
+  add(box(0.04, 0.03, 0.03), accent, 0, -0.01, 0.14, head);
+  add(box(0.03, 0.03, 0.02), 0x050505, -0.06, 0.02, 0.12, head);
+  add(box(0.03, 0.03, 0.02), 0x050505, 0.06, 0.02, 0.12, head);
+  const tail = add(box(0.09, 0.09, 0.09), 0xffffff, 0, 0.18, -0.21);
+  const hindL = add(box(0.08, 0.09, 0.16), main, -0.10, 0.06, -0.10);
+  const hindR = add(box(0.08, 0.09, 0.16), main, 0.10, 0.06, -0.10);
+  return { g, body, head, tail, hindL, hindR };
+}
+
+export class RabbitManager {
+  constructor(scene) { this.scene = scene; this.rabbits = []; }
+  clear() { for (const r of this.rabbits) this.scene.remove(r.m.g); this.rabbits = []; }
+  alertGunshot(origin) {
+    if (!origin) return;
+    for (const r of this.rabbits) {
+      if (Math.hypot(r.x - origin.x, r.z - origin.z) <= 50) {
+        r.fleeT = 6 + Math.random() * 3;
+        r.heading = Math.atan2(r.x - origin.x, r.z - origin.z);
+      }
+    }
+  }
+  addFree(x, y, z, bounds = null) {
+    const m = makeRabbit();
+    m.g.position.set(x, y, z);
+    this.scene.add(m.g);
+    this.rabbits.push({
+      m, x, y, z, bounds,
+      heading: Math.random() * Math.PI * 2,
+      hopPhase: Math.random() * Math.PI * 2,
+      t: Math.random() * 4, tt: 1 + Math.random() * 2, idle: 0, fleeT: 0
+    });
+  }
+  update(dt, playerPos, vw = null) {
+    const terrain = vw?.terrain;
+    for (const r of this.rabbits) {
+      const near = !playerPos || Math.hypot(r.x - playerPos.x, r.z - playerPos.z) < 120;
+      r.m.g.visible = near;
+      if (!near) continue;
+      r.t += dt;
+      if (r.fleeT > 0) r.fleeT = Math.max(0, r.fleeT - dt);
+      r.tt -= dt;
+      if (r.tt <= 0 && r.fleeT <= 0) {
+        r.tt = 1.4 + Math.random() * 2.4;
+        r.idle = Math.random() < 0.35 ? (0.8 + Math.random() * 1.4) : 0;
+        r.heading += (Math.random() - 0.5) * 2.2;
+      }
+      let spd = 0;
+      if (r.fleeT > 0) spd = 5.2;
+      else if (r.idle > 0) { r.idle -= dt; spd = 0; }
+      else spd = 2.1;
+
+      let hopY = 0;
+      if (spd > 0) {
+        r.hopPhase += dt * (r.fleeT > 0 ? 15 : 10);
+        const bounce = Math.abs(Math.sin(r.hopPhase));
+        hopY = bounce * (r.fleeT > 0 ? 0.42 : 0.26);
+        const nx = r.x + Math.sin(r.heading) * spd * dt;
+        const nz = r.z + Math.cos(r.heading) * spd * dt;
+        if ((!r.bounds || (nx >= r.bounds.minX && nx <= r.bounds.maxX && nz >= r.bounds.minZ && nz <= r.bounds.maxZ)) &&
+            (!vw || !_isBlocked(vw, nx, r.y, nz, 0.2))) {
+          r.x = nx; r.z = nz;
+        } else {
+          r.heading += Math.PI * 0.75;
+        }
+      }
+      if (terrain) {
+        const gy = terrain.heightAt(r.x, r.z);
+        if (Number.isFinite(gy)) r.y = gy;
+      }
+      r.m.g.position.set(r.x, r.y + hopY, r.z);
+      r.m.g.rotation.y = r.heading;
+      r.m.head.rotation.y = Math.sin(r.t * 3.2) * 0.18;
+    }
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ORMAN BÖCEKLERİ & KELEBEKLER: yerde yürüyen böcekler & ormanda uçuşan kelebekler
+// ─────────────────────────────────────────────────────────────────────────────
+export function makeBug(kind = 'butterfly') {
+  const g = new THREE.Group();
+  if (kind === 'butterfly' || kind === 'firefly') {
+    const col = kind === 'firefly' ? 0xfacc15 : [0x38bdf8, 0xf97316, 0xf43f5e, 0xa855f7][Math.floor(Math.random() * 4)];
+    const body = new THREE.Mesh(box(0.04, 0.04, 0.14), mat(0x1c1917));
+    const wingL = new THREE.Mesh(box(0.14, 0.015, 0.16), mat(col));
+    wingL.position.set(-0.08, 0.01, 0);
+    const wingR = new THREE.Mesh(box(0.14, 0.015, 0.16), mat(col));
+    wingR.position.set(0.08, 0.01, 0);
+    g.add(body, wingL, wingR);
+    return { g, wingL, wingR, kind };
+  }
+  const shellCol = kind === 'ladybug' ? 0xdc2626 : 0x059669;
+  const shell = new THREE.Mesh(box(0.12, 0.06, 0.16), mat(shellCol));
+  shell.position.y = 0.04;
+  const head = new THREE.Mesh(box(0.08, 0.05, 0.06), mat(0x09090b));
+  head.position.set(0, 0.04, 0.10);
+  g.add(shell, head);
+  return { g, wingL: null, wingR: null, kind };
+}
+
+export class BugManager {
+  constructor(scene) { this.scene = scene; this.bugs = []; }
+  clear() { for (const b of this.bugs) this.scene.remove(b.m.g); this.bugs = []; }
+  addFree(x, y, z, bounds = null, kind = 'butterfly') {
+    const m = makeBug(kind);
+    const fly = kind === 'butterfly' || kind === 'firefly';
+    const baseY = fly ? y + 0.9 + Math.random() * 1.4 : y;
+    m.g.position.set(x, baseY, z);
+    this.scene.add(m.g);
+    this.bugs.push({
+      m, x, y: baseY, groundY: y, z, bounds, fly,
+      heading: Math.random() * Math.PI * 2,
+      t: Math.random() * 10,
+      speed: fly ? (1.4 + Math.random() * 1.0) : (0.65 + Math.random() * 0.45)
+    });
+  }
+  update(dt, playerPos, vw = null) {
+    const terrain = vw?.terrain;
+    for (const b of this.bugs) {
+      const near = !playerPos || Math.hypot(b.x - playerPos.x, b.z - playerPos.z) < 85;
+      b.m.g.visible = near;
+      if (!near) continue;
+      b.t += dt;
+      b.heading += Math.sin(b.t * 1.7) * dt * 1.8;
+      const nx = b.x + Math.sin(b.heading) * b.speed * dt;
+      const nz = b.z + Math.cos(b.heading) * b.speed * dt;
+      if (!b.bounds || (nx >= b.bounds.minX && nx <= b.bounds.maxX && nz >= b.bounds.minZ && nz <= b.bounds.maxZ)) {
+        b.x = nx; b.z = nz;
+      } else {
+        b.heading += Math.PI * 0.7;
+      }
+      if (terrain) {
+        const gy = terrain.heightAt(b.x, b.z);
+        if (Number.isFinite(gy)) b.groundY = gy;
+      }
+      if (b.fly) {
+        b.y = b.groundY + 1.1 + Math.sin(b.t * 3.1) * 0.55;
+        const flap = Math.sin(b.t * 24) * 0.75;
+        if (b.m.wingL) b.m.wingL.rotation.z = flap;
+        if (b.m.wingR) b.m.wingR.rotation.z = -flap;
+      } else {
+        b.y = b.groundY;
+      }
+      b.m.g.position.set(b.x, b.y, b.z);
+      b.m.g.rotation.y = b.heading;
     }
   }
 }

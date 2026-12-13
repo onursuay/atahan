@@ -3,14 +3,22 @@ import { sound } from './audio.js';
 
 export class OfficeJobManager {
   constructor(ctx = {}) {
-    this.ctx = ctx; // { scene, vw, character, camera, realEstateManager, dayNight, phoneSystem, props, getMoney, addMoney, notify, unlockPointer, lockPointer }
+    this.ctx = ctx; // { scene, vw, character, camera, realEstateManager, dayNight, getDayNight, getSettings, getNpcs, phoneSystem, props, getMoney, addMoney, notify, unlockPointer, lockPointer }
     this.pendingCard = null;
     this.cardMesh = null;
     this.deskBeacon = null;
     this.activeJob = null; // { building, desk, cardTaken, shiftElapsed, shiftDuration, basePay, deduction, insideBuilding, completedToday, pcUnlocked, shiftDayToken }
     this.pcOpen = false;
     this.pcPasswordInput = '';
-    this.pcApp = 'desktop'; // 'desktop' | 'paint' | 'tower' | 'snake' | 'shooter' | 'memory' | 'mines'
+    this.pcApp = 'desktop'; // 'desktop' | 'paint' | 'tower' | 'snake' | 'shooter' | 'memory' | 'mines' | 'career' | 'finance' | 'staff'
+    this.pcMaximized = false;
+    this.pcMinimized = false;
+    this.completedShifts = 0;
+    this.isBoss = false;
+    this.companyTreasury = 15000;
+    this.dividendClaimedDay = -1;
+    this._hiredWorkerSeq = 0;
+    this._loadCareerState();
     this.paintColor = '#2563eb';
     this.paintSize = 6;
     this.towerState = null;
@@ -117,17 +125,37 @@ export class OfficeJobManager {
       }
       .opc-key:hover { background: #0284c7; border-color: #38bdf8; }
       .opc-key.enter { background: #16a34a; border-color: #4ade80; grid-column: span 2; }
-      .opc-icons { display: grid; grid-template-columns: repeat(3, minmax(120px, 145px)); gap: 14px; z-index: 2; }
+      .opc-desktop-dock {
+        position: absolute; left: 12px; top: 12px; bottom: 44px; z-index: 2;
+        display: grid; grid-auto-flow: column; grid-template-rows: repeat(5, minmax(64px, auto));
+        gap: 10px; align-content: start;
+      }
       .opc-app-icon {
-        width: 100%; padding: 14px 10px; border-radius: 14px; background: rgba(15,23,42,0.82);
-        border: 2px solid rgba(56,189,248,0.45); text-align: center; cursor: pointer; color: #fff;
+        width: 92px; padding: 8px 6px; border-radius: 10px; background: rgba(15,23,42,0.72);
+        border: 1.5px solid rgba(56,189,248,0.38); text-align: center; cursor: pointer; color: #fff;
+        transition: transform 0.12s ease, border-color 0.12s ease;
       }
-      .opc-app-icon:hover { transform: scale(1.05); border-color: #facc15; }
+      .opc-app-icon:hover { transform: scale(1.05); border-color: #facc15; background: rgba(30,41,59,0.92); }
+      .opc-app-icon.active-win { border-color: #4ade80; background: rgba(22,101,52,0.65); }
       .opc-window {
-        position: relative; z-index: 3; width: 92%; height: 92%; background: #0f172a;
-        border: 2px solid #38bdf8; border-radius: 12px; display: flex; flex-direction: column; overflow: hidden;
+        position: absolute; z-index: 3; left: 145px; top: 18px; width: calc(100% - 165px); height: calc(100% - 62px);
+        background: #0f172a; border: 2px solid #38bdf8; border-radius: 11px; display: flex; flex-direction: column;
+        overflow: hidden; box-shadow: 0 18px 46px rgba(0,0,0,0.82);
       }
-      .opc-win-head { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 7px 12px; }
+      .opc-window.maximized {
+        left: 0; top: 0; width: 100%; height: calc(100% - 34px); border-radius: 0; border-left: none; border-right: none;
+      }
+      .opc-win-head { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 6px 10px; border-bottom: 1px solid #334155; }
+      .opc-win-btns { display: flex; gap: 5px; align-items: center; }
+      .opc-wbtn {
+        width: 24px; height: 22px; border: none; border-radius: 5px; color: #fff; font: 800 12px system-ui,sans-serif; cursor: pointer;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .opc-taskbar {
+        position: absolute; left: 0; right: 0; bottom: 0; height: 34px; z-index: 4;
+        background: rgba(15,23,42,0.94); border-top: 1px solid #334155;
+        display: flex; align-items: center; justify-content: space-between; padding: 0 12px; gap: 10px;
+      }
       #office-warn-banner {
         position: fixed; top: 84px; left: 50%; transform: translateX(-50%); z-index: 100048;
         display: none; background: rgba(185, 28, 28, 0.94); border: 2px solid #fca5a5;
@@ -151,6 +179,45 @@ export class OfficeJobManager {
     warn.id = 'office-warn-banner';
     document.body.appendChild(warn);
     this._warnEl = warn;
+  }
+
+  _dn() {
+    return this.ctx.getDayNight?.() || this.ctx.dayNight || null;
+  }
+
+  _settings() {
+    return this.ctx.getSettings?.() || null;
+  }
+
+  _npcs() {
+    return this.ctx.getNpcs?.() || this.ctx.vw?.npcs || null;
+  }
+
+  _loadCareerState() {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      const raw = localStorage.getItem('atahan_office_career_v1');
+      if (!raw) return;
+      const s = JSON.parse(raw);
+      if (s && typeof s === 'object') {
+        this.completedShifts = Math.max(0, Number(s.completedShifts) || 0);
+        this.isBoss = !!s.isBoss || this.completedShifts >= 10;
+        this.companyTreasury = Number.isFinite(s.companyTreasury) ? s.companyTreasury : 15000;
+        this.dividendClaimedDay = Number.isFinite(s.dividendClaimedDay) ? s.dividendClaimedDay : -1;
+      }
+    } catch (_) {}
+  }
+
+  _saveCareerState() {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.setItem('atahan_office_career_v1', JSON.stringify({
+        completedShifts: this.completedShifts,
+        isBoss: this.isBoss,
+        companyTreasury: this.companyTreasury,
+        dividendClaimedDay: this.dividendClaimedDay
+      }));
+    } catch (_) {}
   }
 
   _showTempWarning(msg, ms = 4200) {
@@ -267,8 +334,9 @@ export class OfficeJobManager {
       pcUnlocked: false
     };
 
-    // İşe girince otomatik gece/gündüz döngüsü başlasın (10 dk sonra gece olur)
-    this.ctx.dayNight?.enableOfficeShiftCycle?.(600);
+    // İşe girince otomatik gece/gündüz döngüsü açılır ve oyuncu kapatamaz (10 dk sonra gece olur)
+    this._dn()?.enableOfficeShiftCycle?.(600);
+    this._settings()?.setOfficeCycleLock?.(true);
     sound.playCashRegister?.();
     this.ctx.notify?.(`🪪 Kart alındı! Koltuğun ${desk.floor ? `${desk.floor}. Kat` : 'Zemin Kat'}'ta yeşil ışıkla işaretlendi. PC Şifresi kartta!`);
   }
@@ -397,9 +465,113 @@ export class OfficeJobManager {
     this.closeDialog(false);
     this.closePC(true);
     this._clearMarkers();
-    if (this.ctx.dayNight) this.ctx.dayNight.restoreDefaultCycle?.();
+    this._dn()?.restoreDefaultCycle?.(true);
+    this._settings()?.setOfficeCycleLock?.(false);
     this._showTempWarning(`🔥 İŞTEN ATILDIN! ${reason}`, 6500);
     this.ctx.notify?.(`🔥 İŞTEN ATILDIN! ${reason} Hiç maaş alamayacaksın!`);
+  }
+
+  _promoteToBoss() {
+    this.isBoss = true;
+    this._saveCareerState();
+    const list = this.ctx.vw?.officeBuildings || [];
+    const sky = list.find(b => b.isSkyscraper || (b.id && b.id.startsWith('skyline-'))) || this.activeJob?.building;
+    const npcs = this._npcs();
+    if (npcs && npcs.npcs && sky) {
+      for (const n of npcs.npcs) {
+        if (n.boss && n.buildingId === sky.id) {
+          n.stayAtDesk = false;
+          n.stationary = false;
+          n.respawn = null;
+          n.firedBoss = true;
+          n.sit = false;
+          n.drop = 0;
+          n.worker = true;
+          n.evacMode = 'panic';
+          n.evacPhase = 'stairs';
+          n.exitIdx = 0;
+          n.standUpT = 0;
+          n.evacSpeed = 3.2;
+          if (n.doorPos) {
+            n.exitPath = [
+              { x: n.doorPos.chokeX, y: 0.5, z: n.doorPos.chokeZ, choke: true, tol: 0.5 },
+              { x: n.doorPos.x, y: 0.5, z: n.doorPos.z, door: true, tol: 0.5 },
+              { x: n.doorPos.x + n.doorPos.outX * 3.5, y: 0.5, z: n.doorPos.z + n.doorPos.outZ * 3.5, outside: true, tol: 0.8 }
+            ];
+          }
+        }
+      }
+    }
+    if (this.activeJob && sky) {
+      this.activeJob.building = sky;
+      if (sky.bossOffice) {
+        this.activeJob.desk = sky.bossOffice;
+        if (this.deskBeacon) {
+          this.deskBeacon.position.set(sky.bossOffice.seatX, sky.bossOffice.seatY, sky.bossOffice.seatZ);
+        }
+      }
+    }
+    sound.playCashRegister?.();
+    this._showTempWarning('👑 TERFİ! 10 Mesai Tamamlandı — Gökdelenin Yeni PATRONU Sensin!', 7000);
+    this.ctx.notify?.('👑 TEBRİKLER! 10 mesaiyi (100 dk) tamamladın! Eski şef kovuldu, Skyline Plaza en üst katındaki yeni PATRON sensin!');
+  }
+
+  _getCompanyWorkers() {
+    const npcs = this._npcs();
+    const sky = (this.ctx.vw?.officeBuildings || []).find(b => b.isSkyscraper || (b.id && b.id.startsWith('skyline-'))) || this.activeJob?.building;
+    if (!npcs || !npcs.npcs || !sky) return [];
+    return npcs.npcs.filter(n => n.worker && !n.dead && !n.fired && !n.firedBoss && !n.guard && n.buildingId === sky.id);
+  }
+
+  _hireCompanyWorker() {
+    const npcs = this._npcs();
+    const sky = (this.ctx.vw?.officeBuildings || []).find(b => b.isSkyscraper || (b.id && b.id.startsWith('skyline-'))) || this.activeJob?.building;
+    if (!npcs || !npcs._spawnWorker || !sky) return;
+    const slots = sky.workerSlots && sky.workerSlots.length
+      ? sky.workerSlots
+      : [{ floor: 1, x: sky.playerDesk?.x || -72, y: sky.playerDesk?.y || 4.5, z: sky.playerDesk?.z || -118, yaw: 0 }];
+    const slot = slots[this._hiredWorkerSeq % slots.length];
+    const jitter = ((this._hiredWorkerSeq % 5) - 2) * 0.9;
+    this._hiredWorkerSeq++;
+    const names = ['Ahmet K.', 'Zeynep Y.', 'Mert D.', 'Elif T.', 'Kerem A.', 'Selin B.', 'Emre S.', 'Deniz Ç.'];
+    const name = names[this._hiredWorkerSeq % names.length];
+    const doorPos = sky.doorPos;
+    npcs._spawnWorker({
+      x: slot.x + jitter,
+      y: slot.y,
+      z: slot.z,
+      yaw: slot.yaw || 0,
+      pose: 'stand',
+      style: 'office',
+      name,
+      buildingId: sky.id,
+      doorPos,
+      exitPath: doorPos ? [
+        { x: doorPos.chokeX, y: 0.5, z: doorPos.chokeZ, choke: true, tol: 0.5 },
+        { x: doorPos.x, y: 0.5, z: doorPos.z, door: true, tol: 0.5 },
+        { x: doorPos.x + doorPos.outX * 2.5, y: 0.5, z: doorPos.z + doorPos.outZ * 2.5, outside: true, tol: 0.8 }
+      ] : null
+    });
+    sound.playElevatorDing?.();
+    this.ctx.notify?.(`👥 ${name} şirkete işe alındı (${slot.floor}. Kat)!`);
+    if (this.pcOpen) this._renderPC();
+  }
+
+  _fireCompanyWorker(workerNpc) {
+    if (!workerNpc || workerNpc.fired) return;
+    workerNpc.fired = true;
+    workerNpc.respawn = null;
+    workerNpc.stayAtDesk = false;
+    workerNpc.sit = false;
+    workerNpc.drop = 0;
+    workerNpc.evacMode = 'panic';
+    workerNpc.evacPhase = 'standup';
+    workerNpc.exitIdx = 0;
+    workerNpc.standUpT = 0;
+    workerNpc.evacSpeed = 2.8;
+    sound.playBlockHit?.();
+    this.ctx.notify?.(`🚫 ${workerNpc.name || 'Çalışan'} işten çıkarıldı!`);
+    if (this.pcOpen) this._renderPC();
   }
 
   onBuildingDamaged(bldId, amount = 1, totalDamage = 1) {
@@ -482,12 +654,62 @@ export class OfficeJobManager {
     const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
     const ss = String(remSec % 60).padStart(2, '0');
     const isNightLocked = !!(job && job.completedToday);
+    const maxCls = this.pcMaximized ? ' maximized' : '';
 
-    let screenHtml = '';
+    const wrapWindow = (appTitle, extraHeadBtns, bodyHtml) => `
+      <div class="opc-window${maxCls}">
+        <div class="opc-win-head">
+          <span style="font:800 13px system-ui,sans-serif;">${appTitle}</span>
+          <div class="opc-win-btns">
+            ${extraHeadBtns}
+            <button type="button" id="opc-win-min" class="opc-wbtn" style="background:#475569;" title="Küçült">—</button>
+            <button type="button" id="opc-win-max" class="opc-wbtn" style="background:#0284c7;" title="Tam Ekran / Pencere">${this.pcMaximized ? '❐' : '☐'}</button>
+            <button type="button" id="opc-back-desk" class="opc-wbtn" style="background:#dc2626;" title="Kapat">✕</button>
+          </div>
+        </div>
+        ${bodyHtml}
+      </div>
+    `;
+
+    const buildDesktopIconsHtml = () => {
+      const icons = [
+        ['paint', '🎨', 'Ofis Paint', ''],
+        ['tower', '🧱', 'Evrak Kulesi', '+25 BR'],
+        ['snake', '🐍', 'Ofis Yılanı', '+25 BR'],
+        ['shooter', '🎯', 'Hedef Avı', '+25 BR'],
+        ['memory', '🃏', 'Hafıza Kartı', '+25 BR'],
+        ['mines', '💣', 'Mayın Tarlası', '+25 BR'],
+        ['career', '📋', 'Mesai/Kariyer', `${Math.min(10, this.completedShifts)}/10`]
+      ];
+      if (this.isBoss) {
+        icons.push(['finance', '📊', 'Şirket Finans', 'PATRON']);
+        icons.push(['staff', '👥', 'Personel', 'İŞE AL/AT']);
+      }
+      return `
+        <div class="opc-desktop-dock">
+          ${icons.map(([id, ic, lbl, sub]) => `
+            <button type="button" class="opc-app-icon ${this.pcApp === id && !this.pcMinimized ? 'active-win' : ''}" data-open-app="${id}">
+              <div style="font-size:24px;">${ic}</div>
+              <div style="font:800 11px system-ui,sans-serif;margin-top:3px;line-height:1.15;">${lbl}</div>
+              ${sub ? `<div style="font:700 9px system-ui,sans-serif;color:${sub === 'PATRON' || sub === 'İŞE AL/AT' ? '#facc15' : '#4ade80'};margin-top:2px;">${sub}</div>` : ''}
+            </button>
+          `).join('')}
+        </div>
+      `;
+    };
+
+    const APP_NAMES = {
+      paint: '🎨 Ofis Paint', tower: '🧱 Evrak Kulesi', snake: '🐍 Ofis Yılanı',
+      shooter: '🎯 Hedef Avı', memory: '🃏 Hafıza Kartları', mines: '💣 Mayın Tarlası',
+      career: '📋 Mesai & Kariyer', finance: '📊 Şirket Finansları', staff: '👥 Personel Yönetimi'
+    };
+
+    let winHtml = '';
+    let overlayHtml = '';
     if (isNightLocked) {
       const bonus = job.bonusPay || 0;
       const paid = Math.max(0, job.basePay + bonus - job.deduction);
-      screenHtml = `
+      overlayHtml = `
         <div class="opc-wallpaper-text">ÇALIŞMAK ÖNEMLİDİR</div>
         <div style="z-index:3;background:rgba(15,23,42,0.94);border:2px solid #facc15;border-radius:14px;padding:24px;max-width:480px;text-align:center;">
           <div style="font-size:36px;">🌙</div>
@@ -495,14 +717,14 @@ export class OfficeJobManager {
           <div style="font:600 14px system-ui,sans-serif;color:#e2e8f0;line-height:1.55;">
             Üzgünüz, artık gece oldu, evinize gidebilirsiniz.<br>
             Taban Maaş: <b>${job.basePay} BR</b> • Oyun Bonusu: <b>+${bonus} BR</b> (${job.bonusWins || 0} tur) • Kesinti: <b>-${job.deduction} BR</b><br>
-            Toplam Maaşınız <b>${paid} BR</b> hesabınıza yatırıldı!
+            Toplam Maaşınız <b>${paid} BR</b> hesabınıza yatırıldı! (${Math.min(10, this.completedShifts)}/10 Mesai)
           </div>
           <button id="opc-night-exit" type="button" style="margin-top:14px;background:#16a34a;color:#fff;border:none;border-radius:9px;padding:10px 20px;font:800 13px system-ui,sans-serif;cursor:pointer;">Masadan Kalk</button>
         </div>
       `;
     } else if (!job?.pcUnlocked || this.pcApp === 'login') {
       const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'SIL', '0', 'ENTER'];
-      screenHtml = `
+      overlayHtml = `
         <div style="z-index:2;background:rgba(15,23,42,0.9);border:2px solid #38bdf8;border-radius:14px;padding:20px;text-align:center;">
           <div style="font:800 16px system-ui,sans-serif;color:#38bdf8;margin-bottom:6px;">🔐 ŞİRKET BİLGİSAYARI</div>
           <div style="font:600 12px system-ui,sans-serif;color:#94a3b8;margin-bottom:10px;">Şifre Personel Kartında yazar (Üstten Envanter'e bakabilirsin)</div>
@@ -514,159 +736,125 @@ export class OfficeJobManager {
           </div>
         </div>
       `;
-    } else if (this.pcApp === 'paint') {
-      const cols = ['#000000', '#ef4444', '#f97316', '#facc15', '#22c55e', '#06b6d4', '#2563eb', '#9333ea', '#ec4899', '#ffffff'];
-      screenHtml = `
-        <div class="opc-wallpaper-text">ÇALIŞMAK ÖNEMLİDİR</div>
-        <div class="opc-window">
-          <div class="opc-win-head">
-            <span style="font:800 14px system-ui,sans-serif;">🎨 Ofis Paint</span>
-            <div style="display:flex;gap:6px;align-items:center;">
-              ${cols.map(c => `<button type="button" class="paint-col" data-c="${c}" style="width:20px;height:20px;border-radius:50%;background:${c};border:2px solid ${this.paintColor === c ? '#38bdf8' : '#475569'};cursor:pointer;"></button>`).join('')}
-              <button type="button" id="paint-clear" style="background:#475569;color:#fff;border:none;border-radius:6px;padding:4px 8px;font:700 11px system-ui,sans-serif;cursor:pointer;">Temizle</button>
-              <button type="button" id="opc-back-desk" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:4px 9px;font:700 11px system-ui,sans-serif;cursor:pointer;">✖</button>
-            </div>
-          </div>
-          <div style="flex:1;background:#ffffff;display:flex;align-items:center;justify-content:center;">
-            <canvas id="opc-paint-cv" width="700" height="390" style="width:100%;height:100%;cursor:crosshair;"></canvas>
-          </div>
-        </div>
-      `;
-    } else if (this.pcApp === 'tower') {
-      screenHtml = `
-        <div class="opc-wallpaper-text">ÇALIŞMAK ÖNEMLİDİR</div>
-        <div class="opc-window">
-          <div class="opc-win-head">
-            <span style="font:800 14px system-ui,sans-serif;">🧱 Evrak Kulesi (Hedef: 10 Blok = +25 BR) — Skor: <b id="tw-score">0</b> / 10</span>
-            <div style="display:flex;gap:6px;">
-              <button type="button" id="tw-reset" style="background:#0284c7;color:#fff;border:none;border-radius:6px;padding:4px 9px;font:700 11px system-ui,sans-serif;cursor:pointer;">Yeniden</button>
-              <button type="button" id="opc-back-desk" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:4px 9px;font:700 11px system-ui,sans-serif;cursor:pointer;">✖</button>
-            </div>
-          </div>
-          <div style="flex:1;background:#020617;display:flex;flex-direction:column;align-items:center;justify-content:center;">
-            <canvas id="opc-tower-cv" width="520" height="340" style="border:1px solid #334155;border-radius:8px;cursor:pointer;"></canvas>
-            <div style="font:600 11px system-ui,sans-serif;color:#94a3b8;margin-top:4px;">10 kat kule dizersen maaşına +25 BR eklenir! Tuvale tıkla.</div>
-          </div>
-        </div>
-      `;
-    } else if (this.pcApp === 'snake') {
-      screenHtml = `
-        <div class="opc-wallpaper-text">ÇALIŞMAK ÖNEMLİDİR</div>
-        <div class="opc-window">
-          <div class="opc-win-head">
-            <span style="font:800 14px system-ui,sans-serif;">🐍 Ofis Yılanı (Hedef: 8 Elma = +25 BR) — Skor: <b id="snk-score">0</b> / 8</span>
-            <div style="display:flex;gap:6px;">
-              <button type="button" id="snk-reset" style="background:#0284c7;color:#fff;border:none;border-radius:6px;padding:4px 9px;font:700 11px system-ui,sans-serif;cursor:pointer;">Yeniden</button>
-              <button type="button" id="opc-back-desk" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:4px 9px;font:700 11px system-ui,sans-serif;cursor:pointer;">✖</button>
-            </div>
-          </div>
-          <div style="flex:1;background:#020617;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;">
-            <canvas id="opc-snake-cv" width="460" height="300" style="border:1px solid #334155;border-radius:8px;"></canvas>
-            <div style="display:flex;gap:6px;align-items:center;font:600 11px system-ui,sans-serif;color:#94a3b8;">
-              <span>Yön Tuşları / WASD ile yönet:</span>
-              <button type="button" class="snk-dir" data-d="0,-1" style="background:#1e293b;color:#fff;border:1px solid #475569;border-radius:5px;padding:2px 8px;cursor:pointer;">▲</button>
-              <button type="button" class="snk-dir" data-d="-1,0" style="background:#1e293b;color:#fff;border:1px solid #475569;border-radius:5px;padding:2px 8px;cursor:pointer;">◀</button>
-              <button type="button" class="snk-dir" data-d="0,1" style="background:#1e293b;color:#fff;border:1px solid #475569;border-radius:5px;padding:2px 8px;cursor:pointer;">▼</button>
-              <button type="button" class="snk-dir" data-d="1,0" style="background:#1e293b;color:#fff;border:1px solid #475569;border-radius:5px;padding:2px 8px;cursor:pointer;">▶</button>
-            </div>
-          </div>
-        </div>
-      `;
-    } else if (this.pcApp === 'shooter') {
-      screenHtml = `
-        <div class="opc-wallpaper-text">ÇALIŞMAK ÖNEMLİDİR</div>
-        <div class="opc-window">
-          <div class="opc-win-head">
-            <span style="font:800 14px system-ui,sans-serif;">🎯 Hedef Avı (Hedef: 15 Vuruş = +25 BR) — Vuruş: <b id="sht-score">0</b> / 15 | Süre: <b id="sht-time">25</b>sn</span>
-            <div style="display:flex;gap:6px;">
-              <button type="button" id="sht-reset" style="background:#0284c7;color:#fff;border:none;border-radius:6px;padding:4px 9px;font:700 11px system-ui,sans-serif;cursor:pointer;">Yeniden</button>
-              <button type="button" id="opc-back-desk" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:4px 9px;font:700 11px system-ui,sans-serif;cursor:pointer;">✖</button>
-            </div>
-          </div>
-          <div style="flex:1;background:#020617;display:flex;flex-direction:column;align-items:center;justify-content:center;">
-            <canvas id="opc-shooter-cv" width="540" height="330" style="border:1px solid #334155;border-radius:8px;cursor:crosshair;"></canvas>
-          </div>
-        </div>
-      `;
-    } else if (this.pcApp === 'memory') {
-      const ms = this.memoryState || { cards: [], matched: 0, won: false };
-      screenHtml = `
-        <div class="opc-wallpaper-text">ÇALIŞMAK ÖNEMLİDİR</div>
-        <div class="opc-window">
-          <div class="opc-win-head">
-            <span style="font:800 14px system-ui,sans-serif;">🃏 Hafıza Kartları (6 Çift = +25 BR) — Eşleşme: ${ms.matched} / 6</span>
-            <div style="display:flex;gap:6px;">
-              <button type="button" id="mem-reset" style="background:#0284c7;color:#fff;border:none;border-radius:6px;padding:4px 9px;font:700 11px system-ui,sans-serif;cursor:pointer;">Yeniden</button>
-              <button type="button" id="opc-back-desk" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:4px 9px;font:700 11px system-ui,sans-serif;cursor:pointer;">✖</button>
-            </div>
-          </div>
-          <div style="flex:1;background:#0b1220;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;">
-            <div style="display:grid;grid-template-columns:repeat(4,82px);gap:10px;">
-              ${ms.cards.map((c, idx) => `<button type="button" class="mem-card" data-i="${idx}" style="height:74px;font-size:30px;border-radius:10px;border:2px solid ${c.done ? '#22c55e' : (c.open ? '#38bdf8' : '#475569')};background:${(c.open || c.done) ? '#1e293b' : '#334155'};color:#fff;cursor:pointer;">${(c.open || c.done) ? c.sym : '❓'}</button>`).join('')}
-            </div>
-            ${ms.won ? '<div style="font:800 15px system-ui,sans-serif;color:#4ade80;">🎉 Tüm çiftleri buldun! +25 BR maaşına eklendi!</div>' : ''}
-          </div>
-        </div>
-      `;
-    } else if (this.pcApp === 'mines') {
-      const mn = this.minesState || { cells: [], safeOpen: 0, over: false, won: false };
-      screenHtml = `
-        <div class="opc-wallpaper-text">ÇALIŞMAK ÖNEMLİDİR</div>
-        <div class="opc-window">
-          <div class="opc-win-head">
-            <span style="font:800 14px system-ui,sans-serif;">💣 Mayın Tarlası (5x5 = +25 BR) — Güvenli: ${mn.safeOpen} / 21</span>
-            <div style="display:flex;gap:6px;">
-              <button type="button" id="min-reset" style="background:#0284c7;color:#fff;border:none;border-radius:6px;padding:4px 9px;font:700 11px system-ui,sans-serif;cursor:pointer;">Yeniden</button>
-              <button type="button" id="opc-back-desk" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:4px 9px;font:700 11px system-ui,sans-serif;cursor:pointer;">✖</button>
-            </div>
-          </div>
-          <div style="flex:1;background:#0b1220;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;">
-            <div style="display:grid;grid-template-columns:repeat(5,56px);gap:6px;">
-              ${mn.cells.map((c, idx) => `<button type="button" class="min-cell" data-i="${idx}" style="height:52px;font:800 18px monospace;border-radius:8px;border:2px solid ${c.open ? (c.mine ? '#ef4444' : '#38bdf8') : '#475569'};background:${c.open ? (c.mine ? '#7f1d1d' : '#1e293b') : '#334155'};color:${c.near === 1 ? '#38bdf8' : (c.near === 2 ? '#4ade80' : '#facc15')};cursor:pointer;">${c.open ? (c.mine ? '💣' : (c.near || '✓')) : ''}</button>`).join('')}
-            </div>
-            ${mn.over ? '<div style="font:800 14px system-ui,sans-serif;color:#ef4444;">💥 Mayına bastın! Yeniden dene.</div>' : (mn.won ? '<div style="font:800 15px system-ui,sans-serif;color:#4ade80;">🏆 Tertemiz! +25 BR maaşına eklendi!</div>' : '')}
-          </div>
-        </div>
-      `;
     } else {
-      const bWin = job?.bonusWins || 0;
-      const bPay = job?.bonusPay || 0;
-      const estPay = Math.max(0, (job?.basePay || 200) + bPay - (job?.deduction || 0));
-      screenHtml = `
+      if (!this.pcMinimized && this.pcApp !== 'desktop') {
+        if (this.pcApp === 'paint') {
+          const cols = ['#000000', '#ef4444', '#f97316', '#facc15', '#22c55e', '#06b6d4', '#2563eb', '#9333ea', '#ec4899', '#ffffff'];
+          winHtml = wrapWindow('🎨 Ofis Paint', `
+            <div style="display:flex;gap:4px;align-items:center;margin-right:6px;">
+              ${cols.map(c => `<button type="button" class="paint-col" data-c="${c}" style="width:16px;height:16px;border-radius:50%;background:${c};border:2px solid ${this.paintColor === c ? '#38bdf8' : '#475569'};cursor:pointer;"></button>`).join('')}
+              <button type="button" id="paint-clear" style="background:#475569;color:#fff;border:none;border-radius:5px;padding:3px 7px;font:700 10px system-ui,sans-serif;cursor:pointer;">Temizle</button>
+            </div>
+          `, `<div style="flex:1;background:#ffffff;display:flex;align-items:center;justify-content:center;"><canvas id="opc-paint-cv" width="700" height="390" style="width:100%;height:100%;cursor:crosshair;"></canvas></div>`);
+        } else if (this.pcApp === 'tower') {
+          winHtml = wrapWindow(`🧱 Evrak Kulesi (+25 BR) — Skor: <b id="tw-score">0</b>/10`,
+            `<button type="button" id="tw-reset" style="background:#0284c7;color:#fff;border:none;border-radius:5px;padding:3px 8px;font:700 11px system-ui,sans-serif;cursor:pointer;">Yeniden</button>`,
+            `<div style="flex:1;background:#020617;display:flex;flex-direction:column;align-items:center;justify-content:center;"><canvas id="opc-tower-cv" width="520" height="320" style="max-width:96%;border:1px solid #334155;border-radius:8px;cursor:pointer;"></canvas><div style="font:600 11px system-ui,sans-serif;color:#94a3b8;margin-top:4px;">10 kat kule dizersen maaşına +25 BR eklenir! Tuvale tıkla.</div></div>`);
+        } else if (this.pcApp === 'snake') {
+          winHtml = wrapWindow(`🐍 Ofis Yılanı (+25 BR) — Skor: <b id="snk-score">0</b>/8`,
+            `<button type="button" id="snk-reset" style="background:#0284c7;color:#fff;border:none;border-radius:5px;padding:3px 8px;font:700 11px system-ui,sans-serif;cursor:pointer;">Yeniden</button>`,
+            `<div style="flex:1;background:#020617;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;"><canvas id="opc-snake-cv" width="460" height="290" style="max-width:96%;border:1px solid #334155;border-radius:8px;"></canvas><div style="display:flex;gap:6px;align-items:center;font:600 11px system-ui,sans-serif;color:#94a3b8;"><span>Yön / WASD:</span><button type="button" class="snk-dir" data-d="0,-1" style="background:#1e293b;color:#fff;border:1px solid #475569;border-radius:5px;padding:2px 8px;cursor:pointer;">▲</button><button type="button" class="snk-dir" data-d="-1,0" style="background:#1e293b;color:#fff;border:1px solid #475569;border-radius:5px;padding:2px 8px;cursor:pointer;">◀</button><button type="button" class="snk-dir" data-d="0,1" style="background:#1e293b;color:#fff;border:1px solid #475569;border-radius:5px;padding:2px 8px;cursor:pointer;">▼</button><button type="button" class="snk-dir" data-d="1,0" style="background:#1e293b;color:#fff;border:1px solid #475569;border-radius:5px;padding:2px 8px;cursor:pointer;">▶</button></div></div>`);
+        } else if (this.pcApp === 'shooter') {
+          winHtml = wrapWindow(`🎯 Hedef Avı (+25 BR) — <b id="sht-score">0</b>/15 | <b id="sht-time">25</b>sn`,
+            `<button type="button" id="sht-reset" style="background:#0284c7;color:#fff;border:none;border-radius:5px;padding:3px 8px;font:700 11px system-ui,sans-serif;cursor:pointer;">Yeniden</button>`,
+            `<div style="flex:1;background:#020617;display:flex;flex-direction:column;align-items:center;justify-content:center;"><canvas id="opc-shooter-cv" width="520" height="310" style="max-width:96%;border:1px solid #334155;border-radius:8px;cursor:crosshair;"></canvas></div>`);
+        } else if (this.pcApp === 'memory') {
+          const ms = this.memoryState || { cards: [], matched: 0, won: false };
+          winHtml = wrapWindow(`🃏 Hafıza Kartları (+25 BR) — ${ms.matched}/6`,
+            `<button type="button" id="mem-reset" style="background:#0284c7;color:#fff;border:none;border-radius:5px;padding:3px 8px;font:700 11px system-ui,sans-serif;cursor:pointer;">Yeniden</button>`,
+            `<div style="flex:1;background:#0b1220;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;"><div style="display:grid;grid-template-columns:repeat(4,74px);gap:8px;">${ms.cards.map((c, idx) => `<button type="button" class="mem-card" data-i="${idx}" style="height:64px;font-size:26px;border-radius:8px;border:2px solid ${c.done ? '#22c55e' : (c.open ? '#38bdf8' : '#475569')};background:${(c.open || c.done) ? '#1e293b' : '#334155'};color:#fff;cursor:pointer;">${(c.open || c.done) ? c.sym : '❓'}</button>`).join('')}</div>${ms.won ? '<div style="font:800 14px system-ui,sans-serif;color:#4ade80;">🎉 Tüm çiftler bulundu! +25 BR eklendi!</div>' : ''}</div>`);
+        } else if (this.pcApp === 'mines') {
+          const mn = this.minesState || { cells: [], safeOpen: 0, over: false, won: false };
+          winHtml = wrapWindow(`💣 Mayın Tarlası (+25 BR) — ${mn.safeOpen}/21`,
+            `<button type="button" id="min-reset" style="background:#0284c7;color:#fff;border:none;border-radius:5px;padding:3px 8px;font:700 11px system-ui,sans-serif;cursor:pointer;">Yeniden</button>`,
+            `<div style="flex:1;background:#0b1220;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;"><div style="display:grid;grid-template-columns:repeat(5,50px);gap:6px;">${mn.cells.map((c, idx) => `<button type="button" class="min-cell" data-i="${idx}" style="height:46px;font:800 16px monospace;border-radius:7px;border:2px solid ${c.open ? (c.mine ? '#ef4444' : '#38bdf8') : '#475569'};background:${c.open ? (c.mine ? '#7f1d1d' : '#1e293b') : '#334155'};color:${c.near === 1 ? '#38bdf8' : (c.near === 2 ? '#4ade80' : '#facc15')};cursor:pointer;">${c.open ? (c.mine ? '💣' : (c.near || '✓')) : ''}</button>`).join('')}</div>${mn.over ? '<div style="font:800 13px system-ui,sans-serif;color:#ef4444;">💥 Mayına bastın!</div>' : (mn.won ? '<div style="font:800 14px system-ui,sans-serif;color:#4ade80;">🏆 Tertemiz! +25 BR eklendi!</div>' : '')}</div>`);
+        } else if (this.pcApp === 'career') {
+          const bWin = job?.bonusWins || 0, bPay = job?.bonusPay || 0;
+          const estPay = Math.max(0, (job?.basePay || 200) + bPay - (job?.deduction || 0));
+          const pct = Math.min(100, Math.round((this.completedShifts / 10) * 100));
+          winHtml = wrapWindow('📋 Şirket İşleri & Kariyer', '', `
+            <div style="flex:1;padding:18px;overflow:auto;display:flex;flex-direction:column;gap:12px;background:#0b1220;">
+              <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:12px;">
+                <div style="font:800 14px system-ui,sans-serif;color:${this.isBoss ? '#facc15' : '#38bdf8'};">
+                  ${this.isBoss ? '👑 ÜNVAN: SKYLINE PLAZA GENEL PATRONU (CEO)' : `💼 Ünvan: Ofis Uzmanı (${this.completedShifts}/10 Mesai = ${this.completedShifts * 10}/100 dk)`}
+                </div>
+                <div style="margin-top:8px;height:12px;background:#020617;border-radius:999px;overflow:hidden;border:1px solid #475569;">
+                  <div style="width:${pct}%;height:100%;background:linear-gradient(90deg,#38bdf8,#4ade80);"></div>
+                </div>
+                <div style="font:600 12px system-ui,sans-serif;color:#cbd5e1;margin-top:6px;">
+                  10 tam 10 dakikalık mesaiyi tamamlayınca eski patron kovulur ve Gökdelenin tepesindeki Patron koltuğuna sen geçersin!
+                </div>
+              </div>
+              <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:12px;font:600 13px system-ui,sans-serif;">
+                💰 Bugünkü Tahmini Maaş: <b style="color:#4ade80;">${estPay} BR</b> (${job?.basePay || 200} Taban + ${bPay} Oyun Bonusu [${bWin} tur] − ${job?.deduction || 0} Kesinti)
+              </div>
+              ${this.isBoss ? `<button type="button" id="opc-go-penthouse" style="background:#f59e0b;color:#0f172a;border:none;border-radius:9px;padding:10px 14px;font:800 13px system-ui,sans-serif;cursor:pointer;">👑 Gökdelenin En Üst Katındaki Patron Masasına Geç</button>` : ''}
+            </div>
+          `);
+        } else if (this.pcApp === 'finance' && this.isBoss) {
+          const workers = this._getCompanyWorkers();
+          const revenue = 600 + workers.length * 140;
+          const payroll = workers.length * 45;
+          const profit = Math.max(0, revenue - payroll);
+          const claimedToday = this.dividendClaimedDay === this.completedShifts;
+          winHtml = wrapWindow('📊 Şirket Finansları • Skyline Holding', '', `
+            <div style="flex:1;padding:16px;overflow:auto;display:flex;flex-direction:column;gap:12px;background:#0b1220;">
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+                <div style="background:#1e293b;border:1px solid #38bdf8;border-radius:10px;padding:10px;text-align:center;">
+                  <div style="font:700 11px system-ui;color:#94a3b8;">GÜNLÜK CİRO</div>
+                  <div style="font:900 18px monospace;color:#38bdf8;margin-top:4px;">+${revenue} BR</div>
+                </div>
+                <div style="background:#1e293b;border:1px solid #ef4444;border-radius:10px;padding:10px;text-align:center;">
+                  <div style="font:700 11px system-ui;color:#94a3b8;">MAAŞ GİDERİ (${workers.length} kişi)</div>
+                  <div style="font:900 18px monospace;color:#f87171;margin-top:4px;">-${payroll} BR</div>
+                </div>
+                <div style="background:#1e293b;border:1px solid #4ade80;border-radius:10px;padding:10px;text-align:center;">
+                  <div style="font:700 11px system-ui;color:#94a3b8;">NET KÂR</div>
+                  <div style="font:900 18px monospace;color:#4ade80;margin-top:4px;">+${profit} BR</div>
+                </div>
+              </div>
+              <div style="background:#1e293b;border-radius:10px;padding:12px;">
+                <div style="font:700 12px system-ui;color:#cbd5e1;margin-bottom:8px;">Gelir / Gider Dengesi (Şirket Kasası: ${this.companyTreasury} BR)</div>
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  <div style="height:14px;width:92%;background:#38bdf8;border-radius:4px;"></div>
+                  <div style="height:14px;width:${Math.min(92, Math.round((payroll / Math.max(1, revenue)) * 92))}%;background:#ef4444;border-radius:4px;"></div>
+                  <div style="height:14px;width:${Math.min(92, Math.round((profit / Math.max(1, revenue)) * 92))}%;background:#4ade80;border-radius:4px;"></div>
+                </div>
+              </div>
+              <button type="button" id="opc-claim-dividend" ${claimedToday ? 'disabled' : ''} style="background:${claimedToday ? '#334155' : '#16a34a'};color:#fff;border:none;border-radius:9px;padding:10px;font:800 13px system-ui;cursor:pointer;">
+                ${claimedToday ? '✓ Bugünkü Patron Temettüsü Alındı' : `💰 Patron Temettüsünü Kasadan Çek (+${profit} BR)`}
+              </button>
+            </div>
+          `);
+        } else if (this.pcApp === 'staff' && this.isBoss) {
+          const workers = this._getCompanyWorkers();
+          winHtml = wrapWindow(`👥 Personel Yönetimi (${workers.length} Çalışan)`,
+            `<button type="button" id="opc-hire-worker" style="background:#16a34a;color:#fff;border:none;border-radius:5px;padding:3px 9px;font:800 11px system-ui;cursor:pointer;">➕ Yeni Çalışan İşe Al</button>`,
+            `<div style="flex:1;padding:12px;overflow:auto;display:flex;flex-direction:column;gap:8px;background:#0b1220;">
+              ${workers.length === 0 ? '<div style="color:#94a3b8;font:600 13px system-ui;padding:14px;">Şirkette aktif çalışan kalmadı. Sağ üstten yeni çalışan işe alabilirsin.</div>' : workers.map((w, idx) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;background:#1e293b;border:1px solid #334155;border-radius:8px;padding:8px 12px;">
+                  <div>
+                    <div style="font:800 13px system-ui;color:#f8fafc;">🧑‍💼 ${w.name || `Ofis Uzmanı #${idx + 1}`}</div>
+                    <div style="font:600 11px system-ui;color:#94a3b8;">Kat: ~${Math.max(1, Math.round((w.y - 0.5) / 4))} • Durum: ${w.pose === 'sit' ? 'Bilgisayar Başında' : 'Aktif Görevde'}</div>
+                  </div>
+                  <button type="button" class="opc-fire-btn" data-wi="${idx}" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:5px 10px;font:800 11px system-ui;cursor:pointer;">🚫 İşten At</button>
+                </div>
+              `).join('')}
+            </div>`);
+        }
+      }
+
+      const activeTitle = APP_NAMES[this.pcApp] || '';
+      overlayHtml = `
         <div class="opc-wallpaper-text">ÇALIŞMAK ÖNEMLİDİR</div>
-        <div style="z-index:2;margin-bottom:10px;background:rgba(15,23,42,0.86);border:1px solid #38bdf8;border-radius:10px;padding:8px 14px;font:700 12px system-ui,sans-serif;color:#e2e8f0;">
-          💰 Gün Sonu Maaş: <b style="color:#4ade80;">${estPay} BR</b> (${job?.basePay || 200} Taban + ${bPay} BR Oyun Bonusu [${bWin} galibiyet] − ${job?.deduction || 0} Kesinti) • Her oyun galibiyeti <b>+25 BR</b> kazandırır!
-        </div>
-        <div class="opc-icons">
-          <button type="button" class="opc-app-icon" id="opc-open-paint">
-            <div style="font-size:32px;">🎨</div>
-            <div style="font:800 13px system-ui,sans-serif;margin-top:4px;">Paint</div>
-          </button>
-          <button type="button" class="opc-app-icon" id="opc-open-tower">
-            <div style="font-size:32px;">🧱</div>
-            <div style="font:800 13px system-ui,sans-serif;margin-top:4px;">Evrak Kulesi</div>
-            <div style="font:700 10px system-ui,sans-serif;color:#4ade80;">10 Blok = +25 BR</div>
-          </button>
-          <button type="button" class="opc-app-icon" id="opc-open-snake">
-            <div style="font-size:32px;">🐍</div>
-            <div style="font:800 13px system-ui,sans-serif;margin-top:4px;">Ofis Yılanı</div>
-            <div style="font:700 10px system-ui,sans-serif;color:#4ade80;">8 Elma = +25 BR</div>
-          </button>
-          <button type="button" class="opc-app-icon" id="opc-open-shooter">
-            <div style="font-size:32px;">🎯</div>
-            <div style="font:800 13px system-ui,sans-serif;margin-top:4px;">Hedef Avı</div>
-            <div style="font:700 10px system-ui,sans-serif;color:#4ade80;">15 Vuruş = +25 BR</div>
-          </button>
-          <button type="button" class="opc-app-icon" id="opc-open-memory">
-            <div style="font-size:32px;">🃏</div>
-            <div style="font:800 13px system-ui,sans-serif;margin-top:4px;">Hafıza Oyunu</div>
-            <div style="font:700 10px system-ui,sans-serif;color:#4ade80;">6 Çift = +25 BR</div>
-          </button>
-          <button type="button" class="opc-app-icon" id="opc-open-mines">
-            <div style="font-size:32px;">💣</div>
-            <div style="font:800 13px system-ui,sans-serif;margin-top:4px;">Mayın Tarlası</div>
-            <div style="font:700 10px system-ui,sans-serif;color:#4ade80;">Temizle = +25 BR</div>
-          </button>
+        ${buildDesktopIconsHtml()}
+        ${winHtml}
+        <div class="opc-taskbar">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="background:${this.isBoss ? '#facc15' : '#0284c7'};color:${this.isBoss ? '#0f172a' : '#fff'};border-radius:6px;padding:3px 8px;font:800 11px system-ui;">${this.isBoss ? '👑 CEO OS' : '🪟 Atahan OS'}</span>
+            ${activeTitle ? `<button type="button" id="opc-task-chip" style="background:#334155;color:#fff;border:1px solid #38bdf8;border-radius:6px;padding:3px 10px;font:700 11px system-ui;cursor:pointer;">${activeTitle}${this.pcMinimized ? ' (Küçültüldü)' : ''}</button>` : ''}
+          </div>
+          <div style="font:700 11px monospace;color:#cbd5e1;">Mesai ${Math.min(10, this.completedShifts)}/10 • Kalan ${mm}:${ss}</div>
         </div>
       `;
     }
@@ -674,13 +862,13 @@ export class OfficeJobManager {
     this._pcEl.innerHTML = `
       <div class="opc-monitor">
         <div class="opc-topbar">
-          <div style="font:800 13px system-ui,sans-serif;color:#38bdf8;">🖥️ Ofis İş İstasyonu • Kalan Mesai: <span id="opc-clock" style="color:#facc15;">${mm}:${ss}</span></div>
+          <div style="font:800 13px system-ui,sans-serif;color:#38bdf8;">🖥️ ${this.isBoss ? 'Skyline CEO İş İstasyonu' : 'Ofis İş İstasyonu'} • Kalan Mesai: <span id="opc-clock" style="color:#facc15;">${mm}:${ss}</span></div>
           <div style="display:flex;gap:8px;">
             <button type="button" id="opc-inv-btn" style="background:#0284c7;color:#fff;border:none;border-radius:7px;padding:6px 11px;font:700 12px system-ui,sans-serif;cursor:pointer;">🎒 Envanter</button>
             <button type="button" id="opc-close-btn" style="background:#dc2626;color:#fff;border:none;border-radius:7px;padding:6px 12px;font:800 12px system-ui,sans-serif;cursor:pointer;">❌ Kapat</button>
           </div>
         </div>
-        <div class="opc-screen">${screenHtml}</div>
+        <div class="opc-screen">${overlayHtml}</div>
       </div>
     `;
 
@@ -692,20 +880,57 @@ export class OfficeJobManager {
     this._pcEl.querySelectorAll?.('.opc-key')?.forEach(btn => {
       btn.onclick = () => this._pressVirtualKey(btn.dataset.k);
     });
-    this._pcEl.querySelector?.('#opc-open-paint')?.addEventListener('click', () => { this.pcApp = 'paint'; this._renderPC(); });
-    this._pcEl.querySelector?.('#opc-open-tower')?.addEventListener('click', () => { this.pcApp = 'tower'; this._initTowerGame(); this._renderPC(); });
-    this._pcEl.querySelector?.('#opc-open-snake')?.addEventListener('click', () => { this.pcApp = 'snake'; this._initSnakeGame(); this._renderPC(); });
-    this._pcEl.querySelector?.('#opc-open-shooter')?.addEventListener('click', () => { this.pcApp = 'shooter'; this._initShooterGame(); this._renderPC(); });
-    this._pcEl.querySelector?.('#opc-open-memory')?.addEventListener('click', () => { this.pcApp = 'memory'; this._initMemoryGame(); this._renderPC(); });
-    this._pcEl.querySelector?.('#opc-open-mines')?.addEventListener('click', () => { this.pcApp = 'mines'; this._initMinesGame(); this._renderPC(); });
-    this._pcEl.querySelector?.('#opc-back-desk')?.addEventListener('click', () => { this.pcApp = 'desktop'; this._renderPC(); });
+    this._pcEl.querySelectorAll?.('[data-open-app]')?.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const app = btn.dataset.openApp;
+        this.pcApp = app;
+        this.pcMinimized = false;
+        if (app === 'tower') this._initTowerGame();
+        else if (app === 'snake') this._initSnakeGame();
+        else if (app === 'shooter') this._initShooterGame();
+        else if (app === 'memory') this._initMemoryGame();
+        else if (app === 'mines') this._initMinesGame();
+        this._renderPC();
+      });
+    });
+    this._pcEl.querySelector?.('#opc-win-min')?.addEventListener('click', () => { this.pcMinimized = true; this._renderPC(); });
+    this._pcEl.querySelector?.('#opc-win-max')?.addEventListener('click', () => { this.pcMaximized = !this.pcMaximized; this._renderPC(); });
+    this._pcEl.querySelector?.('#opc-task-chip')?.addEventListener('click', () => { this.pcMinimized = !this.pcMinimized; this._renderPC(); });
+    this._pcEl.querySelector?.('#opc-back-desk')?.addEventListener('click', () => { this.pcApp = 'desktop'; this.pcMinimized = false; this._renderPC(); });
+    this._pcEl.querySelector?.('#opc-go-penthouse')?.addEventListener('click', () => {
+      const sky = (this.ctx.vw?.officeBuildings || []).find(b => b.isSkyscraper || (b.id && b.id.startsWith('skyline-')));
+      if (sky?.bossOffice && this.ctx.character?.resetPosition) {
+        this.closePC(true);
+        this.ctx.character.resetPosition(sky.bossOffice.x - 1.2, sky.bossOffice.y + 1.35, sky.bossOffice.z);
+        this.ctx.notify?.('👑 Skyline Plaza En Üst Kat — Patron Makamına hoş geldin!');
+      }
+    });
+    this._pcEl.querySelector?.('#opc-claim-dividend')?.addEventListener('click', () => {
+      if (this.dividendClaimedDay === this.completedShifts) return;
+      const workers = this._getCompanyWorkers();
+      const profit = Math.max(0, 600 + workers.length * 140 - workers.length * 45);
+      this.dividendClaimedDay = this.completedShifts;
+      this._saveCareerState();
+      this.ctx.addMoney?.(profit);
+      sound.playCashRegister?.();
+      this.ctx.notify?.(`💰 Patron temettüsü (+${profit} BR) hesabına aktarıldı!`);
+      this._renderPC();
+    });
+    this._pcEl.querySelector?.('#opc-hire-worker')?.addEventListener('click', () => this._hireCompanyWorker());
+    this._pcEl.querySelectorAll?.('.opc-fire-btn')?.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const list = this._getCompanyWorkers();
+        const w = list[Number(btn.dataset.wi)];
+        if (w) this._fireCompanyWorker(w);
+      });
+    });
 
-    if (this.pcApp === 'paint') this._wirePaintCanvas();
-    if (this.pcApp === 'tower') this._wireTowerCanvas();
-    if (this.pcApp === 'snake') this._wireSnakeCanvas();
-    if (this.pcApp === 'shooter') this._wireShooterCanvas();
-    if (this.pcApp === 'memory') this._wireMemoryGrid();
-    if (this.pcApp === 'mines') this._wireMinesGrid();
+    if (!this.pcMinimized && this.pcApp === 'paint') this._wirePaintCanvas();
+    if (!this.pcMinimized && this.pcApp === 'tower') this._wireTowerCanvas();
+    if (!this.pcMinimized && this.pcApp === 'snake') this._wireSnakeCanvas();
+    if (!this.pcMinimized && this.pcApp === 'shooter') this._wireShooterCanvas();
+    if (!this.pcMinimized && this.pcApp === 'memory') this._wireMemoryGrid();
+    if (!this.pcMinimized && this.pcApp === 'mines') this._wireMinesGrid();
   }
 
   _wirePaintCanvas() {
@@ -1053,6 +1278,10 @@ export class OfficeJobManager {
     if (rec && (!this.activeJob || this.activeJob.fired)) {
       return '[E] 💼 Resepsiyonist ile Konuş (İşe Gir)';
     }
+    if (this.isBoss) {
+      const bo = this._nearestBuildingWith(playerPos, 'bossOffice', 3.2);
+      if (bo) return '[E] 👑 Gökdelen Patron Bilgisayarını Aç';
+    }
     // Eldeki boş çöp/cips/şişeyi geri dönüştür
     const held = this.ctx.props?.held;
     if (held && (held.kind === 'empty_chips' || held.kind === 'trash_cup')) {
@@ -1124,6 +1353,22 @@ export class OfficeJobManager {
     if (rec && (!this.activeJob || this.activeJob.fired)) {
       this._openReceptionDialog(rec.b);
       return true;
+    }
+    if (this.isBoss) {
+      const bo = this._nearestBuildingWith(playerPos, 'bossOffice', 3.2);
+      if (bo) {
+        if (!this.activeJob || this.activeJob.fired) {
+          this.activeJob = {
+            building: bo.b, desk: bo.target, cardTaken: true, shiftElapsed: 0, shiftDuration: 600,
+            basePay: 500, bonusWins: 0, bonusPay: 0, deduction: 0, insideBuilding: true,
+            completedToday: false, fired: false, pcUnlocked: true
+          };
+          this._dn()?.enableOfficeShiftCycle?.(600);
+          this._settings()?.setOfficeCycleLock?.(true);
+        }
+        this._openPC();
+        return true;
+      }
     }
     const held = this.ctx.props?.held;
     if (held && (held.kind === 'empty_chips' || held.kind === 'trash_cup')) {
@@ -1248,14 +1493,16 @@ export class OfficeJobManager {
     if (!job || !job.cardTaken || job.fired) return;
 
     // Ertesi gün gündüz olunca yeniden çalışılabilir hale gel
-    if (job.completedToday && this.ctx.dayNight && !this.ctx.dayNight.isNight && job.shiftElapsed >= job.shiftDuration) {
+    const dn = this._dn();
+    if (job.completedToday && dn && !dn.isNight && job.shiftElapsed >= job.shiftDuration) {
       job.completedToday = false;
       job.shiftElapsed = 0;
       job.deduction = 0;
       job.bonusWins = 0;
       job.bonusPay = 0;
       job.pcUnlocked = false;
-      this.ctx.dayNight.enableOfficeShiftCycle?.(600);
+      dn.enableOfficeShiftCycle?.(600);
+      this._settings()?.setOfficeCycleLock?.(true);
       this.ctx.notify?.('☀️ Yeni iş günü başladı! Şirkette mesai yapıp 200 BR + oyun bonusu kazanabilirsin.');
     }
 
@@ -1281,18 +1528,22 @@ export class OfficeJobManager {
       }
     }
 
-    // 10 dakika (600 sn) dolduğunda gece olur, bilgisayar kilitlenir ve maaş + oyun bonusları yatar!
+    // 10 dakika (600 sn) dolduğunda gece olur, bilgisayar kilitlenir, maaş yatar ve gece -> sabah otomatik döngüsü sürer!
     if (job.shiftElapsed >= job.shiftDuration) {
       job.completedToday = true;
       job.pcUnlocked = false;
-      if (this.ctx.dayNight) {
-        this.ctx.dayNight.setTime?.(2220);
-        this.ctx.dayNight.restoreDefaultCycle?.();
+      this.completedShifts = (this.completedShifts || 0) + 1;
+      this._saveCareerState();
+      if (dn) {
+        dn.enterOfficeNightCycle?.(75);
       }
       const payout = Math.max(0, job.basePay + (job.bonusPay || 0) - job.deduction);
       this.ctx.addMoney?.(payout);
       sound.playCashRegister?.();
-      this.ctx.notify?.(`🌙 Mesai bitti, gece oldu! Üzgünüz evinize gidebilirsiniz. Maaşınız ${payout} BR (${job.bonusPay || 0} BR oyun bonusu dahil)!`);
+      this.ctx.notify?.(`🌙 Mesai #${this.completedShifts}/10 bitti, gece oldu! Maaşınız ${payout} BR (${job.bonusPay || 0} BR oyun bonusu dahil)!`);
+      if (this.completedShifts >= 10 && !this.isBoss) {
+        this._promoteToBoss();
+      }
       if (this.pcOpen) {
         this.pcApp = 'locked_night';
         this._renderPC();

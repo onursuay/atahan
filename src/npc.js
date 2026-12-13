@@ -4,7 +4,7 @@ import { sound } from './audio.js';
 import { VOXEL_SIZE } from './teardown.js';
 import { GROUND_Y, BEDROCK_Y } from './terrain.js';
 import { insideVillaWalls } from './villa.js';
-import { DogManager, CatManager } from './animals.js';
+import { DogManager, CatManager, RabbitManager, BugManager } from './animals.js';
 import {
   CURRENCY_SHORT,
   pickDenomination,
@@ -95,6 +95,8 @@ export class NPCManager {
     this.playerPos = new THREE.Vector3();
     this.dogs = new DogManager(scene);   // tasmalı ve serbest köpekler
     this.cats = new CatManager(scene);   // market önündeki kediler ve mama kapları
+    this.rabbits = new RabbitManager(scene); // orman tavşanları
+    this.bugs = new BugManager(scene);       // orman böcekleri & kelebekleri
     this.day = () => 1;        // gündüz miktarı 0..1 (main.js gece-gündüz döngüsüne bağlar); villa sahibi geceleri uyur
     this.schoolChildren = [];
     this.schoolBellTimer = 0;
@@ -242,7 +244,8 @@ export class NPCManager {
     if (this.frozen) return;
     const isRoam = r => !r.resident && !r.worker && !r.child && !r.stroller && !r.chatGroup &&
       !r.playgroundKid && !r.policeActor && !r.bankVisitor && !r.carOwner && !r.marketShopper &&
-      !r.bakkalKid && !r.beach && !r.frozenShowcase && !r.route;
+      !r.bakkalKid && !r.beach && !r.frozenShowcase && !r.route &&
+      !r.boss && !r.stationary && !r.guard && !r.secretary;
     const roamers = this.npcs.filter(isRoam);
     while (roamers.length > this.maxNPCs) {
       const rem = roamers.pop();
@@ -275,6 +278,8 @@ export class NPCManager {
     this._nightCommuteActive = false;
     this.dogs.clear();
     this.cats.clear();
+    this.rabbits.clear();
+    this.bugs.clear();
     if (this.soccerBall) { this.scene.remove(this.soccerBall); this.soccerBall = null; }
     this.schoolChildren = [];
     this.schoolBellTimer = 0;
@@ -341,8 +346,11 @@ export class NPCManager {
       return;
     }
 
-    for (const d of this.voxelWorld.dogs || []) this.dogs.addFree(d.x, d.y, d.z, d.bounds);   // köpek parkındaki serbest köpekler
+    for (const d of this.voxelWorld.dogs || []) this.dogs.addFree(d.x, d.y, d.z, d.bounds);   // köpek parkındaki ve ormandaki serbest köpekler
     for (const m of this.voxelWorld.marketCats || []) this.cats.addMarketCats(m.x, m.y, m.z); // market kedileri
+    for (const c of this.voxelWorld.forestCats || []) this.cats.addSidewalkCat(c.x, c.y, c.z, c.coat, c.bounds);
+    for (const r of this.voxelWorld.forestRabbits || []) this.rabbits.addFree(r.x, r.y, r.z, r.bounds);
+    for (const bg of this.voxelWorld.forestBugs || []) this.bugs.addFree(bg.x, bg.y, bg.z, bg.bounds, bg.kind);
     const isExperimentMap = (this.playerPos && this.playerPos.x > 5000) || (this.voxelWorld.terrain?.bounds?.minX > 5000);
     const isWarMap = !!(this.voxelWorld.warSoldiers && this.voxelWorld.warSoldiers.length > 0);
     const noCityNPCs = !!this.voxelWorld.noCityNPCs;
@@ -765,6 +773,7 @@ export class NPCManager {
     const rec = {
       ...body, group: body.g, x: spec.x, y: spec.y, z: spec.z, vy: 0, heading: spec.yaw, turnTimer: 0, pause: 0, cycle: Math.random() * 6, grounded: true,
       worker: true, guard: spec.style === 'guard' || !!spec.guard, mafia: spec.style === 'mafia',
+      pose: spec.pose || 'stand', name: spec.name || null,
       sit, drop, k, eat: !!spec.eat, cook: !!spec.cook, watchTV: !!spec.watchTV, cycleOff: Math.random() * 6,
       buildingId: spec.buildingId || null,
       doorPos: spec.doorPos || null,
@@ -1130,6 +1139,7 @@ export class NPCManager {
     if (!pos) return;
     if (this.dogs && this.dogs.alertGunshot) this.dogs.alertGunshot(pos);
     if (this.cats && this.cats.alertGunshot) this.cats.alertGunshot(pos);
+    if (this.rabbits && this.rabbits.alertGunshot) this.rabbits.alertGunshot(pos);
     const zones = this.voxelWorld.robberyZones || [];
     let hitZone = null;
     for (const z of zones) {
@@ -1389,6 +1399,7 @@ export class NPCManager {
       this.npcs.push({
         ...body, group: body.g, x, y, z, vy: 0, heading: yaw, turnTimer: 0, pause: 0, cycle: Math.random() * 6, grounded: true,
         stationary: true, stayAtDesk: !!spec.stayAtDesk, sit: !!spec.sit, drop: sitDrop,
+        name: spec.name || 'PATRON',
         buildingId: spec.buildingId || null, doorPos: spec.doorPos || null,
         respawn: () => this._spawnBoss(spec), value: spec.style === 'guard' ? 300 : 1200, boss: !spec.style, guard: spec.style === 'guard'
       });
@@ -1399,6 +1410,7 @@ export class NPCManager {
     this.scene.add(body.g);
     this.npcs.push({
       ...body, group: body.g, x: p0.x, y: p0.y, z: p0.z, vy: 0, heading: 0, turnTimer: 0, pause: 0, cycle: 0, grounded: true,
+      name: spec.name || 'PATRON',
       route: spec.route, ri: 0, rdir: 1, stuckT: 0, lastX: p0.x, lastZ: p0.z,
       buildingId: spec.buildingId || null, doorPos: spec.doorPos || null,
       respawn: () => this._spawnBoss(spec), value: spec.style === 'guard' ? 300 : 500, boss: !spec.style, guard: spec.style === 'guard'
@@ -1835,8 +1847,8 @@ export class NPCManager {
     for (let i = 0; i < this.npcs.length; i++) {
       const n = this.npcs[i];
       const dx = n.x - playerPos.x, dy = n.y - playerPos.y, dz = n.z - playerPos.z;
-      const distSq = dx * dx + dy * dy + dz * dz;
-      const limSq = (n.worker || n.resident) && !n.evacPhase ? workerCullSq : cullSq;
+      const distSq = n.boss ? (dx * dx + dz * dz) : (dx * dx + dy * dy + dz * dz);
+      const limSq = n.boss ? (150 * 150) : ((n.worker || n.resident) && !n.evacPhase ? workerCullSq : cullSq);
 
       if (distSq > limSq) {
         if (n.group.visible) n.group.visible = false;
@@ -1884,6 +1896,8 @@ export class NPCManager {
     this._updateGorePixels(dt);
     this.dogs.update(dt, playerPos, null, this.voxelWorld);
     this.cats.update(dt, playerPos, this.voxelWorld);
+    this.rabbits.update(dt, playerPos, this.voxelWorld);
+    this.bugs.update(dt, playerPos, this.voxelWorld);
     this._updateBakkalKids(dt, playerPos);
     this._updateMarketShoppers(dt);
     this._updateSupermarketSpecialNPCs(dt);
@@ -2806,10 +2820,11 @@ export class NPCManager {
     // 2) Kat koridoru -> Merdivenlerden iniş -> Dar çıkış kapısında sıkışma
     if (n.evacPhase === 'stairs') {
       const path = n.exitPath;
-      if (!path || n.exitIdx >= path.length) {
+      if (n.exitIdx == null) n.exitIdx = 0;
+      const wp = path && n.exitIdx < path.length ? path[n.exitIdx] : null;
+      if (!wp) {
         n.evacPhase = 'burst';
       } else {
-        const wp = path[n.exitIdx];
         const dx = wp.x - n.x, dz = wp.z - n.z;
         const dist = Math.hypot(dx, dz);
 

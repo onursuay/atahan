@@ -484,7 +484,7 @@ export class Terrain {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.5, roughness: 0.96, metalness: 0.0 }));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, transparent: false, alphaTest: 0.5, roughness: 0.96, metalness: 0.0 }));
     mesh.receiveShadow = true;
     this._topMesh = mesh;
     this.scene.add(mesh);

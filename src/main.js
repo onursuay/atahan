@@ -158,8 +158,8 @@ function init() {
   // PERFORMANS: sahnedeki tüm PointLight'lar sabit sayıda vekil ışıkla çizilir (shader yeniden derlenmez, piksel başına ışık sayısı düşer)
   lightPool = new PointLightPool(scene, 2);
 
-  // 2. Kamera: 360 m geniş şehir & ön otoyol görüş mesafesi (20× sniper dürbününde 950 m'ye kadar açılır)
-  camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.35, 360);
+  // 2. Kamera: 560 m geniş şehir, gökdelen yükseklik görüşü & ön otoyol görüş mesafesi (20× sniper dürbününde 950 m'ye kadar açılır)
+  camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.35, 560);
 
   // 3. Renderer (Oyun her açılışta Düşük modda başlar — ayarlardan Ultra'ya çıkarılabilir)
   renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -437,7 +437,9 @@ function init() {
     lockPointer: () => { try { renderer?.domElement?.requestPointerLock?.(); } catch(e){} }
   });
   officeJobManager = new OfficeJobManager({
-    scene, vw: voxelWorld, character, camera, realEstateManager, dayNight, phoneSystem, props,
+    scene, vw: voxelWorld, character, camera, realEstateManager,
+    dayNight, getDayNight: () => dayNight, getSettings: () => settingsManager, getNpcs: () => npcs,
+    phoneSystem, props,
     getMoney: () => currentMoney,
     addMoney,
     isHandsFree: () => handsFree,
@@ -586,6 +588,9 @@ function init() {
       storyManager.renderSplitScreen(renderer, scene);
     } else {
       if (!(settingsManager && settingsManager.renderScene())) {
+        if (voxelWorld?.siteManager?.renderElevatorMirror) {
+          voxelWorld.siteManager.renderElevatorMirror(renderer, scene, camera, character);
+        }
         renderer.render(scene, camera);
         window._lastDrawCalls = renderer.info.render.calls;
         window._lastTriangles = renderer.info.render.triangles;
@@ -616,11 +621,13 @@ function createWorldArena() {
     roughness: 0.88,
     metalness: 0.0,
     transparent: true,
-    opacity: 0.85
+    opacity: 0.85,
+    depthWrite: false
   });
   waterMesh = new THREE.Mesh(waterGeo, waterMat);
   waterMesh.rotation.x = -Math.PI / 2;
   waterMesh.position.set(waterCX, -0.15, waterCZ);
+  waterMesh.renderOrder = -1;
   waterMesh.receiveShadow = false;
   scene.add(waterMesh);
 
@@ -628,11 +635,13 @@ function createWorldArena() {
   const fakeOceanGeo = new THREE.PlaneGeometry(9000, 9000, 1, 1);
   const fakeOceanMat = new THREE.MeshBasicMaterial({
     color: 0x0369a1,
-    fog: true
+    fog: true,
+    depthWrite: false
   });
   fakeOceanMesh = new THREE.Mesh(fakeOceanGeo, fakeOceanMat);
   fakeOceanMesh.rotation.x = -Math.PI / 2;
-  fakeOceanMesh.position.set(waterCX, -0.35, waterCZ);
+  fakeOceanMesh.position.set(waterCX, -0.55, waterCZ);
+  fakeOceanMesh.renderOrder = -2;
   scene.add(fakeOceanMesh);
 
   // Yüzen Voxel Bulutlar (Dünya sınırları içinde hafif süzülüş)
@@ -1043,10 +1052,18 @@ function updateGame(dt) {
     }
   }
 
-  // Bulutlar (Görünmez sınır içinde süzülür ve baştan sarar)
+  // Bulutlar (216 km dev dünyada bile oyuncunun ±900 m çevresinde canlı kalır)
+  const pRef = character?.mesh?.position;
   clouds.forEach(c => {
     c.mesh.position.x += c.speed * dt;
-    if (c.mesh.position.x > WORLD_BOUNDS.maxX + 40) c.mesh.position.x = WORLD_BOUNDS.minX - 40;
+    if (pRef) {
+      if (c.mesh.position.x > pRef.x + 900) c.mesh.position.x = pRef.x - 900;
+      else if (c.mesh.position.x < pRef.x - 900) c.mesh.position.x = pRef.x + 900;
+      if (c.mesh.position.z > pRef.z + 900) c.mesh.position.z = pRef.z - 900;
+      else if (c.mesh.position.z < pRef.z - 900) c.mesh.position.z = pRef.z + 900;
+    } else if (c.mesh.position.x > WORLD_BOUNDS.maxX + 40) {
+      c.mesh.position.x = WORLD_BOUNDS.minX - 40;
+    }
   });
 
   // Harita (Minimap ve Büyük Dünya Haritası)
@@ -1624,6 +1641,8 @@ function loadLevel(index) {
       notify: showNotice,
       lockPointer,
       healPlayer,
+      damagePlayer,
+      onShake: (s) => { screenShake = Math.max(screenShake, s); },
       realEstateManager
     });
   }
@@ -1711,6 +1730,7 @@ function loadLevel(index) {
   try {
     if (dayNight && typeof dayNight.dispose === 'function') dayNight.dispose();
     dayNight = new DayNight({ scene, ambient: ambientLight, sun: sunLight, hemi: hemiLight, sunMesh, clouds, water: waterMat, vw: voxelWorld });
+    if (officeJobManager) officeJobManager.ctx.dayNight = dayNight;
     npcs.day = () => DayNight.dayAmount(dayNight.t);
     window.__gece = (sn) => dayNight.setTime(sn);
     window.loadLevel = loadLevel;
@@ -2387,6 +2407,14 @@ function useHammer() {
     const ph = props.rayHit(camera.position, dir, HAMMER_REACH);
     if (ph) { props.breakProp(ph.prop, camera.position); screenShake = 0.08; }
     props.hitSphere(charPos.clone().addScaledVector(dir, 1.5), 0.75);
+  }
+  if (voxelWorld.siteManager?.rayHitElevator) {
+    const eh = voxelWorld.siteManager.rayHitElevator(camera.position, dir, HAMMER_REACH);
+    if (eh) {
+      voxelWorld.siteManager.damageElevator(eh.point, 20, camera.position);
+      screenShake = 0.08;
+      sound.playHammerHit();
+    }
   }
   const dh = voxelWorld.doors.rayHit(camera.position, dir, HAMMER_REACH);
   if (dh) {

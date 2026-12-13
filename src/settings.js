@@ -311,6 +311,7 @@ export class GraphicsSettings {
     this._fpsFrames = 0;
     this._fpsTime = 0;
     this._fpsValue = 60;
+    this._officeCycleLocked = false;
 
     this._optLookup = {};
     for (const tab of Object.values(UI_SPEC)) {
@@ -695,8 +696,26 @@ export class GraphicsSettings {
     });
   }
 
+  setOfficeCycleLock(locked) {
+    this._officeCycleLocked = !!locked;
+    if (this._officeCycleLocked) {
+      this.state.autoCycle = true;
+      this._syncUI();
+    } else {
+      this.state.autoCycle = false;
+      this.state.timeMode = 'day';
+      this._syncUI();
+      this._applyEnvironment();
+    }
+  }
+
   // Tek bir ayarı değiştir ve yalnız ilgili sistemi güncelle
   setValue(key, val) {
+    if (this._officeCycleLocked && (key === 'timeMode' || key === 'autoCycle')) {
+      this.ctx.notify?.('🔒 Şirkette çalışırken gece-gündüz döngüsü kapatılamaz!');
+      this._syncUI();
+      return;
+    }
     this.state[key] = val;
     if (PRESET_KEYS.includes(key)) this.state.preset = 'custom';
     switch (key) {
@@ -842,7 +861,7 @@ export class GraphicsSettings {
   _applyDrawDistance() {
     const { camera, voxelWorld } = this.ctx;
     const dist = this.state.drawDistance;
-    if (camera) { camera.far = Math.max(140, dist + 60); camera.updateProjectionMatrix(); }
+    if (camera) { camera.far = Math.max(560, dist + 280); camera.updateProjectionMatrix(); }
     if (voxelWorld) {
       voxelWorld.streamDist = dist;
       if (voxelWorld.forceShadowRefresh) voxelWorld.forceShadowRefresh();
@@ -1006,8 +1025,12 @@ export class GraphicsSettings {
   _applyEnvironment() {
     const dn = this.ctx.getDayNight && this.ctx.getDayNight();
     if (!dn) return;
-    if (this.state.autoCycle) dn.autoCycle = true;
-    else dn.setTimeMode(this.state.timeMode);
+    if (this._officeCycleLocked || dn.officeCycleLocked) {
+      dn.autoCycle = true;
+    } else {
+      if (this.state.autoCycle) dn.autoCycle = true;
+      else dn.setTimeMode(this.state.timeMode);
+    }
     dn.setEnvironment({
       season: this.state.season,
       weather: this.state.weather,
@@ -1112,15 +1135,28 @@ export class GraphicsSettings {
       const gold = act && b.dataset.val === 'veryHigh';
       b.classList.toggle('active', act && !gold);
       b.classList.toggle('active-gold', gold);
+      if (key === 'timeMode') {
+        b.style.opacity = this._officeCycleLocked ? '0.45' : '';
+        b.style.pointerEvents = this._officeCycleLocked ? 'none' : '';
+      }
     });
     for (const [key, opts] of Object.entries(this._optLookup)) {
       const el = p.querySelector(`#cpm-val-${key}`);
       if (!el) continue;
-      if (key === 'timeMode' && s.autoCycle) { el.textContent = 'Otomatik'; continue; }
+      if (key === 'timeMode' && s.autoCycle) {
+        el.textContent = this._officeCycleLocked ? '🔒 Kilitli (Mesai)' : 'Otomatik';
+        continue;
+      }
       const f = opts.find(([v]) => String(v) === String(s[key]));
       el.textContent = f ? f[1].replace(/^[^\wÇĞİÖŞÜçğıöşü0-9]+\s*/u, '') : '';
     }
-    p.querySelectorAll('.cpm-switch[data-key]').forEach(b => b.classList.toggle('on', !!s[b.dataset.key]));
+    p.querySelectorAll('.cpm-switch[data-key]').forEach(b => {
+      b.classList.toggle('on', !!s[b.dataset.key]);
+      if (b.dataset.key === 'autoCycle') {
+        b.style.opacity = this._officeCycleLocked ? '0.45' : '';
+        b.style.pointerEvents = this._officeCycleLocked ? 'none' : '';
+      }
+    });
 
     const res = this._resolveResolution(s.resolution);
     const resInp = p.querySelector('input[data-key="resolution"]');

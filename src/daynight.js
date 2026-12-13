@@ -24,6 +24,8 @@ export class DayNight {
     this.autoCycle = false;      // ayarlar menüsünden açılırsa otomatik döner; başlangıçta sabit gündüz
     this.timeMode = 'day';       // 'day' | 'sunset' | 'night' | 'auto'
     this.shiftRate = 1.0;
+    this.officeCycleLocked = false;
+    this._savedCycle = null;
     this.season = 'summer';      // 'summer' | 'autumn' | 'winter'
     this.weather = 'clear';      // 'clear' | 'snow' | 'rain' | 'fog'
     this.warMode = false;        // Savaş haritası gri & dumanlı atmosfer
@@ -143,16 +145,36 @@ export class DayNight {
 
   setTime(sec) { this.t = sec; this.apply(true, this._lastCam); }
   enableOfficeShiftCycle(durationSec = 600) {
+    if (!this.officeCycleLocked) {
+      this._savedCycle = { autoCycle: this.autoCycle, timeMode: this.timeMode };
+    }
+    this.officeCycleLocked = true;
     this.autoCycle = true;
     this.timeMode = 'auto';
     this.t = 120;
     this.shiftRate = (DUSK_AT - 120 + 60) / Math.max(30, durationSec);
     this.apply(true, this._lastCam);
   }
-  restoreDefaultCycle() {
+  enterOfficeNightCycle(nightRealSec = 75) {
+    this.officeCycleLocked = true;
+    this.autoCycle = true;
+    this.timeMode = 'auto';
+    this.t = 2220;
+    this.shiftRate = (PERIOD - 2220 + 60) / Math.max(20, nightRealSec);
+    this.apply(true, this._lastCam);
+  }
+  restoreDefaultCycle(restoreFixedSun = true) {
+    this.officeCycleLocked = false;
     this.shiftRate = 1.0;
+    if (restoreFixedSun) {
+      this.autoCycle = false;
+      this.timeMode = 'day';
+      this.t = 900;
+      this.apply(true, this._lastCam);
+    }
   }
   setTimeMode(mode) {
+    if (this.officeCycleLocked) return;
     this.shiftRate = 1.0;
     this.timeMode = mode;
     if (mode === 'day') { this.autoCycle = false; this.t = 900; }
@@ -220,7 +242,7 @@ export class DayNight {
       if (this.scene.background && this.scene.background.copy) this.scene.background.copy(sky);
       if (this.scene.fog) {
         if (this.scene.fog.color && this.scene.fog.color.copy) this.scene.fog.color.copy(sky);
-        const dist = this.drawDistance || 180;
+        const dist = (this.drawDistance || 180) + (camPos && camPos.y > 18 && this.weather !== 'fog' ? Math.min(260, (camPos.y - 18) * 1.9) : 0);
         let nearFactor = 0.7, farFactor = 1.12;
         if (this.warMode) {
           this.scene.fog.near = 16;

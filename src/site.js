@@ -306,6 +306,134 @@ export class SiteManager {
     return hit;
   }
 
+  // ── ASANSÖR IŞIN İSABETİ, ALTTAN KORUMA & ÜSTTEN DÜŞÜRME ──
+  rayHitElevator(origin, dir, maxDist = 25) {
+    if (!origin || !dir || !this.elevators.length) return null;
+    let best = null, bestD = maxDist;
+    for (const elev of this.elevators) {
+      const minX = elev.x - 1.25, maxX = elev.x + 1.25;
+      const minY = elev.cabinY - 0.1, maxY = elev.cabinY + 3.05;
+      const minZ = elev.z - 1.25, maxZ = elev.z + 1.25;
+      const invX = Math.abs(dir.x) > 1e-6 ? 1 / dir.x : 1e9;
+      const invY = Math.abs(dir.y) > 1e-6 ? 1 / dir.y : 1e9;
+      const invZ = Math.abs(dir.z) > 1e-6 ? 1 / dir.z : 1e9;
+      const t1 = (minX - origin.x) * invX, t2 = (maxX - origin.x) * invX;
+      const t3 = (minY - origin.y) * invY, t4 = (maxY - origin.y) * invY;
+      const t5 = (minZ - origin.z) * invZ, t6 = (maxZ - origin.z) * invZ;
+      const tmin = Math.max(Math.min(t1, t2), Math.min(t3, t4), Math.min(t5, t6));
+      const tmax = Math.min(Math.max(t1, t2), Math.max(t3, t4), Math.max(t5, t6));
+      if (tmax >= Math.max(0.05, tmin) && tmin < bestD) {
+        const hitT = tmin > 0.05 ? tmin : tmax;
+        if (hitT <= bestD) {
+          bestD = hitT;
+          best = {
+            elev,
+            dist: hitT,
+            point: new THREE.Vector3(origin.x + dir.x * hitT, origin.y + dir.y * hitT, origin.z + dir.z * hitT)
+          };
+        }
+      }
+    }
+    return best;
+  }
+
+  damageElevator(hitPoint, dmg = 18, originPos = null) {
+    if (!hitPoint || !this.elevators.length) return false;
+    for (const elev of this.elevators) {
+      if (Math.abs(hitPoint.x - elev.x) > 1.55 || Math.abs(hitPoint.z - elev.z) > 1.55) continue;
+      if (hitPoint.y < elev.cabinY - 0.35 || hitPoint.y > elev.cabinY + 3.35) continue;
+      // Alttan vurulduğunda asansör asla zarar görmez; yalnız tavan / halat üstten veya tavandan vurulunca hasar alır!
+      const isBottom = hitPoint.y < elev.cabinY + 1.25 || (originPos && originPos.y < elev.cabinY - 0.15);
+      if (isBottom) {
+        this.ctx.vw?.particleSystem?.createMetalSparks?.(hitPoint, null, 8);
+        sound.playIronHit?.();
+        return 'invulnerable';
+      }
+      const isTopHit = hitPoint.y >= elev.cabinY + 1.95 || (originPos && originPos.y > elev.cabinY + 2.6);
+      if (!isTopHit || elev.crashed || elev.falling) return false;
+      elev.hp = Math.max(0, (elev.hp ?? 60) - Math.max(6, dmg));
+      this.ctx.vw?.particleSystem?.createMetalSparks?.(hitPoint, null, 14);
+      sound.playIronHit?.();
+      if (elev.hp <= 0 && !elev.falling) {
+        elev.falling = true;
+        elev.moving = false;
+        elev.fallVel = -1.2;
+        elev.fallStartY = elev.cabinY;
+        if (elev.roofCap) elev.roofCap.visible = false;
+        if (elev.cablesGroup) elev.cablesGroup.visible = false;
+        this.ctx.vw?.particleSystem?.createExplosion?.(new THREE.Vector3(elev.x, elev.cabinY + 2.8, elev.z), 4, 0xfacc15);
+        sound.playExplosion?.(0.5);
+        this.ctx.notify?.('⚠️ Asansör tavanı kırıldı, halatlar koptu! DÜŞÜYORSUN!');
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // ── GERÇEK CANLI ASANSÖR AYNASI RENDER GEÇİŞİ (yalnız asansöre yakınken çalışır, 0 GPU yükü) ──
+  renderElevatorMirror(renderer, scene, mainCamera, character = null) {
+    if (!renderer || !scene || !mainCamera || !this.elevators.length) return;
+    const camP = mainCamera.position;
+    let targetElev = null, bestD2 = 64; // max 8m
+    for (const elev of this.elevators) {
+      if (!elev.mirrorMesh || !elev.mirrorMat) continue;
+      const dx = elev.x - camP.x, dz = elev.z - camP.z, dy = (elev.cabinY + 1.4) - camP.y;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < bestD2) { bestD2 = d2; targetElev = elev; }
+    }
+    if (!targetElev) return;
+
+    if (!this._mirrorRT) {
+      this._mirrorRT = new THREE.WebGLRenderTarget(256, 256, { depthBuffer: true, stencilBuffer: false });
+      this._mirrorRT.texture.colorSpace = renderer.outputColorSpace || THREE.SRGBColorSpace;
+      this._mirrorCam = new THREE.PerspectiveCamera(62, 1.0, 0.25, 36);
+      this._mirrorV1 = new THREE.Vector3();
+      this._mirrorV2 = new THREE.Vector3();
+      this._mirrorV3 = new THREE.Vector3();
+      this._mirrorQ = new THREE.Quaternion();
+    }
+
+    targetElev.cabinGroup.updateMatrixWorld(true);
+    targetElev.mirrorMesh.getWorldPosition(this._mirrorV1);
+    targetElev.mirrorMesh.getWorldQuaternion(this._mirrorQ);
+    // Ayna ön normali kabin içine (-Z lokal) bakar; mirrorMesh rotation.y = Math.PI olduğundan +Z lokal normali de aynıdır
+    const normal = this._mirrorV2.set(0, 0, 1).applyQuaternion(this._mirrorQ).normalize();
+    const toCam = this._mirrorV3.subVectors(camP, this._mirrorV1);
+    const dist = toCam.dot(normal);
+    if (dist <= 0.05 || dist > 6.5) return;
+
+    // Aynalı kamera konumu & yönü
+    this._mirrorCam.position.copy(camP).addScaledVector(normal, -2 * dist);
+    const lookDir = mainCamera.getWorldDirection(new THREE.Vector3());
+    lookDir.addScaledVector(normal, -2 * lookDir.dot(normal)).normalize();
+    this._mirrorCam.up.set(0, 1, 0);
+    this._mirrorCam.lookAt(this._mirrorCam.position.clone().add(lookDir));
+    this._mirrorCam.near = Math.max(0.18, dist * 0.72);
+    this._mirrorCam.updateProjectionMatrix();
+
+    if (targetElev.mirrorMat.map !== this._mirrorRT.texture) {
+      targetElev.mirrorMat.map = this._mirrorRT.texture;
+      targetElev.mirrorMat.color.setHex(0xffffff);
+      targetElev.mirrorMat.needsUpdate = true;
+    }
+
+    // Birinci şahıs modunda gizli karakter parçalarını ayna geçişinde görünür yap
+    const prevFP = character ? !!character.isFirstPerson : false;
+    if (character && prevFP && character.setFirstPerson) character.setFirstPerson(false);
+    targetElev.mirrorMesh.visible = false;
+    if (targetElev.cBack) targetElev.cBack.visible = false;
+
+    const prevRT = renderer.getRenderTarget();
+    renderer.setRenderTarget(this._mirrorRT);
+    renderer.clear();
+    renderer.render(scene, this._mirrorCam);
+    renderer.setRenderTarget(prevRT);
+
+    targetElev.mirrorMesh.visible = true;
+    if (targetElev.cBack) targetElev.cBack.visible = true;
+    if (character && prevFP && character.setFirstPerson) character.setFirstPerson(true);
+  }
+
   _openIntercom(ic) {
     const el = document.getElementById('site-intercom-ui');
     if (!el) return;
@@ -763,9 +891,40 @@ export class SiteManager {
       }
     }
 
-    // 2. Asansörler: Kat hareketi + Öne Çıkınca Kapı Kapanması + 10 sn AFK Kalınca Kapı & Işık Kapanması!
+    // 2. Asansörler: Kat hareketi + Öne Çıkınca Kapı Kapanması + 10 sn AFK Kalınca Kapı & Işık Kapanması + Üstten Vurulunca Serbest Düşüş!
     for (const elev of this.elevators) {
-      if (elev.moving) {
+      if (elev.falling) {
+        elev.fallVel -= 24 * dt;
+        elev.cabinY += elev.fallVel * dt;
+        const ch = this.ctx.character;
+        if (ch && Math.hypot(ch.body.position.x - elev.x, ch.body.position.z - elev.z) < 1.38 &&
+            Math.abs(ch.body.position.y - elev.cabinY) < 3.4) {
+          ch.body.position.y = elev.cabinY + 1.31;
+          ch.body.velocity.y = Math.min(0, elev.fallVel);
+          ch.mesh.position.y = elev.cabinY + 0.06;
+        }
+        if (elev.cabinY <= 1.5) {
+          const dropH = Math.max(0, (elev.fallStartY ?? elev.cabinY) - 1.5);
+          elev.cabinY = 1.5;
+          elev.curFloor = 0;
+          elev.targetFloor = 0;
+          elev.falling = false;
+          elev.crashed = true;
+          elev.moving = false;
+          elev.doorTarget = 1;
+          this.ctx.vw?.particleSystem?.createExplosion?.(new THREE.Vector3(elev.x, 2.0, elev.z), 8, 0x94a3b8);
+          sound.playExplosion?.(0.85);
+          this.ctx.onShake?.(0.75);
+          if (ch && Math.hypot(ch.body.position.x - elev.x, ch.body.position.z - elev.z) < 1.5) {
+            const dmg = dropH > 3.5 ? Math.min(85, Math.round(dropH * 2.1)) : 8;
+            this.ctx.damagePlayer?.(dmg, true);
+            ch.resetPosition(elev.x, 1.5 + 1.31, elev.z);
+          }
+          if (this.activeRide && this.activeRide.elev === elev) this.activeRide = null;
+          this.ctx.notify?.('💥 Asansör zemine çakıldı! Çıkmak için kapıdan ilerle.');
+        }
+        elev.cabinGroup.position.y = elev.cabinY;
+      } else if (elev.moving) {
         const destY = 1.5 + elev.targetFloor * FLOOR_H;
         const dy = destY - elev.cabinY;
         const speed = 2.6;
@@ -1557,7 +1716,7 @@ export function buildResidentialSite(lm) {
   const assets = createSiteFurnitureAssets();
   const buildTowerBlock = (bCfg) => {
     const bCtx = makeSiteBlockContext(vw, kit, mgr, toV, bCfg);
-    const { W, D, uMid, elevU, elevD, mainWall, put, wx, wz } = bCtx;
+    const { W, D, uMid, elevU, elevD, mainWall, put, clr, wx, wz } = bCtx;
 
     // Yıkılabilir bina kaydı (CollapseSystem için)
     vw.siteBuildings.push({
@@ -1585,7 +1744,10 @@ export function buildResidentialSite(lm) {
 
     const roofY = 8 * NUM_FLOORS + 2;
     put(0, W - 1, 0, D - 1, roofY, roofY, PALETTE.SLATE);
-    put(elevU - 2, elevU + 2, elevD - 2, elevD + 2, roofY + 1, roofY + 5, PALETTE.CONCRETE);
+    // Asansör kuyusu üst tavanı: kare kare çizgili ten rengi beton (TAN_TILE) + kapalı makine odası
+    put(elevU - 3, elevU + 3, elevD - 3, elevD + 3, roofY, roofY, PALETTE.TAN_TILE);
+    put(elevU - 3, elevU + 3, elevD - 3, elevD + 3, roofY + 1, roofY + 6, PALETTE.CONCRETE);
+    clr(elevU - 2, elevU + 2, elevD - 2, elevD + 2, roofY + 1, roofY + 5);
 
     buildSiteEntryAndElevator(bCtx, {
       lockEntryDoor: true,
@@ -1759,10 +1921,18 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
   cMesh.position.set(wx(uMid, (corStartD + corEndD) * 0.5), (fy + 1) * 0.5 + 0.02, wz(uMid, (corStartD + corEndD) * 0.5));
   vw.scene.add(cMesh); vw.decor.push(cMesh);
 
-  // GERÇEK ASANSÖR KUYUSU DELİĞİ: Her kat betonundan köşe asansör boşluğunu tam keser!
+  // GERÇEK ASANSÖR KUYUSU DELİĞİ & KAPALI DUVARLAR + KARE ÇİZGİLİ TEN RENGİ BETON TABAN/TAVAN
   if (cutElevatorShaft) {
     clr(elevU - 2, elevU + 2, elevD - 2, elevD + 2, fy, fy);
   }
+  if (k === 0) {
+    // Asansör altındaki zemin & ön eşik: karelerden oluşmuş çizgi çizgi ten rengi beton (TAN_TILE)
+    put(elevU - 3, elevU + 3, elevD - 5, elevD + 3, fy, fy, PALETTE.TAN_TILE);
+  }
+  // Asansör açık bir alanda kalmasın: kabin boyutunda tam kapalı şaft duvarları (yalnız koridor kapısı açık)
+  put(elevU - 3, elevU - 3, elevD - 3, elevD + 2, fy + 1, fy + 7, PALETTE.CONCRETE);
+  put(elevU - 2, elevU + 2, elevD - 3, elevD - 3, fy + 1, fy + 7, PALETTE.CONCRETE);
+  clr(elevU - 1, elevU + 1, elevD - 3, elevD - 3, fy + 1, fy + 5);
 
   // Köşe asansörü çağrı düğmesi paneli (sağ duvar kenarında)
   const btnX = wx(elevU + 2.4, elevD - 2.8), btnZ = wz(elevU + 2.4, elevD - 2.8);
@@ -1875,7 +2045,7 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
       cLocal(bSu0 + 2, bSd0, bSu0 + 4, bSd0, fy + 1, fy + 5);
       pLocal(bSu0, bSd0, bSu1, bSd1, fy + 7, fy + 7, partMat);
 
-      // Büyük Mutfak Balkonu (mutfak dış duvarına kapı + geniş balkon + sandalye-masa-sandalye)
+      // Büyük Mutfak Balkonu — GERÇEK KATI VOXEL DÖŞEME & 3 KENAR KORKULUK (oyuncu aşağı düşmez!)
       const balSd = Math.round((salEndSd + bedStartSd) * 0.5);
       if (showBalcony || true) {
         const extWallU = ap.sideSgn < 0 ? 0 : (W - 1);
@@ -1891,27 +2061,28 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
           width: 1.45, height: 2.45, y: baseY, locked: false
         });
 
-        const balU = ap.sideSgn < 0 ? -3.2 : (W + 2.2);
-        const bx = wx(balU, dIn(balSd)), bz = wz(balU, dIn(balSd));
-        const bSlab = new THREE.Mesh(
-          new THREE.BoxGeometry(alongX ? 3.0 : 5.8, 0.22, alongX ? 5.8 : 3.0),
-          new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })
-        );
-        bSlab.position.set(bx, baseY - 0.1, bz);
-        const rail = new THREE.Mesh(
-          new THREE.BoxGeometry(alongX ? 2.9 : 5.7, 0.98, alongX ? 5.7 : 2.9),
-          new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.34 })
-        );
-        rail.position.set(bx, baseY + 0.52, bz);
+        const balU0 = ap.sideSgn < 0 ? -5 : W;
+        const balU1 = ap.sideSgn < 0 ? -1 : (W + 4);
+        const outerU = ap.sideSgn < 0 ? -5 : (W + 4);
+        const dBal0 = Math.min(dIn(balSd - 5), dIn(balSd + 5));
+        const dBal1 = Math.max(dIn(balSd - 5), dIn(balSd + 5));
+        // Yürünebilir katı voxel döşeme + 3 kenar korkuluk (içi açık)
+        put(balU0, balU1, dBal0, dBal1, fy, fy, PALETTE.CONCRETE);
+        put(outerU, outerU, dBal0, dBal1, fy + 1, fy + 2, PALETTE.GLASS);
+        put(balU0, balU1, dBal0, dBal0, fy + 1, fy + 2, PALETTE.GLASS);
+        put(balU0, balU1, dBal1, dBal1, fy + 1, fy + 2, PALETTE.GLASS);
+        put(outerU, outerU, dBal0, dBal0, fy + 1, fy + 2, PALETTE.IRON);
+        put(outerU, outerU, dBal1, dBal1, fy + 1, fy + 2, PALETTE.IRON);
+
+        const balMidU = ap.sideSgn < 0 ? -2.5 : (W + 2.0);
+        const bx = wx(balMidU, dIn(balSd)), bz = wz(balMidU, dIn(balSd));
         const bTbl = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 0.85), fMat.woodLight);
         bTbl.position.set(bx, baseY + 0.36, bz);
-        const uDirX = Math.cos(uYaw), uDirZ = -Math.sin(uYaw);
         const c1 = new THREE.Mesh(fGeo.chair, fMat.woodDark);
         c1.position.set(bx - (alongX ? 0 : 0.75), baseY + 0.24, bz - (alongX ? 0.75 : 0));
         const c2 = new THREE.Mesh(fGeo.chair, fMat.woodDark);
         c2.position.set(bx + (alongX ? 0 : 0.75), baseY + 0.24, bz + (alongX ? 0.75 : 0));
-        void uDirX; void uDirZ;
-        vw.scene.add(bSlab, rail, bTbl, c1, c2); vw.decor.push(bSlab, rail, bTbl, c1, c2);
+        vw.scene.add(bTbl, c1, c2); vw.decor.push(bTbl, c1, c2);
       }
 
       if (isBuyableApt) {
@@ -2237,11 +2408,12 @@ function buildSiteEntryAndElevator(bCtx, opts = {}) {
 
   kit.sign(signText, { neon: true, color: 0x0f172a, fg: 0x38bdf8, w: 6.5, h: 1.1 }, ex + outVec[0] * 0.35, 5.2, ez + outVec[1] * 0.35, Math.atan2(outVec[0], outVec[1]));
 
-  // Köşe Asansör Kabini (kapıları koridor girişine doğru bakar!)
+  // Köşe Asansör Kabini (3 kenar tutunma direği, tuş makinesi, kapalı tavan, halatlar & gerçek ayna!)
   const elX = wx(elevU, elevD), elZ = wz(elevU, elevD);
   const callX = wx(elevU, elevD - 3.0), callZ = wz(elevU, elevD - 3.0);
   const cab = new THREE.Group();
   const cabMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65, roughness: 0.3 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.18 });
   const cFloor = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.12, 2.3), new THREE.MeshLambertMaterial({ color: 0x334155 }));
   cFloor.position.y = 0.04;
   const cBack = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.7, 0.1), cabMat);
@@ -2253,11 +2425,66 @@ function buildSiteEntryAndElevator(bCtx, opts = {}) {
   const topMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
   const cTop = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.12, 2.3), topMat);
   cTop.position.set(0, 2.72, 0);
+  // Kapalı yapısal tavan kapağı + üstten kopabilen taşıyıcı halatlar
+  const roofCap = new THREE.Mesh(new THREE.BoxGeometry(2.36, 0.16, 2.36), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.4 }));
+  roofCap.position.set(0, 2.86, 0);
+  const cablesGroup = new THREE.Group();
+  for (const [cx, cz] of [[-0.45, -0.35], [0.45, -0.35], [-0.45, 0.35], [0.45, 0.35]]) {
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 9.0, 6), new THREE.MeshLambertMaterial({ color: 0x475569 }));
+    cable.position.set(cx, 7.4, cz);
+    cablesGroup.add(cable);
+  }
   const doorL = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.5, 0.08), cabMat);
   doorL.position.set(-0.52, 1.28, -1.1);
   const doorR = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.5, 0.08), cabMat);
   doorR.position.set(0.52, 1.28, -1.1);
-  cab.add(cFloor, cBack, cSideL, cSideR, cTop, doorL, doorR);
+
+  // 3 Kenar Krom Tutunma Direkleri (Sol, Sağ ve Arka duvar içi)
+  const railH = 1.02;
+  const railBack = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.92, 8), chromeMat);
+  railBack.rotation.z = Math.PI / 2;
+  railBack.position.set(0, railH, 0.96);
+  const railL = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.92, 8), chromeMat);
+  railL.rotation.x = Math.PI / 2;
+  railL.position.set(-0.96, railH, 0);
+  const railR = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.92, 8), chromeMat);
+  railR.rotation.x = Math.PI / 2;
+  railR.position.set(0.96, railH, 0);
+  for (const [bx, bz] of [[-0.96, -0.75], [-0.96, 0.75], [0.96, -0.75], [0.96, 0.75], [-0.75, 0.96], [0.75, 0.96]]) {
+    const br = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.14), chromeMat);
+    br.position.set(bx, railH, bz);
+    cab.add(br);
+  }
+
+  // Kabin içi Tuş Makinesi Paneli (kat düğmeleri + kapı aç/kapa + zil)
+  const btnHousing = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.88, 0.28), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.3 }));
+  btnHousing.position.set(1.02, 1.32, -0.72);
+  cab.add(btnHousing);
+  for (let bi = 0; bi < 14; bi++) {
+    const col = bi % 2, row = Math.floor(bi / 2);
+    const bMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.025, 0.048, 0.055),
+      new THREE.MeshBasicMaterial({ color: bi === 0 ? 0x22c55e : 0xfde047 })
+    );
+    bMesh.position.set(0.985, 1.02 + row * 0.085, -0.78 + col * 0.11);
+    cab.add(bMesh);
+  }
+
+  // Kabin arka duvarında Gerçek Ayna (oyuncu hareketlerini canlı yansıtır!)
+  const mirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.72, 1.62, 0.04), chromeMat);
+  mirrorFrame.position.set(0, 1.62, 1.04);
+  const mirrorGeo = new THREE.PlaneGeometry(1.60, 1.50);
+  const mUV = mirrorGeo.attributes.uv;
+  if (mUV) {
+    for (let ui = 0; ui < mUV.count; ui++) mUV.setX(ui, 1 - mUV.getX(ui));
+    mUV.needsUpdate = true;
+  }
+  const mirrorMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1 });
+  const mirrorMesh = new THREE.Mesh(mirrorGeo, mirrorMat);
+  mirrorMesh.position.set(0, 1.62, 1.015);
+  mirrorMesh.rotation.y = Math.PI;
+
+  cab.add(cFloor, cBack, cSideL, cSideR, cTop, roofCap, cablesGroup, doorL, doorR, railBack, railL, railR, mirrorFrame, mirrorMesh);
   cab.position.set(elX, 1.5, elZ);
   cab.rotation.y = Math.atan2(-outVec[0], -outVec[1]);
   vw.scene.add(cab); vw.decor.push(cab);
@@ -2280,8 +2507,10 @@ function buildSiteEntryAndElevator(bCtx, opts = {}) {
 
   mgr.elevators.push({
     blockName: name, x: elX, z: elZ, callX, callZ,
-    cabinGroup: cab, doorL, doorR, topMat,
+    cabinGroup: cab, cBack, roofCap, cablesGroup, mirrorMesh, mirrorMat,
+    doorL, doorR, topMat,
     cabinY: 1.5, curFloor: 0, targetFloor: 0,
+    hp: 60, maxHp: 60, falling: false, crashed: false, fallVel: 0, fallStartY: 1.5,
     doorOpen: 1, doorTarget: 1, lightOn: true, idleT: 0, wasInside: false,
     moving: false, floorCtx, floorTex, floorTxt: true, lastShownFlr: 0
   });
