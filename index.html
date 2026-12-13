@@ -935,6 +935,7 @@
       <button id="mm-map-war" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.20); font-size:13px; padding:9px 14px; width:236px; text-align:center; color:#f8fafc;">SAVAŞ HARİTASI</button>
       <button id="mm-map-experiment" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.20); font-size:13px; padding:9px 14px; width:236px; text-align:center; color:#f8fafc;">DENEY HARİTASI</button>
       <button id="mm-map-showcase" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.20); font-size:13px; padding:9px 14px; width:236px; text-align:center; color:#f8fafc;">SERGİ HARİTASI</button>
+      <button id="mm-map-apartment" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.20); font-size:13px; padding:9px 14px; width:236px; text-align:center; color:#f8fafc;">🏠 DAİRE</button>
       <button id="mm-maps-back" style="width:150px; padding:7px 0; font-size:12px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.16); color:#cbd5e1; margin-top:4px;">GERİ</button>
     </div>
     <div class="panel" id="mm-set">
@@ -968,6 +969,7 @@
       var storyBtn = document.getElementById('mm-map-story');
       var warBtn = document.getElementById('mm-map-war');
       var showcaseBtn = document.getElementById('mm-map-showcase');
+      var aptBtn = document.getElementById('mm-map-apartment');
       var backBtn = document.getElementById('mm-maps-back');
 
       if (pBtn) {
@@ -1028,6 +1030,15 @@
             window.__startShowcase();
           } else if (typeof window.loadLevel === 'function') {
             window.loadLevel(2);
+          }
+        });
+      }
+      if (aptBtn) {
+        aptBtn.addEventListener('click', function() {
+          if (typeof window.__startApartment === 'function') {
+            window.__startApartment();
+          } else if (typeof window.loadLevel === 'function') {
+            window.loadLevel(5);
           }
         });
       }

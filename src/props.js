@@ -283,6 +283,16 @@ const KINDS = {
     [0.44, 0.64, 0.02, 0, 0, 0.125, 0xef4444],              // Ambalaj parlama yansıması
     [0.44, 0.64, 0.02, 0, 0, -0.125, 0xb91c1c]
   ]) },
+  // Yere atılmış açılmış boş cips paketi (elde tutulabilir)
+  empty_chips: { half: [0.24, 0.06, 0.18], tint: true, mass: 0.12, shatterColor: 0xfacc15, geo: () => parts([
+    [0.44, 0.045, 0.30, 0, -0.01, 0, 0xffffff],               // Ezilmiş renkli cips poşeti gövdesi
+    [0.24, 0.04, 0.22, -0.04, 0.02, 0.01, 0xffffff],          // Buruşuk orta kıvrım
+    [0.16, 0.032, 0.16, 0.11, 0.014, -0.03, 0xffffff],        // Yan buruşuk kat
+    [0.46, 0.025, 0.04, 0, -0.015, -0.155, 0xfacc15],         // Alt altın mühür şeridi
+    [0.42, 0.055, 0.04, 0, 0.0, 0.15, 0xd1d5db],              // Açılmış gümüş iç folyo ağız kenarı
+    [0.34, 0.028, 0.025, 0, 0.004, 0.165, 0x1e293b],          // Boş iç ağız açıklığı
+    [0.18, 0.012, 0.11, -0.02, 0.042, 0.0, 0xfef08a]          // Ön küçük logo etiketi
+  ]) },
   // Büyük & Gerçekçi Tablet Çikolata (Kullanıcı İsteği: altın folyolu, parçalanabilir kareli, marka sargılı çikolata)
   chocolate: { half: [0.26, 0.06, 0.16], tint: false, mass: 0.4, shatterColor: 0x3f1d0b, geo: () => parts([
     [0.50, 0.07, 0.30, 0, 0, 0, 0x3f1d0b],                  // Zengin bitter / sütlü çikolata gövdesi
@@ -849,7 +859,7 @@ export class PropManager {
     this.kinds = {};
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     const SMALL_NO_SHADOW = new Set([
-      'soap', 'chips', 'cola', 'iced_tea', 'brownie', 'pasta', 'rice', 'bread', 'bread_loaf',
+      'soap', 'chips', 'empty_chips', 'cola', 'iced_tea', 'brownie', 'pasta', 'rice', 'bread', 'bread_loaf',
       'water_bottle', 'milk_carton', 'canned_food', 'cat_food', 'flour', 'pencil', 'book',
       'mug', 'cup', 'plate', 'snack', 'bottle', 'detergent', 'shampoo', 'spray',
       'ration_pack', 'ammo_box', 'bayonet', 'cash_register', 'phone', 'laptop', 'donut',

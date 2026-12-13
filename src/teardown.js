@@ -1399,6 +1399,7 @@ export class VoxelWorld {
     this.gunShops = [];
     this.coffeehouses = [];
     this.coffeeManager = null;
+    this.noCityNPCs = false;
     if (this.siteManager && this.siteManager.reset) this.siteManager.reset();
     this.siteManager = null;
     if (this.megaHighway && this.megaHighway.dispose) this.megaHighway.dispose();

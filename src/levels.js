@@ -15,7 +15,7 @@ import { buildWarMap } from './war.js';
 import { buildBazaar as buildGrandBazaar } from './bazaar.js';
 import { buildGunShops } from './gunshop.js';
 import { buildCoffeehouses } from './coffeehouse.js';
-import { buildResidentialSite } from './site.js';
+import { buildResidentialSite, buildApartmentTestMap } from './site.js';
 import { MegaHighwaySystem } from './megahighway.js';
 import { buildDeedOfficesAndEmptyHomes } from './realestate.js';
 import { spawnSupermarketFurniture } from './furniture.js';
@@ -297,6 +297,30 @@ export class LevelManager {
           desc: 'Cephe hattında tüm silahlarınla çatışmaya katıl!'
         },
         builder: this.buildWarLevel.bind(this)
+      },
+      {
+        id: 5,
+        title: '🏠 DAİRE',
+        desc: 'Site daire tasarım alanı — tek katlı site bloğu ve örnek daireler. Birlikte düzenleyip tüm siteye aktaracağız.',
+        targetPercent: 100,
+        spawn: { x: 0, y: 2.0, z: 21.5, yaw: 0, pitch: 0 },
+        bounds: { minX: -55, maxX: 55, minZ: -55, maxZ: 55, maxY: 40 },
+        water: null,
+        features: {
+          traffic: false,
+          cars: false,
+          planes: false,
+          metro: false,
+          bus: false,
+          seaLife: false,
+          cityNPCs: false,
+          showcase: false
+        },
+        mission: {
+          title: '🏠 DAİRE TASARIM ALANI',
+          desc: 'Sitedeki bir katın örneği! İstediğin düzenlemeleri yapıp sonra tüm siteye aktarabiliriz.'
+        },
+        builder: this.buildApartmentMap.bind(this)
       }
     ];
   }
@@ -6444,6 +6468,24 @@ export class LevelManager {
     vw.homeSeat = null; vw.homeTV = null; vw.bazaarManager = null; vw.taxiDepot = null;
     if (vw.doors) vw.doors.doors = [];
     buildWarMap(this);
+  }
+
+  buildApartmentMap() {
+    const w = new ScaledBuilder(this.world);
+    const vw = this.world;
+    this.b = w;
+    this._streetItems = [];
+    vw.fountains = []; vw.residents = []; vw.parkedCars = []; vw.carOwners = [];
+    vw.marketCats = []; vw.marketShoppers = []; vw.bakkalKids = []; vw.propSpawns = [];
+    vw.shelves = []; vw.officeBuildings = []; vw.workers = []; vw.bosses = [];
+    vw.guards = []; vw.dogs = []; vw.doctors = []; vw.schoolChildren = [];
+    vw.policeActors = []; vw.robberyZones = []; vw.bankCurbs = []; vw.showcaseNPCs = [];
+    vw.warSoldiers = []; vw.breakableMenus = []; vw.frostedBuildings = [];
+    vw.lamps = [];
+    vw.homeSeat = null; vw.homeTV = null; vw.bazaarManager = null; vw.taxiDepot = null;
+    vw.noCityNPCs = true;
+    if (vw.doors) vw.doors.doors = [];
+    buildApartmentTestMap(this);
   }
 
   loadLevel(index = 0) {

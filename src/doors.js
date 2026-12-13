@@ -143,27 +143,38 @@ export class DoorSystem {
     return this._register(d);
   }
 
-  // Site bina girişi için tek kanatlı, normal insandan biraz uzun demir çerçeveli cam kapı
+  // Site bina girişi için tek kanatlı, dikdörtgen demir çerçeveli, ortası tek yatay demir bölmeli cam kapı
   addSingleGlassIronDoor({ hx, hz, ax, az, width = 1.65, height = 2.75, y = 0.5, locked = true, autoClose = false }) {
     const root = new THREE.Group();
-    const th = 0.08;
+    const th = 0.09;
     const fMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
     const hMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
     const gMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.36, roughness: 0.08, metalness: 0.18 });
 
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(width - 0.14, height - 0.18, 0.035), gMat);
-    pane.position.set(width / 2, height / 2, 0);
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(width, 0.10, th), fMat);
-    topBar.position.set(width / 2, height - 0.05, 0);
-    const botBar = new THREE.Mesh(new THREE.BoxGeometry(width, 0.14, th), fMat);
-    botBar.position.set(width / 2, 0.07, 0);
-    const stileL = new THREE.Mesh(new THREE.BoxGeometry(0.08, height, th), fMat);
-    stileL.position.set(0.04, height / 2, 0);
-    const stileR = new THREE.Mesh(new THREE.BoxGeometry(0.08, height, th), fMat);
-    stileR.position.set(width - 0.04, height / 2, 0);
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.55, 0.16), hMat);
-    handle.position.set(width - 0.18, height * 0.46, 0);
-    root.add(pane, topBar, botBar, stileL, stileR, handle);
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(width - 0.14, height - 0.24, 0.035), gMat);
+    pane.position.set(width / 2, height / 2 + 0.04, 0);
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(width, 0.12, th), fMat);
+    topBar.position.set(width / 2, height - 0.06, 0);
+    const botBar = new THREE.Mesh(new THREE.BoxGeometry(width, 0.22, th), fMat);
+    botBar.position.set(width / 2, 0.11, 0);
+    const stileL = new THREE.Mesh(new THREE.BoxGeometry(0.10, height, th), fMat);
+    stileL.position.set(0.05, height / 2, 0);
+    const stileR = new THREE.Mesh(new THREE.BoxGeometry(0.10, height, th), fMat);
+    stileR.position.set(width - 0.05, height / 2, 0);
+    // Dış demir çerçeveyle aynı demirden ortada tek yatay bölme çizgisi (kapıyı ayırmaz, tek parça durur)
+    const midBar = new THREE.Mesh(new THREE.BoxGeometry(width - 0.10, 0.095, th), fMat);
+    midBar.position.set(width / 2, height * 0.50, 0);
+    // Paslanmaz çelik dikey tutma kolu + cam içi ara bağlantılar + üst hidrolik kapı kapatıcı
+    const handleBar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.62, 0.04), hMat);
+    handleBar.position.set(width - 0.20, height * 0.46, 0);
+    const standoffTop = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.18), hMat);
+    standoffTop.position.set(width - 0.20, height * 0.46 + 0.22, 0);
+    const standoffBot = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.18), hMat);
+    standoffBot.position.set(width - 0.20, height * 0.46 - 0.22, 0);
+    const closer = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.11), fMat);
+    closer.position.set(0.22, height - 0.14, 0);
+
+    root.add(pane, topBar, botBar, stileL, stileR, midBar, handleBar, standoffTop, standoffBot, closer);
     root.position.set(hx, y, hz);
     this.group.add(root);
     const d = { kind: 'hinged', cabinet: false, autoClose: !!autoClose, locked: !!locked, root, hx, hz, ax, az, width, height, y, thick: th, minAngle: -ANGLE_LIMIT, maxAngle: ANGLE_LIMIT, color: 0x334155, angle: 0, vel: 0, hp: DOOR_HP * 1.4, broken: false };

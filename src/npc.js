@@ -345,7 +345,8 @@ export class NPCManager {
     for (const m of this.voxelWorld.marketCats || []) this.cats.addMarketCats(m.x, m.y, m.z); // market kedileri
     const isExperimentMap = (this.playerPos && this.playerPos.x > 5000) || (this.voxelWorld.terrain?.bounds?.minX > 5000);
     const isWarMap = !!(this.voxelWorld.warSoldiers && this.voxelWorld.warSoldiers.length > 0);
-    const roamCount = (isExperimentMap || isWarMap) ? 0 : this.maxNPCs;
+    const noCityNPCs = !!this.voxelWorld.noCityNPCs;
+    const roamCount = (isExperimentMap || isWarMap || noCityNPCs) ? 0 : this.maxNPCs;
     for (let i = 0; i < roamCount; i++) this._spawn();
     for (const r of this.voxelWorld.residents || []) this._spawnResident(r);
     for (const w of this.voxelWorld.workers || []) this._spawnWorker(w);     // şirket kuleleri, banka, restoran çalışanları
@@ -358,7 +359,7 @@ export class NPCManager {
     for (const bk of this.voxelWorld.bakkalKids || []) this._spawnBakkalKid(bk);
     for (const ms of this.voxelWorld.marketShoppers || []) this._spawnMarketShopper(ms);
     for (const co of this.voxelWorld.carOwners || []) this._spawnCarOwner(co);
-    if (!isExperimentMap && !isWarMap) {
+    if (!isExperimentMap && !isWarMap && !noCityNPCs) {
       this._spawnBeachLife();                                                  // SAHİL YAŞAMI: Güneşlenenler, yüzenler, sörfçüler, İzmir bombacısı, simitçi, pamuk şekerci!
       this._spawnStrollers();                                                  // BEBEK ARABASI VE ANNE: Tekerlekli arabada oturan bebek ve gezdiren annesi
       this._spawnChatGroups();                                                 // PARKTA SOHBET EDENLER: Bankta ikililer ve çemberde konuşan 4-5 kişilik gruplar

@@ -1177,7 +1177,7 @@ function startIntro() {
     const menu = document.getElementById('main-menu') || document.createElement('div');
     const $ = (id) => menu.querySelector('#' + id);
     const sBtn = $('mm-settings'), bBtn = $('mm-back'), sndBtn = $('mm-sound'), sensInp = $('mm-sens'), pBtn = $('mm-play');
-    const mapsPanel = $('mm-maps'), mapExpBtn = $('mm-map-experiment'), mapCityBtn = $('mm-map-city'), mapStoryBtn = $('mm-map-story'), mapWarBtn = $('mm-map-war'), mapShowBtn = $('mm-map-showcase'), mapsBackBtn = $('mm-maps-back');
+    const mapsPanel = $('mm-maps'), mapExpBtn = $('mm-map-experiment'), mapCityBtn = $('mm-map-city'), mapStoryBtn = $('mm-map-story'), mapWarBtn = $('mm-map-war'), mapShowBtn = $('mm-map-showcase'), mapAptBtn = $('mm-map-apartment'), mapsBackBtn = $('mm-maps-back');
 
     if (sBtn) sBtn.onclick = () => { $('mm-home').style.display = 'none'; $('mm-set').style.display = 'flex'; };
     if (bBtn) bBtn.onclick = () => { $('mm-set').style.display = 'none'; $('mm-home').style.display = 'flex'; };
@@ -1199,6 +1199,7 @@ function startIntro() {
     if (mapWarBtn) mapWarBtn.onclick = () => startMapByIndex(4);
     if (mapExpBtn) mapExpBtn.onclick = () => startMapByIndex(1);
     if (mapShowBtn) mapShowBtn.onclick = () => startMapByIndex(2);
+    if (mapAptBtn) mapAptBtn.onclick = () => startMapByIndex(5);
 
     window.__perfStats = () => ({
       calls: window._lastDrawCalls ?? renderer?.info?.render?.calls ?? -1,
@@ -1217,6 +1218,7 @@ function startIntro() {
     window.__startWar = () => startMapByIndex(4);
     window.__startExperiment = () => startMapByIndex(1);
     window.__startShowcase = () => startMapByIndex(2);
+    window.__startApartment = () => startMapByIndex(5);
     introMenuEl = menu;
   }
   // Oyun ana menüyle başlar: harita seçilene kadar koltukta bekler
@@ -2794,6 +2796,7 @@ function setupEventListeners() {
     window.__startWar = () => startMapByIndex(4);
     window.__startExperiment = () => startMapByIndex(1);
     window.__startShowcase = () => startMapByIndex(2);
+    window.__startApartment = () => startMapByIndex(5);
   }
 
   document.getElementById('btn-restart').addEventListener('click', (e) => {

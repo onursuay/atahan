@@ -5,9 +5,13 @@ const STATIONS = [
   {
     id: 'pop',
     freq: '98.4',
-    name: 'POP FM',
+    name: 'POP FM — Türkçe Pop',
     color: '#38bdf8',
     bpm: 118,
+    streams: [
+      'https://live.powerapp.com.tr/powerturk/mpeg/icecast.audio',
+      'https://listen.radyofenomen.com/fenomenturk/128/icecast.audio',
+    ],
     tracks: [
       {
         title: 'Gece Işıkları — Pop Mix',
@@ -31,38 +35,15 @@ const STATIONS = [
     ],
   },
   {
-    id: 'klasik',
-    freq: '91.0',
-    name: 'KLASİK FM',
-    color: '#fbbf24',
-    bpm: 92,
-    tracks: [
-      {
-        title: 'Pachelbel — Re Majör Kanon',
-        chords: [[62, 66, 69], [57, 61, 64], [59, 62, 66], [54, 57, 61], [55, 59, 62], [50, 54, 57], [55, 59, 62], [57, 61, 64]],
-        bass: [38, 45, 47, 42, 43, 38, 43, 45],
-        lead: [78, 76, 74, 73, 71, 69, 71, 73, 74, 73, 71, 69, 67, 66, 67, 69],
-      },
-      {
-        title: 'Mozart — Küçük Bir Gece Müziği',
-        chords: [[55, 59, 62], [60, 64, 67], [62, 66, 69], [55, 59, 62]],
-        bass: [43, 43, 48, 48, 50, 50, 43, 43],
-        lead: [79, 0, 74, 79, 0, 74, 79, 74, 79, 83, 86, 0, 84, 0, 81, 84],
-      },
-      {
-        title: 'Beethoven — Ay Işığı Sonatı',
-        chords: [[61, 64, 68], [59, 64, 68], [57, 61, 64], [56, 60, 63]],
-        bass: [37, 37, 35, 35, 33, 33, 32, 32],
-        lead: [68, 73, 76, 68, 73, 76, 68, 73, 76, 68, 73, 76, 69, 73, 76, 69],
-      },
-    ],
-  },
-  {
     id: 'fenomen',
     freq: '100.4',
-    name: 'FENOMEN FM',
+    name: 'FENOMEN FM — Hit & Pop',
     color: '#f43f5e',
     bpm: 128,
+    streams: [
+      'https://listen.radyofenomen.com/fenomen/128/icecast.audio',
+      'https://powerfm.listenpowerapp.com/powerfm/mpeg/icecast.audio',
+    ],
     tracks: [
       {
         title: 'Boğaz Club — Bassline Hit',
@@ -84,6 +65,67 @@ const STATIONS = [
       },
     ],
   },
+  {
+    id: 'rap',
+    freq: '104.2',
+    name: 'RAP FM — Türkçe & Yabancı Rap',
+    color: '#a855f7',
+    bpm: 96,
+    streams: [
+      'https://listen.radyofenomen.com/fenomenrap/128/icecast.audio',
+      'https://listen.radyofenomen.com/fenomen/128/icecast.audio',
+    ],
+    tracks: [
+      {
+        title: 'Sokak Ritmi — Beat Mix',
+        chords: [[57, 60, 64], [55, 59, 62], [53, 57, 60], [52, 55, 59]],
+        bass: [33, 33, 31, 31, 29, 29, 28, 28],
+        lead: [69, 0, 72, 71, 69, 0, 67, 64, 69, 0, 72, 74, 72, 0, 71, 69],
+      },
+      {
+        title: 'Gece Devriyesi — Trap Flow',
+        chords: [[60, 63, 67], [58, 62, 65], [56, 60, 63], [55, 59, 62]],
+        bass: [36, 36, 34, 34, 32, 32, 31, 31],
+        lead: [72, 75, 0, 72, 70, 0, 72, 75, 79, 0, 75, 74, 72, 0, 70, 67],
+      },
+      {
+        title: 'Altın Mikrofon — Freestyle',
+        chords: [[62, 65, 69], [60, 64, 67], [58, 62, 65], [57, 61, 64]],
+        bass: [38, 38, 36, 36, 34, 34, 33, 33],
+        lead: [74, 0, 77, 76, 74, 0, 72, 69, 74, 0, 77, 79, 77, 0, 76, 74],
+      },
+    ],
+  },
+  {
+    id: 'klasik',
+    freq: '91.0',
+    name: 'KLASİK FM — Canlı Orkestra',
+    color: '#fbbf24',
+    bpm: 92,
+    streams: [
+      'https://stream.srg-ssr.ch/srgssr/rsc_de/mp3/128',
+    ],
+    tracks: [
+      {
+        title: 'Pachelbel — Re Majör Kanon',
+        chords: [[62, 66, 69], [57, 61, 64], [59, 62, 66], [54, 57, 61], [55, 59, 62], [50, 54, 57], [55, 59, 62], [57, 61, 64]],
+        bass: [38, 45, 47, 42, 43, 38, 43, 45],
+        lead: [78, 76, 74, 73, 71, 69, 71, 73, 74, 73, 71, 69, 67, 66, 67, 69],
+      },
+      {
+        title: 'Mozart — Küçük Bir Gece Müziği',
+        chords: [[55, 59, 62], [60, 64, 67], [62, 66, 69], [55, 59, 62]],
+        bass: [43, 43, 48, 48, 50, 50, 43, 43],
+        lead: [79, 0, 74, 79, 0, 74, 79, 74, 79, 83, 86, 0, 84, 0, 81, 84],
+      },
+      {
+        title: 'Beethoven — Ay Işığı Sonatı',
+        chords: [[61, 64, 68], [59, 64, 68], [57, 61, 64], [56, 60, 63]],
+        bass: [37, 37, 35, 35, 33, 33, 32, 32],
+        lead: [68, 73, 76, 68, 73, 76, 68, 73, 76, 68, 73, 76, 69, 73, 76, 69],
+      },
+    ],
+  },
 ];
 
 function midiToFreq(m) {
@@ -102,6 +144,13 @@ export class CarRadio {
     this.step = 0;
     this.hud = null;
     this._eqT = 0;
+    this._audio = null;
+    this._streamPlaying = false;
+    this._streamConnecting = false;
+    this._fallbackActive = false;
+    this._streamUrlIdx = 0;
+    this._connectTimer = null;
+    this._tuneToken = 0;
     this._createDOM();
   }
 
@@ -179,6 +228,98 @@ export class CarRadio {
     src.stop(now + 0.19);
   }
 
+  _ensureStreamAudio() {
+    if (this._audio || typeof Audio === 'undefined') return this._audio;
+    const audio = new Audio();
+    audio.preload = 'none';
+    this._audio = audio;
+    return audio;
+  }
+
+  _clearConnectTimer() {
+    if (this._connectTimer) {
+      clearTimeout(this._connectTimer);
+      this._connectTimer = null;
+    }
+  }
+
+  _stopStream() {
+    this._tuneToken++;
+    this._clearConnectTimer();
+    this._streamPlaying = false;
+    this._streamConnecting = false;
+    this._fallbackActive = false;
+    this._streamUrlIdx = 0;
+    if (this._audio) {
+      this._audio.onplaying = null;
+      this._audio.onerror = null;
+      this._audio.onstalled = null;
+      try { this._audio.pause(); } catch (_) {}
+      try {
+        this._audio.removeAttribute('src');
+        this._audio.load();
+      } catch (_) {}
+    }
+  }
+
+  _startStream(st, idx = 0) {
+    this._clearConnectTimer();
+    const urls = st && st.streams ? st.streams : [];
+    const audio = this._ensureStreamAudio();
+    if (!audio || idx >= urls.length) {
+      this._streamPlaying = false;
+      this._streamConnecting = false;
+      this._fallbackActive = true;
+      const ctx = this._ensureAudio();
+      if (ctx) this.nextStepTime = ctx.currentTime + 0.05;
+      this._updateHUD();
+      return;
+    }
+
+    const token = ++this._tuneToken;
+    this._streamUrlIdx = idx;
+    this._streamPlaying = false;
+    this._streamConnecting = true;
+    this._fallbackActive = false;
+    this._updateHUD();
+
+    const tryNext = () => {
+      if (token !== this._tuneToken || !this.inCar || STATIONS[this.stationIdx] !== st) return;
+      this._startStream(st, idx + 1);
+    };
+
+    audio.onplaying = () => {
+      if (token !== this._tuneToken) return;
+      this._clearConnectTimer();
+      this._streamPlaying = true;
+      this._streamConnecting = false;
+      this._fallbackActive = false;
+      this._updateHUD();
+    };
+    audio.onerror = tryNext;
+    audio.onstalled = () => {
+      if (token !== this._tuneToken || this._streamPlaying) return;
+      tryNext();
+    };
+
+    try {
+      audio.muted = !!sound.muted;
+      audio.volume = sound.muted ? 0 : 0.45;
+      audio.src = urls[idx];
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') p.catch(tryNext);
+    } catch (_) {
+      tryNext();
+      return;
+    }
+
+    this._connectTimer = setTimeout(() => {
+      if (token === this._tuneToken && !this._streamPlaying) {
+        tryNext();
+      }
+    }, 4500);
+  }
+
   onEnterCar() {
     this.inCar = true;
     this._updateHUD();
@@ -187,6 +328,7 @@ export class CarRadio {
   stop() {
     this.inCar = false;
     this.stationIdx = 0;
+    this._stopStream();
     this._updateHUD();
   }
 
@@ -195,12 +337,16 @@ export class CarRadio {
   }
 
   cycleStation() {
+    this._stopStream();
     this.stationIdx = (this.stationIdx + 1) % STATIONS.length;
     this.step = 0;
     this.trackIdx = (this.trackIdx + 1) % 3;
     const ctx = this._ensureAudio();
     if (ctx) this.nextStepTime = ctx.currentTime + 0.08;
-    if (this.stationIdx > 0) this._playTuneStatic();
+    if (this.stationIdx > 0) {
+      this._playTuneStatic();
+      this._startStream(STATIONS[this.stationIdx], 0);
+    }
     this._updateHUD();
     return STATIONS[this.stationIdx];
   }
@@ -225,8 +371,16 @@ export class CarRadio {
       nameEl.style.color = this.stationIdx > 0 ? '#ffffff' : '#94a3b8';
     }
     if (trackEl) {
-      const tr = st.tracks[this.trackIdx % (st.tracks.length || 1)];
-      trackEl.textContent = tr ? `${tr.title}  •  [R] Değiştir` : '[R] tuşu ile radyo aç';
+      if (this.stationIdx === 0) {
+        trackEl.textContent = '[R] tuşu ile radyo aç';
+      } else if (this._streamPlaying) {
+        trackEl.textContent = '🔴 CANLI YAYIN • Gerçek Müzik & Vokal  •  [R] Değiştir';
+      } else if (this._streamConnecting) {
+        trackEl.textContent = '📡 Canlı yayına bağlanılıyor...  •  [R] Değiştir';
+      } else {
+        const tr = st.tracks[this.trackIdx % (st.tracks.length || 1)];
+        trackEl.textContent = tr ? `${tr.title}  •  [R] Değiştir` : '[R] tuşu ile radyo değiştir';
+      }
     }
   }
 
@@ -350,20 +504,27 @@ export class CarRadio {
 
   update(dt) {
     if (!this.inCar || this.stationIdx === 0) return;
-    const ctx = this._ensureAudio();
-    if (!ctx) return;
-    if (this.masterGain) this.masterGain.gain.value = sound.muted ? 0 : 0.24;
     const st = STATIONS[this.stationIdx];
-    const stepDur = (60 / st.bpm) / 4;
-    if (this.nextStepTime < ctx.currentTime - 0.5) this.nextStepTime = ctx.currentTime + 0.02;
-    while (this.nextStepTime < ctx.currentTime + 0.14) {
-      this._scheduleStep(ctx, st, this.nextStepTime, this.step);
-      this.nextStepTime += stepDur;
-      this.step++;
-      if (this.step >= 256) {
-        this.step = 0;
-        this.trackIdx = (this.trackIdx + 1) % st.tracks.length;
-        this._updateHUD();
+    if (this._audio) {
+      this._audio.muted = !!sound.muted;
+      this._audio.volume = sound.muted ? 0 : 0.45;
+    }
+    if (this._fallbackActive) {
+      const ctx = this._ensureAudio();
+      if (ctx) {
+        if (this.masterGain) this.masterGain.gain.value = sound.muted ? 0 : 0.24;
+        const stepDur = (60 / st.bpm) / 4;
+        if (this.nextStepTime < ctx.currentTime - 0.5) this.nextStepTime = ctx.currentTime + 0.02;
+        while (this.nextStepTime < ctx.currentTime + 0.14) {
+          this._scheduleStep(ctx, st, this.nextStepTime, this.step);
+          this.nextStepTime += stepDur;
+          this.step++;
+          if (this.step >= 256) {
+            this.step = 0;
+            this.trackIdx = (this.trackIdx + 1) % st.tracks.length;
+            this._updateHUD();
+          }
+        }
       }
     }
     this._eqT += dt;
