@@ -258,7 +258,7 @@ export class Arsenal {
     const p = new THREE.Vector3();
     for (let d = 0.3; d < maxDist; d += 0.25) {
       p.copy(origin).addScaledVector(dir, d);
-      const v = vw.voxels.get(`${Math.round(p.x / S)},${Math.round((p.y - S / 2) / S)},${Math.round(p.z / S)}`);
+      const v = vw.getVoxel(Math.round(p.x / S), Math.round((p.y - S / 2) / S), Math.round(p.z / S));
       if (v && v.active) { best = { dist: d, point: p.clone(), type: 'voxel', obj: v }; break; }
       const gy = ter.topYAt(p.x, p.z);
       if (p.y <= gy && ter.topIntactAt(p.x, p.z)) { best = { dist: d, point: new THREE.Vector3(p.x, gy, p.z), type: 'ground' }; break; }
@@ -431,7 +431,7 @@ export class Arsenal {
     const vw = this.vw;
     for (let i = 0; i < 24; i++) {
       const ix = Math.round((from.x + rnd(-3, 3)) / S), iy = Math.round((from.y + rnd(-2, 2) - S / 2) / S), iz = Math.round((from.z + rnd(-3, 3)) / S);
-      const v = vw.voxels.get(`${ix},${iy},${iz}`);
+      const v = vw.getVoxel(ix, iy, iz);
       if (v && v.active) return { point: new THREE.Vector3(v.x, v.y, v.z), kind: 'voxel', obj: v, key: v };
     }
     return null;
@@ -447,7 +447,7 @@ export class Arsenal {
     const r = 5;
     for (let i = 0; i < 60; i++) {
       const ix = Math.round((from.x + rnd(-r, r)) / S), iy = Math.round((from.y + rnd(-r * 0.6, r * 0.6) - S / 2) / S), iz = Math.round((from.z + rnd(-r, r)) / S);
-      const v = vw.voxels.get(`${ix},${iy},${iz}`);
+      const v = vw.getVoxel(ix, iy, iz);
       if (v && v.active && v.type.isIron) consider(new THREE.Vector3(v.x, v.y, v.z), 'voxel', v, v);
     }
     if (best) hit.add(best.key);
@@ -629,7 +629,7 @@ export class Arsenal {
       for (let dx = -2; dx <= 2 && !hitIronVoxel; dx++) {
         for (let dy = -2; dy <= 2 && !hitIronVoxel; dy++) {
           for (let dz = -2; dz <= 2 && !hitIronVoxel; dz++) {
-            const v = vw.voxels.get(`${irx + dx},${iry + dy},${irz + dz}`);
+            const v = vw.getVoxel(irx + dx, iry + dy, irz + dz);
             if (v && v.active && v.type?.isIron) hitIronVoxel = true;
           }
         }

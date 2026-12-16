@@ -29,6 +29,7 @@ export class DoorSystem {
     this._qOut = [];
     this._cullT = 0;
     this._boxCache = new Map();
+    this.tileOffset = { x: 0, z: 0 };
     this.group = new THREE.Group();
     this.group.matrixAutoUpdate = false;
     scene.add(this.group);
@@ -105,6 +106,15 @@ export class DoorSystem {
     this.movingHinged.clear();
     this._grid.clear();
     this.drag = null;
+    this.setTileOffset(0, 0);
+  }
+
+  setTileOffset(ox, oz) {
+    this.tileOffset.x = ox;
+    this.tileOffset.z = oz;
+    this.group.position.set(ox, 0, oz);
+    this.group.updateMatrix();
+    this.group.updateMatrixWorld(true);
   }
 
   // ── Kapı ekleme ──
@@ -558,39 +568,43 @@ export class DoorSystem {
   // Dairesel gövde (x,z,halfW), ayak yüksekliği feetY, boy bodyH kapıya giriyor mu?
   // closedGates: yayalar için araç kapıları açıkken de kapalı sayılır
   blocks(x, feetY, z, halfW, bodyH, closedGates = false) {
+    const lx = x - this.tileOffset.x, lz = z - this.tileOffset.z;
     const pad = halfW + 1.5;
-    const list = this._queryRect(x - pad, z - pad, x + pad, z + pad);
+    const list = this._queryRect(lx - pad, lz - pad, lx + pad, lz + pad);
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
-      if (d.kind === 'drawer' || !this._near(d, x, z, halfW)) continue;
+      if (d.kind === 'drawer' || !this._near(d, lx, lz, halfW)) continue;
       const topY = d.kind === 'oven' ? d.y + d.height * Math.cos(d.angle) : d.y + d.height;
       if (feetY + bodyH < d.y || feetY > topY) continue;
-      for (const r of this._rects(d, closedGates && d.gate)) if (this._rectDist(r, x, z) < halfW) return true;
+      for (const r of this._rects(d, closedGates && d.gate)) if (this._rectDist(r, lx, lz) < halfW) return true;
     }
     return false;
   }
 
   // Nokta bir kapının içinde mi? (araç köşe taraması). Kapıyı döndürür.
   doorAt(x, y, z, pad = 0.1) {
+    const lx = x - this.tileOffset.x, lz = z - this.tileOffset.z;
     const qPad = pad + 1.5;
-    const list = this._queryRect(x - qPad, z - qPad, x + qPad, z + qPad);
+    const list = this._queryRect(lx - qPad, lz - qPad, lx + qPad, lz + qPad);
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
-      if (!this._near(d, x, z, pad)) continue;
+      if (!this._near(d, lx, lz, pad)) continue;
       if (y < d.y || y > d.y + d.height) continue;
-      for (const r of this._rects(d)) if (this._rectDist(r, x, z) < pad + r[5] / 2) return d;
+      for (const r of this._rects(d)) if (this._rectDist(r, lx, lz) < pad + r[5] / 2) return d;
     }
     return null;
   }
 
   // Işın / parça: ilk vurulan kapıyı ve noktayı döndürür
   rayHit(origin, dir, maxDist) {
-    const x0 = Math.min(origin.x, origin.x + dir.x * maxDist) - 2;
-    const x1 = Math.max(origin.x, origin.x + dir.x * maxDist) + 2;
-    const z0 = Math.min(origin.z, origin.z + dir.z * maxDist) - 2;
-    const z1 = Math.max(origin.z, origin.z + dir.z * maxDist) + 2;
+    const ox = this.tileOffset.x, oz = this.tileOffset.z;
+    const orig = (ox || oz) ? new THREE.Vector3(origin.x - ox, origin.y, origin.z - oz) : origin;
+    const x0 = Math.min(orig.x, orig.x + dir.x * maxDist) - 2;
+    const x1 = Math.max(orig.x, orig.x + dir.x * maxDist) + 2;
+    const z0 = Math.min(orig.z, orig.z + dir.z * maxDist) - 2;
+    const z1 = Math.max(orig.z, orig.z + dir.z * maxDist) + 2;
     const cand = this._queryRect(x0, z0, x1, z1);
-    const mx = origin.x + dir.x * maxDist / 2, mz = origin.z + dir.z * maxDist / 2;
+    const mx = orig.x + dir.x * maxDist / 2, mz = orig.z + dir.z * maxDist / 2;
     const near = [];
     for (let i = 0; i < cand.length; i++) {
       const d = cand[i];
@@ -598,8 +612,9 @@ export class DoorSystem {
     }
     if (!near.length) return null;
     const p = new THREE.Vector3();
+    const outPt = (vec) => new THREE.Vector3(vec.x + ox, vec.y, vec.z + oz);
     for (let t = 0.16; t <= maxDist; t += 0.06) {
-      p.copy(origin).addScaledVector(dir, t);
+      p.copy(orig).addScaledVector(dir, t);
       for (const d of near) {
         if (d.kind === 'oven') {
           // Fırın kapağı eğimine göre 3B düzlem testi
@@ -611,7 +626,7 @@ export class DoorSystem {
           const along = ry * c + out * s;
           const perp = Math.abs(-ry * s + out * c);
           if (along >= -0.03 && along <= d.height + 0.03 && perp <= 0.065) {
-            return { door: d, point: p.clone(), dist: t };
+            return { door: d, point: outPt(p), dist: t };
           }
           continue;
         }
@@ -622,12 +637,12 @@ export class DoorSystem {
           const out = rx * d.nx + rz * d.nz;
           // Ön kapak veya yan kenarlar
           if (u >= -0.02 && u <= d.width + 0.02 && Math.abs(out) <= 0.055) {
-            return { door: d, point: p.clone(), dist: t };
+            return { door: d, point: outPt(p), dist: t };
           }
           continue;
         }
         if (p.y < d.y || p.y > d.y + d.height) continue;
-        for (const r of this._rects(d)) if (this._rectDist(r, p.x, p.z) < r[5] / 2 + 0.045) return { door: d, point: p.clone(), dist: t };
+        for (const r of this._rects(d)) if (this._rectDist(r, p.x, p.z) < r[5] / 2 + 0.045) return { door: d, point: outPt(p), dist: t };
       }
     }
     return null;
@@ -646,7 +661,7 @@ export class DoorSystem {
     const originZ = d.kind === 'hinged' ? d.hz : d.sz;
     const dx = d.kind === 'hinged' ? (d.ax * Math.cos(d.angle) - d.az * Math.sin(d.angle)) : d.ax;
     const dz = d.kind === 'hinged' ? (d.az * Math.cos(d.angle) + d.ax * Math.sin(d.angle)) : d.az;
-    const relX = hitPoint.x - originX, relZ = hitPoint.z - originZ;
+    const relX = (hitPoint.x - this.tileOffset.x) - originX, relZ = (hitPoint.z - this.tileOffset.z) - originZ;
     const u = THREE.MathUtils.clamp(relX * dx + relZ * dz, 0.08, d.width - 0.08);
     const ly = THREE.MathUtils.clamp(hitPoint.y - d.y, 0.08, d.height - 0.08);
     return { u, ly };
@@ -850,14 +865,15 @@ export class DoorSystem {
   }
 
   hitSphere(pt, r, amt, source = 'generic') {
+    const lx = pt.x - this.tileOffset.x, lz = pt.z - this.tileOffset.z;
     const pad = r + 2;
-    const list = this._queryRect(pt.x - pad, pt.z - pad, pt.x + pad, pt.z + pad);
+    const list = this._queryRect(lx - pad, lz - pad, lx + pad, lz + pad);
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
-      if (!this._near(d, pt.x, pt.z, r)) continue;
+      if (!this._near(d, lx, lz, r)) continue;
       if (pt.y < d.y - r || pt.y > d.y + d.height + r) continue;
       for (const rc of this._rects(d)) {
-        if (this._rectDist(rc, pt.x, pt.z) < r) {
+        if (this._rectDist(rc, lx, lz) < r) {
           this.damage(d, amt, source, pt);
           break;
         }
@@ -867,13 +883,14 @@ export class DoorSystem {
 
   // Patlama: yakındaki kapılar kırılır (kasa kapısı sadece patlama/lazerle kırılır)
   explode(center, radius) {
+    const lx = center.x - this.tileOffset.x, lz = center.z - this.tileOffset.z;
     const pad = radius + 4;
-    const list = this._queryRect(center.x - pad, center.z - pad, center.x + pad, center.z + pad);
+    const list = this._queryRect(lx - pad, lz - pad, lx + pad, lz + pad);
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
       const cx = d._cx;
       const cz = d._cz;
-      const dist = Math.hypot(cx - center.x, d.y + d.height / 2 - center.y, cz - center.z);
+      const dist = Math.hypot(cx - lx, d.y + d.height / 2 - center.y, cz - lz);
       const reach = radius + d.width / 2 + 1;
       if (dist < reach) {
         const dmg = d.kind === 'vault' ? (120 * (1 - dist / reach) + 30) : (45 * (1 - dist / reach) + 8);
@@ -888,10 +905,11 @@ export class DoorSystem {
     if (this.drag && this.drag.door === d) this.drag = null;
     d.root.visible = false;
     const vw = this.vw;
+    const ox = this.tileOffset.x, oz = this.tileOffset.z;
     const rects = this._rects(d);
     const color = d.color || (d.kind === 'hinged' ? 0x8a5a2b : (d.gate || d.kind === 'vault') ? 0x334155 : 0x7dd3fc);
     const center = new THREE.Vector3();
-    rects.forEach(r => center.add(new THREE.Vector3(r[0] + r[2] * r[4] / 2, d.y + d.height / 2, r[1] + r[3] * r[4] / 2)));
+    rects.forEach(r => center.add(new THREE.Vector3(ox + r[0] + r[2] * r[4] / 2, d.y + d.height / 2, oz + r[1] + r[3] * r[4] / 2)));
     center.multiplyScalar(1 / rects.length);
     if (d.kind === 'vault') {
       if (vw.particleSystem?.createMetalSparks) vw.particleSystem.createMetalSparks(center, null, 28);
@@ -903,7 +921,7 @@ export class DoorSystem {
     const n = d.cabinet || d.kind === 'drawer' ? 4 : d.kind === 'hinged' ? 7 : 12;
     for (let i = 0; i < n && vw.dynamicDebris.length < vw.maxDynamicDebris; i++) {
       const r = rects[i % rects.length], t = Math.random();
-      vw.spawnLooseVoxel(r[0] + r[2] * r[4] * t, d.y + 0.1 + Math.random() * Math.max(0.2, d.height - 0.2), r[1] + r[3] * r[4] * t,
+      vw.spawnLooseVoxel(ox + r[0] + r[2] * r[4] * t, d.y + 0.1 + Math.random() * Math.max(0.2, d.height - 0.2), oz + r[1] + r[3] * r[4] * t,
         { color }, center, 0.5, 3, 60, null, d.kind === 'hinged' ? 1.5 : 1.3);
     }
     if (d.kind === 'hinged' || d.kind === 'drawer') sound.playWoodHit(); else sound.playBlockHit();
@@ -937,10 +955,10 @@ export class DoorSystem {
       sound.playDoorGrab();
       return true;
     }
-    const s = Math.max(0.22, Math.hypot(hit.point.x - d.hx, hit.point.z - d.hz));   // tutulan noktanın menteşeye uzaklığı
+    const s = Math.max(0.22, Math.hypot((hit.point.x - this.tileOffset.x) - d.hx, (hit.point.z - this.tileOffset.z) - d.hz));   // tutulan noktanın menteşeye uzaklığı
     // Oyuncunun kapının hangi yüzünde olduğu: pozitif açı serbest ucu +dik yöne taşır; oyuncudan UZAĞA iten işaret
     const px = -d.az, pz = d.ax;
-    const side = ((camera.position.x - d.hx) * px + (camera.position.z - d.hz) * pz) >= 0 ? 1 : -1;
+    const side = (((camera.position.x - this.tileOffset.x) - d.hx) * px + ((camera.position.z - this.tileOffset.z) - d.hz) * pz) >= 0 ? 1 : -1;
     this.drag = { door: d, s, lastT: performance.now(), awaySign: -side };
     d.vel = 0;
     sound.playDoorGrab();
@@ -996,11 +1014,12 @@ export class DoorSystem {
   // ── Güncelleme ──
   // actors: [{x,y,z}] — otomatik kapıları açan oyuncu, yayalar ve araçlar
   update(dt, actors, camPos = null) {
+    const ox = this.tileOffset.x, oz = this.tileOffset.z;
     if (camPos) {
       this._cullT += dt;
       if (this._cullT >= 0.14) {
         this._cullT = 0;
-        const cx = camPos.x, cz = camPos.z, maxSq = 40 * 40;
+        const cx = camPos.x - ox, cz = camPos.z - oz, maxSq = 40 * 40;
         for (let i = 0; i < this.doors.length; i++) {
           const d = this.doors[i];
           if (d.broken) { d.root.visible = false; continue; }
@@ -1050,7 +1069,7 @@ export class DoorSystem {
       if (d.broken) continue;
       const cx = d._cx, cz = d._cz;
       if (camPos && d.open === 0 && d.hold === 0) {
-        const cdx = cx - camPos.x, cdz = cz - camPos.z;
+        const cdx = cx - (camPos.x - ox), cdz = cz - (camPos.z - oz);
         if (cdx * cdx + cdz * cdz > 75 * 75) continue;
       }
       let near = false;
@@ -1060,7 +1079,7 @@ export class DoorSystem {
         const a = actors[i];
         if (d.gate && a.npc) continue;
         if (Math.abs(a.y - d.y) >= 3.5) continue;
-        const dx = a.x - cx, dz = a.z - cz;
+        const dx = (a.x - ox) - cx, dz = (a.z - oz) - cz;
         if (dx * dx + dz * dz < reachSq) { near = true; break; }
       }
       d.hold = near ? (d.gate ? 2.5 : 1.4) : Math.max(0, d.hold - dt);                  // yaklaşan yoksa 1.4 sn sonra kapanır
@@ -1111,12 +1130,13 @@ export class DoorSystem {
 
   getHandleWorldPos(d) {
     if (!d) return null;
+    const ox = this.tileOffset.x, oz = this.tileOffset.z;
     if (d.kind === 'hinged') {
       const c = Math.cos(d.angle), s = Math.sin(d.angle);
       const dx = d.ax * c + (-d.az) * s, dz = d.az * c + d.ax * s;
       const dist = Math.max(0.15, d.width - 0.22);
-      return { x: d.hx + dx * dist, y: d.y + d.height * 0.45, z: d.hz + dz * dist };
+      return { x: ox + d.hx + dx * dist, y: d.y + d.height * 0.45, z: oz + d.hz + dz * dist };
     }
-    return { x: d.sx + d.ax * d.width * 0.5, y: d.y + d.height * 0.45, z: d.sz + d.az * d.width * 0.5 };
+    return { x: ox + d.sx + d.ax * d.width * 0.5, y: d.y + d.height * 0.45, z: oz + d.sz + d.az * d.width * 0.5 };
   }
 }

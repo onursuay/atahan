@@ -188,6 +188,7 @@ export class ChunkGroup extends THREE.Group {
     this.userData = userData;
     this.instanced = null;
     this.merged = null;
+    this._sharedMergedGeo = geo || null;
     this.matrixAutoUpdate = false;
     this._cast = false;
     this._recv = true;
@@ -250,7 +251,10 @@ export class ChunkGroup extends THREE.Group {
     this.add(mesh);
     if (this.merged) {
       this.remove(this.merged);
-      this.merged.geometry.dispose();
+      if (!this.vw || !this.vw.cityTiler) {
+        this.merged.geometry.dispose();
+        this._sharedMergedGeo = null;
+      }
       this.merged = null;
     }
     return mesh;
@@ -285,6 +289,7 @@ export class ChunkGroup extends THREE.Group {
 
   dispose() {
     if (this.merged) { this.merged.geometry.dispose(); this.merged = null; }
+    if (this._sharedMergedGeo) { this._sharedMergedGeo.dispose(); this._sharedMergedGeo = null; }
     if (this.instanced) { this.instanced.dispose(); this.instanced = null; }
   }
 }

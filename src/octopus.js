@@ -713,8 +713,7 @@ export class OctopusSystem {
       const ix = Math.round(p.x / VOXEL_SIZE);
       const iy = Math.round((p.y - VOXEL_SIZE / 2) / VOXEL_SIZE);
       const iz = Math.round(p.z / VOXEL_SIZE);
-      const v = this.vw.voxels.get(`${ix},${iy},${iz}`);
-      if (v && v.active) {
+      if (this.vw.isSolidAtGrid(ix, iy, iz)) {
         hit = p.clone();
         break;
       }
@@ -872,7 +871,7 @@ export class OctopusSystem {
       const ix = Math.round(p.x / VOXEL_SIZE);
       const iy = Math.round((p.y - VOXEL_SIZE / 2) / VOXEL_SIZE);
       const iz = Math.round(p.z / VOXEL_SIZE);
-      const v = this.vw.voxels.get(`${ix},${iy},${iz}`);
+      const v = this.vw.getVoxel(ix, iy, iz);
       if (v && v.active && v.groundCell === undefined) {
         hit = p.clone();
         hitVoxel = v;

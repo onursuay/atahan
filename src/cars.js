@@ -631,12 +631,20 @@ export class CarManager {
   // refY: aracın şu anki yüksekliği. Üst geçit alanında iki yol vardır: tabliye (5.0 m) ve altındaki zemin/otoyol.
   // Araç hangisine daha yakınsa onun üstündedir (alttaki otoyoldan geçen araç tabliyeye çıkmaz).
   _roadY(x, z, refY = null) {
-    if (Math.abs(z) < 4.5 && x > -9.2 && x < 193.7) return BRIDGE_Y;
+    const loc = this.vw.cityTiler ? this.vw.cityTiler.worldToLocal(x, z) : null;
+    const lx = loc ? loc.x : x, lz = loc ? loc.z : z;
+    if (Math.abs(lz) < 4.5 && lx > -9.2 && lx < 193.7) return BRIDGE_Y;
     const ground = this.vw.terrain.heightAt(x, z);   // rampalarda basamaksız (sürekli) yükseklik
     let best = ground;
-    if (Math.abs(z) < 4.9 && x > 286 * U - 0.5 && x < 325 * U) {   // tabliye (voxel); ramp ucu zaten 5.0
+    if (Math.abs(lz) < 4.9 && lx > 286 * U - 0.5 && lx < 325 * U) {   // tabliye (voxel); ramp ucu zaten 5.0
       if (refY === null || ground === -Infinity) best = 5.0;
       else best = Math.abs(refY - 5.0) <= Math.abs(refY - ground) ? 5.0 : ground;
+    }
+    if (this.vw.cityTiler) {
+      const by = this.vw.cityTiler.bridgeHeightAt(x, z);
+      if (by > -Infinity && (refY === null || refY < 6.0)) {
+        best = best === -Infinity ? by : Math.max(best, by);
+      }
     }
     if (this.vw.megaHighway) {
       const hy = this.vw.megaHighway.heightAt(x, z, refY);
@@ -1106,8 +1114,7 @@ export class CarManager {
       const base = hp === -Infinity ? car.pos.y : Math.max(car.pos.y - 0.9, Math.min(car.pos.y + 0.9, hp));
       for (const hy of [0.4, 1.0]) {
         const y = base + hy;
-        const v = this.vw.voxels.get(`${Math.round(qx / VOXEL_SIZE)},${Math.round((y - VOXEL_SIZE / 2) / VOXEL_SIZE)},${Math.round(qz / VOXEL_SIZE)}`);
-        if (v && v.active) { blocked = true; hitVox = { x: qx, y, z: qz }; }
+        if (this.vw.isSolidAtGrid(Math.round(qx / VOXEL_SIZE), Math.round((y - VOXEL_SIZE / 2) / VOXEL_SIZE), Math.round(qz / VOXEL_SIZE))) { blocked = true; hitVox = { x: qx, y, z: qz }; }
         const dd = this.vw.doors && this.vw.doors.doorAt(qx, y, qz, 0.15);     // kapı: ayrı nesne, voxel değil
         if (dd) { blocked = true; hitDoor = dd; }
       }

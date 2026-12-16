@@ -614,14 +614,16 @@ function createWorldArena() {
   const waterCX = (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2;
   const waterCZ = (WORLD_BOUNDS.minZ + WORLD_BOUNDS.maxZ) / 2;
 
-  // Gerçek interaktif su (sadece görünmez duvar içi)
-  waterGeo = new THREE.PlaneGeometry(waterW, waterD, 16, 16);
+  // Gerçek interaktif su (sadece görünmez duvar içi — canlı okyanus mavisi)
+  waterGeo = new THREE.PlaneGeometry(waterW, waterD, 64, 32);
   waterMat = new THREE.MeshStandardMaterial({
-    color: 0x0369a1,
-    roughness: 0.88,
-    metalness: 0.0,
+    color: 0x0284c7,
+    emissive: new THREE.Color(0x0369a1),
+    emissiveIntensity: 0.22,
+    roughness: 0.48,
+    metalness: 0.04,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.88,
     depthWrite: false
   });
   waterMesh = new THREE.Mesh(waterGeo, waterMat);
@@ -631,10 +633,10 @@ function createWorldArena() {
   waterMesh.receiveShadow = false;
   scene.add(waterMesh);
 
-  // Sahte Ufuk Okyanus Görseli (Görünmez duvarın ardında 0 GPU yüküyle sonsuz deniz illüzyonu)
-  const fakeOceanGeo = new THREE.PlaneGeometry(9000, 9000, 1, 1);
+  // Sahte Ufuk Okyanus Görseli (Tüm klon şehir çevresini kapsar; su asla siyaha düşmez)
+  const fakeOceanGeo = new THREE.PlaneGeometry(waterW + 8000, waterD + 8000, 1, 1);
   const fakeOceanMat = new THREE.MeshBasicMaterial({
-    color: 0x0369a1,
+    color: 0x0284c7,
     fog: true,
     depthWrite: false
   });
@@ -1537,7 +1539,7 @@ const _camHead = new THREE.Vector3(), _camDir = new THREE.Vector3();
 let _camSafeDist = Infinity;
 function cameraPointSolid(x, y, z) {
   const S = VOXEL_SIZE;
-  const v = voxelWorld.voxels.get(`${Math.round(x / S)},${Math.floor(y / S)},${Math.round(z / S)}`);
+  const v = voxelWorld.getVoxel(Math.round(x / S), Math.floor(y / S), Math.round(z / S));
   if (v && v.active && v.type && v.type.id !== 4) return true;   // cam (id 4) kamerayı itmez
   const gy = voxelWorld.terrain.heightAt(x, z);
   return gy !== -Infinity && y < gy + 0.15;
@@ -1663,12 +1665,14 @@ function loadLevel(index) {
       const wCX = (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2;
       const wCZ = (WORLD_BOUNDS.minZ + WORLD_BOUNDS.maxZ) / 2;
       if (waterMesh.geometry) waterMesh.geometry.dispose();
-      waterMesh.geometry = new THREE.PlaneGeometry(wW, wD, 16, 16);
+      waterMesh.geometry = new THREE.PlaneGeometry(wW, wD, 64, 32);
       waterGeo = waterMesh.geometry;
       waterMesh.position.set(wCX, cfg.water.y !== undefined ? cfg.water.y : -0.15, wCZ);
       if (fakeOceanMesh) {
         fakeOceanMesh.visible = true;
-        fakeOceanMesh.position.set(wCX, -0.35, wCZ);
+        if (fakeOceanMesh.geometry) fakeOceanMesh.geometry.dispose();
+        fakeOceanMesh.geometry = new THREE.PlaneGeometry(wW + 8000, wD + 8000, 1, 1);
+        fakeOceanMesh.position.set(wCX, -0.55, wCZ);
       }
     } else {
       waterMesh.visible = false;
@@ -2444,9 +2448,8 @@ function useHammer() {
     const ix = Math.round(checkPos.x / VOXEL_SIZE);
     const iy = Math.round((checkPos.y - VOXEL_SIZE / 2) / VOXEL_SIZE);
     const iz = Math.round(checkPos.z / VOXEL_SIZE);
-    const key = `${ix},${iy},${iz}`;
 
-    const v = voxelWorld.voxels.get(key);
+    const v = voxelWorld.getVoxel(ix, iy, iz);
     if (v && v.active) {
       hitPoint = new THREE.Vector3(v.x, v.y, v.z);
       break;

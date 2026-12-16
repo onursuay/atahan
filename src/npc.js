@@ -408,15 +408,14 @@ export class NPCManager {
     if (t.solidAt(x, feet, z, HALF_W)) return true;
     if (this.voxelWorld.doors && this.voxelWorld.doors.blocks(x, feet, z, HALF_W, h, true)) return true;
 
-    const S = VOXEL_SIZE, vox = this.voxelWorld.voxels;
+    const S = VOXEL_SIZE, vw = this.voxelWorld;
     const ix0 = Math.floor((x - HALF_W + EPS) / S + 0.5), ix1 = Math.floor((x + HALF_W - EPS) / S + 0.5);
     const iz0 = Math.floor((z - HALF_W + EPS) / S + 0.5), iz1 = Math.floor((z + HALF_W - EPS) / S + 0.5);
     const iy0 = Math.floor((feet + EPS) / S), iy1 = Math.floor((feet + h - EPS) / S);
     for (let ix = ix0; ix <= ix1; ix++) {
       for (let iy = iy0; iy <= iy1; iy++) {
         for (let iz = iz0; iz <= iz1; iz++) {
-          const v = vox.get(`${ix},${iy},${iz}`);
-          if (v && v.active) return true;
+          if (vw.isSolidAtGrid(ix, iy, iz)) return true;
         }
       }
     }
@@ -1121,13 +1120,12 @@ export class NPCManager {
     }
     // Duvar arkası kontrolü (voxel raymarch)
     const steps = Math.min(18, Math.max(2, Math.floor(dist / 0.65)));
-    const vox = this.voxelWorld?.voxels;
-    if (vox) {
+    const vw = this.voxelWorld;
+    if (vw && vw.getVoxel) {
       for (let i = 1; i < steps; i++) {
         const t = i / steps;
         const px = n.x + dx * t, py = n.y + 1.35, pz = n.z + dz * t;
-        const k = `${Math.round(px / VOXEL_SIZE)},${Math.round(py / VOXEL_SIZE)},${Math.round(pz / VOXEL_SIZE)}`;
-        const v = vox.get(k);
+        const v = vw.getVoxel(Math.round(px / VOXEL_SIZE), Math.round(py / VOXEL_SIZE), Math.round(pz / VOXEL_SIZE));
         if (v && v.active && !v.type?.isGlass) return false;
       }
     }
@@ -3454,8 +3452,7 @@ export class NPCManager {
     for (const [ox, oz] of pts) {
       const ix = Math.floor((x + ox) / S + 0.5), iz = Math.floor((z + oz) / S + 0.5);
       for (let iy = iy0; iy <= iy1; iy++) {
-        const v = vw.voxels.get(`${ix},${iy},${iz}`);
-        if (v && v.active) return true;
+        if (vw.isSolidAtGrid(ix, iy, iz)) return true;
       }
     }
     return false;

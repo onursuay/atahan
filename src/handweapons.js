@@ -1178,8 +1178,9 @@ export class HandWeapons {
     let shatteredGlassKey = null;
     for (let d = 0.3; d < effRange; d += step) {
       p.copy(origin).addScaledVector(dir, d);
-      const key = `${Math.round(p.x / VOXEL_SIZE)},${Math.round((p.y - VOXEL_SIZE / 2) / VOXEL_SIZE)},${Math.round(p.z / VOXEL_SIZE)}`;
-      const v = this.voxelWorld.voxels.get(key);
+      const ix = Math.round(p.x / VOXEL_SIZE), iy = Math.round((p.y - VOXEL_SIZE / 2) / VOXEL_SIZE), iz = Math.round(p.z / VOXEL_SIZE);
+      const key = `${ix},${iy},${iz}`;
+      const v = this.voxelWorld.getVoxel(ix, iy, iz);
       if (v && v.active) {
         if (v.type === PALETTE.GLASS.id && key !== shatteredGlassKey) {
           shatteredGlassKey = key;

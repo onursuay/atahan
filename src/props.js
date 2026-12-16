@@ -1173,8 +1173,7 @@ export class PropManager {
     const iz0 = Math.floor((z - h.z + EPS) / S + 0.5), iz1 = Math.floor((z + h.z - EPS) / S + 0.5);
     const iy0 = Math.floor((feetY - 0.14) / S), iy1 = Math.floor((feetY + 0.03) / S);
     for (let ix = ix0; ix <= ix1; ix++) for (let iy = iy0; iy <= iy1; iy++) for (let iz = iz0; iz <= iz1; iz++) {
-      const v = vw.voxels.get(`${ix},${iy},${iz}`);
-      if (v && v.active) return true;
+      if (vw.isSolidAtGrid(ix, iy, iz)) return true;
     }
     return false;
   }
@@ -1223,8 +1222,7 @@ export class PropManager {
     const iz0 = Math.floor((z - h.z + EPS) / S + 0.5), iz1 = Math.floor((z + h.z - EPS) / S + 0.5);
     const iy0 = Math.floor((feet + 0.02) / S), iy1 = Math.floor((y + h.y - EPS) / S);
     for (let ix = ix0; ix <= ix1; ix++) for (let iy = iy0; iy <= iy1; iy++) for (let iz = iz0; iz <= iz1; iz++) {
-      const v = vw.voxels.get(`${ix},${iy},${iz}`);
-      if (v && v.active) return true;
+      if (vw.isSolidAtGrid(ix, iy, iz)) return true;
     }
     return false;
   }
@@ -1286,8 +1284,7 @@ export class PropManager {
     // arada duvar/zemin var mı?
     for (let s = 0.28; s < best.dist - 0.18; s += 0.22) {
       const q = o.clone().addScaledVector(d, s);
-      const v = this.vw.voxels.get(`${Math.round(q.x / S)},${Math.round((q.y - S / 2) / S)},${Math.round(q.z / S)}`);
-      if (v && v.active) return null;
+      if (this.vw.isSolidAtGrid(Math.round(q.x / S), Math.round((q.y - S / 2) / S), Math.round(q.z / S))) return null;
     }
     // arada kapalı kapı / dolap kapağı / fırın kapağı / çekmece var mı?
     if (this.vw.doors) {

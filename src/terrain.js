@@ -44,6 +44,7 @@ export class Terrain {
     this._topMesh = null;
     this._bedrockMesh = null;
     this._sidesMesh = null;
+    this.tiler = null;
   }
 
   // Dikdörtgen olmayan şekiller için: fn(api) build sırasında çağrılır. api.set(x, z, mat, mark?) hücreyi boyar; api.landAt(x, z), api.matAt(x, z) okur.
@@ -82,15 +83,22 @@ export class Terrain {
     this._topMesh = null;
     this._bedrockMesh = null;
     this._sidesMesh = null;
+    this.tiler = null;
+  }
+
+  _toLocal(x, z) {
+    return this.tiler ? this.tiler.worldToLocal(x, z) : { x, z };
   }
 
   // ── Hücre sorguları ──
   cellIndex(x, z) {
     const b = this.bounds;
     if (!b) return -1;
+    const loc = this._toLocal(x, z);
+    if (!loc) return -1;
     const CELL = this.cell;
-    const c = Math.floor((x - b.minX) / CELL);
-    const r = Math.floor((z - b.minZ) / CELL);
+    const c = Math.floor((loc.x - b.minX) / CELL);
+    const r = Math.floor((loc.z - b.minZ) / CELL);
     if (c < 0 || r < 0 || c >= b.cols || r >= b.rows) return -1;
     return r * b.cols + c;
   }
@@ -118,8 +126,26 @@ export class Terrain {
     return this._h(i);
   }
   isRamp(x, z) { const i = this.cellIndex(x, z); return i >= 0 && !!this.rampMask && this.rampMask[i] === 1; }
-  topYAt(x, z) { const i = this.cellIndex(x, z); return i < 0 ? GROUND_Y : GROUND_Y + this._hAt(i, x, z); }
-  bedYAt(x, z) { const i = this.cellIndex(x, z); return i < 0 ? BEDROCK_Y : BEDROCK_Y + this._hAt(i, x, z); }
+  topYAt(x, z) {
+    const loc = this._toLocal(x, z);
+    if (!loc) return GROUND_Y;
+    const b = this.bounds;
+    if (!b) return GROUND_Y;
+    const CELL = this.cell;
+    const c = Math.floor((loc.x - b.minX) / CELL), r = Math.floor((loc.z - b.minZ) / CELL);
+    const i = (c < 0 || r < 0 || c >= b.cols || r >= b.rows) ? -1 : r * b.cols + c;
+    return i < 0 ? GROUND_Y : GROUND_Y + this._hAt(i, loc.x, loc.z);
+  }
+  bedYAt(x, z) {
+    const loc = this._toLocal(x, z);
+    if (!loc) return BEDROCK_Y;
+    const b = this.bounds;
+    if (!b) return BEDROCK_Y;
+    const CELL = this.cell;
+    const c = Math.floor((loc.x - b.minX) / CELL), r = Math.floor((loc.z - b.minZ) / CELL);
+    const i = (c < 0 || r < 0 || c >= b.cols || r >= b.rows) ? -1 : r * b.cols + c;
+    return i < 0 ? BEDROCK_Y : BEDROCK_Y + this._hAt(i, loc.x, loc.z);
+  }
   topYIdx(i) { return GROUND_Y + this._h(i); }
   bedYIdx(i) { return BEDROCK_Y + this._h(i); }
 
@@ -127,14 +153,17 @@ export class Terrain {
   // Alt katman (taban kayası) her kara hücresinde katıdır; üst katman yalnız sağlam hücrelerde.
   solidAt(x, feet, z, halfW) {
     if (!this.land) return false;
+    const loc = this._toLocal(x, z);
+    if (!loc) return false;
+    const lx = loc.x, lz = loc.z;
     const CELL = this.cell;
     // Not: Eski metro tüneli için zeminde açılan görünmez boşluk kaldırıldı (metro sistemi oyundan çıkarılmıştı).
     // O boşluk yüzünden şehirde ev/başlangıç noktasının altındaki zemin "delikti" ve oyuncu yerin altına düşebiliyordu.
     const b = this.bounds;
-    const c0 = Math.floor((x - halfW - b.minX) / CELL);
-    const c1 = Math.floor((x + halfW - 1e-4 - b.minX) / CELL);
-    const r0 = Math.floor((z - halfW - b.minZ) / CELL);
-    const r1 = Math.floor((z + halfW - 1e-4 - b.minZ) / CELL);
+    const c0 = Math.floor((lx - halfW - b.minX) / CELL);
+    const c1 = Math.floor((lx + halfW - 1e-4 - b.minX) / CELL);
+    const r0 = Math.floor((lz - halfW - b.minZ) / CELL);
+    const r1 = Math.floor((lz + halfW - 1e-4 - b.minZ) / CELL);
     for (let r = r0; r <= r1; r++) {
       if (r < 0 || r >= b.rows) continue;
       for (let c = c0; c <= c1; c++) {
@@ -145,7 +174,7 @@ export class Terrain {
         if (this.rampMask && this.rampMask[i] === 1) {
           // Rampa: yükseklik hücre içinde sürekli; kutu merkezine en yakın hücre noktasındaki profil (basamak yok, pürüzsüz yürünür)
           const cx0 = b.minX + c * CELL, cz0 = b.minZ + r * CELL;
-          h = this.rampProfile(Math.max(cx0, Math.min(cx0 + CELL, x)), Math.max(cz0, Math.min(cz0 + CELL, z)));
+          h = this.rampProfile(Math.max(cx0, Math.min(cx0 + CELL, lx)), Math.max(cz0, Math.min(cz0 + CELL, lz)));
         } else h = this._h(i);
         if (feet < BEDROCK_Y + h - 1e-4) return true;
         if (this.top[i] === 1 && feet < GROUND_Y + h - 1e-4) return true;
@@ -156,20 +185,30 @@ export class Terrain {
 
   // Yürünebilir yüzey yüksekliği: sağlam üst katman -> GROUND_Y, çukur -> BEDROCK_Y, kara yoksa -Infinity
   heightAt(x, z) {
-    const i = this.cellIndex(x, z);
-    if (i < 0 || this.land[i] !== 1) return -Infinity;
-    const h = this._hAt(i, x, z);
+    const loc = this._toLocal(x, z);
+    if (!loc) return -Infinity;
+    const b = this.bounds;
+    if (!b) return -Infinity;
+    const CELL = this.cell;
+    const c = Math.floor((loc.x - b.minX) / CELL), r = Math.floor((loc.z - b.minZ) / CELL);
+    if (c < 0 || r < 0 || c >= b.cols || r >= b.rows) return -Infinity;
+    const i = r * b.cols + c;
+    if (this.land[i] !== 1) return -Infinity;
+    const h = this._hAt(i, loc.x, loc.z);
     return this.top[i] === 1 ? GROUND_Y + h : BEDROCK_Y + h;
   }
 
   _overlaps(mask, x, z, halfW) {
     if (!mask) return false;
+    const loc = this._toLocal(x, z);
+    if (!loc) return false;
+    const lx = loc.x, lz = loc.z;
     const b = this.bounds;
     const CELL = this.cell;
-    const c0 = Math.floor((x - halfW - b.minX) / CELL);
-    const c1 = Math.floor((x + halfW - 1e-4 - b.minX) / CELL);
-    const r0 = Math.floor((z - halfW - b.minZ) / CELL);
-    const r1 = Math.floor((z + halfW - 1e-4 - b.minZ) / CELL);
+    const c0 = Math.floor((lx - halfW - b.minX) / CELL);
+    const c1 = Math.floor((lx + halfW - 1e-4 - b.minX) / CELL);
+    const r0 = Math.floor((lz - halfW - b.minZ) / CELL);
+    const r1 = Math.floor((lz + halfW - 1e-4 - b.minZ) / CELL);
     for (let r = r0; r <= r1; r++) {
       if (r < 0 || r >= b.rows) continue;
       for (let c = c0; c <= c1; c++) {
@@ -189,6 +228,10 @@ export class Terrain {
   // Kırılan hücrelerin listesini döndürür: { idx, x, z, mat }
   breakInSphere(center, radius, jagged = 0.25) {
     if (!this.top) return [];
+    if (this.tiler) {
+      const loc = this.tiler.worldToTile(center.x, center.z);
+      if (!loc || !loc.tile.isCore) return [];
+    }
     const b = this.bounds;
     const CELL = this.cell;
     const rXZ = radius;
@@ -261,7 +304,7 @@ export class Terrain {
     maxX = Math.ceil(maxX) + 1;          maxZ = Math.ceil(maxZ) + 1;
     const rawCols = Math.ceil((maxX - minX) / VOXEL_SIZE);
     const rawRows = Math.ceil((maxZ - minZ) / VOXEL_SIZE);
-    if (rawCols * rawRows > 7500000) {
+    if (rawCols * rawRows > 7500000 || rawCols > 4096 || rawRows > 4096) {
       this.cell = 1.0;
       this.pxPerM = 1.0;
     } else {

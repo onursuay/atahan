@@ -77,10 +77,9 @@ export class BombManager {
     const maxPlaceD = doorHit ? doorHit.dist : PLACE_REACH;
     for (let d = 0.4; d <= maxPlaceD; d += VOXEL_SIZE * 0.5) {
       const p = cam.position.clone().addScaledVector(dir, d);
-      const key = `${Math.round(p.x / VOXEL_SIZE)},${Math.round((p.y - VOXEL_SIZE / 2) / VOXEL_SIZE)},${Math.round(p.z / VOXEL_SIZE)}`;
-      const v = this.voxelWorld.voxels.get(key);
+      const hitVox = this.voxelWorld.isSolidAtGrid(Math.round(p.x / VOXEL_SIZE), Math.round((p.y - VOXEL_SIZE / 2) / VOXEL_SIZE), Math.round(p.z / VOXEL_SIZE));
       const gy = t.topYAt(p.x, p.z);
-      if ((v && v.active) || (p.y <= gy && t.topIntactAt(p.x, p.z))) { pos = prev.clone(); break; }
+      if (hitVox || (p.y <= gy && t.topIntactAt(p.x, p.z))) { pos = prev.clone(); break; }
       prev = p;
     }
     if (!pos && doorHit) {

@@ -298,6 +298,7 @@ export class VoxelWorld {
     this.coffeeManager = null;
     this.siteManager = null;
     this.megaHighway = null;
+    this.cityTiler = null;
     this.warSoldiers = [];
     this.collapse = new CollapseSystem(this);
     this.props = null;                          // tutulabilir eşyalar (props.js): patlama onları savurur
@@ -451,6 +452,45 @@ export class VoxelWorld {
 
   forceShadowRefresh() {
     this._cullTimer = 999;
+  }
+
+  getVoxel(ix, iy, iz) {
+    const v = this.voxels.get(`${ix},${iy},${iz}`);
+    if (v) return v;
+    return this.cityTiler ? this.cityTiler.getVoxel(ix, iy, iz) : undefined;
+  }
+
+  isSolidAtGrid(ix, iy, iz) {
+    const v = this.voxels.get(`${ix},${iy},${iz}`);
+    if (v) return !!v.active;
+    return this.cityTiler ? this.cityTiler.isSolidAtGrid(ix, iy, iz) : false;
+  }
+
+  _removeVoxel(v, dummy, affectedMeshes = null, silent = false) {
+    if (!v || !v.active) return false;
+    if (v._isTiledProxy) {
+      if (!this.cityTiler) return false;
+      const br = this.cityTiler.breakVoxel(v.ix, v.iy, v.iz);
+      if (!br) return false;
+      this.destroyedVoxels++;
+      if (!silent && this.particleSystem?.emit && (this.destroyedVoxels % 3 === 0)) {
+        const pt = new THREE.Vector3(br.x, br.y, br.z);
+        this.particleSystem.emit(pt, 2, br.type?.id === 39 ? 0x64748b : (br.type?.id === 40 ? 0xe5d3b3 : 0xf8fafc), 3.2);
+        this.particleSystem.emit(pt, 2, 0x9c6638, 2.8);
+      }
+      return true;
+    }
+    this._kill(v, silent);
+    if (affectedMeshes) {
+      if (v.instanceIdx !== -1) {
+        const mesh = v.mesh;
+        mesh.setMatrixAt(v.instanceIdx, dummy.matrix);
+        affectedMeshes.add(mesh);
+      }
+    } else {
+      this._hideVoxel(v);
+    }
+    return true;
   }
 
   // Minik Küp Ekleme
@@ -877,30 +917,23 @@ export class VoxelWorld {
     const affectedMeshes = new Set();
 
     for (let ix = minIx; ix <= maxIx; ix++) {
+      const vx = ix * VOXEL_SIZE;
+      const dx = vx - blastPos.x;
+      if (dx * dx > r2) continue;
       for (let iy = minIy; iy <= maxIy; iy++) {
+        const vy = iy * VOXEL_SIZE + VOXEL_SIZE / 2;
+        const dy = vy - blastPos.y;
+        const dxy2 = dx * dx + dy * dy;
+        if (dxy2 > r2) continue;
         for (let iz = minIz; iz <= maxIz; iz++) {
-          const key = `${ix},${iy},${iz}`;
-          const v = this.voxels.get(key);
+          const vz = iz * VOXEL_SIZE;
+          const dz = vz - blastPos.z;
+          if (dxy2 + dz * dz > r2) continue;
+          const v = this.getVoxel(ix, iy, iz);
           if (!v || !v.active) continue;
-
-          const dx = v.x - blastPos.x;
-          const dy = v.y - blastPos.y;
-          const dz = v.z - blastPos.z;
-          const distSq = dx * dx + dy * dy + dz * dz;
-
-          if (distSq <= r2) {
-            if (v.type.isVaultIron && blastRadius < 3.2) continue;
-            this._kill(v);
+          if (v.type.isVaultIron && blastRadius < 3.2) continue;
+          if (this._removeVoxel(v, dummy, affectedMeshes)) {
             removedCount++;
-
-            // InstancedMesh'ten kaldır (Görünmez yap)
-            if (v.instanceIdx !== -1) {
-              const mesh = v.mesh;
-              mesh.setMatrixAt(v.instanceIdx, dummy.matrix);
-              affectedMeshes.add(mesh);
-            }
-
-            // TNT ise zincirleme patlama kuyruğuna ekle
             if (v.type.isTNT) {
               tntChainPositions.push(new THREE.Vector3(v.x, v.y, v.z));
             }
@@ -981,8 +1014,7 @@ export class VoxelWorld {
     for (let ix = minIx; ix <= maxIx; ix++) {
       for (let iy = minIy; iy <= maxIy; iy++) {
         for (let iz = minIz; iz <= maxIz; iz++) {
-          const key = `${ix},${iy},${iz}`;
-          const v = this.voxels.get(key);
+          const v = this.getVoxel(ix, iy, iz);
           if (!v || !v.active) continue;
 
           const dx = v.x - hitPoint.x;
@@ -1027,14 +1059,8 @@ export class VoxelWorld {
     const affectedHammerMeshes = new Set();
 
     for (let i = 0; i < Math.min(candidates.length, maxBreak); i++) {
-      const v = candidates[i].v;
-      this._kill(v);
-      removedCount++;
-
-      if (v.instanceIdx !== -1) {
-        const mesh = v.mesh;
-        mesh.setMatrixAt(v.instanceIdx, dummy.matrix);
-        affectedHammerMeshes.add(mesh);
+      if (this._removeVoxel(candidates[i].v, dummy, affectedHammerMeshes)) {
+        removedCount++;
       }
     }
     for (const m of affectedHammerMeshes) {
@@ -1089,8 +1115,7 @@ export class VoxelWorld {
     for (let ix = minIx; ix <= maxIx; ix++) {
       for (let iy = minIy; iy <= maxIy; iy++) {
         for (let iz = minIz; iz <= maxIz; iz++) {
-          const key = `${ix},${iy},${iz}`;
-          const v = this.voxels.get(key);
+          const v = this.getVoxel(ix, iy, iz);
           if (!v || !v.active) continue;
           const dx = v.x - hitPoint.x;
           const dy = v.y - hitPoint.y;
@@ -1124,16 +1149,11 @@ export class VoxelWorld {
     } else if (hitMaterial.isIron) {
       // Demir: tabanca biraz hasar verir — sadece 1-2 voxel kırar
       const ironBreak = Math.max(1, Math.round(gunPower * 1.5 * VOLUME_RATIO));
+      const affectedGunMeshes = new Set();
       for (let i = 0; i < Math.min(candidates.length, ironBreak); i++) {
-        const v = candidates[i].v;
-        this._kill(v);
-        removedCount++;
-        if (v.instanceIdx !== -1) {
-          const mesh = v.mesh;
-          mesh.setMatrixAt(v.instanceIdx, dummy.matrix);
-          mesh.instanceMatrix.needsUpdate = true;
-        }
+        if (this._removeVoxel(candidates[i].v, dummy, affectedGunMeshes)) removedCount++;
       }
+      for (const m of affectedGunMeshes) m.instanceMatrix.needsUpdate = true;
       sound.playIronHit();
       if (this.particleSystem?.createMetalSparks) {
         this.particleSystem.createMetalSparks(hitPoint, null, 10);
@@ -1142,16 +1162,11 @@ export class VoxelWorld {
       // Tahta, tuğla ve beton: kurşun temiz bir delik açar ve harç tozu tüter
       const hardness = MATERIAL_HARDNESS[hitMaterial.id] || 1.0;
       const maxBreak = Math.max(2, Math.round((12 * gunPower * VOLUME_RATIO) / hardness));
+      const affectedGunMeshes = new Set();
       for (let i = 0; i < Math.min(candidates.length, maxBreak); i++) {
-        const v = candidates[i].v;
-        this._kill(v);
-        removedCount++;
-        if (v.instanceIdx !== -1) {
-          const mesh = v.mesh;
-          mesh.setMatrixAt(v.instanceIdx, dummy.matrix);
-          mesh.instanceMatrix.needsUpdate = true;
-        }
+        if (this._removeVoxel(candidates[i].v, dummy, affectedGunMeshes)) removedCount++;
       }
+      for (const m of affectedGunMeshes) m.instanceMatrix.needsUpdate = true;
       if (hitMaterial.isWood) sound.playWoodHit();
       else sound.playHammerHit();
 
@@ -1185,12 +1200,17 @@ export class VoxelWorld {
     const minIy = Math.floor((point.y - radius) / VOXEL_SIZE), maxIy = Math.ceil((point.y + radius) / VOXEL_SIZE);
     const minIz = Math.floor((point.z - radius) / VOXEL_SIZE), maxIz = Math.ceil((point.z + radius) / VOXEL_SIZE);
     for (let ix = minIx; ix <= maxIx; ix++) {
+      const vx = ix * VOXEL_SIZE, dx = vx - point.x;
+      if (dx * dx > r2) continue;
       for (let iy = minIy; iy <= maxIy; iy++) {
+        const vy = iy * VOXEL_SIZE + VOXEL_SIZE / 2, dy = vy - point.y;
+        const dxy2 = dx * dx + dy * dy;
+        if (dxy2 > r2) continue;
         for (let iz = minIz; iz <= maxIz; iz++) {
-          const v = this.voxels.get(`${ix},${iy},${iz}`);
+          const vz = iz * VOXEL_SIZE, dz = vz - point.z;
+          if (dxy2 + dz * dz > r2) continue;
+          const v = this.getVoxel(ix, iy, iz);
           if (!v || !v.active) continue;
-          const dx = v.x - point.x, dy = v.y - point.y, dz = v.z - point.z;
-          if (dx * dx + dy * dy + dz * dz > r2) continue;
           if (v.type.isVaultIron && !(stats && stats.allowVault)) {
             if (stats) stats.hitIron = true;
             continue;
@@ -1200,12 +1220,12 @@ export class VoxelWorld {
             if (hd === Infinity && stats.skipIron) { stats.hitIron = true; continue; }
             stats.cost = (stats.cost || 0) + (hd === Infinity ? 3 : hd);
           }
-          this._kill(v, !!(stats && stats.silent));
-          this._hideVoxel(v);
-          removed++;
-          if (v.type.isTNT && !tnt) tnt = new THREE.Vector3(v.x, v.y, v.z);
-          if (this.dynamicDebris.length < this.maxDynamicDebris && Math.random() > (push ? 0.5 : 0.8)) {
-            this.spawnLooseVoxel(v.x, v.y, v.z, v.type, point, 0.3, radius, 22, push);
+          if (this._removeVoxel(v, null, null, !!(stats && stats.silent))) {
+            removed++;
+            if (v.type.isTNT && !tnt) tnt = new THREE.Vector3(v.x, v.y, v.z);
+            if (this.dynamicDebris.length < this.maxDynamicDebris && Math.random() > (push ? 0.5 : 0.8)) {
+              this.spawnLooseVoxel(v.x, v.y, v.z, v.type, point, 0.3, radius, 22, push);
+            }
           }
         }
       }
@@ -1243,30 +1263,27 @@ export class VoxelWorld {
       const minIz = Math.floor((pos.z - hitRadius) / VOXEL_SIZE);
       const maxIz = Math.ceil((pos.z + hitRadius) / VOXEL_SIZE);
 
+      const affectedLaserMeshes = new Set();
       for (let ix = minIx; ix <= maxIx; ix++) {
         for (let iy = minIy; iy <= maxIy; iy++) {
           for (let iz = minIz; iz <= maxIz; iz++) {
-            const key = `${ix},${iy},${iz}`;
-            const v = this.voxels.get(key);
+            const v = this.getVoxel(ix, iy, iz);
             if (!v || !v.active) continue;
             const dx = v.x - pos.x;
             const dy = v.y - pos.y;
             const dz = v.z - pos.z;
             if (dx * dx + dy * dy + dz * dz > r2) continue;
 
-            this._kill(v);
-            removedCount++;
-            if (v.instanceIdx !== -1) {
-              const mesh = v.mesh;
-              mesh.setMatrixAt(v.instanceIdx, dummy.matrix);
-              mesh.instanceMatrix.needsUpdate = true;
-            }
-            if (this.dynamicDebris.length < this.maxDynamicDebris) {
-              this.spawnLooseVoxel(v.x, v.y, v.z, v.type, pos, 0.1, hitRadius, 18);
+            if (this._removeVoxel(v, dummy, affectedLaserMeshes)) {
+              removedCount++;
+              if (this.dynamicDebris.length < this.maxDynamicDebris) {
+                this.spawnLooseVoxel(v.x, v.y, v.z, v.type, pos, 0.1, hitRadius, 18);
+              }
             }
           }
         }
       }
+      for (const m of affectedLaserMeshes) m.instanceMatrix.needsUpdate = true;
     }
 
     if (removedCount > 0 && this.onScoreGain) {
@@ -1305,13 +1322,16 @@ export class VoxelWorld {
       }
     }
 
-    // Minecraft Tarzı Chunk LOD & Distance Streaming: Sis sınırının (300m) ötesindeki chunk'ları çizimden çıkar
+    if (this.cityTiler) this.cityTiler.update(dt, camPos);
+
+    // Minecraft Tarzı Chunk LOD & Distance Streaming: Sis sınırının ötesindeki chunk'ları çizimden çıkar
     // Oyuncu yaklaştıkça sisten yumuşakça yüklenir, uzaklaşınca geçici olarak silinir (0 kasma)
     this._cullTimer = (this._cullTimer || 0) + dt;
     if (this._cullTimer >= 0.06 && camPos && this.chunkMeshes.length > 0) {
       this._cullTimer = 0;
       const camX = camPos.x, camZ = camPos.z;
-      const outsideCore = camX < -920 || camX > 780 || camZ < -740 || camZ > 680;
+      const streamD = this.streamDist || CHUNK_STREAM_DIST;
+      const outsideCore = camX < -1050 - streamD || camX > 600 + streamD || camZ < -550 - streamD || camZ > 510 + streamD;
       if (outsideCore) {
         if (!this._coreHidden) {
           this._coreHidden = true;
@@ -1320,47 +1340,46 @@ export class VoxelWorld {
             m.visible = false;
             m.castShadow = false;
           }
-          for (let i = 0; i < this.decor.length; i++) {
-            const o = this.decor[i];
-            if (o && !o.isLight) o.visible = false;
-          }
         }
       } else {
         this._coreHidden = false;
-        const streamD = this.streamDist || CHUNK_STREAM_DIST;
-      const maxDistSq = streamD * streamD;
-      const shadowD = this.shadowDist || 0;
-      const shadowDistSq = shadowD * shadowD;
-      const shadowsOn = !!this.shadowsEnabled && shadowD > 0;
-      for (let i = 0; i < this.chunkMeshes.length; i++) {
-        const m = this.chunkMeshes[i];
-        const u = m.userData;
-        if (!u || !u.center) continue;
-        const dx = u.center.x - camX;
-        const dz = u.center.z - camZ;
-        const d2 = dx * dx + dz * dz;
-        if (u.isLandmark) {
-          const lmD = Math.max(streamD + 45, streamD * 1.5);
-          m.visible = d2 <= lmD * lmD;
-          m.castShadow = false;
-          continue;
-        }
-        if (d2 > maxDistSq) {
-          m.visible = false;
-        } else {
-          m.visible = true;
-          if (!shadowsOn || u.isGround) {
+        const maxDistSq = streamD * streamD;
+        const shadowD = this.shadowDist || 0;
+        const shadowDistSq = shadowD * shadowD;
+        const shadowsOn = !!this.shadowsEnabled && shadowD > 0;
+        for (let i = 0; i < this.chunkMeshes.length; i++) {
+          const m = this.chunkMeshes[i];
+          const u = m.userData;
+          if (!u || !u.center) continue;
+          const dx = u.center.x - camX;
+          const dz = u.center.z - camZ;
+          const d2 = dx * dx + dz * dz;
+          if (u.isLandmark) {
+            const lmD = Math.max(streamD + 45, streamD * 1.5);
+            m.visible = d2 <= lmD * lmD;
             m.castShadow = false;
-          } else if (u.isFoliage && !this.treeShadows) {
-            m.castShadow = false;
-          } else {
-            m.castShadow = d2 < shadowDistSq;
+            continue;
           }
-          m.receiveShadow = shadowsOn;
+          if (d2 > maxDistSq) {
+            m.visible = false;
+          } else {
+            m.visible = true;
+            if (!shadowsOn || u.isGround) {
+              m.castShadow = false;
+            } else if (u.isFoliage && !this.treeShadows) {
+              m.castShadow = false;
+            } else {
+              m.castShadow = d2 < shadowDistSq;
+            }
+            m.receiveShadow = shadowsOn;
+          }
         }
       }
-      // Bina içi dekor objelerini (yatak, buzdolabı, kasa, tablo, lambalar) mesafeye göre gizle
+      // Bina içi dekor objelerini (yatak, buzdolabı, kasa, tablo, lambalar) aktif şehir karosuna göre gizle/göster
       if (this.decor.length > 0) {
+        const toff = this.cityTiler ? this.cityTiler.activeTileOffset : null;
+        const dCamX = toff ? (camX - toff.x) : camX;
+        const dCamZ = toff ? (camZ - toff.z) : camZ;
         const nearD = Math.min(34, Math.max(24, streamD * 0.34));
         const farD = Math.min(135, streamD + 12);
         const nearSq = nearD * nearD, farSq = farD * farD;
@@ -1386,11 +1405,10 @@ export class VoxelWorld {
               o.updateMatrix();
             }
           }
-          const dx = ox - camX, dz = oz - camZ;
+          const dx = ox - dCamX, dz = oz - dCamZ;
           const vis = (dx * dx + dz * dz) <= (u.farDecor ? farSq : nearSq);
           if (o.visible !== vis) o.visible = vis;
         }
-      }
       }
     }
     for (let i = this.dynamicDebris.length - 1; i >= 0; i--) {
@@ -1449,7 +1467,7 @@ export class VoxelWorld {
     this.collapse.clear();
     if (this.bridge) { this.bridge.dispose(); this.bridge = null; }
     this.doors.clear();
-    this.decor.forEach(o => { this.scene.remove(o); o.traverse(m => { if (m.geometry && !m.userData?.sharedGeo) m.geometry.dispose(); }); });
+    this.decor.forEach(o => { if (o.parent) o.parent.remove(o); o.traverse(m => { if (m.geometry && !m.userData?.sharedGeo) m.geometry.dispose(); }); });
     this.decor = [];
 
     // Uçuşan döküntüleri sil
@@ -1505,6 +1523,8 @@ export class VoxelWorld {
     this.siteManager = null;
     if (this.megaHighway && this.megaHighway.dispose) this.megaHighway.dispose();
     this.megaHighway = null;
+    if (this.cityTiler && this.cityTiler.dispose) this.cityTiler.dispose();
+    this.cityTiler = null;
     this.warSoldiers = [];
   }
 }

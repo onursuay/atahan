@@ -23,8 +23,7 @@ function _isBlocked(vw, x, y, z, hw = 0.36) {
   for (let ix = ix0; ix <= ix1; ix++) {
     for (let iy = iy0; iy <= iy1; iy++) {
       for (let iz = iz0; iz <= iz1; iz++) {
-        const v = vw.voxels.get(`${ix},${iy},${iz}`);
-        if (v && v.active) return true;
+        if (vw.isSolidAtGrid(ix, iy, iz)) return true;
       }
     }
   }

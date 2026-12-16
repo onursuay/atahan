@@ -157,10 +157,9 @@ export class PlaneManager {
       const q = p.pos.clone().addScaledVector(p.dir, off);
       q.y -= 1.2;
       const h = t.heightAt(q.x, q.z);
-      const key = `${Math.round(q.x / VOXEL_SIZE)},${Math.round((q.y - VOXEL_SIZE / 2) / VOXEL_SIZE)},${Math.round(q.z / VOXEL_SIZE)}`;
-      const v = this.vw.voxels.get(key);
+      const hitVox = this.vw.isSolidAtGrid(Math.round(q.x / VOXEL_SIZE), Math.round((q.y - VOXEL_SIZE / 2) / VOXEL_SIZE), Math.round(q.z / VOXEL_SIZE));
       const onLand = h > -Infinity && q.y <= h + 0.3;
-      if ((v && v.active) || onLand) { this._explodeAt(p, q); return true; }
+      if (hitVox || onLand) { this._explodeAt(p, q); return true; }
       if (q.y < -0.4 && h === -Infinity) { // denize düştü
         this.particleSystem.createSplash && this.particleSystem.createSplash(new THREE.Vector3(q.x, -0.15, q.z), 3);
         sound.playSplash && sound.playSplash();

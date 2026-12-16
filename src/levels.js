@@ -25,6 +25,7 @@ import { buildAbandonedGangBuilding } from './gangmission.js';
 import { buildDealership } from './dealership.js';
 import { buildGasStations } from './gasstation.js';
 import { buildConsulates } from './consulate.js';
+import { CityTiler, TILED_WORLD_BOUNDS } from './citytiler.js';
 import {
   createLuxuryBedMesh,
   createArtPaintingMesh,
@@ -226,7 +227,7 @@ export class LevelManager {
         desc: 'Evimiz, sokaklar, AVM, okullar, polis merkezi, bankalar, dev asma köprü, havalimanı ve tepede zengin villa.',
         targetPercent: 70,
         spawn: { x: -110.25, y: 7.05, z: 19.75, yaw: 0, pitch: 0.0 },
-        bounds: { minX: -320000, maxX: 360000, minZ: -270000, maxZ: 270000, maxY: 1200 },
+        bounds: { ...TILED_WORLD_BOUNDS },
         water: { x: 112.5, y: -0.15, z: 0 },
         features: {
           traffic: true,
@@ -296,7 +297,7 @@ export class LevelManager {
         isStoryMode: true,
         targetPercent: 70,
         spawn: { x: -110.25, y: 7.05, z: 19.75, yaw: 0, pitch: 0.0 },
-        bounds: { minX: -320000, maxX: 360000, minZ: -270000, maxZ: 270000, maxY: 1200 },
+        bounds: { ...TILED_WORLD_BOUNDS },
         water: { x: 112.5, y: -0.15, z: 0 },
         features: {
           traffic: true,
@@ -613,8 +614,9 @@ export class LevelManager {
     });
 
     // ==========================================
-    // 7. 100× METROPOL GENİŞLEMESİ & HAVADAKİ 8 ŞERİTLİ OTOYOL
+    // 7. 10× KLONLANMIŞ METROPOL & HAVADAKİ 8 ŞERİTLİ OTOYOL
     // ==========================================
+    this.world.cityTiler = new CityTiler(this.world.scene, this.world);
     this.world.megaHighway = new MegaHighwaySystem(this.world.scene, this.world);
   }
 
@@ -6657,6 +6659,7 @@ export class LevelManager {
     cfg.builder();
     this.world.buildMeshBuffers();
     if (this.world.bridge) this.world.bridge.attach();
+    if (this.world.cityTiler) this.world.cityTiler.attach();
     return cfg;
   }
 }

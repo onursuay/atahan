@@ -36,7 +36,7 @@ export class DayNight {
     this.dayCol = new THREE.Color(0x78a7ff); this.duskCol = new THREE.Color(0xff9a5c); this.nightCol = new THREE.Color(0x050a1c);
     this.autumnDayCol = new THREE.Color(0xb8c4d4); this.winterDayCol = new THREE.Color(0xc9dcf0);
     this.rainCol = new THREE.Color(0x526071); this.snowSkyCol = new THREE.Color(0xd2e0ee); this.fogSkyCol = new THREE.Color(0xb8c7d6);
-    this.waterDay = new THREE.Color(0x0369a1), this.waterNight = new THREE.Color(0x011a2e);
+    this.waterDay = new THREE.Color(0x0284c7), this.waterNight = new THREE.Color(0x011a2e);
     this.ambDay = new THREE.Color(0xffffff), this.ambNight = new THREE.Color(0x3b4f8a);
     this.sunWhite = new THREE.Color(0xfffbe8), this.sunOrange = new THREE.Color(0xff9a55), this.moonCol = new THREE.Color(0x9db8ff);
     this.tmp = new THREE.Color();
@@ -365,14 +365,20 @@ export class DayNight {
         this.flareGroup.visible = false;
       }
 
-      // en yakın lambalar gerçek ışık verir (yarım saniyede bir yeniden dağıtılır)
+      // en yakın lambalar gerçek ışık verir (aktif kopya şehir karosuna da taşınır)
+      const toff = this.vw?.cityTiler?.activeTileOffset;
+      const tox = toff ? toff.x : 0, toz = toff ? toff.z : 0;
+      if (this.pools && (this.pools.position.x !== tox || this.pools.position.z !== toz)) {
+        this.pools.position.set(tox, 0, toz);
+      }
       this.assignT -= dt;
       if (this.assignT <= 0 && this.lampFactor > 0.02) {
         this.assignT = 0.5;
+        const lcamX = camPos.x - tox, lcamZ = camPos.z - toz;
         const lamps = this.vw.lamps || [], best = [];
-        for (const l of lamps) { const dd = (l.x - camPos.x) ** 2 + (l.z - camPos.z) ** 2 + (l.y - camPos.y) ** 2; if (dd < 2500) best.push([dd, l]); }
+        for (const l of lamps) { const dd = (l.x - lcamX) ** 2 + (l.z - lcamZ) ** 2 + (l.y - camPos.y) ** 2; if (dd < 2500) best.push([dd, l]); }
         best.sort((a, b) => a[0] - b[0]);
-        this.lampLights.forEach((li, i) => { if (best[i]) li.position.set(best[i][1].x, best[i][1].y - 0.3, best[i][1].z); else li.position.set(0, -50, 0); });
+        this.lampLights.forEach((li, i) => { if (best[i]) li.position.set(best[i][1].x + tox, best[i][1].y - 0.3, best[i][1].z + toz); else li.position.set(0, -50, 0); });
       }
       this.lampLights.forEach(li => { li.intensity = 38 * this.lampFactor; });
       // sürülen arabanın farı

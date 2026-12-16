@@ -168,9 +168,8 @@ export class WeaponSystem {
           const x = from.x + (to.x - from.x) * t;
           const y = from.y + (to.y - from.y) * t;
           const z = from.z + (to.z - from.z) * t;
-          const key = `${Math.round(x / VOXEL_SIZE)},${Math.round((y - VOXEL_SIZE / 2) / VOXEL_SIZE)},${Math.round(z / VOXEL_SIZE)}`;
-          const v = this.voxelWorld.voxels.get(key);
-          if (v && v.active) {
+          const ix = Math.round(x / VOXEL_SIZE), iy = Math.round((y - VOXEL_SIZE / 2) / VOXEL_SIZE), iz = Math.round(z / VOXEL_SIZE);
+          if (this.voxelWorld.isSolidAtGrid(ix, iy, iz)) {
             p.mesh.position.set(x, y, z);
             this.explode(p);
             hit = true;

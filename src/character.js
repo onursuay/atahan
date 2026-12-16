@@ -886,8 +886,7 @@ export class Character {
   // Voxel ızgarası: x/z'de voxel merkezi ix*S, y'de iy*S ile (iy+1)*S arasıdır.
   _isSolid(ix, iy, iz) {
     if (!this.voxelWorld) return false;
-    const v = this.voxelWorld.voxels.get(`${ix},${iy},${iz}`);
-    return !!v && v.active;
+    return this.voxelWorld.isSolidAtGrid(ix, iy, iz);
   }
 
   getBodyHeight() {
@@ -923,6 +922,7 @@ export class Character {
     if (this.voxelWorld) {
       const t = this.voxelWorld.terrain;
       if (t.solidAt(x, feetY, z, HALF_W)) return true;
+      if (this.voxelWorld.cityTiler && this.voxelWorld.cityTiler.bridgeSolidAt(x, feetY, z, HALF_W)) return true;
       if (this.voxelWorld.megaHighway && this.voxelWorld.megaHighway.solidAt(x, feetY, z, HALF_W)) return true;
       if (this.voxelWorld.siteManager && this.voxelWorld.siteManager.solidAt(x, feetY, z, HALF_W)) return true;
       if (this.voxelWorld.doors && this.voxelWorld.doors.blocks(x, feetY, z, HALF_W, bodyH)) return true;   // kapalı/aralık kapı
@@ -1012,10 +1012,12 @@ export class Character {
       const depth = WATER_LEVEL - feet;
       const wasInWater = this.inWater;
       const megaGround = !!(this.voxelWorld?.megaHighway && this.voxelWorld.megaHighway.hasGroundAt(pos.x, pos.z));
+      const bridgeGround = !!(this.voxelWorld?.cityTiler && this.voxelWorld.cityTiler.bridgeHeightAt(pos.x, pos.z) > -Infinity);
       const inWaterZone = !this.elementalFlight &&
         !megaGround &&
+        !bridgeGround &&
         (pos.x >= WORLD_BOUNDS.minX && pos.x <= WORLD_BOUNDS.maxX && pos.z >= WORLD_BOUNDS.minZ && pos.z <= WORLD_BOUNDS.maxZ) &&
-        (terY < WATER_LEVEL - 0.2 || pos.x < -680 || pos.x > 560);
+        (terY < WATER_LEVEL - 0.2);
       this.inWater = inWaterZone && depth > 0.65;
 
       if (this.inWater && !wasInWater && this.vel.y < -2.5) {

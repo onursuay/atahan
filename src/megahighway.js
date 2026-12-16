@@ -2,83 +2,32 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VOXEL_SIZE } from './config.js';
 import { sound } from './audio.js';
-import { Kit } from './kit.js';
-
-function _makeFacadeTex(bg, winCol, stripeCol, awningCol = null) {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  if (!c || !c.getContext) return null;
-  c.width = 128; c.height = 256;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, 128, 256);
-  for (let y = 16; y < 210; y += 22) {
-    ctx.fillStyle = stripeCol;
-    ctx.fillRect(0, y - 4, 128, 4);
-    for (let x = 10; x < 116; x += 22) {
-      ctx.fillStyle = winCol;
-      ctx.fillRect(x, y, 14, 14);
-    }
-  }
-  if (awningCol) {
-    ctx.fillStyle = awningCol;
-    ctx.fillRect(0, 214, 128, 12);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(8, 226, 112, 30);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(16, 232, 38, 20);
-    ctx.fillRect(74, 232, 38, 20);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 100× DEV METROPOL GENİŞLEMESİ & HAVADAKİ 8 ŞERİTLİ OTOYOL SİSTEMİ
-//  • Tarayıcı dostu InstancedMesh mimarisi (binlerce ekstra bina, sıfır RAM çökmesi).
-//  • KÖRFEZKENT (Batı) ve BOĞAZYAKA (Doğu) dışını saran devasa 100× metropol karaları.
-//  • Şehirlerin üzerinden geçen, yıkılabilir ayaklı uzun havada otoyol:
-//      - 4 şerit geliş + uzun orta beton bariyer + 4 şerit gidiş (sağdan akış)
-//      - Ayaklar kırıldığında sadece desteksiz açıklık çöker, sonraki sağlam ayakta durur
-//      - İleri sağa kıvrılan tek şeritli çıkış rampaları + "Bu şehre doğru..." üst tabelaları
-//      - Akıcı, trafiksiz otoyol arabaları (+ çok nadiren sakin polis devriyesi)
+// HAVADAKİ 8 ŞERİTLİ OTOYOL SİSTEMİ (10× Klonlanmış Metropol İçin)
+//  • 10 kopya şehri birbirine bağlayan havadaki yıkılabilir 8 şeritli otoyol.
+//  • 4 şerit geliş + uzun orta beton bariyer + 4 şerit gidiş (sağdan akış).
+//  • Ayaklar kırıldığında sadece desteksiz açıklık çöker, sonraki sağlam ayakta durur.
+//  • Şehirlerin içine bağlanan tek şeritli çıkış rampaları + üst tabelalar.
+//  • Akıcı, trafiksiz otoyol arabaları (+ çok nadiren sakin polis devriyesi).
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const HWY_Z = 520;        // Haritanın tam ÖNÜNDE (Güneyde) ve şehrin ana bulvarına bağlı!
+export const HWY_Z = 520;        // Haritanın tam ÖNÜNDE (Güneyde) ve 10 kopya şehrin arasındaki kanalda!
 export const HWY_Y = 14.0;       // Havadaki tabliye yüksekliği
 export const HWY_HALF_W = 16.0;  // Toplam 32m (4 şerit + orta bariyer + 4 şerit)
-export const HWY_X0 = -100000;
-export const HWY_X1 = 100000;
+export const HWY_X0 = -2550;
+export const HWY_X1 = 3750;
 export const SPAN_LEN = 50;
 export const GROUND_OUTER_Y = 0.5;
-export const SECTOR_SIZE = 1200;
-export const MAX_CACHED_SECTORS = 36;
 
 const OUTER_EXIT_DEFS = [
-  [-92000, 'EN BATI MEGA KITA ÇIKIŞI ↗'],
-  [-72000, 'UZAK BATI OKYANUS ÇIKIŞI ↗'],
-  [-52000, 'BATI METROPOL ÇIKIŞI ↗'],
-  [-36000, 'BATI FİNANS KORİDORU ↗'],
-  [-28000, 'EN BATI KITA ÇIKIŞI ↗'],
-  [-20000, 'UZAK BATI SANAYİ ÇIKIŞI ↗'],
-  [-14000, 'BATI TEKNOLOJİ ÇIKIŞI ↗'],
-  [-8200,  'EN BATI SEKTÖR ÇIKIŞI ↗'],
-  [-5800,  'BATI LOJİSTİK ÜSSÜNE DOĞRU ↗'],
-  [-3200,  'BATI FİNANS İLİNE DOĞRU ↗'],
-  [-1400,  'GÜNEY KÖRFEZKENT\'E DOĞRU ↗'],
-  [1200,   'GÜNEY BOĞAZYAKA\'YA DOĞRU ↗'],
-  [3200,   'DOĞU LİMAN BÖLGESİNE DOĞRU ↗'],
-  [5800,   'DOĞU SAHİL BULVARINA DOĞRU ↗'],
-  [8200,   'DOĞU SEKTÖR ÇIKIŞI ↗'],
-  [14000,  'DOĞU GÖKDELEN KOYU ÇIKIŞI ↗'],
-  [20000,  'UZAK DOĞU LİMAN ÇIKIŞI ↗'],
-  [28000,  'EN DOĞU KITA ÇIKIŞI ↗'],
-  [36000,  'DOĞU FİNANS KORİDORU ↗'],
-  [52000,  'DOĞU METROPOL ÇIKIŞI ↗'],
-  [72000,  'UZAK DOĞU OKYANUS ÇIKIŞI ↗'],
-  [92000,  'EN DOĞU MEGA KITA ÇIKIŞI ↗']
+  [-1760, 'KUZEYBATI & GÜNEYBATI ÇIKIŞI ↗'],
+  [-1325, 'BATI ŞEHİR MERKEZ ÇIKIŞI ↗'],
+  [-175,  'GÜNEY METROPOL BULVARINA DOĞRU ↗'],
+  [275,   'GÜNEY DOĞU BOĞAZYAKA ÇIKIŞI ↗'],
+  [1425,  'DOĞU ŞEHİR ÇIKIŞI ↗'],
+  [1875,  'DOĞU BOĞAZYAKA & PARK ÇIKIŞI ↗'],
+  [3025,  'BÜYÜK DOĞU METROPOLÜ ÇIKIŞI ↗']
 ];
 
 function _makeSignTexture(title, sub, bg = '#065f46') {
@@ -128,351 +77,11 @@ export class MegaHighwaySystem {
     this._outerRoadGroup = null;
     this._cullTimer = 999;   // İlk karede hemen gizleme çalışsın
 
-    this._buildOuterMetropolis();
     this._buildElevatedHighway();
     this._buildRampsAndSigns();
     this._buildHighwayTraffic();
 
     this.scene.add(this.group);
-  }
-
-  // ── 1. 10× BÜYÜTÜLMÜŞ DIŞ METROPOL KARALARI & TEMBEL (LAZY LRU) SEKTÖR ÇUNKLAMA (0 KASMA) ──
-  _buildOuterMetropolis() {
-    // Çekirdek voxel şehirleri [x:-690..560, z:-520..450] DOKUNULMADAN her yönden 10× alana (680.000m × 540.000m) genişletilir!
-    const lands = [
-      { name: 'Körfezkent En Uzak Batı', x0: -318000, x1: -577,   z0: -268000, z1: 268000, col: 0x334155 },
-      { name: 'Körfezkent Kuzey Yakası', x0: -577,    x1: 20,     z0: -268000, z1: -508,   col: 0x334155 },
-      { name: 'Körfezkent Güney Yakası', x0: -577,    x1: 20,     z0: 450,     z1: 268000, col: 0x334155 },
-      { name: 'Boğazyaka En Uzak Doğu',  x0: 540,     x1: 358000, z0: -268000, z1: 268000, col: 0x3f4e4f },
-      { name: 'Boğazyaka Kuzey Yakası',  x0: 135,     x1: 540,    z0: -268000, z1: -412,   col: 0x3f4e4f },
-      { name: 'Boğazyaka Güney Yakası',  x0: 135,     x1: 540,    z0: 410,     z1: 268000, col: 0x3f4e4f }
-    ];
-
-    const deckMatA = new THREE.MeshLambertMaterial({ color: 0x475569 });
-    const deckMatB = new THREE.MeshLambertMaterial({ color: 0x3f4e4f });
-    const roadMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-
-    for (const L of lands) {
-      this.landRects.push({ x0: L.x0, x1: L.x1, z0: L.z0, z1: L.z1 });
-      const w = L.x1 - L.x0, d = L.z1 - L.z0;
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(w, 2.5, d),
-        L.x0 < 80 ? deckMatA : deckMatB
-      );
-      m.position.set((L.x0 + L.x1) * 0.5, GROUND_OUTER_Y - 1.25, (L.z0 + L.z1) * 0.5);
-      m.receiveShadow = false;
-      m.castShadow = false;
-      m.matrixAutoUpdate = false;
-      m.updateMatrix();
-      this.group.add(m);
-    }
-
-    // Paylaşılan geometri ve materyaller SADECE BİR KEZ oluşturulur; sektörler talep üzerine (lazy) üretilir
-    const kindStyles = {
-      tower:  { c: 0x1e3a5f, r: 0x38bdf8, f: ['#1e3a5f', '#7dd3fc', '#334155', null] },
-      corp:   { c: 0x334155, r: 0xe2e8f0, f: ['#475569', '#bae6fd', '#1e293b', null] },
-      bank:   { c: 0xf8fafc, r: 0xfacc15, f: ['#f1f5f9', '#fef08a', '#ca8a04', '#eab308'] },
-      apt:    { c: 0x9a8c7a, r: 0x475569, f: ['#d6c7b2', '#93c5fd', '#78716c', null] },
-      cafe:   { c: 0x14532d, r: 0x22c55e, f: ['#3f2a1d', '#fde68a', '#166534', '#16a34a'] },
-      doner:  { c: 0xb91c1c, r: 0xf97316, f: ['#fef3c7', '#fecaca', '#dc2626', '#ef4444'] },
-      waffle: { c: 0xec4899, r: 0xf472b6, f: ['#fdf2f8', '#fbcfe8', '#db2777', '#ec4899'] },
-      market: { c: 0x2563eb, r: 0x38bdf8, f: ['#e2e8f0', '#bfdbfe', '#1d4ed8', '#2563eb'] }
-    };
-    const sharedMats = {};
-    for (const [k, st] of Object.entries(kindStyles)) {
-      const tex = _makeFacadeTex(...st.f);
-      sharedMats[k] = {
-        body: new THREE.MeshLambertMaterial({ color: tex ? 0xffffff : st.c, map: tex || null }),
-        trim: new THREE.MeshLambertMaterial({ color: st.r })
-      };
-    }
-
-    const roadPlaneGeo = new THREE.PlaneGeometry(1, 1);
-    roadPlaneGeo.rotateX(-Math.PI / 2);
-
-    this._sectorAssets = {
-      bodyGeo: new THREE.BoxGeometry(1, 1, 1),
-      trimGeo: new THREE.BoxGeometry(1.03, 0.10, 1.03),
-      trunkGeo: new THREE.CylinderGeometry(0.25, 0.35, 3.2, 6),
-      crownGeo: new THREE.DodecahedronGeometry(2.1, 0),
-      roadPlaneGeo,
-      roadMat,
-      trunkMat: new THREE.MeshLambertMaterial({ color: 0x78350f }),
-      crownMat: new THREE.MeshLambertMaterial({ color: 0x15803d }),
-      sharedMats,
-      exitXs: [...OUTER_EXIT_DEFS.map(([x]) => x), -2200, 2200]
-    };
-
-    // Dış Metropol Etkileşimli Hizmet Meydanları (20 dev bölge: Banka, Starbeans Kafe, Et Dönerci, Wafflecı, Süpermarket!)
-    this._buildOuterInteractivePlazas();
-  }
-
-  _ensureSector(sx, sz) {
-    const key = `${sx},${sz}`;
-    const cached = this.sectorMap.get(key);
-    if (cached) {
-      // LRU güncellemesi (en sona al)
-      this.sectorMap.delete(key);
-      this.sectorMap.set(key, cached);
-      return cached;
-    }
-
-    const xMin = sx * SECTOR_SIZE, xMax = xMin + SECTOR_SIZE;
-    const zMin = sz * SECTOR_SIZE, zMax = zMin + SECTOR_SIZE;
-    if (xMax < -318000 || xMin > 358000 || zMax < -268000 || zMin > 268000) return null;
-
-    const assets = this._sectorAssets;
-    const byKind = { tower: [], bank: [], corp: [], apt: [], cafe: [], doner: [], waffle: [], market: [] };
-    const trees = [];
-    const roads = [];
-
-    // Sektör sınırındaki deterministik bulvar yolları (çekirdek adaları & boğazı atla)
-    const inCoreNS = xMin > -750 && xMin < 700;
-    const inCoreEW = zMin > -650 && zMin < 550;
-    if (!inCoreNS && !inCoreEW) {
-      roads.push({ x: xMin, z: zMin + SECTOR_SIZE * 0.5, w: 14, d: SECTOR_SIZE });
-      if (Math.abs(zMin - HWY_Z) > 120) {
-        roads.push({ x: xMin + SECTOR_SIZE * 0.5, z: zMin, w: SECTOR_SIZE, d: 14 });
-      }
-      trees.push([xMin + 12, zMin + SECTOR_SIZE * 0.35], [xMin - 12, zMin + SECTOR_SIZE * 0.35], [xMin + 12, zMin + SECTOR_SIZE * 0.72], [xMin - 12, zMin + SECTOR_SIZE * 0.72]);
-    }
-
-    // Deterministik PRNG: her (sx, sz) koordinatı her ziyarette aynı binaları üretir
-    let seed = ((Math.imul(sx + 500, 73856093) ^ Math.imul(sz + 500, 19349663)) >>> 0) || 1337;
-    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-
-    const distCore = Math.max(Math.abs(xMin + SECTOR_SIZE * 0.5), Math.abs(zMin + SECTOR_SIZE * 0.5));
-    const step = distCore <= 4500 ? 185 : (distCore <= 18000 ? 340 : 520);
-    const scaleH = distCore <= 4500 ? 1.0 : (distCore <= 18000 ? 1.15 : 1.3);
-
-    let bSeq = Math.abs(sx * 13 + sz * 31);
-    for (let bx = xMin + 95; bx <= xMax - 75; bx += step) {
-      for (let bz = zMin + 95; bz <= zMax - 75; bz += step) {
-        if (bx > -720 && bx < 620 && bz > -555 && bz < 485) continue;
-        if (bx > -5 && bx < 165 && bz > -920 && bz < 920) continue;
-        if (Math.abs(bz - HWY_Z) < 68 && bx > HWY_X0 - 80 && bx < HWY_X1 + 80) continue;
-        if (bx > -150 && bx < 120 && bz > 435 && bz < 560) continue;
-        if (bx > 230 && bx < 390 && bz > 395 && bz < 560) continue;
-        if (Math.abs(bz - (HWY_Z + 95)) < 50 || Math.abs(bz - (HWY_Z - 95)) < 50) {
-          if (assets.exitXs.some(ex => Math.abs(bx - ex) < 135)) continue;
-        }
-        const kindRoll = rnd();
-        let kind = kindRoll < 0.20 ? 'tower' : (kindRoll < 0.44 ? 'bank' : (kindRoll < 0.64 ? 'market' : (kindRoll < 0.78 ? 'corp' : 'apt')));
-        const pi = bSeq++;
-        if (kind === 'apt') {
-          const mod = pi % 6;
-          if (mod === 0) kind = 'cafe';
-          else if (mod === 1) kind = 'doner';
-          else if (mod === 2) kind = 'waffle';
-          else if (mod === 3) kind = 'market';
-          else if (mod === 4) kind = 'bank';
-        }
-        const w = 34 + rnd() * 26;
-        const d = 34 + rnd() * 26;
-        const h = (kind === 'tower' ? (58 + rnd() * 105) : (kind === 'corp' ? (35 + rnd() * 55) : (kind === 'bank' ? (16 + rnd() * 14) : (22 + rnd() * 34)))) * scaleH;
-        byKind[kind].push({ x: bx + (rnd() - 0.5) * 18, z: bz + (rnd() - 0.5) * 18, w, h, d });
-      }
-    }
-
-    const sg = new THREE.Group();
-    sg.visible = false;
-    sg.matrixAutoUpdate = false;
-    const dummy = new THREE.Object3D();
-
-    if (roads.length) {
-      const rm = new THREE.InstancedMesh(assets.roadPlaneGeo, assets.roadMat, roads.length);
-      roads.forEach((rd, i) => {
-        dummy.position.set(rd.x, GROUND_OUTER_Y + 0.02, rd.z);
-        dummy.scale.set(rd.w, 1, rd.d);
-        dummy.updateMatrix();
-        rm.setMatrixAt(i, dummy.matrix);
-      });
-      rm.instanceMatrix.needsUpdate = true;
-      rm.frustumCulled = false;
-      rm.matrixAutoUpdate = false; rm.updateMatrix();
-      sg.add(rm);
-    }
-
-    for (const [k, list] of Object.entries(byKind)) {
-      if (!list.length) continue;
-      const sm = assets.sharedMats[k];
-      const im = new THREE.InstancedMesh(assets.bodyGeo, sm.body, list.length);
-      const tm = new THREE.InstancedMesh(assets.trimGeo, sm.trim, list.length);
-      im.frustumCulled = false; tm.frustumCulled = false;
-      list.forEach((b, i) => {
-        dummy.position.set(b.x, GROUND_OUTER_Y + b.h * 0.5, b.z);
-        dummy.scale.set(b.w, b.h, b.d);
-        dummy.updateMatrix();
-        im.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(b.x, GROUND_OUTER_Y + b.h + 0.6, b.z);
-        dummy.scale.set(b.w, 1.4, b.d);
-        dummy.updateMatrix();
-        tm.setMatrixAt(i, dummy.matrix);
-      });
-      im.instanceMatrix.needsUpdate = true;
-      tm.instanceMatrix.needsUpdate = true;
-      im.matrixAutoUpdate = false; im.updateMatrix();
-      tm.matrixAutoUpdate = false; tm.updateMatrix();
-      sg.add(im, tm);
-    }
-
-    if (trees.length) {
-      const tIm = new THREE.InstancedMesh(assets.trunkGeo, assets.trunkMat, trees.length);
-      const cIm = new THREE.InstancedMesh(assets.crownGeo, assets.crownMat, trees.length);
-      tIm.frustumCulled = false; cIm.frustumCulled = false;
-      trees.forEach(([x, z], i) => {
-        dummy.position.set(x, GROUND_OUTER_Y + 1.6, z); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); tIm.setMatrixAt(i, dummy.matrix);
-        dummy.position.set(x, GROUND_OUTER_Y + 4.1, z); dummy.updateMatrix(); cIm.setMatrixAt(i, dummy.matrix);
-      });
-      tIm.instanceMatrix.needsUpdate = true; cIm.instanceMatrix.needsUpdate = true;
-      tIm.matrixAutoUpdate = false; tIm.updateMatrix();
-      cIm.matrixAutoUpdate = false; cIm.updateMatrix();
-      sg.add(tIm, cIm);
-    }
-
-    sg.updateMatrix();
-    sg.updateMatrixWorld(true);
-    this.group.add(sg);
-    this.sectorMap.set(key, sg);
-    return sg;
-  }
-
-  _buildOuterInteractivePlazas() {
-    const vw = this.vw;
-    if (!vw) return;
-    const kit = new Kit(vw);
-    vw.coffeehouses = vw.coffeehouses || [];
-    vw.diningVenues = vw.diningVenues || [];
-    vw.robberyZones = vw.robberyZones || [];
-    vw.bankCurbs = vw.bankCurbs || [];
-    vw.parkedCars = vw.parkedCars || [];
-
-    const PLAZAS = [
-      { id: 'pl_bk',     x: -940,   z: -425,   city: 'BATI KÖRFEZKENT' },
-      { id: 'pl_kbb',    x: -940,   z: -725,   city: 'KUZEY BATI BULVARI' },
-      { id: 'pl_db',     x: 1010,   z: -425,   city: 'DOĞU BOĞAZYAKA' },
-      { id: 'pl_kl',     x: 960,    z: -725,   city: 'KUZEY LİMAN BÖLGESİ' },
-      { id: 'pl_tekno',  x: -3200,  z: 660,    city: 'UZAK BATI TEKNOKENT' },
-      { id: 'pl_finans', x: 3200,   z: 660,    city: 'UZAK DOĞU FİNANS VADİSİ' },
-      { id: 'pl_yat',    x: -1400,  z: 1250,   city: 'GÜNEY YAT LİMANI' },
-      { id: 'pl_zirve',  x: 1400,   z: -1450,  city: 'KUZEY ZİRVE PARKI' },
-      { id: 'pl_loj',    x: -5800,  z: 660,    city: 'BATI LOJİSTİK ÜSSÜ' },
-      { id: 'pl_sahil',  x: 5800,   z: 660,    city: 'DOĞU SAHİL BULVARI' },
-      { id: 'pl_kot',    x: -2200,  z: -1950,  city: 'KUZEY OTOYOL MEYDANI' },
-      { id: 'pl_gmet',   x: 2200,   z: 1850,   city: 'GÜNEY METROPOL MERKEZİ' },
-      { id: 'pl_ukuz',   x: -42000, z: -36000, city: 'UZAK KUZEY METROPOLİS' },
-      { id: 'pl_kdlim',  x: 48000,  z: -38000, city: 'KUZEYDOĞU MEGA LİMAN' },
-      { id: 'pl_ebsan',  x: -68000, z: 660,    city: 'EN BATI SANAYİ ÜSSÜ' },
-      { id: 'pl_edsk',   x: 72000,  z: 660,    city: 'EN DOĞU SAHİL KENTİ' },
-      { id: 'pl_gbtv',   x: -46000, z: 42000,  city: 'GÜNEYBATI TEKNOLOJİ VADİSİ' },
-      { id: 'pl_gdgk',   x: 52000,  z: 44000,  city: 'GÜNEYDOĞU GÖKDELEN KOYU' },
-      { id: 'pl_kyb',    x: 8000,   z: -54000, city: 'KUZEY YAYLA BULVARI' },
-      { id: 'pl_got',    x: -8000,  z: 56000,  city: 'GÜNEY OKYANUS TERMİNALİ' }
-    ];
-    // 10× tüm yönlerdeki dev dış bölgeler için +40 yeni Banka/Market/Kafe/Restoran meydanı (toplam 60!)
-    const ringCoords = [
-      [-150000, -120000, 'BATI-KUZEY FİNANS PARKI'],
-      [-240000, -180000, 'EN BATI KUZEY METROPOL'],
-      [160000,  -125000, 'DOĞU-KUZEY LİMAN KENTİ'],
-      [260000,  -190000, 'EN DOĞU KUZEY KÖRFEZİ'],
-      [-160000, 120000,  'BATI-GÜNEY TİCARET MERKEZİ'],
-      [-250000, 185000,  'EN BATI GÜNEY SAHİLİ'],
-      [170000,  125000,  'DOĞU-GÜNEY GÖKDELEN PARKI'],
-      [270000,  195000,  'EN DOĞU GÜNEY MEGA KENT'],
-      [-290000, 660,     'BATI OKYANUS UÇ İLÇESİ'],
-      [310000,  660,     'DOĞU OKYANUS UÇ İLÇESİ'],
-      [0,       -220000, 'EN KUZEY YAYLA ŞEHRİ'],
-      [0,       225000,  'EN GÜNEY LİMAN ŞEHRİ'],
-      [-92000,  660,     'BATI 10× OTOYOL MEYDANI'],
-      [92000,   660,     'DOĞU 10× OTOYOL MEYDANI'],
-      [-52000,  -95000,  'KUZEYBATI EKONOMİ VADİSİ'],
-      [52000,   -95000,  'KUZEYDOĞU EKONOMİ VADİSİ'],
-      [-52000,  95000,   'GÜNEYBATI SANAYİ VADİSİ'],
-      [52000,   95000,   'GÜNEYDOĞU SANAYİ VADİSİ'],
-      [-210000, -60000,  'BATI KITA BANKA ÜSSÜ'],
-      [220000,  -60000,  'DOĞU KITA BANKA ÜSSÜ'],
-      [-210000, 65000,   'BATI KITA PAZAR MERKEZİ'],
-      [220000,  65000,   'DOĞU KITA PAZAR MERKEZİ'],
-      [-120000, -210000, 'KUZEYBATI UÇ MEYDANI'],
-      [120000,  -210000, 'KUZEYDOĞU UÇ MEYDANI'],
-      [-120000, 210000,  'GÜNEYBATI UÇ MEYDANI'],
-      [120000,  210000,  'GÜNEYDOĞU UÇ MEYDANI'],
-      [-36000,  660,     'BATI KORİDOR MEYDANI'],
-      [36000,   660,     'DOĞU KORİDOR MEYDANI'],
-      [-72000,  -150000, 'KUZEY BATI LOJİSTİK İLİ'],
-      [72000,   -150000, 'KUZEY DOĞU LOJİSTİK İLİ'],
-      [-72000,  150000,  'GÜNEY BATI TEKNOPARK'],
-      [72000,   150000,  'GÜNEY DOĞU TEKNOPARK'],
-      [-185000, -165000, 'BATI GÖKDELEN BÖLGESİ'],
-      [195000,  -165000, 'DOĞU GÖKDELEN BÖLGESİ'],
-      [-185000, 165000,  'GÜNEYBATI BULVAR MEYDANI'],
-      [195000,  165000,  'GÜNEYDOĞU BULVAR MEYDANI'],
-      [-275000, -90000,  'SINIR BATI TİCARET KENTİ'],
-      [285000,  -90000,  'SINIR DOĞU TİCARET KENTİ'],
-      [-275000, 90000,   'SINIR BATI LİMAN KENTİ'],
-      [285000,  90000,   'SINIR DOĞU LİMAN KENTİ']
-    ];
-    ringCoords.forEach(([rx, rz, rname], idx) => {
-      PLAZAS.push({ id: `pl_r_${idx}`, x: rx, z: rz, city: rname });
-    });
-    for (const pl of PLAZAS) {
-      this.plazaLandmarks.push({ id: pl.id, icon: '🏙️', name: pl.city, x: pl.x, z: pl.z });
-    }
-
-    const M = (c) => new THREE.MeshLambertMaterial({ color: c });
-    for (const pl of PLAZAS) {
-      const plazaG = new THREE.Group();
-      const specs = [
-        { dx: -36, title: `${pl.city} BANKASI`, col: 0xf8fafc, trim: 0xfacc15, kind: 'bank' },
-        { dx: -18, title: 'STARBEANS KAFE', col: 0x1e293b, trim: 0x00704a, kind: 'cafe' },
-        { dx: 0,   title: 'ET DÖNERCİ', col: 0xfef3c7, trim: 0xdc2626, kind: 'doner' },
-        { dx: 18,  title: 'WAFFLE DÜNYASI', col: 0xfdf2f8, trim: 0xec4899, kind: 'waffle' },
-        { dx: 36,  title: 'DIŞ SÜPERMARKET', col: 0xe2e8f0, trim: 0x2563eb, kind: 'market' }
-      ];
-      for (const sp of specs) {
-        const bx = pl.x + sp.dx, bz = pl.z;
-        const bldg = new THREE.Mesh(new THREE.BoxGeometry(12, 6.5, 10), M(sp.col));
-        bldg.position.set(bx, GROUND_OUTER_Y + 3.25, bz);
-        bldg.matrixAutoUpdate = false; bldg.updateMatrix();
-        const roof = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.5, 10.6), M(sp.trim));
-        roof.position.set(bx, GROUND_OUTER_Y + 6.75, bz);
-        roof.matrixAutoUpdate = false; roof.updateMatrix();
-        const cnt = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.0, 0.9), M(sp.trim));
-        cnt.position.set(bx, GROUND_OUTER_Y + 0.5, bz + 5.6);
-        cnt.matrixAutoUpdate = false; cnt.updateMatrix();
-        plazaG.add(bldg, roof, cnt);
-        kit.sign(sp.title, { neon: true, color: sp.trim, fg: 0xffffff, w: 5.2, h: 0.9 }, bx, 4.6, bz + 5.2, 0);
-
-        const cPos = { x: bx, y: GROUND_OUTER_Y, z: bz + 6.8 };
-        if (sp.kind === 'cafe') {
-          vw.coffeehouses.push({ name: sp.title, counterX: cPos.x, counterZ: cPos.z, seats: [] });
-        } else if (sp.kind === 'doner' || sp.kind === 'waffle') {
-          vw.diningVenues.push({ id: `outer-${bx}-${bz}`, type: sp.kind === 'doner' ? 'et_doner' : 'waffle', name: sp.title, counterPos: cPos, tables: [] });
-        } else if (sp.kind === 'market') {
-          vw.robberyZones.push({
-            kind: 'market', name: sp.title,
-            bounds: { minX: bx - 6, maxX: bx + 6, minZ: bz - 5, maxZ: bz + 7 },
-            dropPos: cPos, counterPos: cPos, reward: 420, robbed: false, timer: 0
-          });
-        } else if (sp.kind === 'bank') {
-          vw.robberyZones.push({
-            kind: 'bank', name: sp.title, rich: true,
-            bounds: { minX: bx - 6, maxX: bx + 6, minZ: bz - 5, maxZ: bz + 7 },
-            dropPos: cPos, counterPos: cPos, reward: 1200, robbed: false, timer: 0
-          });
-          vw.bankCurbs.push({ x: bx, z: bz + 9.5, entryX: bx, entryZ: bz + 5.5, heading: 0, name: sp.title });
-        }
-      }
-      plazaG.visible = false;
-      plazaG.matrixAutoUpdate = false;
-      plazaG.updateMatrix();
-      plazaG.updateMatrixWorld(true);
-      this.group.add(plazaG);
-      this._cullGroups.push({ obj: plazaG, x: pl.x, z: pl.z, r: 90 });
-      vw.parkedCars.push({ kind: 'sedan', color: 0x3b82f6, x: pl.x - 10, y: GROUND_OUTER_Y, z: pl.z + 11, heading: 0 });
-      vw.parkedCars.push({ kind: 'sport', color: 0xfacc15, x: pl.x + 12, y: GROUND_OUTER_Y, z: pl.z + 11, heading: Math.PI });
-    }
   }
 
   // ── 2. UZUN HAVADA 8 ŞERİTLİ OTOYOL (4 Sağ + Orta Bariyer + 4 Sol) ──
@@ -486,8 +95,8 @@ export class MegaHighwaySystem {
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
 
     const count = Math.floor((HWY_X1 - HWY_X0) / SPAN_LEN);
-    const eastGaps = OUTER_EXIT_DEFS.map(([x]) => [x - 15, x + 65]);
-    const westGaps = [[-35, 35], [260, 340], [-2215, -2135], [2185, 2265]];
+    const eastGaps = [[-1340, -1260], [260, 340], [1860, 1940]];
+    const westGaps = [[-1690, -1600], [-1395, -1305], [-310, -220], [-35, 35], [260, 340], [1510, 1600], [1805, 1895], [3110, 3200]];
     const inGap = (gaps, a, b) => gaps.some(([g0, g1]) => b >= g0 && a <= g1);
 
     // Paylaşılan + birleştirilmiş geometriler; 1280 açıklık SADECE kameraya yaklaşınca tembel (lazy) örneklenir!
@@ -712,15 +321,18 @@ export class MegaHighwaySystem {
     // Otoyol Giriş Tabelası (Başlangıç şehrinden +Z yönüne çıkış yapan sürücülere doğru bakar!)
     this._placeGantrySign(-65.25, 0.5, 458, Math.PI, 'ÖN OTOYOL GİRİŞİ ↑', 'KÖRFEZKENT ⇄ BOĞAZYAKA (8 ŞERİT)', '#0369a1');
 
-    // B. Tek Şeritli İleri Sağa Kıvrılan Çıkış Rampaları + Üst Gantry Tabelalar
+    // B. Çevre Kopya Şehirlere Kuzeyden (z=403.5) İnen Çıkış Rampaları + Üst Gantry Tabelalar
     const exits = [
-      ...OUTER_EXIT_DEFS.map(([x, t1]) => ({ x, dir: 1, t1, t2: '10× BÜYÜK HARİTA • TEK ŞERİT', bg: '#065f46' })),
-      { x: 2200,   dir: -1, t1: 'BOĞAZYAKA MERKEZİNE DOĞRU ↗',   t2: 'KUZEY ŞEHİR ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#0369a1' },
-      { x: -2200,  dir: -1, t1: 'BATI BULVARINA DOĞRU ↗',        t2: 'KUZEY ŞEHİR ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#0369a1' }
+      { x: -1620, dir: -1, t1: 'BATI ŞEHİR BULVARINA DOĞRU ↗',        t2: 'KOPYA ŞEHİR ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#0369a1' },
+      { x: -1325, dir: -1, t1: 'BATI BOĞAZYAKA YAKASINA DOĞRU ↗',     t2: 'KOPYA ŞEHİR ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#065f46' },
+      { x: 1580,  dir: -1, t1: 'DOĞU ŞEHİR BULVARINA DOĞRU ↗',        t2: 'KOPYA ŞEHİR ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#0369a1' },
+      { x: 1875,  dir: -1, t1: 'DOĞU BOĞAZYAKA YAKASINA DOĞRU ↗',     t2: 'KOPYA ŞEHİR ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#065f46' },
+      { x: 3180,  dir: -1, t1: 'BÜYÜK DOĞU METROPOLÜNE DOĞRU ↗',      t2: 'KOPYA ŞEHİR ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#0369a1' },
+      { x: -240,  dir: -1, t1: 'MERKEZ ŞEHİR BULVARINA DOĞRU ↗',      t2: 'KOPYA ŞEHİR ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#0369a1' }
     ];
 
     for (const ex of exits) {
-      const s = ex.dir; // +1 = +X gidiş (+Z sağa kıvrılır), -1 = -X gidiş (-Z sağa kıvrılır)
+      const s = ex.dir; // -1 = -X gidiş (-Z kuzey şehirlere iner)
       const zStart = HWY_Z + s * (HWY_HALF_W - 1.5);
       addSegRamp([
         { x: ex.x,          y: HWY_Y,      z: zStart },
@@ -729,6 +341,18 @@ export class MegaHighwaySystem {
         { x: ex.x + s * 86, y: HWY_Y - 11.0, z: zStart + s * 72 },
         { x: ex.x + s * 102, y: GROUND_OUTER_Y, z: zStart + s * 102 }
       ], 5.8);
+
+      // Güneydeki şehirlerin kuzey doğu yakasına (z=680 -> yerel -400) inen rampa
+      if (ex.x > -1900 && ex.x < 2100 && (ex.x === -1325 || ex.x === 275 || ex.x === 1875)) {
+        const zS = HWY_Z + (HWY_HALF_W - 1.5);
+        addSegRamp([
+          { x: ex.x,       y: HWY_Y,      z: zS },
+          { x: ex.x + 35,  y: HWY_Y - 3.2, z: zS + 32 },
+          { x: ex.x + 70,  y: HWY_Y - 7.4, z: zS + 75 },
+          { x: ex.x + 102, y: HWY_Y - 11.2, z: zS + 115 },
+          { x: ex.x + 125, y: GROUND_OUTER_Y, z: zS + 146 }
+        ], 5.8);
+      }
 
       // Çıkıştan 48m önce sürücüye tam yüzü dönük üst otoyol tabelası (ters dönük/ayna yazı olmaz!)
       const signYaw = s > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
@@ -1020,54 +644,15 @@ export class MegaHighwaySystem {
     }
   }
 
-  // ── 7. O(1) HER KARE GÜNCELLEME: UZAMSAL SEKTÖR ÇUNKLAMA, PENCERE TABLİYE & YEREL TRAFİK (0 KASMA) ──
+  // ── 7. O(1) HER KARE GÜNCELLEME: PENCERE TABLİYE & YEREL TRAFİK (0 KASMA) ──
   update(dt, camPos = null) {
     const streamD = this.vw?.streamDist || 150;
     const visR = Math.max(175, streamD + 85);
 
-    // 0. O(1) Mesafe bazlı görünürlük & uzamsal sektör akışı
+    // 0. O(1) Mesafe bazlı görünürlük & otoyol açıklık pencereleme
     this._cullTimer += dt;
     if (camPos) {
-      // A) 1200×1200m Tembel LRU Sektörler: Sadece kamera yeni bir sektöre girdiğinde 3×3 komşu sektör üretilir/açılır, eski sektörler bellekten düşürülür!
-      const csx = Math.floor(camPos.x / SECTOR_SIZE);
-      const csz = Math.floor(camPos.z / SECTOR_SIZE);
-      const sKey = `${csx},${csz}`;
-      if (sKey !== this._lastCamSectorKey) {
-        this._lastCamSectorKey = sKey;
-        const needed = new Set();
-        for (let dx = -1; dx <= 1; dx++) {
-          for (let dz = -1; dz <= 1; dz++) {
-            const sx = csx + dx, sz = csz + dz;
-            if (this._ensureSector(sx, sz)) needed.add(`${sx},${sz}`);
-          }
-        }
-        for (const k of this._activeSectors) {
-          if (!needed.has(k)) {
-            const grp = this.sectorMap.get(k);
-            if (grp) grp.visible = false;
-            this._activeSectors.delete(k);
-          }
-        }
-        for (const k of needed) {
-          if (!this._activeSectors.has(k)) {
-            const grp = this.sectorMap.get(k);
-            if (grp) grp.visible = true;
-            this._activeSectors.add(k);
-          }
-        }
-        // Bellek sınırını koru (LRU: max 36 sektör önbellekte tutulur, 200 km uçulsa da RAM şişmez)
-        if (this.sectorMap.size > MAX_CACHED_SECTORS) {
-          for (const [ek, grp] of this.sectorMap) {
-            if (this.sectorMap.size <= MAX_CACHED_SECTORS) break;
-            if (this._activeSectors.has(ek)) continue;
-            this.group.remove(grp);
-            grp.traverse(o => { if (o.isInstancedMesh && o.dispose) o.dispose(); });
-            this.sectorMap.delete(ek);
-          }
-        }
-      }
-
-      // B) O(1) Tembel Otoyol açıklık & ayak pencereleme + meydan gizleme (1280 açıklığı asla dönmez!)
+      // O(1) Tembel Otoyol açıklık & ayak pencereleme + rampa gizleme
       if (this._cullTimer >= 0.12) {
         this._cullTimer = 0;
         const nearHwy = Math.abs(HWY_Z - camPos.z) <= visR;
