@@ -471,7 +471,11 @@ function tower(f, theme) {
     minX: 0.5 * f.box.X0 - 1.5, maxX: 0.5 * f.box.X1 + 1.5,
     minZ: 0.5 * f.box.Z0 - 1.5, maxZ: 0.5 * f.box.Z1 + 1.5,
     damage: 0, evacuated: false, doorPos,
-    coffeeStations: []
+    coffeeStations: [],
+    floors: Array.from({ length: F }, (_, fi) => 0.5 + fi * 4),
+    stairPos: { x: 0.5 * cx - 2.0, z: 0.5 * cz - 2.0 },
+    minY: 0.5,
+    maxY: 0.5 + (F - 1) * 4
   };
   world.officeBuildings.push(towerRec);
 

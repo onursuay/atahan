@@ -43,16 +43,38 @@ export class DayNight {
     this.tmp2 = new THREE.Color();
     this.dir = new THREE.Vector3(0.6, 0.8, 0.45).normalize();
 
-    // Ay (kare) ve yıldızlar
+    // Ay (kare), pitch-black gece kubbesi ve yıldız tarlası (sıfır kasma: 1 kubbe + 1 Points)
     this.moonMesh = new THREE.Mesh(new THREE.BoxGeometry(4.5, 4.5, 0.4), new THREE.MeshBasicMaterial({ color: 0xe8eeff, fog: false }));
     this.scene.add(this.moonMesh);
-    const N = 520, pos = new Float32Array(N * 3);
+
+    const skyGeo = new THREE.SphereGeometry(1850, 24, 14);
+    const skyPos = skyGeo.attributes.position;
+    const skyCols = new Float32Array(skyPos.count * 3);
+    skyGeo.setAttribute('color', new THREE.BufferAttribute(skyCols, 3));
+    this._skyGeo = skyGeo;
+    this._skyCols = skyCols;
+    this.skyDomeMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
+    this.skyDome = new THREE.Mesh(skyGeo, this.skyDomeMat);
+    this.skyDome.frustumCulled = false;
+    this.skyDome.renderOrder = -10;
+    this.scene.add(this.skyDome);
+
+    const N = 1350, pos = new Float32Array(N * 3), starCols = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
-      const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u);
-      pos[i * 3] = Math.cos(a) * r * 1600; pos[i * 3 + 1] = Math.abs(u) * 1600 * 0.9 + 40; pos[i * 3 + 2] = Math.sin(a) * r * 1600;
+      const u = Math.random() * 0.96 + 0.04, a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.max(0, 1 - u * u));
+      pos[i * 3] = Math.cos(a) * r * 1650;
+      pos[i * 3 + 1] = u * 1650;
+      pos[i * 3 + 2] = Math.sin(a) * r * 1650;
+      const tone = Math.random();
+      const bright = 0.65 + Math.random() * 0.35;
+      if (tone < 0.22) { starCols[i * 3] = 0.78 * bright; starCols[i * 3 + 1] = 0.88 * bright; starCols[i * 3 + 2] = 1.0 * bright; }
+      else if (tone < 0.42) { starCols[i * 3] = 1.0 * bright; starCols[i * 3 + 1] = 0.94 * bright; starCols[i * 3 + 2] = 0.78 * bright; }
+      else { starCols[i * 3] = bright; starCols[i * 3 + 1] = bright; starCols[i * 3 + 2] = bright; }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(starCols, 3));
+    this.starMat = new THREE.PointsMaterial({ size: 2.6, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, fog: false, depthWrite: false });
     this.stars = new THREE.Points(g, this.starMat); this.stars.frustumCulled = false;
     this.scene.add(this.stars);
 
@@ -126,6 +148,7 @@ export class DayNight {
   dispose() {
     try {
       const items = [
+        this.skyDome,
         this.moonMesh,
         this.stars,
         this.pools,
@@ -240,6 +263,19 @@ export class DayNight {
 
     if (this.scene) {
       if (this.scene.background && this.scene.background.copy) this.scene.background.copy(sky);
+      if (this._skyGeo && this._skyCols) {
+        const sp = this._skyGeo.attributes.position, sc = this._skyCols;
+        const zenithCol = this.tmp2.setRGB(sky.r * (0.04 + 0.78 * d), sky.g * (0.04 + 0.84 * d), sky.b * (0.08 + 0.92 * d));
+        if (night > 0.65 && !this.warMode) zenithCol.setRGB(0.0, 0.0, 0.008 * (1 - smooth((night - 0.65) / 0.35)));
+        for (let i = 0; i < sp.count; i++) {
+          const h = Math.max(0, Math.min(1, sp.getY(i) / 1850));
+          const mix = Math.pow(h, 0.72);
+          sc[i * 3] = sky.r + (zenithCol.r - sky.r) * mix;
+          sc[i * 3 + 1] = sky.g + (zenithCol.g - sky.g) * mix;
+          sc[i * 3 + 2] = sky.b + (zenithCol.b - sky.b) * mix;
+        }
+        this._skyGeo.attributes.color.needsUpdate = true;
+      }
       if (this.scene.fog) {
         if (this.scene.fog.color && this.scene.fog.color.copy) this.scene.fog.color.copy(sky);
         const dist = (this.drawDistance || 180) + (camPos && camPos.y > 18 && this.weather !== 'fog' ? Math.min(260, (camPos.y - 18) * 1.9) : 0);
@@ -343,6 +379,7 @@ export class DayNight {
       this.sunMesh.position.copy(camPos).addScaledVector(this.dir, 190); this.sunMesh.visible = !this.warMode && sunUp && d > 0.35 && this.weather !== 'rain'; this.sunMesh.lookAt(camPos);
       this.moonMesh.position.copy(camPos).addScaledVector(this.dir, 190); this.moonMesh.visible = !this.warMode && !sunUp && d < 0.65 && this.weather !== 'rain'; this.moonMesh.lookAt(camPos);
       this.stars.position.copy(camPos);
+      if (this.skyDome) this.skyDome.position.copy(camPos);
 
       // Güneş parlaması & Lens Flare: YALNIZ ayarlardan açıldığında görünür (dengeli, göz almaz)
       if (this.flareGroup && !this.warMode && this.flareEnabled && sunUp && d > 0.38 && this.weather !== 'rain' && this.weather !== 'fog') {

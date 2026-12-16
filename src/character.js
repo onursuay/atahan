@@ -10,6 +10,7 @@ import {
   getStoneTexture,
   getTNTSideTexture
 } from './textures.js';
+import { buildLuxuryWatchMesh, buildHeavyLootBagMesh } from './jeweler.js';
 
 // Oyuncu boyu normal şehir NPC'leriyle (2.5 m) eşitlenmiştir.
 // Fizik kutusunun yarı yüksekliği 1.16; ayak tabanı mesh orijininin 0.107 m üstünde (ölçek 1.25x).
@@ -82,6 +83,10 @@ export class Character {
     this.crouching = false;
     this.crouchBlend = 0;
     this.isSprinting = false;
+    this.staminaBoostTimer = 0;
+    this.externalSpeedMul = 1.0;
+    this.carryingLootBag = false;
+    this.watchEquippedSide = null;
 
     // Uzuv Grupları
     this.head = null;
@@ -293,10 +298,14 @@ export class Character {
     lCuff.position.y = -0.57;
     const watch = new THREE.Mesh(new THREE.CylinderGeometry(0.087, 0.087, 0.032, 12), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.3 }));
     watch.position.y = -0.60;
+    this.leftLuxuryWatch = buildLuxuryWatchMesh(1.9);
+    this.leftLuxuryWatch.position.set(0, -0.595, 0.052);
+    this.leftLuxuryWatch.rotation.x = Math.PI / 2;
+    this.leftLuxuryWatch.visible = false;
     const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), this._skinMat);
     lHand.scale.set(0.9, 1.15, 0.9);
     lHand.position.y = -0.67;
-    this.leftArm.add(lShoulder, this._leftArmMesh, lCuff, watch, lHand);
+    this.leftArm.add(lShoulder, this._leftArmMesh, lCuff, watch, this.leftLuxuryWatch, lHand);
     this._lShoulder = lShoulder;
 
     // Çekiç (Teardown Yansımalı Çelik Balyoz)
@@ -330,11 +339,22 @@ export class Character {
     this._rightArmMesh.castShadow = true;
     const rCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.084, 0.06, 12), this._teeMat);
     rCuff.position.y = -0.57;
+    this.rightLuxuryWatch = buildLuxuryWatchMesh(1.9);
+    this.rightLuxuryWatch.position.set(0, -0.595, 0.052);
+    this.rightLuxuryWatch.rotation.x = Math.PI / 2;
+    this.rightLuxuryWatch.visible = false;
     const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), this._skinMat);
     rHand.scale.set(0.9, 1.15, 0.9);
     rHand.position.y = -0.67;
-    this.rightArm.add(rShoulder, this._rightArmMesh, rCuff, rHand);
+    this.rightArm.add(rShoulder, this._rightArmMesh, rCuff, this.rightLuxuryWatch, rHand);
     this._rShoulder = rShoulder;
+
+    // Kuyumcu ganimet çantası (arkada şişkin bantlı torba, yürürken/sallanırken görünür)
+    this.lootBagGroup = buildHeavyLootBagMesh(0.95);
+    this.lootBagGroup.position.set(0, 1.04, -0.34);
+    this.lootBagGroup.rotation.y = Math.PI;
+    this.lootBagGroup.visible = false;
+    this.mesh.add(this.lootBagGroup);
 
     // ─── TABANCA (Normal Mod - Tuş 1) ───
     this.pistolGroup = new THREE.Group();
@@ -607,7 +627,10 @@ export class Character {
         }
       }
 
-      const speedMul = (this.inWater ? WATER_SPEED_MUL : 1) * carryMul * (this.crouching ? CROUCH_SPEED_MUL : 1) * (inputState.sprint && !this.crouching && !this.inWater ? SPRINT_SPEED_MUL : 1);
+      if (this.staminaBoostTimer > 0) this.staminaBoostTimer = Math.max(0, this.staminaBoostTimer - dt);
+      const boostMul = this.staminaBoostTimer > 0 ? 1.24 : 1.0;
+      const extMul = typeof this.externalSpeedMul === 'number' ? this.externalSpeedMul : 1.0;
+      const speedMul = (this.inWater ? WATER_SPEED_MUL : 1) * carryMul * boostMul * extMul * (this.crouching ? CROUCH_SPEED_MUL : 1) * (inputState.sprint && !this.crouching && !this.inWater ? SPRINT_SPEED_MUL : 1);
       this.isSprinting = !!(inputState.sprint && !this.crouching && !this.inWater);
       this.vel.x = worldX * this.moveSpeed * speedMul;
       this.vel.z = worldZ * this.moveSpeed * speedMul;
@@ -627,16 +650,22 @@ export class Character {
       this.leftLeg.rotation.x  = swing;
       this.rightLeg.rotation.x = -swing;
 
-      if (!this.isSwingingHammer) {
-        if (this.twoHandedHeld && this.currentMode !== 'cyborg') {
-          this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, -0.92, 10 * dt);
-          this.leftArm.rotation.y = THREE.MathUtils.lerp(this.leftArm.rotation.y, 0.44, 10 * dt);
-        } else {
-          this.leftArm.rotation.x = -swing * 0.9;
-          this.leftArm.rotation.y = THREE.MathUtils.lerp(this.leftArm.rotation.y, 0, 10 * dt);
+      if (this.carryingLootBag) {
+        this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, 0.52, 10 * dt);
+        this.leftArm.rotation.y = THREE.MathUtils.lerp(this.leftArm.rotation.y, -0.22, 10 * dt);
+        this.rightArm.rotation.x = THREE.MathUtils.lerp(this.rightArm.rotation.x, 0.52, 10 * dt);
+      } else {
+        if (!this.isSwingingHammer) {
+          if (this.twoHandedHeld && this.currentMode !== 'cyborg') {
+            this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, -0.92, 10 * dt);
+            this.leftArm.rotation.y = THREE.MathUtils.lerp(this.leftArm.rotation.y, 0.44, 10 * dt);
+          } else {
+            this.leftArm.rotation.x = -swing * 0.9;
+            this.leftArm.rotation.y = THREE.MathUtils.lerp(this.leftArm.rotation.y, 0, 10 * dt);
+          }
         }
+        this.rightArm.rotation.x = THREE.MathUtils.lerp(this.rightArm.rotation.x, (this.twoHandedHeld ? -0.95 : -0.45) + swing * 0.2, 10 * dt);
       }
-      this.rightArm.rotation.x = THREE.MathUtils.lerp(this.rightArm.rotation.x, (this.twoHandedHeld ? -0.95 : -0.45) + swing * 0.2, 10 * dt);
 
       this.stepTimer += dt;
       if (this.stepTimer > (this.isSprinting ? 0.20 : 0.30) && !this.inWater && this.isGrounded) {
@@ -651,16 +680,22 @@ export class Character {
 
       this.leftLeg.rotation.x  = THREE.MathUtils.lerp(this.leftLeg.rotation.x, 0, 10 * dt);
       this.rightLeg.rotation.x = THREE.MathUtils.lerp(this.rightLeg.rotation.x, 0, 10 * dt);
-      if (!this.isSwingingHammer) {
-        if (this.twoHandedHeld && this.currentMode !== 'cyborg') {
-          this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, -0.92, 10 * dt);
-          this.leftArm.rotation.y = THREE.MathUtils.lerp(this.leftArm.rotation.y, 0.44, 10 * dt);
-        } else {
-          this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, 0, 10 * dt);
-          this.leftArm.rotation.y = THREE.MathUtils.lerp(this.leftArm.rotation.y, 0, 10 * dt);
+      if (this.carryingLootBag) {
+        this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, 0.50, 10 * dt);
+        this.leftArm.rotation.y = THREE.MathUtils.lerp(this.leftArm.rotation.y, -0.22, 10 * dt);
+        this.rightArm.rotation.x = THREE.MathUtils.lerp(this.rightArm.rotation.x, 0.50, 10 * dt);
+      } else {
+        if (!this.isSwingingHammer) {
+          if (this.twoHandedHeld && this.currentMode !== 'cyborg') {
+            this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, -0.92, 10 * dt);
+            this.leftArm.rotation.y = THREE.MathUtils.lerp(this.leftArm.rotation.y, 0.44, 10 * dt);
+          } else {
+            this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, 0, 10 * dt);
+            this.leftArm.rotation.y = THREE.MathUtils.lerp(this.leftArm.rotation.y, 0, 10 * dt);
+          }
         }
+        this.rightArm.rotation.x = THREE.MathUtils.lerp(this.rightArm.rotation.x, this.twoHandedHeld ? -0.95 : -0.45, 10 * dt);
       }
-      this.rightArm.rotation.x = THREE.MathUtils.lerp(this.rightArm.rotation.x, this.twoHandedHeld ? -0.95 : -0.45, 10 * dt);
     }
 
     if (this.inWater) { this._animateSwim(dt, isMoving); sound.updateSwim(isMoving); }
@@ -739,8 +774,23 @@ export class Character {
     if (this.fpVestGroup) this.fpVestGroup.visible = !!(this.firstPerson && this.armorState.vest);
   }
 
+  setLuxuryWatchSide(side) {
+    this.watchEquippedSide = side;
+    if (this.leftLuxuryWatch) this.leftLuxuryWatch.visible = side === 'left';
+    if (this.rightLuxuryWatch) this.rightLuxuryWatch.visible = side === 'right';
+  }
+
+  setCarryingLootBag(on, swayAngle = 0) {
+    this.carryingLootBag = !!on;
+    if (this.lootBagGroup) {
+      this.lootBagGroup.visible = !!(this.carryingLootBag && !this.firstPerson);
+      this.lootBagGroup.rotation.z = swayAngle || 0;
+    }
+  }
+
   setFirstPerson(on) {
     this.firstPerson = on;
+    if (this.lootBagGroup) this.lootBagGroup.visible = !!(this.carryingLootBag && !on);
     this.head.visible = !on;
     this.torso.visible = !on;
     this.leftLeg.visible = !on;
@@ -1025,11 +1075,11 @@ export class Character {
       }
       if (this.waterHopTimer > 0) this.waterHopTimer -= h;
 
-      // Dikey hız (Suda yüzme ve salınım)
+      // Dikey hız (Suda yüzme, C/Ctrl ile su altına dalma ve salınım)
       if (this.inWater && this.waterHopTimer <= 0) {
         this.swimBobTime = (this.swimBobTime || 0) + h;
         const bob = Math.sin(this.swimBobTime * 2.2) * 0.055;
-        const target = inputState.jump ? FLOAT_DEPTH_UP : (FLOAT_DEPTH + bob);
+        const target = this.crouching ? 2.55 : (inputState.jump ? FLOAT_DEPTH_UP : (FLOAT_DEPTH + bob));
         this.vel.y += ((depth - target) * 16 - this.vel.y * 3.6) * h;
       } else if (this.elementalFlight) {
         // Süpersonik uçuş modunda yerçekimi düşüşü uygulanmaz
@@ -1093,6 +1143,12 @@ export class Character {
         this.vel.y = 0;
       } else {
         feet = newFeet;
+      }
+      // Deniz tabanı güvenlik tabanı (-2.85m: batık köprü altı hazinelerine dalış yapılabilir)
+      if (inWaterZone && feet < -2.85) {
+        feet = -2.85;
+        if (this.vel.y < 0) this.vel.y = 0;
+        this.isGrounded = true;
       }
     }
 

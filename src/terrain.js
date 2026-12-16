@@ -110,7 +110,11 @@ export class Terrain {
     return { x: b.minX + (c + 0.5) * CELL, z: b.minZ + (r + 0.5) * CELL };
   }
 
-  isLand(x, z) { const i = this.cellIndex(x, z); return i >= 0 && this.land[i] === 1; }
+  isLand(x, z) {
+    if (this.tiler && this.tiler.isConnectorLand && this.tiler.isConnectorLand(x, z)) return true;
+    const i = this.cellIndex(x, z);
+    return i >= 0 && this.land[i] === 1;
+  }
   topIntactAt(x, z) { const i = this.cellIndex(x, z); return i >= 0 && this.top[i] === 1; }
 
   // ── Tepeler: hücre başına yükseklik kayması ──
@@ -220,9 +224,15 @@ export class Terrain {
   }
 
   // Taban kayası kutunun altında mı (kırılamaz alt katman)
-  overlapsLand(x, z, halfW) { return this._overlaps(this.land, x, z, halfW); }
+  overlapsLand(x, z, halfW) {
+    if (this.tiler && this.tiler.overlapsConnectorLand && this.tiler.overlapsConnectorLand(x, z, halfW)) return true;
+    return this._overlaps(this.land, x, z, halfW);
+  }
   // Sağlam üst katman kutunun altında mı
-  overlapsTop(x, z, halfW) { return this._overlaps(this.top, x, z, halfW); }
+  overlapsTop(x, z, halfW) {
+    if (this.tiler && this.tiler.overlapsConnectorLand && this.tiler.overlapsConnectorLand(x, z, halfW)) return true;
+    return this._overlaps(this.top, x, z, halfW);
+  }
 
   // Yarıçap içindeki sağlam üst katman hücrelerini kırar. Taban kayasına dokunmaz.
   // Kırılan hücrelerin listesini döndürür: { idx, x, z, mat }

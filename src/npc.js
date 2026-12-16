@@ -115,6 +115,13 @@ export class NPCManager {
     this.chatGroups = [];
     this.playgroundKids = [];
     this.supermarketSpecialNPCs = [];
+    if (this.janitors) {
+      this.janitors.forEach(j => {
+        if (j.standingBucket) this.scene.remove(j.standingBucket);
+        if (j.wetSignMesh) this.scene.remove(j.wetSignMesh);
+      });
+    }
+    this.janitors = [];
     this.hotelStaffNPCs = [];
     this.policeActorsList = [];
     this.robberyCash = [];
@@ -324,6 +331,13 @@ export class NPCManager {
         if (h.group) this.scene.remove(h.group);
       });
     }
+    if (this.janitors) {
+      this.janitors.forEach(j => {
+        if (j.standingBucket) this.scene.remove(j.standingBucket);
+        if (j.wetSignMesh) this.scene.remove(j.wetSignMesh);
+      });
+    }
+    this.janitors = [];
     this.hotelStaffNPCs = [];
     if (this.robberyCash) {
       this.robberyCash.forEach(c => this.scene.remove(c.mesh));
@@ -358,6 +372,7 @@ export class NPCManager {
     for (let i = 0; i < roamCount; i++) this._spawn();
     for (const r of this.voxelWorld.residents || []) this._spawnResident(r);
     for (const w of this.voxelWorld.workers || []) this._spawnWorker(w);     // şirket kuleleri, banka, restoran çalışanları
+    this._spawnCompanyJanitors();                                            // şirket temizlikçileri (yaşlı, gri bıyıklı, mavi şapkalı & üniformalı, ölebilir)
     for (const d of this.voxelWorld.doctors || []) this._spawnWorker(d);     // hastanedeki doktorlar ve hemşireler
     for (const s of this.voxelWorld.schoolChildren || []) this._spawnChild(s); // okul çocukları
     for (const b of this.voxelWorld.bosses || []) this._spawnBoss(b);       // kulelerin patronları
@@ -673,15 +688,15 @@ export class NPCManager {
       rArm.add(shears);
     }
     if (o.mustache) {
-      // Dayı / Döner ustası bıyığı
-      const mus = new THREE.Mesh(boxGeo(0.18, 0.045, 0.04), mat(0x1f2937));
+      // Dayı / Döner ustası / Yaşlı temizlikçi bıyığı
+      const mus = new THREE.Mesh(boxGeo(0.18, 0.045, 0.04), mat(o.mustacheColor ?? 0x1f2937));
       mus.position.set(0, -0.048, 0.184);
       faceGroup.add(mus);
     }
     if (isElder) {
       const gl = new THREE.Mesh(boxGeo(0.24, 0.05, 0.02), mat(0x94a3b8)); gl.position.set(0, 0.02, 0.186); faceGroup.add(gl);
     }
-    if (isElder) {
+    if (isElder && !o.elderNoCane) {
       const cane = new THREE.Mesh(boxGeo(0.035, 0.84, 0.035), mat(0x78350f));
       cane.position.set(0.02, -0.72, 0.04);
       const caneGrip = new THREE.Mesh(boxGeo(0.04, 0.04, 0.12), mat(0x451a03));
@@ -771,7 +786,7 @@ export class NPCManager {
     this.scene.add(body.g);
     const rec = {
       ...body, group: body.g, x: spec.x, y: spec.y, z: spec.z, vy: 0, heading: spec.yaw, turnTimer: 0, pause: 0, cycle: Math.random() * 6, grounded: true,
-      worker: true, guard: spec.style === 'guard' || !!spec.guard, mafia: spec.style === 'mafia',
+      worker: true, jeweler: !!spec.jeweler, guard: spec.style === 'guard' || !!spec.guard, mafia: spec.style === 'mafia',
       pose: spec.pose || 'stand', name: spec.name || null,
       sit, drop, k, eat: !!spec.eat, cook: !!spec.cook, watchTV: !!spec.watchTV, cycleOff: Math.random() * 6,
       buildingId: spec.buildingId || null,
@@ -1725,6 +1740,7 @@ export class NPCManager {
     this._updateChatGroups(dt);
     this._updatePlaygroundKids(dt);
     this._updatePoliceActors(dt);
+    this._updateJanitors(dt);
     this._updateRobberyCash(dt);
     this._updateLoot(dt, playerPos);
     this._assignMarketVisits(dt);
@@ -2964,7 +2980,7 @@ export class NPCManager {
       n.x += n.thrownVel.x * dt;
       n.y += n.thrownVel.y * dt;
       n.z += n.thrownVel.z * dt;
-      n.cycle += dt * 16;
+      n.cycle = (Number.isFinite(n.cycle) ? n.cycle : 0) + dt * 16;
       n.group.position.set(n.x, n.y, n.z);
       if (n.thrownSpin) {
         n.group.rotation.set(n.cycle, n.heading, n.cycle * 0.7);
@@ -3010,7 +3026,7 @@ export class NPCManager {
     }
     if (n.frozenRobbery) {
       // Silah görülünce ellerini kaldırıp hafif titreyerek donakalır
-      n.cycle += dt * 16;
+      n.cycle = (Number.isFinite(n.cycle) ? n.cycle : 0) + dt * 16;
       n.group.rotation.set(0, n.heading, Math.sin(n.cycle * 1.8) * 0.025);
       n.group.position.set(n.x + Math.sin(n.cycle * 2.2) * 0.014, n.y - (n.drop || 0), n.z);
       n.lArm.rotation.x = -2.68 + Math.sin(n.cycle) * 0.06;
@@ -3022,9 +3038,12 @@ export class NPCManager {
     if (n.script) n.script.update(n, dt, this);                        // villa sahibinin günlük rutini (yemek, merdiven, uyku)
     if (n.frozen || n.frozenShowcase) { this._posePose(n, dt); return; } // oturan/yatan/sergi: fizik ve yürüme yok
     if (n.skate) { this._stepSkate(n, dt); return; }                   // buz pistinde patenle kayar
+    if (n.janitor || n.jeweler) return;                                // temizlikçi & kuyumcu kendi yöneticisiyle kontrol edilir (tam ölebilir!)
     if (n.worker) {                                                    // çalışan: tahliyedeyse merdivenden inip kaçar, değilse yerinde çalışır
       if (n.evacPhase) { this._stepEvac(n, dt); return; }
       if (n.robberyTeller) { return; }
+      n.cycle = Number.isFinite(n.cycle) ? n.cycle : 0;
+      n.cycleOff = Number.isFinite(n.cycleOff) ? n.cycleOff : 0;
       n.cycle += dt * (n.sit ? (n.watchTV ? 2.2 : 6.5) : 1.8);
       if (n.windowActionT && n.windowActionT > 0) {
         n.windowActionT -= dt;
@@ -3064,6 +3083,7 @@ export class NPCManager {
       return;
     }
     if (n.stationary) {
+      n.cycle = Number.isFinite(n.cycle) ? n.cycle : 0;
       n.cycle += dt * 1.4;
       n.group.position.set(n.x, n.y - (n.drop || 0), n.z);
       n.group.rotation.y = n.heading + Math.sin(n.cycle * 0.35) * 0.06;
@@ -3814,7 +3834,8 @@ export class NPCManager {
         }
       }
       const b = z.bounds;
-      if (playerPos.x >= b.minX && playerPos.x <= b.maxX && playerPos.z >= b.minZ && playerPos.z <= b.maxZ && Math.abs(playerPos.y - 1.5) < 4.5) {
+      const inY = b.minY != null ? (playerPos.y >= b.minY - 0.6 && playerPos.y <= b.maxY + 0.6) : (Math.abs(playerPos.y - 1.5) < 4.5);
+      if (playerPos.x >= b.minX && playerPos.x <= b.maxX && playerPos.z >= b.minZ && playerPos.z <= b.maxZ && inY) {
         activeZone = z;
       }
     }
@@ -3837,7 +3858,8 @@ export class NPCManager {
         for (const n of this.npcs) {
           if (n.frozenShowcase || n.evacPhase || n.grabbed || !n.worker || n.sit) continue;
           const b = activeZone.bounds;
-          if (n.x >= b.minX && n.x <= b.maxX && n.z >= b.minZ && n.z <= b.maxZ) {
+          const nInY = b.minY != null ? (n.y >= b.minY - 1.0 && n.y <= b.maxY + 1.0) : true;
+          if (n.x >= b.minX && n.x <= b.maxX && n.z >= b.minZ && n.z <= b.maxZ && nInY) {
             const d = Math.hypot(n.x - playerPos.x, n.z - playerPos.z);
             if (d < bd) { bd = d; bestTeller = n; }
           }
@@ -3959,7 +3981,8 @@ export class NPCManager {
       let scared = false;
       if (armed && activeZone && !activeZone.robbed) {
         const b = activeZone.bounds;
-        if (n.x >= b.minX && n.x <= b.maxX && n.z >= b.minZ && n.z <= b.maxZ && this._canNpcSee(n, playerPos, true)) {
+        const nInY = b.minY != null ? (n.y >= b.minY - 1.0 && n.y <= b.maxY + 1.0) : true;
+        if (n.x >= b.minX && n.x <= b.maxX && n.z >= b.minZ && n.z <= b.maxZ && nInY && this._canNpcSee(n, playerPos, true)) {
           scared = true;
         }
       }
@@ -3981,7 +4004,7 @@ export class NPCManager {
     // Sokaktaki rastgele yayaya silah çekip yaklaşınca cüzdanını atıp kaçar
     if (armed && !activeZone) {
       for (const n of this.npcs) {
-        if (n.worker || n.resident || n.boss || n.bankVisitor || n.jackedOwner || n.marketVisit || n.mugged || n.mugging || n.frozenShowcase || n.grabbed) continue;
+        if (n.worker || n.resident || n.boss || n.bankVisitor || n.jackedOwner || n.marketVisit || n.mugged || n.mugging || n.frozenShowcase || n.grabbed || n.avmUselessGuard || n.jeweler) continue;
         const d = Math.hypot(n.x - playerPos.x, n.z - playerPos.z);
         if (d < 6.2 && Math.abs(n.y - playerPos.y) < 3.0) {
           n.mugging = { stage: 'hands', t: 0, dropped: false };
@@ -4096,7 +4119,12 @@ export class NPCManager {
     n.dead = true;
     const i = this.npcs.indexOf(n);
     if (i >= 0) this.npcs.splice(i, 1);
-    const lists = [this.policeActorsList, this.hotelStaffNPCs, this.marketShoppers, this.bakkalKids, this.carOwners, this.beachNPCs, this.strollers, this.playgroundKids];
+    const lists = [this.policeActorsList, this.janitors, this.hotelStaffNPCs, this.marketShoppers, this.bakkalKids, this.carOwners, this.beachNPCs, this.strollers, this.playgroundKids];
+    if (n.janitor) {
+      if (n.standingBucket) { this.scene.remove(n.standingBucket); n.standingBucket = null; }
+      if (n.wetSignMesh) { this.scene.remove(n.wetSignMesh); n.wetSignMesh = null; }
+      if (n.targetStain && n.targetStain.claimedBy === n) n.targetStain.claimedBy = null;
+    }
     for (const arr of lists) {
       if (!arr) continue;
       const idx = arr.indexOf(n);
@@ -5365,6 +5393,316 @@ export class NPCManager {
           k.rLeg.rotation.x = -Math.sin(Date.now() * 0.01) * 0.5;
         }
       }
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // ŞİRKET TEMİZLİKÇİLERİ (Yaşlı, gri bıyıklı, mavi şapka & üniformalı, ölebilir!)
+  // ─────────────────────────────────────────────────────────────────────────────
+  _buildJanitorTools(matFn) {
+    const mopGroup = new THREE.Group();
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.38, 7), matFn(0xc2a16b));
+    stick.position.set(0, -0.32, 0);
+    const headBase = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.12), matFn(0x1d4ed8));
+    headBase.position.set(0, -1.02, 0);
+    const mopHeadPivot = new THREE.Group();
+    mopHeadPivot.position.set(0, -1.04, 0);
+    const bristles = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.10, 0.14), matFn(0xe2e8f0));
+    bristles.position.set(0, -0.05, 0);
+    mopHeadPivot.add(bristles);
+    mopGroup.add(stick, headBase, mopHeadPivot);
+
+    const makeBucket = () => {
+      const bg = new THREE.Group();
+      const pail = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.28, 10), matFn(0x1e40af));
+      const water = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.02, 10), matFn(0x38bdf8));
+      water.position.y = 0.07;
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.025, 0.025), matFn(0x94a3b8));
+      handle.position.y = 0.18;
+      // Kova arkasında iple sarılmış katlı "Dikkat Kayabilir" sarı tabela
+      const foldedWrap = new THREE.Group();
+      foldedWrap.position.set(0, 0.01, -0.155);
+      const foldedBoard = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.34, 0.03), matFn(0xfacc15));
+      const rope1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.025, 0.04), matFn(0x78350f));
+      rope1.position.y = 0.07;
+      const rope2 = rope1.clone(); rope2.position.y = -0.07;
+      const warnTri = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.036), matFn(0x111827));
+      warnTri.rotation.z = Math.PI / 4;
+      foldedWrap.add(foldedBoard, rope1, rope2, warnTri);
+      bg.add(pail, water, handle, foldedWrap);
+      return { bg, foldedWrap };
+    };
+
+    const handBucket = makeBucket();
+    const standingBucket = makeBucket();
+    standingBucket.bg.visible = false;
+
+    const wetSign = new THREE.Group();
+    const panelA = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.56, 0.025), matFn(0xfacc15));
+    panelA.position.set(0, 0.27, 0.08); panelA.rotation.x = -0.22;
+    const panelB = panelA.clone();
+    panelB.position.set(0, 0.27, -0.08); panelB.rotation.x = 0.22;
+    const sym = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.03), matFn(0x111827));
+    sym.rotation.z = Math.PI / 4;
+    sym.position.set(0, 0.34, 0.092);
+    wetSign.add(panelA, panelB, sym);
+    wetSign.visible = false;
+
+    return { mopGroup, mopHeadPivot, handBucket, standingBucket, wetSign };
+  }
+
+  _spawnCompanyJanitors() {
+    this.janitors = this.janitors || [];
+    const blds = this.voxelWorld?.officeBuildings || [];
+    for (const b of blds) {
+      if (!b || b.evacuated) continue;
+      const floors = (b.floors && b.floors.length) ? [...b.floors].sort((a, c) => c - a) : [0.5];
+      const cx = ((b.minX ?? -60) + (b.maxX ?? -40)) * 0.5;
+      const cz = ((b.minZ ?? -60) + (b.maxZ ?? -40)) * 0.5;
+      const stairX = b.stairPos?.x ?? cx - 2.5;
+      const stairZ = b.stairPos?.z ?? cz - 2.5;
+      const startY = floors[0] ?? 0.5;
+
+      const body = this._makeBody(false, 'worker', {
+        elder: true, elderNoCane: true, female: false,
+        hair: 0x9ca3af, shirt: 0x1d4ed8, pants: 0x1e3a8a,
+        hat: 'cap', hatColor: 0x1d4ed8,
+        mustache: true, mustacheColor: 0x94a3b8
+      });
+      body.g.scale.setScalar(SCALE);
+      body.g.position.set(cx, startY, cz);
+      this.scene.add(body.g);
+
+      const tools = this._buildJanitorTools(mat);
+      tools.mopGroup.position.set(0.02, -0.32, 0.14);
+      tools.mopGroup.rotation.set(-0.48, 0.18, -0.36);
+      body.rArm.add(tools.mopGroup);
+      tools.handBucket.bg.position.set(0.0, -0.68, 0.06);
+      body.lArm.add(tools.handBucket.bg);
+      this.scene.add(tools.standingBucket.bg);
+      this.scene.add(tools.wetSign);
+
+      const rec = {
+        ...body, group: body.g,
+        x: cx, y: startY, z: cz, vy: 0, heading: 0, turnTimer: 0, pause: 0,
+        cycle: Math.random() * 6, cycleOff: Math.random() * 6, grounded: true,
+        worker: true, janitor: true, customControlled: true, name: 'Temizlikçi Amca',
+        building: b, buildingId: b.id, floors, stairX, stairZ, cx, cz,
+        floorIdx: 0, patrolDir: 1,
+        patrolTargetX: cx + 1.8, patrolTargetZ: cz + 1.5,
+        breakTimer: 0, scrubTimer: 0, stateTimer: 0,
+        jState: 'patrol',
+        dipCount: 0, targetStain: null,
+        mopGroup: tools.mopGroup, mopHeadPivot: tools.mopHeadPivot,
+        handBucket: tools.handBucket.bg, foldedSignOnBucket: tools.handBucket.foldedWrap,
+        standingBucket: tools.standingBucket.bg, foldedSignStanding: tools.standingBucket.foldedWrap,
+        wetSignMesh: tools.wetSign,
+        prevMopSwayX: 0, prevMopSwayZ: 0,
+        respawn: () => {}, value: 100
+      };
+      this.npcs.push(rec);
+      this.janitors.push(rec);
+    }
+  }
+
+  _updateJanitors(dt) {
+    if (!this.janitors || !this.janitors.length) return;
+    const stains = this.voxelWorld?.coffeeStains || [];
+
+    for (const j of this.janitors) {
+      if (!j || j.dead) continue;
+      if (j.building?.evacuated) {
+        j.standingBucket.visible = false;
+        j.wetSignMesh.visible = false;
+        continue;
+      }
+
+      if (j.jState === 'patrol' && stains.length) {
+        const b = j.building;
+        for (const s of stains) {
+          if (s.cleaned || !s.fromPlayer || (s.claimedBy && s.claimedBy !== j)) continue;
+          if (b && s.x >= b.minX - 6 && s.x <= b.maxX + 6 && s.z >= b.minZ - 6 && s.z <= b.maxZ + 6) {
+            s.claimedBy = j;
+            j.targetStain = s;
+            j.jState = 'approach_spill';
+            j.breakTimer = 0;
+            break;
+          }
+        }
+      }
+
+      let targetX = j.patrolTargetX, targetY = j.floors[j.floorIdx] ?? j.y, targetZ = j.patrolTargetZ;
+      let moveSpd = 1.65;
+      let isMoppingNow = false;
+
+      if (j.jState === 'approach_spill') {
+        const s = j.targetStain;
+        if (!s || s.cleaned) {
+          j.jState = 'patrol';
+          j.targetStain = null;
+        } else {
+          if (Math.abs(j.y - s.y) > 0.6) {
+            targetX = j.stairX; targetZ = j.stairZ; targetY = s.y;
+          } else {
+            targetX = s.x - 0.55; targetZ = s.z; targetY = s.y;
+          }
+          if (Math.hypot(j.x - targetX, j.z - targetZ) < 0.45 && Math.abs(j.y - targetY) < 0.5) {
+            j.handBucket.visible = false;
+            j.standingBucket.position.set(s.x + 0.55, s.y + 0.14, s.z + 0.25);
+            j.standingBucket.visible = true;
+            j.foldedSignStanding.visible = true;
+            j.jState = 'dip';
+            j.dipCount = 0;
+            j.stateTimer = 0;
+            j.heading = Math.atan2((s.x + 0.55) - j.x, (s.z + 0.25) - j.z);
+            moveSpd = 0;
+          }
+        }
+      } else if (j.jState === 'dip') {
+        moveSpd = 0;
+        j.stateTimer += dt;
+        const dipPeriod = 0.65;
+        const p = (j.stateTimer % dipPeriod) / dipPeriod;
+        const plunge = Math.sin(p * Math.PI);
+        j.rArm.rotation.x = -0.65 - plunge * 0.65;
+        j.rArm.rotation.z = 0.24 - plunge * 0.18;
+        j.mopGroup.rotation.set(-0.2 + plunge * 0.35, 0, -0.08);
+        if (j.stateTimer >= dipPeriod * 2.0) {
+          const s = j.targetStain;
+          if (s && !s.cleaned) {
+            j.foldedSignStanding.visible = false;
+            j.foldedSignOnBucket.visible = false;
+            j.wetSignMesh.position.set(s.x - 0.48, s.y, s.z + 0.48);
+            j.wetSignMesh.rotation.y = j.heading + 0.4;
+            j.wetSignMesh.visible = true;
+            j.jState = 'scrub';
+            j.scrubTimer = 0;
+          } else {
+            j.jState = 'pack_up';
+            j.stateTimer = 0;
+          }
+        }
+      } else if (j.jState === 'scrub') {
+        moveSpd = 0;
+        isMoppingNow = true;
+        j.scrubTimer += dt;
+        const s = j.targetStain;
+        if (!s || s.cleaned || j.scrubTimer >= 3.4) {
+          if (s) this.voxelWorld?.removeCoffeeStain?.(s);
+          j.targetStain = null;
+          j.jState = 'pack_up';
+          j.stateTimer = 0;
+        } else {
+          j.heading = Math.atan2(s.x - j.x, s.z - j.z);
+          if (s.mesh) {
+            const fade = Math.max(0.08, 1 - j.scrubTimer / 3.4);
+            s.mesh.scale.setScalar((s.scale || 1) * fade);
+          }
+        }
+      } else if (j.jState === 'pack_up') {
+        moveSpd = 0;
+        j.stateTimer += dt;
+        if (j.stateTimer >= 0.45) {
+          j.wetSignMesh.visible = false;
+          j.standingBucket.visible = false;
+          j.foldedSignStanding.visible = true;
+          j.foldedSignOnBucket.visible = true;
+          j.handBucket.visible = true;
+          j.jState = 'patrol';
+        }
+      } else {
+        if (j.breakTimer > 0) {
+          j.breakTimer -= dt;
+          moveSpd = 0;
+          j.cycle += dt * 1.5;
+          j.lLeg.rotation.x = 0; j.rLeg.rotation.x = 0;
+          j.rArm.rotation.x = -0.35;
+          j.lArm.rotation.x = 0.05;
+        } else {
+          const curFloorY = j.floors[j.floorIdx] ?? j.y;
+          if (Math.abs(j.y - curFloorY) > 0.35) {
+            targetX = j.stairX; targetZ = j.stairZ; targetY = curFloorY;
+          } else {
+            isMoppingNow = true;
+            if (Math.hypot(j.x - targetX, j.z - targetZ) < 0.55) {
+              if (Math.random() < 0.35) j.breakTimer = 3.5 + Math.random() * 3.0;
+              j.scrubTimer++;
+              if (j.scrubTimer % 2 === 0 && j.floors.length > 1) {
+                j.floorIdx += j.patrolDir;
+                if (j.floorIdx >= j.floors.length) {
+                  j.patrolDir = -1;
+                  j.floorIdx = Math.max(0, j.floors.length - 2);
+                  j.breakTimer = 5.0;
+                } else if (j.floorIdx < 0) {
+                  j.patrolDir = 1;
+                  j.floorIdx = Math.min(j.floors.length - 1, 1);
+                }
+              }
+              const b = j.building;
+              const rx = Math.min(3.5, ((b?.maxX ?? j.cx + 4) - (b?.minX ?? j.cx - 4)) * 0.28);
+              const rz = Math.min(3.5, ((b?.maxZ ?? j.cz + 4) - (b?.minZ ?? j.cz - 4)) * 0.28);
+              j.patrolTargetX = j.cx + (Math.random() * 2 - 1) * rx;
+              j.patrolTargetZ = j.cz + (Math.random() * 2 - 1) * rz;
+            }
+          }
+        }
+      }
+
+      const prevY = j.y;
+      if (moveSpd > 0) {
+        const dx = targetX - j.x, dz = targetZ - j.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.05) {
+          const step = Math.min(dist, moveSpd * dt);
+          j.x += (dx / dist) * step;
+          j.z += (dz / dist) * step;
+          j.heading = Math.atan2(dx, dz);
+        }
+        const dy = targetY - j.y;
+        if (Math.abs(dy) > 0.02) {
+          const vy = Math.sign(dy) * Math.min(Math.abs(dy), 1.9 * dt);
+          j.y += vy;
+        }
+        j.cycle += dt * 6.5;
+        const sLeg = Math.sin(j.cycle) * 0.45;
+        j.lLeg.rotation.x = sLeg;
+        j.rLeg.rotation.x = -sLeg;
+      }
+
+      const onStairs = Math.abs(j.y - prevY) > 0.005 || Math.abs(j.y - (j.floors[j.floorIdx] ?? j.y)) > 0.35;
+      if (onStairs && j.jState !== 'dip' && j.jState !== 'scrub') {
+        const hop = Math.abs(Math.sin(j.cycle * 1.4));
+        j.rArm.rotation.x = -0.58 + Math.sin(j.cycle * 1.4) * 0.14;
+        j.rArm.rotation.z = 0.26 + hop * 0.12;
+        j.mopGroup.rotation.set(-0.52 - hop * 0.08, 0.22, -0.44 + Math.sin(j.cycle * 1.4) * 0.14);
+        j.lArm.rotation.x = -0.18 + hop * 0.10;
+        j.handBucket.position.y = -0.68 + hop * 0.095;
+        j.handBucket.rotation.z = Math.sin(j.cycle * 1.4) * 0.12;
+      } else if (isMoppingNow) {
+        j.cycle += dt * 3.8;
+        const swX = Math.sin(j.cycle * 1.7);
+        const swZ = Math.cos(j.cycle * 1.2);
+        const velSwX = (swX - (j.prevMopSwayX || 0)) / Math.max(0.016, dt);
+        const velSwZ = (swZ - (j.prevMopSwayZ || 0)) / Math.max(0.016, dt);
+        j.prevMopSwayX = swX; j.prevMopSwayZ = swZ;
+        j.rArm.rotation.x = -0.78 + swZ * 0.28;
+        j.rArm.rotation.z = swX * 0.25;
+        j.mopGroup.rotation.set(-0.38 + swZ * 0.18, swX * 0.28, -0.24 - swX * 0.18);
+        j.mopHeadPivot.rotation.z = THREE.MathUtils.clamp(-velSwX * 0.14, -0.55, 0.55);
+        j.mopHeadPivot.rotation.x = THREE.MathUtils.clamp(-velSwZ * 0.14, -0.55, 0.55);
+        if (j.jState !== 'scrub') {
+          j.lArm.rotation.x = -0.15;
+          j.handBucket.position.y = -0.68;
+          j.handBucket.rotation.z = Math.sin(j.cycle) * 0.05;
+        }
+      } else if (j.jState === 'patrol' && j.breakTimer <= 0) {
+        j.mopHeadPivot.rotation.set(0, 0, 0);
+        j.handBucket.position.y = -0.68;
+        j.handBucket.rotation.z = Math.sin(j.cycle) * 0.04;
+      }
+
+      j.group.position.set(j.x, j.y, j.z);
+      j.group.rotation.y = j.heading;
     }
   }
 }

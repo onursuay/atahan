@@ -12,11 +12,11 @@ import { sound } from './audio.js';
 //  • Akıcı, trafiksiz otoyol arabaları (+ çok nadiren sakin polis devriyesi).
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const HWY_Z = 520;        // Haritanın tam ÖNÜNDE (Güneyde) ve 10 kopya şehrin arasındaki kanalda!
+export const HWY_Z = 520;        // Haritanın tam ÖNÜNDE (Güneyde)
 export const HWY_Y = 14.0;       // Havadaki tabliye yüksekliği
 export const HWY_HALF_W = 16.0;  // Toplam 32m (4 şerit + orta bariyer + 4 şerit)
-export const HWY_X0 = -2550;
-export const HWY_X1 = 3750;
+export const HWY_X0 = -480;
+export const HWY_X1 = 3550;
 export const SPAN_LEN = 50;
 export const GROUND_OUTER_Y = 0.5;
 
@@ -321,14 +321,64 @@ export class MegaHighwaySystem {
     // Otoyol Giriş Tabelası (Başlangıç şehrinden +Z yönüne çıkış yapan sürücülere doğru bakar!)
     this._placeGantrySign(-65.25, 0.5, 458, Math.PI, 'ÖN OTOYOL GİRİŞİ ↑', 'KÖRFEZKENT ⇄ BOĞAZYAKA (8 ŞERİT)', '#0369a1');
 
-    // B. Çevre Kopya Şehirlere Kuzeyden (z=403.5) İnen Çıkış Rampaları + Üst Gantry Tabelalar
+    // A2. İKİ OTOYOL UCUNDA AŞAĞI İNEREK DARALAN (8→4→2 ŞERİT) YERLEŞİK ŞEHİR BAĞLANTILARI!
+    const addTaperedHwyEnd = (xStart, dirX, labelTxt) => {
+      // Adım 1: 8 şeritten 4 şeride daralan hafif eğimli iniş (len 44m, width 32m -> 18m)
+      // Adım 2: 4 şeritten 2 şeride (tek gidiş-tek geliş) daralıp zemine oturan uzun rampa (len 76m, width 18m -> 8.6m)
+      const gEnd = new THREE.Group();
+      const segDefs = [
+        { d0: 0,   d1: 38,  y0: HWY_Y,       y1: 9.2,            w: 22.0 },
+        { d0: 38,  d1: 78,  y0: 9.2,         y1: 4.5,            w: 14.0 },
+        { d0: 78,  d1: 122, y0: 4.5,         y1: GROUND_OUTER_Y, w: 8.8  },
+        { d0: 122, d1: 175, y0: GROUND_OUTER_Y, y1: GROUND_OUTER_Y, w: 8.4 } // 2 şeritli şehir yolu devamı
+      ];
+      const yelStripMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      const segs = [];
+      for (const sd of segDefs) {
+        const ax = xStart + dirX * sd.d0, bx = xStart + dirX * sd.d1;
+        const len = Math.abs(bx - ax), dy = sd.y1 - sd.y0;
+        const len3 = Math.hypot(len, dy);
+        const cx = (ax + bx) * 0.5, cy = (sd.y0 + sd.y1) * 0.5;
+        const pitch = Math.atan2(dy, len) * (dirX > 0 ? 1 : -1);
+        const sg = new THREE.Group();
+        sg.position.set(cx, cy, HWY_Z);
+        sg.rotation.z = pitch;
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(len3 + 0.6, 0.72, sd.w), concreteMat);
+        deck.position.y = -0.36; deck.matrixAutoUpdate = false; deck.updateMatrix();
+        const roadTop = new THREE.Mesh(new THREE.BoxGeometry(len3 + 0.6, 0.08, sd.w - 0.8), roadMat);
+        roadTop.position.y = -0.02; roadTop.matrixAutoUpdate = false; roadTop.updateMatrix();
+        const midLine = new THREE.Mesh(new THREE.BoxGeometry(len3 - 2.0, 0.09, 0.24), yelStripMat);
+        midLine.position.y = 0.02; midLine.matrixAutoUpdate = false; midLine.updateMatrix();
+        const gRailGeo = new THREE.BoxGeometry(len3 + 0.6, 0.68, 0.34);
+        const gl = new THREE.Mesh(gRailGeo, guardMat); gl.position.set(0, 0.32, -sd.w * 0.5 + 0.18);
+        const gr = new THREE.Mesh(gRailGeo, guardMat); gr.position.set(0, 0.32, sd.w * 0.5 - 0.18);
+        gl.matrixAutoUpdate = false; gl.updateMatrix(); gr.matrixAutoUpdate = false; gr.updateMatrix();
+        sg.add(deck, roadTop, midLine, gl, gr);
+        sg.matrixAutoUpdate = false; sg.updateMatrix();
+        gEnd.add(sg);
+        if (cy > 2.2) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(1.5, cy, 1.5), concreteMat);
+          leg.position.set(cx, cy * 0.5 - 0.2, HWY_Z);
+          leg.matrixAutoUpdate = false; leg.updateMatrix();
+          gEnd.add(leg);
+        }
+        segs.push({ x0: ax, y0: sd.y0, z0: HWY_Z, x1: bx, y1: sd.y1, z1: HWY_Z, halfW: sd.w * 0.5 });
+      }
+      gEnd.visible = false; gEnd.matrixAutoUpdate = false; gEnd.updateMatrix(); gEnd.updateMatrixWorld(true);
+      this.group.add(gEnd);
+      this._cullGroups.push({ obj: gEnd, x: xStart + dirX * 85, z: HWY_Z, r: 160 });
+      this.ramps.push({ segs });
+      this._placeGantrySign(xStart - dirX * 15, HWY_Y, HWY_Z, dirX > 0 ? -Math.PI * 0.5 : Math.PI * 0.5, labelTxt, 'OTOYOL SONU → 2 ŞERİDE BİRLEŞİM ↓', '#7c2d12');
+    };
+    addTaperedHwyEnd(HWY_X0, -1, 'BATI OTOYOL ÇIKIŞI ↓');
+    addTaperedHwyEnd(HWY_X1,  1, 'DOĞU OTOYOL ÇIKIŞI ↓');
+
+    // B. Çevre Birleşik Ada 3 & Merkez Şehir Çıkış Rampaları (yalnız kara üstü!)
     const exits = [
-      { x: -1620, dir: -1, t1: 'BATI ŞEHİR BULVARINA DOĞRU ↗',        t2: 'KOPYA ŞEHİR ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#0369a1' },
-      { x: -1325, dir: -1, t1: 'BATI BOĞAZYAKA YAKASINA DOĞRU ↗',     t2: 'KOPYA ŞEHİR ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#065f46' },
-      { x: 1580,  dir: -1, t1: 'DOĞU ŞEHİR BULVARINA DOĞRU ↗',        t2: 'KOPYA ŞEHİR ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#0369a1' },
-      { x: 1875,  dir: -1, t1: 'DOĞU BOĞAZYAKA YAKASINA DOĞRU ↗',     t2: 'KOPYA ŞEHİR ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#065f46' },
-      { x: 3180,  dir: -1, t1: 'BÜYÜK DOĞU METROPOLÜNE DOĞRU ↗',      t2: 'KOPYA ŞEHİR ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#0369a1' },
-      { x: -240,  dir: -1, t1: 'MERKEZ ŞEHİR BULVARINA DOĞRU ↗',      t2: 'KOPYA ŞEHİR ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#0369a1' }
+      { x: 1580,  dir: -1, t1: 'ADA 3 MERKEZ BULVARINA ↗',            t2: 'BİRLEŞİK KITA ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#0369a1' },
+      { x: 1875,  dir: -1, t1: 'ADA 3 BOĞAZYAKA YAKASINA ↗',          t2: 'BİRLEŞİK KITA ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#065f46' },
+      { x: 3180,  dir: -1, t1: 'ADA 3 DOĞU METROPOLÜNE ↗',            t2: 'BİRLEŞİK KITA ÇIKIŞI • SAĞA DÖNÜŞ', bg: '#0369a1' },
+      { x: -240,  dir: -1, t1: 'MERKEZ ŞEHİR BULVARINA DOĞRU ↗',      t2: 'ADA 1 MERKEZ ÇIKIŞI • SAĞA DÖNÜŞ',  bg: '#0369a1' }
     ];
 
     for (const ex of exits) {

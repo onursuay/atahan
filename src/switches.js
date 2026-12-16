@@ -110,16 +110,21 @@ export class LightSwitchManager {
       this.scene.add(lampG);
       if (this.vw?.decor) this.vw.decor.push(lampG);
 
-      // Gerçek 3D Işık Kaynağı (Dinamik PointLight)
-      const pl = new THREE.PointLight(0xffedd5, 1.8, 16, 1.6);
+      // Gerçek 3D Işık Kaynağı (Dinamik PointLight — uzaktayken GPU yükü olmaması için mesafe kontrollü)
+      const maxIntensity = opts.intensity || 1.85;
+      const pl = new THREE.PointLight(opts.color || 0xffedd5, maxIntensity, opts.distance || 15, 1.6);
       pl.position.set(lp.x, lp.y - 0.18, lp.z);
+      pl._baseIntensity = maxIntensity;
       this.scene.add(pl);
       pointLights.push(pl);
 
       lampMeshes.push({
         group: lampG,
+        pos: new THREE.Vector3(lp.x, lp.y - 0.08, lp.z),
         bulb,
         bulbMat,
+        pointLight: pl,
+        broken: false,
         voxelCoords: lp.voxelCoords || []
       });
     }
@@ -143,32 +148,107 @@ export class LightSwitchManager {
     return sw;
   }
 
-  _updateVisuals(sw) {
+  _updateVisuals(sw, camPos = null) {
     // Tuş pozisyonu (açıkken yukarı eğik, kapalıyken aşağı eğik)
     sw.rocker.rotation.x = sw.on ? 0.24 : -0.24;
     sw.rocker.updateMatrix();
     sw.group.updateMatrixWorld(true);
     sw.indMat.color.setHex(sw.on ? 0x22c55e : 0xef4444);
 
-    for (const pl of sw.pointLights) {
-      pl.intensity = sw.on ? 1.9 : 0.0;
+    let nearPlayer = true;
+    if (camPos) {
+      nearPlayer = ((sw.pos.x - camPos.x) ** 2 + (sw.pos.z - camPos.z) ** 2) <= 729; // <= 27m
     }
+    const showRealLight = sw.on && nearPlayer;
 
     for (const lm of sw.lampMeshes) {
+      const intact = !lm.broken;
       if (lm.bulbMat) {
-        lm.bulbMat.emissive.setHex(sw.on ? 0xffedd5 : 0x1e293b);
-        lm.bulbMat.emissiveIntensity = sw.on ? 1.2 : 0.0;
-        lm.bulbMat.color.setHex(sw.on ? 0xfffbeb : 0x475569);
+        lm.bulbMat.emissive.setHex((sw.on && intact) ? 0xffedd5 : 0x1e293b);
+        lm.bulbMat.emissiveIntensity = (sw.on && intact) ? 1.25 : 0.0;
+        lm.bulbMat.color.setHex((sw.on && intact) ? 0xfffbeb : 0x334155);
+      }
+      if (lm.pointLight) {
+        lm.pointLight.intensity = (showRealLight && intact) ? (lm.pointLight._baseIntensity || 1.85) : 0.0;
       }
       if (lm.voxelCoords && this.vw && this.vw.voxels) {
         for (const [vx, vy, vz] of lm.voxelCoords) {
           const v = this.vw.voxels.get(`${vx},${vy},${vz}`);
-          if (v) {
-            v.active = sw.on;
-          }
+          if (v) v.active = sw.on && intact;
         }
       }
     }
+    for (const pl of sw.pointLights) {
+      if (!sw.lampMeshes.some(lm => lm.pointLight === pl)) {
+        pl.intensity = showRealLight ? (pl._baseIntensity || 1.85) : 0.0;
+      }
+    }
+  }
+
+  // Akşamları daire lambalarını otomatik yak + uzaktaki PointLight'ları kapatarak sıfır kasma sağla
+  update(camPos, dayAmt = 1.0) {
+    if (!this.switches.length) return;
+    const evening = dayAmt < 0.65;
+    if (evening && !this._eveningApplied) {
+      this._eveningApplied = true;
+      for (const sw of this.switches) {
+        if (!sw._userToggled) sw.on = true;
+      }
+    } else if (!evening && this._eveningApplied) {
+      this._eveningApplied = false;
+    }
+    for (let i = 0; i < this.switches.length; i++) {
+      this._updateVisuals(this.switches[i], camPos);
+    }
+  }
+
+  rayHitLamp(origin, dir, maxDist = 45) {
+    if (!origin || !dir || !this.switches.length) return null;
+    let best = null, bestT = maxDist;
+    for (const sw of this.switches) {
+      for (const lm of sw.lampMeshes) {
+        if (lm.broken || !lm.pos) continue;
+        const ox = origin.x - lm.pos.x, oy = origin.y - lm.pos.y, oz = origin.z - lm.pos.z;
+        const b = ox * dir.x + oy * dir.y + oz * dir.z;
+        const r = 0.36;
+        const c = ox * ox + oy * oy + oz * oz - r * r;
+        const disc = b * b - c;
+        if (disc < 0) continue;
+        const t = -b - Math.sqrt(disc);
+        if (t > 0.05 && t < bestT) {
+          bestT = t;
+          best = { sw, lamp: lm, dist: t, point: new THREE.Vector3().copy(origin).addScaledVector(dir, t) };
+        }
+      }
+    }
+    return best;
+  }
+
+  breakLamp(lm, sw = null) {
+    if (!lm || lm.broken) return false;
+    lm.broken = true;
+    if (lm.bulb) lm.bulb.visible = false;
+    if (lm.pointLight) lm.pointLight.intensity = 0;
+    if (this.vw?.particleSystem?.createSpark) this.vw.particleSystem.createSpark(lm.pos);
+    if (sound.playGlassBreak) sound.playGlassBreak();
+    if (sw) this._updateVisuals(sw);
+    return true;
+  }
+
+  damageLampAt(pos, radius = 1.6) {
+    if (!pos || !this.switches.length) return false;
+    let hit = false;
+    const r2 = radius * radius;
+    for (const sw of this.switches) {
+      for (const lm of sw.lampMeshes) {
+        if (lm.broken || !lm.pos) continue;
+        if (lm.pos.distanceToSquared(pos) <= r2) {
+          this.breakLamp(lm, sw);
+          hit = true;
+        }
+      }
+    }
+    return hit;
   }
 
   // Mekanik ışık anahtarı tıklama sesi (Kullanıcı talebiyle kaldırıldı)
@@ -211,9 +291,19 @@ export class LightSwitchManager {
 
   toggle(sw) {
     if (!sw) return false;
+    sw._userToggled = true;
     sw.on = !sw.on;
     this._updateVisuals(sw);
     this._playClickSound();
     return sw.on;
+  }
+
+  addCeilingLamp(x, y, z, color = 0xfef08a, distance = 12) {
+    return this.addSwitch(x + 1.6, 1.45, z, 0, {
+      color,
+      distance,
+      initialOn: true,
+      lamps: [{ x, y, z, rodLen: 0.45 }]
+    });
   }
 }

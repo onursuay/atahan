@@ -136,10 +136,27 @@ export function buildAbandonedGangBuilding(lm) {
   const mz = Math.round((z0 + z1) / 2);
   w.rawClear(3 * x1 - 1, 2, 3 * mz - 5, 3 * x1 + 1, 14, 3 * mz + 5);
 
-  // İçeride devrilmiş eski sandıklar & duvar döküntüleri
+  // İçeride devrilmiş eski sandıklar, duvar döküntüleri & çete karargâh mobilyası
   w.fillBox(x0 + 2, 1, z0 + 2, x0 + 5, 3, z0 + 5, PALETTE.WOOD);
   w.fillBox(x0 + 3, 1, z1 - 6, x0 + 6, 4, z1 - 3, PALETTE.WOOD);
   w.fillBox(x1 - 7, 1, z0 + 3, x1 - 4, 2, z0 + 6, PALETTE.IRON);
+  // Uzun tahta planlama masası, dinlenme şilteleri, raf ve duvar silah/hedef tahtası
+  w.fillBox(x0 + 8, 1, z0 + 3, x0 + 17, 2, z0 + 6, PALETTE.WOOD);
+  w.fillBox(x0 + 8, 3, z0 + 4, x0 + 16, 3, z0 + 5, PALETTE.IRON); // masa üstü cephane kasası & aletler
+  w.fillBox(x0 + 2, 1, z0 + 10, x0 + 5, 1, z0 + 16, PALETTE.RED);   // dinlenme şiltesi
+  w.fillBox(x0 + 2, 1, z0 + 19, x0 + 5, 1, z0 + 25, PALETTE.BLUE);  // ikinci dinlenme şiltesi
+  w.fillBox(x1 - 7, 1, z1 - 6, x1 - 3, 5, z1 - 3, PALETTE.WOOD);  // yüksek malzeme rafı
+  w.fillBox(x0 + 1, 4, z0 + 11, x0 + 1, 7, z0 + 15, PALETTE.RED);  // atış hedef tahtası
+  w.fillBox(x0 + 1, 5, z0 + 12, x0 + 1, 6, z0 + 14, PALETTE.WHITE);
+  // Işık switches lambası (tavana sıcak ampullü)
+  if (vw.switches) {
+    vw.switches.addCeilingLamp(mx * U, 8.2, mz * U, 0xfbbf24, 14);
+  }
+  if (vw.propSpawns) {
+    vw.propSpawns.push({ kind: 'box', x: (x0 + 10) * U, y: 2.6, z: (z0 + 4.5) * U });
+    vw.propSpawns.push({ kind: 'can', x: (x0 + 13) * U, y: 2.6, z: (z0 + 4.5) * U });
+    vw.propSpawns.push({ kind: 'phone', x: (x0 + 15) * U, y: 2.6, z: (z0 + 4.5) * U });
+  }
 
   kit.sign('🏚️ TERK EDİLMİŞ BİNA • GİRİLMEZ', { neon: true, color: 0x450a0a, fg: 0xfca5a5, w: 6.4, h: 1.0 },
     x1 * U + 0.35, 4.3, mz * U, Math.PI / 2);
@@ -176,16 +193,36 @@ export function buildAbandonedGangBuilding(lm) {
       { x: centerX + 0.5, z: centerZ + 2.2, ry: Math.PI - 0.2, isBoss: false },
       { x: centerX - 1.6, z: centerZ + 1.9, ry: 2.3, isBoss: false }
     ];
+    const crewMembers = [];
     for (const s of seats) {
       const m = _makeGangMemberMesh(s.isBoss);
       m.position.set(s.x, 0.5, s.z);
       m.rotation.y = s.ry;
       gangGroup.add(m);
+      crewMembers.push({ x: s.x, z: s.z, baseY: 0.5, isBoss: s.isBoss, mesh: m });
     }
 
     vw.scene.add(gangGroup);
     vw.decor = vw.decor || [];
     vw.decor.push(gangGroup);
+
+    vw.gangHideout = {
+      name: 'TERK EDİLMİŞ ÇETE BİNASI',
+      x: centerX,
+      z: centerZ,
+      bossX,
+      bossZ,
+      entryX: x1 * U,
+      entryZ: mz * U,
+      fireLight,
+      emberMesh,
+      gangGroup,
+      crewMembers,
+      warnCount: 0,
+      smokeEscaped: false,
+      smokeCooldown: 0,
+    };
+    return;
   }
 
   vw.gangHideout = {
@@ -198,7 +235,11 @@ export function buildAbandonedGangBuilding(lm) {
     entryZ: mz * U,
     fireLight,
     emberMesh,
-    gangGroup
+    gangGroup,
+    crewMembers: [],
+    warnCount: 0,
+    smokeEscaped: false,
+    smokeCooldown: 0,
   };
 }
 
@@ -310,15 +351,50 @@ export class GangMissionManager {
       <div style="background:#1e293b;padding:10px;border-radius:10px;border:1px solid #f59e0b;margin-bottom:14px;font-size:12px;">
         🔭 <b>Özel Ekipman Ödülü:</b> Görev başarıyla bitince <b style="color:#fde047;">20× Ultra Uzak Menzilli Elit Keskin Nişancı Tüfeği (750m)</b> kalıcı olarak açılır!
       </div>
-      <button id="gm-accept" type="button" style="width:100%;padding:12px;border:none;border-radius:10px;background:#dc2626;color:#fff;font-weight:900;font-size:14px;cursor:pointer;">
+      <button id="gm-accept" type="button" style="width:100%;padding:12px;border:none;border-radius:10px;background:#dc2626;color:#fff;font-weight:900;font-size:14px;cursor:pointer;margin-bottom:12px;">
         🎯 Görevi Kabul Et & Sniper Malzemelerini Al
       </button>
+      <div style="border-top:1px solid #334155;padding-top:12px;">
+        <div style="font-size:12px;font-weight:800;color:#fde047;margin-bottom:8px;">🕶️ KUZGUN KARABORSA TİCARETİ (Ekipman & Cephane)</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button id="gm-buy-vest" type="button" style="padding:9px 10px;border:1px solid #38bdf8;border-radius:8px;background:#0f172a;color:#e0f2fe;font-weight:700;font-size:12px;cursor:pointer;text-align:left;">
+            🦺 Çelik Taktik Yelek<br/><span style="color:#38bdf8;font-size:11px;">1.800 BR</span>
+          </button>
+          <button id="gm-buy-stealth" type="button" style="padding:9px 10px;border:1px solid #4ade80;border-radius:8px;background:#0f172a;color:#dcfce7;font-weight:700;font-size:12px;cursor:pointer;text-align:left;">
+            ⚡ Adrenalin + Sniper Mermi<br/><span style="color:#4ade80;font-size:11px;">1.200 BR</span>
+          </button>
+          <button id="gm-buy-goggles" type="button" style="padding:9px 10px;border:1px solid #f59e0b;border-radius:8px;background:#0f172a;color:#fef3c7;font-weight:700;font-size:12px;cursor:pointer;text-align:left;grid-column:1 / -1;">
+            🕶️ Taktik Gece Görüş Gözlüğü (Dürbün Uyumlu)<br/><span style="color:#facc15;font-size:11px;">2.400 BR</span>
+          </button>
+        </div>
+      </div>
     `;
 
     body.querySelector('#gm-accept').onclick = () => {
       this.closeModal();
       this.startMission();
     };
+    const buy = (cost, fn) => {
+      if (this.ctx.spendMoney && !this.ctx.spendMoney(cost)) {
+        this.ctx.notify?.(`💸 Yetersiz bakiye! Gerekli tutar: ${cost.toLocaleString('tr-TR')} BR`);
+        return;
+      }
+      fn();
+      sound.playMoneyPickup?.();
+    };
+    body.querySelector('#gm-buy-vest').onclick = () => buy(1800, () => {
+      this.ctx.character?.setArmorVisuals?.({ vest: true });
+      this.ctx.notify?.('🦺 Kuzgun Karaborsa: Taktik Çelik Yelek kuşanıldı!');
+    });
+    body.querySelector('#gm-buy-stealth').onclick = () => buy(1200, () => {
+      if (this.ctx.character) this.ctx.character.staminaBoostTimer = Math.max(this.ctx.character.staminaBoostTimer || 0, 35);
+      this.ctx.handWeapons?.refillSniper?.();
+      this.ctx.notify?.('⚡ Adrenalin + Sniper cephane paketi teslim alındı!');
+    });
+    body.querySelector('#gm-buy-goggles').onclick = () => buy(2400, () => {
+      this.ctx.character?.setArmorVisuals?.({ goggles: true });
+      this.ctx.notify?.('🕶️ Gece Görüş Gözlüğü kuşanıldı!');
+    });
   }
 
   startMission() {
@@ -512,20 +588,63 @@ export class GangMissionManager {
     this._hud.innerHTML = `🎯 HEDEFLER: <b>${this.killedCount}/${this.targets.length}</b> • ${stealthTxt}${nearestTxt} • Dürbün [X]`;
   }
 
+  rayHitCrew(origin, dir, maxDist = 220) {
+    const gh = this.ctx?.voxelWorld?.gangHideout;
+    if (!gh || gh.smokeEscaped || !gh.crewMembers?.length || !origin || !dir) return null;
+    let best = null, bestDist = maxDist;
+    for (const c of gh.crewMembers) {
+      const cx = c.x, cy = (c.baseY ?? 0.5) + 1.0, cz = c.z;
+      const vx = cx - origin.x, vy = cy - origin.y, vz = cz - origin.z;
+      const proj = vx * dir.x + vy * dir.y + vz * dir.z;
+      if (proj < 0 || proj > bestDist) continue;
+      const px = origin.x + dir.x * proj;
+      const py = origin.y + dir.y * proj;
+      const pz = origin.z + dir.z * proj;
+      if (Math.hypot(px - cx, pz - cz) <= 0.65 && Math.abs(py - cy) <= 1.05) {
+        bestDist = proj;
+        best = { member: c, point: new THREE.Vector3(px, py, pz), dist: proj };
+      }
+    }
+    return best;
+  }
+
+  onCrewShot(hitInfo) {
+    const gh = this.ctx?.voxelWorld?.gangHideout;
+    if (!gh || gh.smokeEscaped) return false;
+    gh.warnCount = (gh.warnCount || 0) + 1;
+    const pt = hitInfo?.point || new THREE.Vector3(gh.x, 1.4, gh.z);
+    if (gh.warnCount === 1) {
+      this.ctx.voxelWorld?.particleSystem?.createSpark?.(pt);
+      this.ctx.notify?.('⚠️ Kuzgun: "Hey evlat! Aynı taraftayız, bize ateş etme — yoksa bu mekândan çekiliriz!"');
+      return true;
+    }
+    // İkinci atışta ölümcül olmayan dengeli koruma: duman bombası ile 45 sn kaçış!
+    gh.smokeEscaped = true;
+    gh.smokeCooldown = 45.0;
+    if (gh.gangGroup) gh.gangGroup.visible = false;
+    this.closeModal();
+    this.ctx.voxelWorld?.particleSystem?.createExplosion?.(
+      new THREE.Vector3(gh.x, 1.6, gh.z), 8, 0x94a3b8
+    );
+    sound.playAlarm?.();
+    this.ctx.notify?.('💨 Çete ekibi sis bombası atıp binadan çekildi! (45 sn sonra geri dönecekler)');
+    return true;
+  }
+
   getPrompt(playerPos) {
     const gh = this.ctx?.voxelWorld?.gangHideout;
-    if (!playerPos || !gh) return '';
+    if (!playerPos || !gh || gh.smokeEscaped) return '';
     if (Math.hypot(playerPos.x - gh.bossX, playerPos.z - gh.bossZ) < 4.8 && Math.abs(playerPos.y - 0.5) < 3.5) {
       return this.state === 'active'
         ? '[E] 🏚️ Kuzgun — Sözleşme Durumunu Gör'
-        : '[E] 🏚️ Çete Lideri Kuzgun — Gizli Sniper Görevi Al';
+        : '[E] 🏚️ Çete Lideri Kuzgun — Görev & Karaborsa Ticareti';
     }
     return '';
   }
 
   tryInteract(playerPos) {
     const gh = this.ctx?.voxelWorld?.gangHideout;
-    if (!playerPos || !gh) return false;
+    if (!playerPos || !gh || gh.smokeEscaped) return false;
     if (Math.hypot(playerPos.x - gh.bossX, playerPos.z - gh.bossZ) < 4.8 && Math.abs(playerPos.y - 0.5) < 3.5) {
       this.openModal();
       return true;
@@ -536,6 +655,15 @@ export class GangMissionManager {
   update(dt, playerPos) {
     this._t += dt;
     const gh = this.ctx?.voxelWorld?.gangHideout;
+    if (gh?.smokeEscaped) {
+      gh.smokeCooldown = Math.max(0, (gh.smokeCooldown || 0) - dt);
+      if (gh.smokeCooldown <= 0) {
+        gh.smokeEscaped = false;
+        gh.warnCount = 0;
+        if (gh.gangGroup) gh.gangGroup.visible = true;
+        this.ctx.notify?.('🏚️ Kuzgun ve çete ekibi terk edilmiş binaya geri döndü.');
+      }
+    }
     if (gh?.fireLight) {
       gh.fireLight.intensity = 1.9 + Math.sin(this._t * 11) * 0.45 + Math.cos(this._t * 17) * 0.25;
       if (gh.emberMesh) {

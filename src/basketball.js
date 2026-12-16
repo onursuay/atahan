@@ -216,6 +216,7 @@ export class BasketballCourtManager {
   constructor(ctx = {}) {
     this.ctx = ctx; // { scene, vw, character, camera, isHandsFree, setHandsFree, notify }
     this.root = null;
+    this.fenceSegments = [];
     this.gatePivot = null;
     this.gateDoorBox = null;
     this.gateOpen = false;
@@ -248,6 +249,8 @@ export class BasketballCourtManager {
     this.reactStage = 0; // 0 = normal, 1 = eller yukarı ("hop yavaş"), 2 = "silahı indir", 3 = kaçtılar!
     this.reactTimer = 0;
     this.holsterRelaxTimer = 0;
+    this.shootout = null;
+    this._shootoutHudT = 0;
     this.fled = false;
 
     // Ses & UI
@@ -360,6 +363,7 @@ export class BasketballCourtManager {
       this.ctx.scene.remove(this.root);
     }
     this.root = null;
+    this.fenceSegments = [];
     this.gatePivot = null;
     this.gateDoorBox = null;
     this.gateOpen = false;
@@ -378,6 +382,7 @@ export class BasketballCourtManager {
     this.reactStage = 0;
     this.reactTimer = 0;
     this.holsterRelaxTimer = 0;
+    this.shootout = null;
     this.fled = false;
     if (this._uiHud) this._uiHud.style.display = 'none';
     if (this._fadeEl) this._fadeEl.style.opacity = '0';
@@ -439,30 +444,47 @@ export class BasketballCourtManager {
       color: 0xcbd5e1, map: chainTex, transparent: true, alphaTest: 0.18, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.4
     });
     const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.65 });
-    const addFenceSeg = (x1, z1, x2, z2) => {
-      const len = Math.hypot(x2 - x1, z2 - z1);
-      if (len < 0.2) return;
-      const mx = (x1 + x2) * 0.5, mz = (z1 + z2) * 0.5;
-      const ang = Math.atan2(x2 - x1, z2 - z1);
-      const grp = new THREE.Group();
-      grp.position.set(mx, FLOOR_Y, mz);
-      grp.rotation.y = ang;
-      const texClone = chainTex ? chainTex.clone() : null;
-      if (texClone) {
-        texClone.repeat.set(Math.max(1, Math.round(len * 1.4)), 4);
-        texClone.needsUpdate = true;
+    const addFenceSeg = (x1, z1, x2, z2, side) => {
+      const totalLen = Math.hypot(x2 - x1, z2 - z1);
+      if (totalLen < 0.2) return;
+      const steps = Math.max(1, Math.round(totalLen / 4.2));
+      for (let i = 0; i < steps; i++) {
+        const t0 = i / steps, t1 = (i + 1) / steps;
+        const sx1 = x1 + (x2 - x1) * t0, sz1 = z1 + (z2 - z1) * t0;
+        const sx2 = x1 + (x2 - x1) * t1, sz2 = z1 + (z2 - z1) * t1;
+        const len = Math.hypot(sx2 - sx1, sz2 - sz1);
+        const mx = (sx1 + sx2) * 0.5, mz = (sz1 + sz2) * 0.5;
+        const ang = Math.atan2(sx2 - sx1, sz2 - sz1);
+        const grp = new THREE.Group();
+        grp.position.set(mx, FLOOR_Y, mz);
+        grp.rotation.y = ang;
+        const texClone = chainTex ? chainTex.clone() : null;
+        if (texClone) {
+          texClone.repeat.set(Math.max(1, Math.round(len * 1.4)), 4);
+          texClone.needsUpdate = true;
+        }
+        const meshMat = texClone
+          ? new THREE.MeshStandardMaterial({ color: 0xcbd5e1, map: texClone, transparent: true, alphaTest: 0.18, side: THREE.DoubleSide })
+          : fenceMat;
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, FENCE_H), meshMat);
+        panel.rotation.y = Math.PI / 2;
+        panel.position.y = FENCE_H * 0.5;
+        const topRail = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, len, 8), postMat);
+        topRail.rotation.x = Math.PI / 2;
+        topRail.position.y = FENCE_H;
+        grp.add(panel, topRail);
+        root.add(grp);
+        this.fenceSegments.push({
+          mesh: grp,
+          x1: sx1, z1: sz1, x2: sx2, z2: sz2,
+          minX: Math.min(sx1, sx2), maxX: Math.max(sx1, sx2),
+          minZ: Math.min(sz1, sz2), maxZ: Math.max(sz1, sz2),
+          mx, mz, len, side,
+          hp: 70,
+          broken: false,
+          fallT: 0,
+        });
       }
-      const meshMat = texClone
-        ? new THREE.MeshStandardMaterial({ color: 0xcbd5e1, map: texClone, transparent: true, alphaTest: 0.18, side: THREE.DoubleSide })
-        : fenceMat;
-      const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, FENCE_H), meshMat);
-      panel.rotation.y = Math.PI / 2;
-      panel.position.y = FENCE_H * 0.5;
-      const topRail = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, len, 8), postMat);
-      topRail.rotation.x = Math.PI / 2;
-      topRail.position.y = FENCE_H;
-      grp.add(panel, topRail);
-      root.add(grp);
     };
 
     const { minX, maxX, minZ, maxZ } = COURT_BOUNDS;
@@ -482,11 +504,11 @@ export class BasketballCourtManager {
       }
     }
     // Kuzey, Güney, Doğu çitleri + Batı çiti kapı boşluğu bırakarak (z ∈ [GATE_Z - GATE_W/2, GATE_Z + GATE_W/2])
-    addFenceSeg(minX, minZ, maxX, minZ);
-    addFenceSeg(minX, maxZ, maxX, maxZ);
-    addFenceSeg(maxX, minZ, maxX, maxZ);
-    addFenceSeg(minX, minZ, minX, GATE_Z - GATE_W * 0.5);
-    addFenceSeg(minX, GATE_Z + GATE_W * 0.5, minX, maxZ);
+    addFenceSeg(minX, minZ, maxX, minZ, 'N');
+    addFenceSeg(minX, maxZ, maxX, maxZ, 'S');
+    addFenceSeg(maxX, minZ, maxX, maxZ, 'E');
+    addFenceSeg(minX, minZ, minX, GATE_Z - GATE_W * 0.5, 'W');
+    addFenceSeg(minX, GATE_Z + GATE_W * 0.5, minX, maxZ, 'W');
 
     // Menteşeli Çit Kapısı (sağ tıkla açılır/kapanır)
     const gatePivot = new THREE.Group();
@@ -556,7 +578,79 @@ export class BasketballCourtManager {
            pos.z >= COURT_BOUNDS.minZ - margin && pos.z <= COURT_BOUNDS.maxZ + margin;
   }
 
-  // Çitlerden geçmeyi engeller (kapı açıkken kapı aralığından geçilebilir)
+  rayHitFence(origin, dir, maxDist = 120) {
+    if (!this.fenceSegments.length) return null;
+    let best = null, bestT = maxDist;
+    for (const seg of this.fenceSegments) {
+      if (seg.broken) continue;
+      let t = -1;
+      if (seg.side === 'N' || seg.side === 'S') {
+        if (Math.abs(dir.z) < 1e-5) continue;
+        t = (seg.minZ - origin.z) / dir.z;
+      } else {
+        if (Math.abs(dir.x) < 1e-5) continue;
+        t = (seg.minX - origin.x) / dir.x;
+      }
+      if (t <= 0.05 || t >= bestT) continue;
+      const hx = origin.x + dir.x * t;
+      const hy = origin.y + dir.y * t;
+      const hz = origin.z + dir.z * t;
+      if (hy < FLOOR_Y - 0.05 || hy > FLOOR_Y + FENCE_H + 0.1) continue;
+      if (seg.side === 'N' || seg.side === 'S') {
+        if (hx < seg.minX - 0.1 || hx > seg.maxX + 0.1) continue;
+      } else {
+        if (hz < seg.minZ - 0.1 || hz > seg.maxZ + 0.1) continue;
+      }
+      bestT = t;
+      best = { seg, point: new THREE.Vector3(hx, hy, hz), dist: t };
+    }
+    return best;
+  }
+
+  damageFence(seg, dmg = 28, point = null) {
+    if (!seg || seg.broken) return false;
+    seg.hp -= dmg;
+    this._playSfx('gate');
+    if (point && this.ctx.vw?.particles?.createSpark) {
+      this.ctx.vw.particles.createSpark(point);
+    }
+    if (seg.hp <= 0) {
+      seg.broken = true;
+      seg.fallT = 0.01;
+      this.ctx.notify?.('⛓️ Saha çiti yıkıldı! Kırılan bölümden geçebilirsin.');
+      return true;
+    }
+    return false;
+  }
+
+  damageFenceAt(pos, radius = 3.5, dmg = 45) {
+    if (!pos || !this.fenceSegments.length) return;
+    if (Math.abs(pos.y - (FLOOR_Y + FENCE_H * 0.5)) > FENCE_H + radius) return;
+    const r2 = radius * radius;
+    for (const seg of this.fenceSegments) {
+      if (seg.broken) continue;
+      const cx = Math.max(seg.minX, Math.min(seg.maxX, pos.x));
+      const cz = Math.max(seg.minZ, Math.min(seg.maxZ, pos.z));
+      const dx = pos.x - cx, dz = pos.z - cz;
+      if (dx * dx + dz * dz <= r2) {
+        this.damageFence(seg, dmg, new THREE.Vector3(cx, FLOOR_Y + 1.4, cz));
+      }
+    }
+  }
+
+  _isGapPassable(side, x, z) {
+    for (const seg of this.fenceSegments) {
+      if (!seg.broken || seg.side !== side) continue;
+      if (side === 'N' || side === 'S') {
+        if (x >= seg.minX - 0.25 && x <= seg.maxX + 0.25) return true;
+      } else {
+        if (z >= seg.minZ - 0.25 && z <= seg.maxZ + 0.25) return true;
+      }
+    }
+    return false;
+  }
+
+  // Çitlerden geçmeyi engeller (kapı açıkken veya kırık çit bölümünden geçilebilir)
   constrainPlayer(pos) {
     if (!this.root || !pos || pos.y > FLOOR_Y + FENCE_H + 0.3) return;
     const { minX, maxX, minZ, maxZ } = COURT_BOUNDS;
@@ -571,9 +665,16 @@ export class BasketballCourtManager {
     const wasInside = this._wasInsideCourt;
     const nowInside = pos.x > minX && pos.x < maxX && pos.z > minZ && pos.z < maxZ;
     if (wasInside !== undefined && wasInside !== nowInside) {
-      // Sadece Batı kapısından kapı açıkken geçişe izin ver
       const crossedWest = Math.abs(pos.x - minX) < 1.2;
-      if (!(crossedWest && inGateZ && gatePassable)) {
+      const crossedEast = Math.abs(pos.x - maxX) < 1.2;
+      const crossedNorth = Math.abs(pos.z - minZ) < 1.2;
+      const crossedSouth = Math.abs(pos.z - maxZ) < 1.2;
+      const canPass =
+        (crossedWest && ((inGateZ && gatePassable) || this._isGapPassable('W', pos.x, pos.z))) ||
+        (crossedEast && this._isGapPassable('E', pos.x, pos.z)) ||
+        (crossedNorth && this._isGapPassable('N', pos.x, pos.z)) ||
+        (crossedSouth && this._isGapPassable('S', pos.x, pos.z));
+      if (!canPass) {
         if (wasInside) {
           pos.x = Math.max(minX + pad, Math.min(maxX - pad, pos.x));
           pos.z = Math.max(minZ + pad, Math.min(maxZ - pad, pos.z));
@@ -595,8 +696,18 @@ export class BasketballCourtManager {
     if (gateDist < 3.4 && Math.abs(playerPos.y - FLOOR_Y) < 2.6) {
       return `[Sağ Tık] 🚪 Çit Kapısını ${this.gateOpen ? 'Kapat' : 'Aç'}`;
     }
+    if (!this.fled && !this.matchActive && Math.abs(playerPos.y - FLOOR_Y) < 2.6) {
+      const emir = this.kids[1];
+      if (emir && Math.hypot(playerPos.x - emir.pos.x, playerPos.z - emir.pos.z) < 2.9) {
+        return '[E] 🧃 Emir: Sporcu İçeceği & Atıştırmalık Al (120 BR -> +Hız/Enerji)';
+      }
+      const kaan = this.kids[0];
+      if (kaan && !this.shootout && Math.hypot(playerPos.x - kaan.pos.x, playerPos.z - kaan.pos.z) < 2.9) {
+        return '[E] 🏆 Kaan: 30 Sn Dostane 3\'lük Yarışması Başlat';
+      }
+    }
     if (this.playerBall) {
-      return this.matchActive
+      return (this.matchActive || this.shootout)
         ? '[Sol Tık] 🏀 Pota Atışı Yap  •  [Sağ Tık] Topu Bırak'
         : '[Sağ Tık] 🏀 Topu Bırak  •  [Shift] Hızlı Sektirme';
     }
@@ -608,6 +719,39 @@ export class BasketballCourtManager {
       }
     }
     return '';
+  }
+
+  tryInteract(playerPos) {
+    if (!this.root || !playerPos || this.cinematic || this.fled || this.matchActive) return false;
+    if (Math.abs(playerPos.y - FLOOR_Y) >= 2.8) return false;
+    const emir = this.kids[1];
+    if (emir && Math.hypot(playerPos.x - emir.pos.x, playerPos.z - emir.pos.z) < 3.0) {
+      if (this.ctx.spendMoney && !this.ctx.spendMoney(120)) {
+        this.ctx.notify?.('💸 Yetersiz bakiye! Sporcu içeceği & bar 120 Beru.');
+        return true;
+      }
+      this.ctx.onSnackBoost?.(45);
+      this._playVoice('kabul', 'Emir: "Afiyet olsun! Enerji verici spor içeceğin hazır."');
+      this.ctx.notify?.('🧃 Enerji takviyesi aktif! 45 saniye boyunca koşu hızı ve enerjin arttı.');
+      return true;
+    }
+    const kaan = this.kids[0];
+    if (kaan && !this.shootout && Math.hypot(playerPos.x - kaan.pos.x, playerPos.z - kaan.pos.z) < 3.0) {
+      this.shootout = { timer: 30.0, score: 0, passCooldown: 0 };
+      if (!this.playerBall) {
+        const b = this.balls.find(x => x.heldBy !== 'player') || this.balls[0];
+        if (b) {
+          b.heldBy = 'player';
+          b.vel.set(0, 0, 0);
+          this.playerBall = b;
+          this.pickupAnimT = 0.8;
+        }
+      }
+      this._playVoice('mac_yapalim_mi', 'Kaan: "Haydi bakalım, 30 saniyede kaç basket atacaksın?" ([Sol Tık] Şut!)');
+      this._syncScoreHUD();
+      return true;
+    }
+    return false;
   }
 
   tryRightClick(camera, playerPos) {
@@ -819,6 +963,11 @@ export class BasketballCourtManager {
 
   _syncScoreHUD() {
     if (!this._uiHud) return;
+    if (this.shootout) {
+      this._uiHud.style.display = 'flex';
+      this._uiHud.innerHTML = `🏆 <span style="color:#facc15;">3'LÜK YARIŞMASI: ${this.shootout.score} Basket</span> <span style="color:#38bdf8;">• ⏱ ${Math.max(0, Math.ceil(this.shootout.timer))} sn</span>`;
+      return;
+    }
     if (!this.matchActive) {
       this._uiHud.style.display = 'none';
       return;
@@ -832,7 +981,12 @@ export class BasketballCourtManager {
     const netIdx = team === 'blue' ? 0 : 1;
     this.netSwish[netIdx] = 1.0;
 
-    if (this.matchActive) {
+    if (this.shootout && team === 'blue' && byPlayer) {
+      this.shootout.score++;
+      this._syncScoreHUD();
+      this._playVoice('helal', 'Kaan: "Helal be! Süper üçlük!"');
+      this.kids.forEach(k => { if (k.team === 'blue') { k.jumpY = 0.6; k.velY = 3.8; } });
+    } else if (this.matchActive) {
       if (team === 'blue') this.scoreBlue++;
       else this.scoreRed++;
       this._syncScoreHUD();
@@ -878,6 +1032,15 @@ export class BasketballCourtManager {
   update(dt, playerPos, camera) {
     if (!this.root) return;
 
+    // 0. Kırılan çit parçalarının düşme animasyonu
+    for (const seg of this.fenceSegments) {
+      if (seg.broken && seg.fallT > 0 && seg.fallT < 1) {
+        seg.fallT = Math.min(1, seg.fallT + dt * 3.2);
+        seg.mesh.rotation.z = (seg.side === 'E' || seg.side === 'N' ? 1 : -1) * (Math.PI * 0.48) * seg.fallT;
+        if (seg.fallT >= 1) seg.mesh.visible = false;
+      }
+    }
+
     // 1. Çit kapısı menteşe animasyonu
     const targetGateAngle = this.gateOpen ? 1.65 : 0;
     this.gateAngle += (targetGateAngle - this.gateAngle) * Math.min(1, dt * 8);
@@ -915,6 +1078,40 @@ export class BasketballCourtManager {
           this.pickupAnimT = 0.8;
           this._playVoice('pas_geldi', 'Emir: "Al bakalım, at!" ([Sol Tık] Şut At)');
         }
+      }
+    }
+
+    // 4b. Dostane 3'lük yarışması döngüsü
+    if (this.shootout && !this.fled) {
+      this.shootout.timer -= dt;
+      this._shootoutHudT += dt;
+      if (this._shootoutHudT >= 0.25) {
+        this._shootoutHudT = 0;
+        this._syncScoreHUD();
+      }
+      if (!this.playerBall) {
+        this.shootout.passCooldown += dt;
+        if (this.shootout.passCooldown >= 0.85 && playerPos && this.isNearCourt(playerPos, 6)) {
+          this.shootout.passCooldown = 0;
+          const b = this.balls[0];
+          if (b) {
+            b.heldBy = 'player';
+            b.vel.set(0, 0, 0);
+            this.playerBall = b;
+            this.pickupAnimT = 0.6;
+          }
+        }
+      } else {
+        this.shootout.passCooldown = 0;
+      }
+      if (this.shootout.timer <= 0) {
+        const sc = this.shootout.score;
+        const prize = Math.max(150, sc * 200);
+        this.shootout = null;
+        this._syncScoreHUD();
+        this.ctx.addMoney?.(prize, '3\'lük Yarışması');
+        this._playVoice('guzel_macti', `Kaan: "Süre doldu! ${sc} basket ile harika performans!"`);
+        this.ctx.notify?.(`🏆 3'lük Yarışması bitti! ${sc} basket = +${prize} Beru!`);
       }
     }
 

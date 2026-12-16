@@ -233,13 +233,16 @@ export class RealEstateManager {
       inv.id = 'inventory-ui';
       inv.style.cssText = 'position:fixed;inset:0;z-index:100038;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,0.75);backdrop-filter:blur(4px);';
       inv.innerHTML = `
-        <div style="width:min(760px,94vw);max-height:86vh;display:flex;flex-direction:column;background:#0f172a;border:2px solid #38bdf8;border-radius:16px;overflow:hidden;color:#f8fafc;font-family:system-ui,sans-serif;box-shadow:0 24px 64px rgba(0,0,0,0.85);">
+        <div style="width:min(940px,96vw);max-height:88vh;display:flex;flex-direction:column;background:#0f172a;border:2px solid #38bdf8;border-radius:16px;overflow:hidden;color:#f8fafc;font-family:system-ui,sans-serif;box-shadow:0 24px 64px rgba(0,0,0,0.85);">
           <div style="padding:12px 18px;background:#1e293b;border-bottom:1px solid #334155;display:flex;justify-content:space-between;align-items:center;">
             <div style="font-size:16px;font-weight:900;color:#38bdf8;">🎒 ENVANTER & BAŞARIMLAR (${PLAYER_FULL_NAME})</div>
             <button id="inv-close" type="button" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer;">✖ Kapat [I / ESC]</button>
           </div>
-          <div id="inv-tabs" style="display:flex;gap:6px;padding:10px 16px;background:rgba(255,255,255,0.03);flex-wrap:wrap;"></div>
-          <div id="inv-body" style="padding:14px 18px;overflow-y:auto;flex:1;"></div>
+          <div id="inv-tabs" style="display:flex;gap:6px;padding:10px 16px;background:rgba(255,255,255,0.03);flex-wrap:wrap;border-bottom:1px solid #1e293b;"></div>
+          <div style="display:flex;flex:1;min-height:0;overflow:hidden;">
+            <div id="inv-doll-panel" style="width:285px;flex-shrink:0;background:radial-gradient(circle at 50% 42%,#1e293b,#090d16);border-right:1px solid #334155;padding:12px 10px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;user-select:none;"></div>
+            <div id="inv-body" style="padding:14px 18px;overflow-y:auto;flex:1;"></div>
+          </div>
         </div>
       `;
       document.body.appendChild(inv);
@@ -606,8 +609,127 @@ export class RealEstateManager {
     }
   }
 
+  _renderTPoseDoll() {
+    const panel = this._invEl?.querySelector('#inv-doll-panel');
+    if (!panel) return;
+    const jwl = this.ctx.jewelerManager;
+    const side = jwl?.watchEquippedSide || null; // null | 'right' | 'left'
+    const hasWatch = !!jwl?.hasWatch && !jwl?.watchSold;
+
+    // Gri Minecraft T-Pose anatomisi + interaktif vücut bölgeleri
+    const slotStyle = (x, y, w, h, isValid = false) =>
+      `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;box-sizing:border-box;border:1px solid ${isValid ? 'rgba(250,204,21,0.55)' : 'rgba(203,213,225,0.22)'};background:${isValid ? 'rgba(250,204,21,0.08)' : 'rgba(148,163,184,0.16)'};border-radius:3px;display:flex;align-items:center;justify-content:center;font:700 8px system-ui;color:#cbd5e1;`;
+
+    const watchHtml = (which) => {
+      if (!hasWatch || side !== which) return '';
+      return `<div id="inv-watch-drag" draggable="true" title="Altın Kaplama Saat — Sürükleyip Sağ veya Sol Bileğe tak!" style="position:relative;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle,#fef08a 15%,#eab308 70%,#854d0e 100%);border:2px solid #fff;box-shadow:0 0 10px rgba(250,204,21,0.85);cursor:grab;display:flex;align-items:center;justify-content:center;font-size:13px;z-index:8;touch-action:none;">⌚</div>`;
+    };
+
+    panel.innerHTML = `
+      <div style="text-align:center;">
+        <div style="font:800 12px system-ui;color:#cbd5e1;letter-spacing:0.6px;">KARAKTER MODELİ (T-POSE)</div>
+        <div style="font:600 10px system-ui;color:#94a3b8;margin-top:2px;">${side ? `⌚ Saat: ${side === 'right' ? 'Sağ Bilek' : 'Sol Bilek'}` : (hasWatch ? '⌚ Saat Çantada (Takılabilir)' : 'Gri Yapı İskeleti')}</div>
+      </div>
+      <div id="inv-doll-stage" style="position:relative;width:252px;height:282px;margin:6px 0;background:rgba(15,23,42,0.55);border:1px solid #334155;border-radius:10px;">
+        <!-- Kafa -->
+        <div class="inv-body-part" data-part="head" title="Kafa" style="${slotStyle(102, 14, 48, 46)}border-radius:6px;background:rgba(148,163,184,0.34);">Kafa</div>
+        <!-- Sol/Sağ Omuz & T-Pose Kollar + Bilekler + Eller (ekranda sol=Sağ, sağ=Sol karakter perspektifi) -->
+        <div class="inv-body-part" data-part="right_hand" title="Sağ El" style="${slotStyle(6, 70, 22, 24)}">El</div>
+        <div class="inv-body-part" data-part="right_wrist" title="Sağ Bilek (Saat Yuvası)" style="${slotStyle(29, 70, 28, 24, true)}">${watchHtml('right') || '<span style="font-size:7px;">Sağ B.</span>'}</div>
+        <div class="inv-body-part" data-part="right_arm" title="Sağ Kol" style="${slotStyle(58, 70, 24, 24)}">Kol</div>
+        <div class="inv-body-part" data-part="right_shoulder" title="Sağ Omuz" style="${slotStyle(83, 66, 22, 28)}">Omuz</div>
+
+        <div class="inv-body-part" data-part="left_shoulder" title="Sol Omuz" style="${slotStyle(147, 66, 22, 28)}">Omuz</div>
+        <div class="inv-body-part" data-part="left_arm" title="Sol Kol" style="${slotStyle(170, 70, 24, 24)}">Kol</div>
+        <div class="inv-body-part" data-part="left_wrist" title="Sol Bilek (Saat Yuvası)" style="${slotStyle(195, 70, 28, 24, true)}">${watchHtml('left') || '<span style="font-size:7px;">Sol B.</span>'}</div>
+        <div class="inv-body-part" data-part="left_hand" title="Sol El" style="${slotStyle(224, 70, 22, 24)}">El</div>
+
+        <!-- Göğüs, Karın, Bel -->
+        <div class="inv-body-part" data-part="chest" title="Gövde" style="${slotStyle(105, 66, 42, 34)}background:rgba(148,163,184,0.34);">Gövde</div>
+        <div class="inv-body-part" data-part="belly" title="Karın" style="${slotStyle(105, 101, 42, 26)}background:rgba(148,163,184,0.30);">Karın</div>
+        <div class="inv-body-part" data-part="waist" title="Bel" style="${slotStyle(105, 128, 42, 20)}background:rgba(148,163,184,0.28);">Bel</div>
+
+        <!-- Bacaklar, Dizler, Ayaklar -->
+        <div class="inv-body-part" data-part="right_leg" title="Sağ Bacak" style="${slotStyle(104, 151, 20, 46)}background:rgba(148,163,184,0.32);">Bacak</div>
+        <div class="inv-body-part" data-part="left_leg" title="Sol Bacak" style="${slotStyle(128, 151, 20, 46)}background:rgba(148,163,184,0.32);">Bacak</div>
+        <div class="inv-body-part" data-part="right_knee" title="Sağ Diz" style="${slotStyle(104, 199, 20, 24)}">Diz</div>
+        <div class="inv-body-part" data-part="left_knee" title="Sol Diz" style="${slotStyle(128, 199, 20, 24)}">Diz</div>
+        <div class="inv-body-part" data-part="right_shin" title="Alt Bacak" style="${slotStyle(104, 225, 20, 24)}background:rgba(148,163,184,0.28);">B.</div>
+        <div class="inv-body-part" data-part="left_shin" title="Alt Bacak" style="${slotStyle(128, 225, 20, 24)}background:rgba(148,163,184,0.28);">B.</div>
+        <div class="inv-body-part" data-part="right_foot" title="Sağ Ayak" style="${slotStyle(98, 251, 26, 20)}">Ayak</div>
+        <div class="inv-body-part" data-part="left_foot" title="Sol Ayak" style="${slotStyle(128, 251, 26, 20)}">Ayak</div>
+      </div>
+      <div id="inv-doll-msg" style="font:600 10.5px system-ui;color:#94a3b8;text-align:center;min-height:28px;">
+        ${side ? 'Saati basılı tutup sürükleyerek<br/><b>Sol Bilek / Sağ Bilek</b> arası taşı!' : 'Vücut parçaları hazır.'}
+      </div>
+    `;
+
+    const watchEl = panel.querySelector('#inv-watch-drag');
+    const msgEl = panel.querySelector('#inv-doll-msg');
+    if (watchEl && jwl) {
+      let dragging = false, ghost = null;
+      const cleanup = () => {
+        dragging = false;
+        if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
+        ghost = null;
+      };
+      const finishDrop = (cx, cy) => {
+        const el = typeof document !== 'undefined' ? document.elementFromPoint(cx, cy) : null;
+        const partEl = el?.closest?.('.inv-body-part');
+        const part = partEl?.dataset?.part || null;
+        cleanup();
+        if (part === 'left_wrist' || part === 'right_wrist') {
+          const targetSide = part === 'left_wrist' ? 'left' : 'right';
+          jwl.setWatchSide(targetSide);
+          this._renderTPoseDoll();
+          const newMsg = panel.querySelector('#inv-doll-msg');
+          if (newMsg) newMsg.innerHTML = `<span style="color:#4ade80;">✅ Saat ${targetSide === 'left' ? 'Sol Bileğe' : 'Sağ Bileğe'} takıldı!</span>`;
+        } else {
+          if (msgEl) msgEl.innerHTML = `<span style="color:#f87171;">⚠️ Saat yalnız bileğe takılır! Eski yerine döndü.</span>`;
+          this._renderTPoseDoll();
+        }
+      };
+      watchEl.onpointerdown = (ev) => {
+        ev.preventDefault();
+        dragging = true;
+        ghost = document.createElement('div');
+        ghost.textContent = '⌚';
+        ghost.style.cssText = 'position:fixed;z-index:100099;font-size:22px;pointer-events:none;transform:translate(-50%,-50%);filter:drop-shadow(0 0 8px #facc15);';
+        ghost.style.left = ev.clientX + 'px';
+        ghost.style.top = ev.clientY + 'px';
+        document.body.appendChild(ghost);
+        const onMove = (m) => {
+          if (!dragging || !ghost) return;
+          ghost.style.left = m.clientX + 'px';
+          ghost.style.top = m.clientY + 'px';
+        };
+        const onUp = (u) => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          finishDrop(u.clientX, u.clientY);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      };
+      panel.querySelectorAll('.inv-body-part').forEach((dz) => {
+        dz.ondragover = (e) => e.preventDefault();
+        dz.ondrop = (e) => {
+          e.preventDefault();
+          const p = dz.dataset.part;
+          if (p === 'left_wrist' || p === 'right_wrist') {
+            jwl.setWatchSide(p === 'left_wrist' ? 'left' : 'right');
+            this._renderTPoseDoll();
+          } else {
+            if (msgEl) msgEl.innerHTML = `<span style="color:#f87171;">⚠️ Başka bölgeye takılamaz, eski yerine döndü.</span>`;
+          }
+        };
+      });
+    }
+  }
+
   _renderInventory() {
     if (!this._invEl) return;
+    this._renderTPoseDoll();
     const tabsEl = this._invEl.querySelector('#inv-tabs');
     const bodyEl = this._invEl.querySelector('#inv-body');
     const TABS = [
@@ -627,10 +749,20 @@ export class RealEstateManager {
     });
 
     if (this.invTab === 'bag') {
-      if (!this.generalItems.length) {
+      const jwl = this.ctx.jewelerManager;
+      const watchCard = (jwl?.hasWatch && !jwl?.watchSold) ? `
+        <div style="background:linear-gradient(135deg,#1e293b,#422006);border:2px solid #facc15;border-radius:10px;padding:10px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+          <div>
+            <div style="font-weight:800;font-size:13px;color:#fde047;">⌚ Altın Kaplama Lüks Saat</div>
+            <div style="font-size:11px;color:#fef3c7;margin-top:2px;">Durum: ${jwl.watchEquippedSide ? (jwl.watchEquippedSide === 'right' ? 'Sağ Bilekte Takılı' : 'Sol Bilekte Takılı') : 'Çantada'} • Değer: 1.000.000 BR</div>
+          </div>
+          <button type="button" id="inv-wear-watch-btn" style="background:#ca8a04;color:#fff;border:none;border-radius:7px;padding:6px 10px;font-weight:800;font-size:11.5px;cursor:pointer;">${jwl.watchEquippedSide ? '⌚ Sağ Bileğe Sıfırla' : '⌚ Sağ Bileğe Tak'}</button>
+        </div>` : '';
+      if (!this.generalItems.length && !watchCard) {
         bodyEl.innerHTML = '<div style="color:#94a3b8;padding:26px;text-align:center;">🎒 Çantan şimdilik boş.<br/><span style="font-size:12px;">Konsolosluktan pasaport, JetPazar’dan valiz & yemek takımı, havalimanından simit/limonata veya komşudan kurabiye alabilirsin!</span></div>';
       } else {
         bodyEl.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;">
+          ${watchCard}
           ${this.generalItems.map(it => {
             const swatch = it.color ? `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${it.color};border:1px solid rgba(255,255,255,0.45);vertical-align:middle;margin-right:5px;"></span>` : '';
             const actLbl = it.category === 'food' ? 'Ye / İç' : (it.id === 'passport' ? 'İncele' : 'Çıkar');
@@ -644,6 +776,10 @@ export class RealEstateManager {
             </div>`;
           }).join('')}
         </div>`;
+        const wBtn = bodyEl.querySelector('#inv-wear-watch-btn');
+        if (wBtn && jwl) {
+          wBtn.onclick = () => { jwl.setWatchSide('right'); this._renderInventory(); };
+        }
         bodyEl.querySelectorAll('button[data-use]').forEach(b => {
           b.onclick = () => this.useInventoryItem(b.dataset.use);
         });
@@ -886,15 +1022,31 @@ export function buildDeedOfficesAndEmptyHomes(lm) {
     w.clearBox(mx, 1, ch.z0 + 4, mx, 5, ch.z0 + 6);
     w.fillBox(mx, 8, ch.z0 + 1, mx, 14, ch.z1 - 1, PALETTE.CONCRETE);
     w.clearBox(mx, 8, ch.z0 + 4, mx, 12, ch.z0 + 6);
-    w.rawClear(3 * mx - 3, 2, 3 * ch.z1 - 1, 3 * mx + 3, 12, 3 * ch.z1 + 1);
+    // Giriş kapısını bölme duvarından (mx) sol salon cephesine kaydır — duvar kapıyı kesmez!
+    const doorX = Math.round((ch.x0 + mx) * 0.5);
+    w.rawClear(3 * doorX - 3, 2, 3 * ch.z1 - 1, 3 * doorX + 3, 12, 3 * ch.z1 + 1);
     const door = vw.doors.addApartmentDoor({
-      hx: (mx - 1) * U, hz: ch.z1 * U, ax: 1, az: 0, width: 1.5, height: 2.5, y: 0.5, number: 1, locked: true
+      hx: (doorX - 1) * U, hz: ch.z1 * U, ax: 1, az: 0, width: 1.5, height: 2.5, y: 0.5, number: 1, locked: true
     });
+    // Evin içini boğmadan düzenli yaşanır mutfak köşesi + salon + banyo armatürü + aydınlatma anahtarı ekle
+    const wxDoorX = doorX * U;
+    w.fillBox(ch.x0 + 2, 1, ch.z0 + 2, ch.x0 + 5, 2, ch.z0 + 3, PALETTE.CREAM);
+    w.fillBox(mx + 2, 1, ch.z1 - 4, ch.x1 - 2, 2, ch.z1 - 2, PALETTE.TERRACOTTA);
+    w.fillBox(ch.x1 - 3, 1, ch.z0 + 2, ch.x1 - 2, 2, ch.z0 + 3, PALETTE.WHITE);
+    if (vw.switches) {
+      vw.switches.addSwitch((doorX + 1.6) * U, 1.45, ch.z1 * U - 0.35, Math.PI, {
+        name: `${ch.title} Işığı`,
+        lamps: [
+          { x: wxDoorX, y: 3.3, z: ((ch.z0 + ch.z1) * 0.5) * U, rodLen: 0.38, shadeColor: 0x334155 },
+          { x: (mx + 3) * U, y: 6.4, z: ((ch.z0 + ch.z1) * 0.5) * U, rodLen: 0.38, shadeColor: 0x475569 }
+        ]
+      });
+    }
     const b = { minX: (ch.x0 + 1) * U, maxX: (ch.x1 - 1) * U, minY: 0.5, maxY: 4.3, minZ: (ch.z0 + 1) * U, maxZ: (ch.z1 - 1) * U };
     vw.buyableProperties.push({
       id: ch.title, title: ch.title, block: 'ŞEHİR BLOK', floor: 1, aptNo: 1,
       roomsLabel: ch.roomsLabel, price: ch.price, door, bounds: b,
-      spawnEntry: { x: mx * U, y: 0.6, z: (ch.z1 - 2) * U },
+      spawnEntry: { x: doorX * U, y: 0.6, z: (ch.z1 - 2) * U },
       rooms: [
         { id: 'salon', name: 'Salon', minX: b.minX, maxX: mx * U, minZ: b.minZ, maxZ: b.maxZ },
         { id: 'mutfak', name: 'Mutfak & Oda', minX: mx * U, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ }
@@ -926,17 +1078,19 @@ export function buildDeedOfficesAndEmptyHomes(lm) {
     w.clearBox(vx1 - 6, 1, mz, vx1 - 4, 5, mz);
     w.clearBox(vx0 + 4, 9, mz, vx0 + 6, 13, mz);
     w.clearBox(vx1 - 6, 9, mz, vx1 - 4, 13, mz);
-    w.rawClear(3 * vx0 - 1, 2, 3 * mz - 3, 3 * vx0 + 1, 12, 3 * mz + 3);
+    // Villa giriş kapısını z=mz ara duvarından sol ön salona kaydır — geçiş tamamen açık!
+    const vDoorZ = Math.round((vz0 + mz) * 0.5);
+    w.rawClear(3 * vx0 - 1, 2, 3 * vDoorZ - 3, 3 * vx0 + 1, 12, 3 * vDoorZ + 3);
     const vDoor = vw.doors.addApartmentDoor({
-      hx: vx0 * U, hz: (mz - 1) * U, ax: 0, az: 1, width: 1.5, height: 2.5, y: 0.5, number: 77, locked: true
+      hx: vx0 * U, hz: (vDoorZ - 1) * U, ax: 0, az: 1, width: 1.5, height: 2.5, y: 0.5, number: 77, locked: true
     });
-    kit.sign('SATILIK LÜKS VİLLA', { neon: true, color: 0x0f172a, fg: 0xfacc15, w: 6.2, h: 1.0 }, vx0 * U - 0.35, 4.5, mz * U, -Math.PI / 2);
+    kit.sign('SATILIK LÜKS VİLLA', { neon: true, color: 0x0f172a, fg: 0xfacc15, w: 6.2, h: 1.0 }, vx0 * U - 0.35, 4.5, vDoorZ * U, -Math.PI / 2);
     const vb = { minX: (vx0 + 1) * U, maxX: (vx1 - 1) * U, minY: 0.5, maxY: 5.2, minZ: (vz0 + 1) * U, maxZ: (vz1 - 1) * U };
     vw.buyableProperties.push({
       id: 'LUX-VILLA-1', title: 'BOĞAZYAKA LÜKS BOŞ VİLLA', block: 'VİLLA #1', floor: 0, aptNo: 77,
       roomsLabel: 'Özel Villa (5+2 — Tamamen Boş & Boyasız)', price: 120000, isVilla: true,
       door: vDoor, bounds: vb,
-      spawnEntry: { x: (vx0 + 3) * U, y: 0.6, z: mz * U },
+      spawnEntry: { x: (vx0 + 3) * U, y: 0.6, z: vDoorZ * U },
       rooms: [
         { id: 'salon', name: 'Büyük Salon', minX: vb.minX, maxX: mx * U, minZ: vb.minZ, maxZ: mz * U },
         { id: 'mutfak', name: 'Mutfak', minX: mx * U, maxX: vb.maxX, minZ: vb.minZ, maxZ: mz * U },

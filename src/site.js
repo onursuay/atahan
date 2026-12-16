@@ -86,7 +86,9 @@ function makeMysteryBoardTex() {
 export class SiteManager {
   constructor(ctx = {}) {
     this.ctx = ctx; // { scene, vw, npcs, character, camera, notify, lockPointer, healPlayer, realEstateManager }
+    this.blockedDoors = 0;
     this.gates = [];
+    this.rayHitGate = this.rayHitGate.bind(this);
     this.intercoms = [];
     this.elevators = [];
     this.lightSwitches = [];
@@ -300,6 +302,69 @@ export class SiteManager {
         sl.bulb.material.emissiveIntensity = 0;
         this.ctx.vw?.particleSystem?.createMetalSparks?.(new THREE.Vector3(sl.x, sl.bulbY, sl.z), null, 12);
         sound.playBlockHit && sound.playBlockHit();
+        hit = true;
+      }
+    }
+    return hit;
+  }
+
+  // ── SİTE GİRİŞ BARİYERİ IŞIN İSABETİ & KIRILMA ──
+  rayHitGate(origin, dir, maxDist = 35) {
+    if (!origin || !dir || !this.gates.length) return null;
+    let best = null, bestD = maxDist;
+    const invX = Math.abs(dir.x) > 1e-6 ? 1 / dir.x : 1e9;
+    const invY = Math.abs(dir.y) > 1e-6 ? 1 / dir.y : 1e9;
+    const invZ = Math.abs(dir.z) > 1e-6 ? 1 / dir.z : 1e9;
+    for (const g of this.gates) {
+      if (g.broken) continue;
+      const px = g.cx + g.dirSign * 3.1;
+      const xA = g.openFrac > 0.55 ? px - 0.35 : (g.dirSign > 0 ? px - 6.85 : px - 0.25);
+      const xB = g.openFrac > 0.55 ? px + 0.35 : (g.dirSign > 0 ? px + 0.25 : px + 6.85);
+      const yA = 0.55, yB = g.openFrac > 0.55 ? 7.2 : 1.78;
+      const zA = g.cz - 0.28, zB = g.cz + 0.28;
+      const t1 = (xA - origin.x) * invX, t2 = (xB - origin.x) * invX;
+      const t3 = (yA - origin.y) * invY, t4 = (yB - origin.y) * invY;
+      const t5 = (zA - origin.z) * invZ, t6 = (zB - origin.z) * invZ;
+      const tmin = Math.max(Math.min(t1, t2), Math.min(t3, t4), Math.min(t5, t6));
+      const tmax = Math.min(Math.max(t1, t2), Math.max(t3, t4), Math.max(t5, t6));
+      if (tmax >= Math.max(0.05, tmin) && tmin <= bestD) {
+        const hitT = tmin > 0.05 ? tmin : tmax;
+        if (hitT <= bestD) {
+          bestD = hitT;
+          best = {
+            gate: g,
+            dist: hitT,
+            point: new THREE.Vector3(origin.x + dir.x * hitT, origin.y + dir.y * hitT, origin.z + dir.z * hitT)
+          };
+        }
+      }
+    }
+    return best;
+  }
+
+  damageGate(gate, dmg = 16, hitPt = null) {
+    if (!gate || gate.broken) return false;
+    gate.hp = (gate.hp ?? 35) - dmg;
+    if (sound.playIronHit) sound.playIronHit();
+    this.ctx.vw?.particleSystem?.createMetalSparks?.(hitPt || new THREE.Vector3(gate.cx, 1.45, gate.cz), null, 6);
+    if (gate.hp <= 0) {
+      gate.broken = true;
+      gate.openFrac = 1;
+      if (gate.armPivot) gate.armPivot.visible = false;
+      this.ctx.vw?.particleSystem?.createMetalSparks?.(hitPt || new THREE.Vector3(gate.cx, 1.45, gate.cz), null, 18);
+      this.ctx.notify?.('🚧 Site bariyeri kırıldı!');
+      return true;
+    }
+    return false;
+  }
+
+  damageGateAt(pos, radius = 2.0, dmg = 35) {
+    if (!pos || !this.gates.length) return false;
+    let hit = false;
+    for (const g of this.gates) {
+      if (g.broken) continue;
+      if (Math.abs(pos.x - g.cx) < 4.5 + radius && Math.abs(pos.z - g.cz) < 1.2 + radius && Math.abs(pos.y - 1.4) < 2.2 + radius) {
+        this.damageGate(g, dmg, pos);
         hit = true;
       }
     }
@@ -764,8 +829,9 @@ export class SiteManager {
           this.ctx.notify?.(`😠 Daire ${od.aptNo}: "Git buradan, rahatsız etme!"`);
         } else {
           od.door.locked = false;
-          od.door.vel = 3.2;
-          od.door.angle = Math.max(od.door.angle || 0, 1.35);
+          const os = od.door.openSign || 1;
+          od.door.vel = os * 3.2;
+          od.door.angle = os * 1.35;
           od.invited = true;
           this._ensureAptResidentsSpawned(od.aptRec);
           this._speakNeighbor('Hoş geldiniz! İçeri geçin, koltuğa oturun hemen kurabiye ikram edeyim.');
@@ -824,7 +890,7 @@ export class SiteManager {
       body.lArm.rotation.x = -0.8;
       body.rArm.rotation.x = -0.9;
       this.ctx.scene.add(body.g);
-      const rec = { ...body, group: body.g, x: b.guardX, y: 0.5, z: b.guardZ, vy: 0, heading: Math.PI, grounded: true, worker: true, guard: true, sit: true, value: 120 };
+      const rec = { ...body, group: body.g, x: b.guardX, y: 0.5, z: b.guardZ, vy: 0, heading: Math.PI, grounded: true, worker: true, guard: true, sit: true, value: 120, cycle: Math.random() * 6, cycleOff: Math.random() * 6 };
       b.guardActor = rec;
       this.ctx.npcs.npcs.push(rec);
     }
@@ -845,7 +911,7 @@ export class SiteManager {
         b1.g.scale.setScalar(1.6);
         b1.g.position.set(g.guardX, 0.5, g.guardZ);
         this.ctx.scene.add(b1.g);
-        g.guardActor = { ...b1, group: b1.g, x: g.guardX, y: 0.5, z: g.guardZ, vy: 0, heading: 0, grounded: true, worker: true, guard: true, value: 90 };
+        g.guardActor = { ...b1, group: b1.g, x: g.guardX, y: 0.5, z: g.guardZ, vy: 0, heading: 0, grounded: true, worker: true, guard: true, value: 90, cycle: Math.random() * 6, cycleOff: Math.random() * 6 };
         this.ctx.npcs.npcs.push(g.guardActor);
 
         const b2 = this.ctx.npcs._makeBody(false, 'guard', {});
@@ -853,10 +919,14 @@ export class SiteManager {
         b2.g.position.set(g.guard2X, 0.5, g.guard2Z);
         b2.g.rotation.y = g.dirSign > 0 ? Math.PI : 0;
         this.ctx.scene.add(b2.g);
-        g.guard2 = { ...b2, group: b2.g, x: g.guard2X, y: 0.5, z: g.guard2Z, vy: 0, heading: g.dirSign > 0 ? Math.PI : 0, grounded: true, worker: true, guard: true, value: 90 };
+        g.guard2 = { ...b2, group: b2.g, x: g.guard2X, y: 0.5, z: g.guard2Z, vy: 0, heading: g.dirSign > 0 ? Math.PI : 0, grounded: true, worker: true, guard: true, value: 90, cycle: Math.random() * 6, cycleOff: Math.random() * 6 };
         this.ctx.npcs.npcs.push(g.guard2);
       }
 
+      if (g.broken) {
+        g.openFrac = 1;
+        continue;
+      }
       if (g.manualTimer > 0) g.manualTimer -= dt;
       const nearPlayer = playerPos && Math.hypot(playerPos.x - g.cx, playerPos.z - g.cz) < 7.5 && Math.abs(playerPos.y - 0.5) < 3.0;
       const cy = (this.t + g.phase) % 18.0;
@@ -1124,7 +1194,9 @@ export class SiteManager {
             x: gg.x, y: gg.y, z: gg.z, vy: 0,
             heading: gg.yaw, grounded: true,
             worker: true, sit: true,
-            value: gg.child ? 35 : 75
+            value: gg.child ? 35 : 75,
+            cycle: Math.random() * 6,
+            cycleOff: Math.random() * 6
           };
           gg.actor = rec;
           this.ctx.npcs.npcs.push(rec);
@@ -1158,7 +1230,9 @@ export class SiteManager {
             x: sw.x, y: 0.5, z: sw.z, vy: 0,
             heading: 0, grounded: true,
             worker: true,
-            value: sw.child ? 35 : 75
+            value: sw.child ? 35 : 75,
+            cycle: Math.random() * 6,
+            cycleOff: Math.random() * 6
           };
           sw.actor = rec;
           sw.idx = 0;
@@ -1236,6 +1310,8 @@ export class SiteManager {
         worker: true,
         sit: r.role === 'tv' || r.role === 'eat' || r.role === 'seeds',
         value: r.child ? 35 : 75,
+        cycle: Math.random() * 6,
+        cycleOff: Math.random() * 6,
         _role: r.role,
         _seedPhase: r.seedPhase || 0
       };
@@ -1355,7 +1431,8 @@ export function buildResidentialSite(lm) {
       cx, cz, dirSign, phase, boothX, boothZ,
       guardX: boothX - dirSign * 1.4, guardZ: boothZ,
       guard2X: cx - dirSign * 4.4, guard2Z: cz - dirSign * 1.2,
-      armPivot, carGroup, openFrac: 0, manualTimer: 0,
+      armPivot, pylon, carGroup, openFrac: 0, manualTimer: 0,
+      hp: 35, maxHp: 35, broken: false,
       zStart: cz - dirSign * 16, zStop: cz - dirSign * 3.2, zEnd: cz + dirSign * 16
     });
   };
@@ -1556,7 +1633,8 @@ export function buildResidentialSite(lm) {
     for (let tz = 420; tz <= 560; tz += 11) {
       const u = Math.round(tu + (tRnd() - 0.5) * 4);
       const z = Math.round(tz + (tRnd() - 0.5) * 4);
-      if (insideAnyBlock(u, z, 5) || nearGazebo(u, z, 9.5) || onSiteRoad(u, z)) continue;
+      const insideCabin = u >= -565 && u <= -545 && z >= 417 && z <= 435;
+      if (insideAnyBlock(u, z, 5) || insideCabin || nearGazebo(u, z, 9.5) || onSiteRoad(u, z)) continue;
       lm.tree(u, z, 5 + Math.floor(tRnd() * 4));
     }
   }
@@ -1684,9 +1762,9 @@ export function buildResidentialSite(lm) {
     mgr.cctvCameras.push({ name, pos: { x: px, y: py, z: pz }, lookAt: { x: lx, y: ly, z: lz }, mesh: body });
   };
 
-  // ── 5. GİZEMLİ KULÜBE (Bütün haritada sadece 1 tane! Sitenin kuzeybatı orman köşesinde) ──
+  // ── 5. GİZEMLİ KULÜBE (Bütün haritada sadece 1 tane! Kristal Orman Parkı'nın kuzeybatı orman köşesinde) ──
   {
-    const mx0 = -630, mz0 = 400, mx1 = -614, mz1 = 414;
+    const mx0 = -562, mz0 = 420, mx1 = -548, mz1 = 432;
     w.fillBox(mx0, 1, mz0, mx1, 6, mz1, PALETTE.WOOD);
     w.clearBox(mx0 + 1, 1, mz0 + 1, mx1 - 1, 5, mz1 - 1);
     w.fillBox(mx0 - 1, 7, mz0 - 1, mx1 + 1, 7, mz1 + 1, PALETTE.BLACK);
@@ -1992,13 +2070,14 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
     // Evlerin zemini bina sınırları dışına taşmayan sıralı tahta (PALETTE.WOOD)
     put(uMin, uMax, dMin, dMax, fy, fy, PALETTE.WOOD);
 
-    // Genişletilmiş (3x+) Penceresiz Banyo/Tuvalet köşesi: iç koridor+bölme köşesi -> hiç cam yok!
-    const bSu0 = 0, bSu1 = Math.min(9, Math.floor(wSpan * 0.30));
-    const bSd0 = Math.max(dSpan - 10, Math.floor(dSpan * 0.72)), bSd1 = dSpan - 1;
+    // Genişletilmiş (3x+) Penceresiz Banyo/Tuvalet köşesi: kapı antresinden yeterince uzak iç köşe!
+    const bSu0 = 0, bSu1 = Math.min(8, Math.floor(wSpan * 0.28));
+    const bSd0 = Math.max(dSpan - 9, Math.floor(dSpan * 0.74)), bSd1 = dSpan - 1;
     pLocal(bSu0, bSd0, bSu1, bSd1, fy, fy, PALETTE.TAN_TILE); // kırılabilir ten rengi kare banyo betonu!
 
     const wallU = ap.sideSgn < 0 ? uMid - 5 : uMid + 5;
-    const entSd = Math.max(19, Math.min(bSd0 - 3, 21));
+    const salEndSdPre = Math.min(16, bSd0 - 7);
+    const entSd = Math.max(salEndSdPre + 3, Math.min(bSd0 - 5, Math.round((salEndSdPre + bSd0) * 0.5) - 1));
     const dDoorA = dIn(entSd), dDoorB = dIn(entSd + 2);
     const doorLo = Math.min(dDoorA, dDoorB), doorHi = Math.max(dDoorA, dDoorB);
     clr(wallU, wallU, doorLo, doorHi, fy + 1, fy + 5);
@@ -2011,6 +2090,10 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
     const hingeX = 0.5 * pA[0] - ax * 0.25;
     const hingeZ = 0.5 * pA[1] - az * 0.25;
     const baseY = (fy + 1) * 0.5;
+    const inVecX = wxL(2, entSd) - wx(wallU, entSd);
+    const inVecZ = wzL(2, entSd) - wz(wallU, entSd);
+    const inDot = (-az) * inVecX + ax * inVecZ;
+    const openSign = inDot >= 0 ? 1 : -1;
 
     const aptState = (!unlockAllDoors && (ap.num + k) % 8 === 7)
       ? 'vacation'
@@ -2018,9 +2101,12 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
 
     const aptDoor = vw.doors.addApartmentDoor({
       hx: hingeX, hz: hingeZ, ax, az,
-      width: 1.50, height: 2.50, y: baseY,
+      width: 1.46, height: 2.50, y: baseY,
       number: ap.num, locked: !unlockAllDoors || aptState === 'vacation'
     });
+    aptDoor.openSign = openSign;
+    aptDoor.minAngle = openSign > 0 ? -0.35 : -2.05;
+    aptDoor.maxAngle = openSign > 0 ? 2.05 : 0.35;
 
     const rx = wxL(Math.floor(wSpan * 0.5), Math.floor(dSpan * 0.45));
     const rz = wzL(Math.floor(wSpan * 0.5), Math.floor(dSpan * 0.45));
@@ -2028,7 +2114,7 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
     const isBuyableApt = previewMix ? (ap.sideSgn > 0) : ((k === 1 || k === 4) && ap.num % 2 === 1);
     if (forceInterior) {
       const partMat = PALETTE.WHITE;
-      const salEndSd = Math.min(18, bSd0 - 5);
+      const salEndSd = salEndSdPre;
       const kitStartSu = Math.max(bSu1 + 6, Math.floor(wSpan * 0.48));
       const bedStartSd = Math.max(salEndSd + 8, bSd0);
 

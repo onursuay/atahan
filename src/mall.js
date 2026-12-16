@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { Kit, P } from './kit.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -29,11 +30,22 @@ const PLAN = [
 ];
 const FOOD = new Set(['doner', 'lahmacun', 'pizza', 'burger', 'kebap', 'tavuk', 'dondurma', 'kahve', 'baklava', 'kumpir', 'sushi', 'cigkofte', 'donut']);
 const KITCHEN_HAT = new Set(['doner', 'lahmacun', 'pizza', 'burger', 'kebap', 'tavuk', 'baklava', 'kumpir', 'sushi', 'cigkofte']);
+const EXTRA_SHOPS = {
+  anadolu_moda: ['ANADOLU MODA', 0x0f172a, 0x38bdf8],
+  market3x: ['ŞEHİR MARKET 3X', 0x16a34a, 0xfef08a],
+  spor_siyah: ['SPOR ARENA', 0x09090b, 0xf97316],
+  kort_spor: ['PRO KORT SPOR', 0x09090b, 0x38bdf8]
+};
+Object.assign(SHOPS, EXTRA_SHOPS);
 // Dükkânın tezgâhlarına/raflarına serpiştirilen tutulabilir ürünler (sağ tık eli): [tür, adet]
 const PRODUCTS = {
   tisort: [['bag', 3], ['shirt', 3], ['gift', 2]], jean: [['bag', 3], ['pants', 3], ['shoe', 3]], elektronik: [['phone', 14], ['laptop', 6], ['desktop_pc', 4], ['game_console', 7], ['remote', 4], ['cash_register', 2]],
   ayakkabi: [['shoe', 16], ['box', 3]], market: [['can', 18], ['bottle', 8], ['box', 4], ['bag', 3], ['cash_register', 1]], oyuncak: [['teddy', 4], ['toycar', 7], ['ball', 4], ['gift', 3]],
-  kitap: [['book', 12]], mucevher: [['gift', 7]], spor: [['dumbbell', 9], ['ball', 6], ['shoe', 4], ['bottle', 3]], kozmetik: [['bottle', 9], ['gift', 4]],
+  kitap: [['book', 12]], mucevher: [['gift', 7]], spor: [['dumbbell', 9], ['ball', 10], ['shoe', 6], ['shirt', 4], ['bottle', 3]], kozmetik: [['bottle', 9], ['gift', 4]],
+  anadolu_moda: [['shirt', 16], ['jacket', 12], ['pants', 14], ['shoe', 10], ['bag', 8], ['gift', 6], ['cash_register', 4]],
+  market3x: [['can', 28], ['bottle', 14], ['box', 10], ['bag', 6], ['coffee', 6], ['cash_register', 3]],
+  spor_siyah: [['ball', 16], ['dumbbell', 12], ['shoe', 8], ['shirt', 6], ['bottle', 4], ['cash_register', 2]],
+  kort_spor: [['ball', 16], ['dumbbell', 10], ['shoe', 8], ['shirt', 6], ['bottle', 4], ['cash_register', 2]],
   eczane: [['bottle', 8], ['gift', 5]], mobilya: [['cushion', 3], ['plant', 3], ['book', 2]],
   doner: [['wrap', 7], ['tray', 2], ['can', 4]], lahmacun: [['lahmacun', 8], ['can', 3]], pizza: [['pizzaslice', 10], ['pizzabox', 3], ['can', 3]],
   burger: [['burger', 9], ['can', 5], ['tray', 2]], kebap: [['wrap', 7], ['tray', 2], ['can', 3]], tavuk: [['bucket', 5], ['can', 4]],
@@ -44,13 +56,354 @@ const PRODUCTS = {
 export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
   const kit = new Kit(lm.world), world = lm.world, vox = world.voxels;
   world.workers = world.workers || []; world.residents = world.residents || [];
+  world.robberyZones = world.robberyZones || []; world.escalators = world.escalators || [];
   const bX = (u) => Math.round(1.5 * (u - 0.5)), bZ = bX;        // eski birim hücre sınırı → voxel indeksi
   const xc = Math.round((x1 + x2) / 2), zc = Math.round((z1 + z2) / 2);
   const cxV = bX(xc), czV = bZ(zc);
   const floors = []; for (let k = 0; y1 + MALL_FLOOR * k < y2 - 2; k++) floors.push(k);
-  const halves = [[z1 + 3, zc - 8], [zc + 8, z2 - 3]];
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
+
+  // ── DEV 5x OVAL KORİDORLU AVM (432..-514..574..-414 gibi büyük boyutlarda) ──
+  if ((x2 - x1) >= 70 || (z2 - z1) >= 70) {
+    const M_ROWS = [1, 13, 25, 37];
+    const X0v = bX(x1 + 3), X1v = bX(x2 - 3);
+    const Z0v = bZ(z1 + 3), Z1v = bZ(z2 - 3);
+    const escStepMatList = [];
+
+    // 1. Kat döşemeleri + Geniş Oval Merkez Atrium Boşluğu + Cam Korkuluk (rx <= 34 yürüyen merdivenlerle çakışmaz!)
+    for (let k = 1; k < floors.length; k++) {
+      const F = M_ROWS[Math.min(k, 3)];
+      const rx = Math.min(34, Math.max(20, Math.floor((X1v - X0v) * 0.20)));
+      const rz = Math.max(12, Math.floor((Z1v - Z0v) * 0.14));
+      for (let ix = cxV - rx - 1; ix <= cxV + rx + 1; ix++) {
+        for (let iz = czV - rz - 1; iz <= czV + rz + 1; iz++) {
+          const dVal = ((ix - cxV) / rx) ** 2 + ((iz - czV) / rz) ** 2;
+          if (dVal <= 1.0) {
+            world.removeBox(ix * 2, F * 2, iz * 2, ix * 2, F * 2, iz * 2);
+          } else if (dVal <= 1.24) {
+            kit.put(ix, F + 1, iz, ix, F + 2, iz, P.GLASS);
+            kit.put(ix, F + 3, iz, ix, F + 3, iz, P.GOLD);
+          }
+        }
+      }
+    }
+
+    // Zemin kat oval orta meydan: fıskiye + banklar + iç mekan ağaçları
+    {
+      const F0 = M_ROWS[0];
+      kit.put(cxV - 6, F0, czV - 5, cxV + 6, F0 + 1, czV + 5, P.WHITE);
+      kit.put(cxV - 4, F0 + 1, czV - 3, cxV + 4, F0 + 1, czV + 3, P.LAMP_BLUE);
+      kit.put(cxV - 1, F0 + 2, czV - 1, cxV + 1, F0 + 5, czV + 1, P.WHITE);
+      for (const sx of [cxV - 24, cxV + 24, cxV - 10, cxV + 10]) {
+        kit.put(sx - 2, F0, czV - 6, sx + 2, F0, czV - 5, P.WHITE);
+        kit.prop('plant', 0.5 * (sx + 3), 0.5 * (F0 + 1), 0.5 * (czV - 5.5));
+        kit.put(sx - 2, F0, czV + 5, sx + 2, F0, czV + 6, P.WHITE);
+        kit.prop('plant', 0.5 * (sx - 3), 0.5 * (F0 + 1), 0.5 * (czV + 5.5));
+      }
+    }
+
+    // 2. HER İKİ UÇTA ÇİFT YÖNLÜ ÇALIŞAN YÜRÜYEN MERDİVENLER (Batı + Doğu uçlarında İnen & Çıkan)
+    for (let k = 0; k < floors.length - 1; k++) {
+      const F0 = M_ROWS[Math.min(k, 3)], F1 = M_ROWS[Math.min(k + 1, 3)], R = F1 - F0;
+      const runV = Math.max(R * 2, 22);
+      const ends = [
+        { xStartV: cxV - 62, dirSign: 1 },
+        { xStartV: cxV + 62, dirSign: -1 }
+      ];
+      ends.forEach(({ xStartV, dirSign }) => {
+        [
+          { zOff: -6, up: true },   // Yukarı çıkan yürüyen merdiven
+          { zOff: 3, up: false }    // Aşağı inen yürüyen merdiven
+        ].forEach(({ zOff, up }) => {
+          const za = czV + zOff, zb = czV + zOff + 2;
+          const xEndV = xStartV + dirSign * (runV - 1);
+          const xLo = Math.min(xStartV, xEndV), xHi = Math.max(xStartV, xEndV);
+          kit.clr(xLo, F0 + 6, za, xHi, F1, zb); // Üst kat döşeme & baş boşluğu
+          for (let s = 0; s < runV; s++) {
+            const xi = xStartV + dirSign * s;
+            const sy = F0 + Math.floor((s / (runV - 1)) * R);
+            kit.put(xi, sy, za, xi, sy, zb, P.SLATE);
+            kit.put(xi, Math.max(F0, sy - 1), za, xi, sy - 1, zb, P.IRON);
+            kit.put(xi, sy + 1, za - 1, xi, sy + 2, za - 1, P.GLASS);
+            kit.put(xi, sy + 1, zb + 1, xi, sy + 2, zb + 1, P.GLASS);
+            kit.put(xi, sy + 3, za - 1, xi, sy + 3, za - 1, up ? P.LAMP_GREEN : P.LAMP_ORANGE);
+            kit.put(xi, sy + 3, zb + 1, xi, sy + 3, zb + 1, up ? P.LAMP_GREEN : P.LAMP_ORANGE);
+          }
+          const yLow = 0.5 * (F0 + 1), yHigh = 0.5 * (F1 + 1);
+          const sxM = 0.5 * (up ? xStartV : xEndV), exM = 0.5 * (up ? xEndV : xStartV);
+          const spanLen = Math.max(0.5, Math.abs(exM - sxM));
+          world.escalators.push({
+            startX: sxM, startZ: 0.25 * (za + zb),
+            dirX: (exM - sxM) / spanLen, dirZ: 0, len: spanLen,
+            yStart: up ? yLow : yHigh, yEnd: up ? yHigh : yLow, yLow, yHigh,
+            minX: 0.5 * xLo - 0.5, maxX: 0.5 * xHi + 0.5,
+            minZ: 0.5 * za - 0.4, maxZ: 0.5 * zb + 0.4,
+            up, tPhase: 0, treadBase: escStepMatList.length
+          });
+          for (let st = 0; st < 8; st++) {
+            escStepMatList.push({
+              xLo: 0.5 * (up ? xStartV : xEndV), xHi: 0.5 * (up ? xEndV : xStartV),
+              zMid: 0.25 * (za + zb), yLow, yHigh, up, phase: st / 8
+            });
+          }
+        });
+      });
+    }
+
+    // Tek InstancedMesh ile tüm yürüyen merdiven basamaklarını sıfır gecikmeyle hareket ettir
+    if (escStepMatList.length && THREE?.InstancedMesh) {
+      const treadGeo = new THREE.BoxGeometry(0.42, 0.08, 1.25);
+      const treadMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+      const treadIM = new THREE.InstancedMesh(treadGeo, treadMat, escStepMatList.length);
+      treadIM.frustumCulled = false;
+      const dummy = new THREE.Object3D();
+      let accTime = 0;
+      const syncTreads = (dt = 0) => {
+        accTime += dt * 0.24;
+        for (let i = 0; i < escStepMatList.length; i++) {
+          const item = escStepMatList[i];
+          const uRaw = (item.phase + (item.up ? accTime : -accTime)) % 1;
+          const u = uRaw < 0 ? uRaw + 1 : uRaw;
+          dummy.position.set(
+            item.xLo + (item.xHi - item.xLo) * u,
+            item.yLow + (item.yHigh - item.yLow) * u + 0.06,
+            item.zMid
+          );
+          dummy.updateMatrix();
+          treadIM.setMatrixAt(i, dummy.matrix);
+        }
+        treadIM.instanceMatrix.needsUpdate = true;
+      };
+      syncTreads(0);
+      world.scene.add(treadIM);
+      world.decor.push(treadIM);
+      if (world.escalators[0]) world.escalators[0].animate = syncTreads;
+    }
+
+    // 3. KUZEY & GÜNEY DEV MAĞAZA KANATLARI (12x ANADOLU MODA, Siyah Spor Mağazaları, 3x Market, Yemek Katı & Soyulabilir Tüm Dükkanlar)
+    const MEGA_NORTH = [
+      [
+        { uSpan: 72, type: 'anadolu_moda', name: 'ANADOLU MODA' },
+        { uSpan: 24, type: 'spor_siyah', name: 'SPOR ARENA' },
+        { uSpan: 20, type: 'elektronik', name: 'TEKNO WORLD' },
+        { uSpan: 18, type: 'oyuncak', name: 'OYUNCAK SARAYI' }
+      ],
+      [
+        { uSpan: 34, type: 'spor_siyah', name: 'SPOR ARENA PRO' },
+        { uSpan: 34, type: 'kort_spor', name: 'PRO KORT SPOR' },
+        { uSpan: 24, type: 'tisort', name: 'GÜNLÜK MODA' },
+        { uSpan: 22, type: 'kitap', name: 'KİTABEVİ' },
+        { uSpan: 20, type: 'mucevher', name: 'ALTIN KUYUMCU' }
+      ],
+      [
+        { uSpan: 32, type: 'jean', name: 'DENİM DÜNYASI' },
+        { uSpan: 26, type: 'mobilya', name: 'EV MOBİLYA' },
+        { uSpan: 24, type: 'ayakkabi', name: 'AYAKKABI MERKEZİ' },
+        { uSpan: 24, type: 'kozmetik', name: 'GÜZELLİK' },
+        { uSpan: 28, type: 'elektronik', name: 'GAMING HUB' }
+      ],
+      [
+        { uSpan: 26, type: 'doner', name: 'DÖNER EVİ' },
+        { uSpan: 24, type: 'pizza', name: 'PİZZA EXPRESS' },
+        { uSpan: 26, type: 'burger', name: 'BURGER HOUSE' },
+        { uSpan: 28, type: 'kebap', name: 'ŞİŞ KEBAP' },
+        { uSpan: 30, type: 'baklava', name: 'BAKLAVA & TATLI' }
+      ]
+    ];
+    const MEGA_SOUTH = [
+      [
+        { uSpan: 44, type: 'market3x', name: 'ŞEHİR MARKET 3X' },
+        { uSpan: 24, type: 'kort_spor', name: 'PRO KORT SPOR' },
+        { uSpan: 22, type: 'mucevher', name: 'KRİSTAL KUYUMCU' },
+        { uSpan: 22, type: 'eczane', name: 'AVM ECZANESİ' },
+        { uSpan: 22, type: 'kahve', name: 'STAR KAHVE' }
+      ],
+      [
+        { uSpan: 36, type: 'market3x', name: 'GROSS MARKET 3X' },
+        { uSpan: 26, type: 'elektronik', name: 'TEKNO PLUS' },
+        { uSpan: 24, type: 'ayakkabi', name: 'SPOR AYAKKABI' },
+        { uSpan: 24, type: 'oyuncak', name: 'OYUNCAK' },
+        { uSpan: 24, type: 'donut', name: 'DONAT KAFE' }
+      ],
+      [
+        { uSpan: 32, type: 'tisort', name: 'MODA SOKAĞI' },
+        { uSpan: 26, type: 'spor_siyah', name: 'BLACK FIT SPOR' },
+        { uSpan: 24, type: 'kitap', name: 'BİLGE KİTABEVİ' },
+        { uSpan: 24, type: 'kozmetik', name: 'PARFÜM' },
+        { uSpan: 28, type: 'kahve', name: 'ESPRESSO BAR' }
+      ],
+      [
+        { uSpan: 26, type: 'lahmacun', name: 'LAHMACUN' },
+        { uSpan: 26, type: 'tavuk', name: 'KIZARMIŞ TAVUK' },
+        { uSpan: 26, type: 'kumpir', name: 'KUMPİR DÜNYASI' },
+        { uSpan: 26, type: 'sushi', name: 'SUSHI & ASYA' },
+        { uSpan: 30, type: 'dondurma', name: 'DONDURMA & WAFFLE' }
+      ]
+    ];
+
+    const buildMegaBay = (k, wing, u0, u1, spec) => {
+      const F = M_ROWS[Math.min(k, 3)];
+      const Xi0 = bX(u0), Xi1 = bX(u1) - 1;
+      const isNorth = wing === 'n';
+      const Zi0 = isNorth ? Z0v : (Z1v - 20);
+      const Zi1 = isNorth ? (Z0v + 20) : Z1v;
+      const frontZ = isNorth ? Zi1 : Zi0;
+      const backZ = isNorth ? Zi0 : Zi1;
+      const type = spec.type, title = spec.name || SHOPS[type][0];
+      const info = [title, SHOPS[type][1], SHOPS[type][2]];
+      const isBlackSport = type === 'spor_siyah' || type === 'kort_spor' || type === 'spor';
+      const shellMat = isBlackSport ? P.BLACK : P.WHITE;
+
+      // Arka ve yan bölme duvarları + siyah spor dükkanı siyah tabanı
+      kit.put(Xi0, F, backZ, Xi1, F + 8, backZ, shellMat);
+      kit.put(Xi0, F, Zi0, Xi0, F + 8, Zi1, shellMat);
+      kit.put(Xi1, F, Zi0, Xi1, F + 8, Zi1, shellMat);
+      if (isBlackSport) {
+        kit.put(Xi0 + 1, F - 1, Zi0 + 1, Xi1 - 1, F - 1, Zi1 - 1, P.BLACK);
+        kit.put(Xi0 + 1, F + 8, Zi0 + 1, Xi1 - 1, F + 8, Zi1 - 1, P.BLACK);
+      }
+
+      // Vitrin camı & geniş kapı açıklığı
+      kit.put(Xi0, F, frontZ, Xi1, F + 6, frontZ, P.GLASS);
+      const midX = Math.floor((Xi0 + Xi1) / 2);
+      const doorHalf = spec.uSpan >= 40 ? 5 : 3;
+      kit.clr(midX - doorHalf, F, frontZ, midX + doorHalf, F + 6, frontZ);
+      kit.put(Xi0, F + 7, frontZ, Xi1, F + 8, frontZ, isBlackSport ? P.BLACK : P.SLATE);
+      kit.put(Xi0 + 2, F + 8, backZ, Xi1 - 2, F + 8, backZ, isBlackSport ? P.LAMP_ORANGE : P.LAMP);
+
+      // Neon dükkan tabelası
+      const sYaw = isNorth ? 0 : Math.PI;
+      kit.sign(info[0], { neon: true, color: info[1], fg: info[2], w: Math.min(12.0, (Xi1 - Xi0) * 0.42), h: 1.15 },
+        0.5 * midX, 0.5 * (F + 7) + 0.35, 0.5 * frontZ + (isNorth ? 0.3 : -0.3), sYaw);
+
+      const zIn = (offset) => isNorth ? (Zi0 + offset) : (Zi1 - offset);
+      const zInRange = (a, b) => [Math.min(zIn(a), zIn(b)), Math.max(zIn(a), zIn(b))];
+
+      if (isBlackSport) {
+        // Siyah spor malzemeleri mağazası: basketbol potası, basketbol/futbol topları, tenis raket duvarı & dambıl
+        const [rzA, rzB] = zInRange(1, 2);
+        kit.put(Xi0 + 2, F, rzA, Xi1 - 2, F + 6, rzB, P.BLACK);
+        for (let vx = Xi0 + 3; vx <= Xi1 - 3; vx += 3) {
+          kit.put(vx, F + 2, rzA, vx + 1, F + 4, rzB, vx % 2 === 0 ? P.LAMP_ORANGE : P.LAMP_BLUE);
+        }
+        const midZBall = 0.5 * zIn(10);
+        for (let bx = Xi0 + 4; bx <= Xi1 - 4; bx += 4) {
+          kit.prop('ball', 0.5 * bx, 0.5 * F + 0.65, midZBall, { color: bx % 2 === 0 ? 0xea580c : 0xf8fafc });
+          kit.prop('dumbbell', 0.5 * (bx + 1), 0.5 * F + 0.65, midZBall + (isNorth ? 1.0 : -1.0));
+          kit.prop('shoe', 0.5 * (bx + 2), 0.5 * F + 0.65, 0.5 * zIn(6), { color: 0xf97316 });
+        }
+      } else if (type === 'anadolu_moda') {
+        // DEV 12x ANADOLU MODA: Çok koridorlu giyim askıları, mankenler, denim duvarı & 4 kasa
+        for (let row = 0; row < 3; row++) {
+          const [rzA, rzB] = zInRange(3 + row * 5, 3 + row * 5);
+          for (let rx = Xi0 + 5; rx <= Xi1 - 12; rx += 9) {
+            kit.put(rx, F, rzA, rx, F + 3, rzB, P.IRON);
+            kit.put(rx + 6, F, rzA, rx + 6, F + 3, rzB, P.IRON);
+            kit.put(rx, F + 3, rzA, rx + 6, F + 3, rzB, P.IRON);
+            kit.prop(row === 0 ? 'jacket' : (row === 1 ? 'shirt' : 'pants'), 0.5 * (rx + 1.5), 0.5 * (F + 3.2), 0.5 * rzA, { hung: true });
+            kit.prop(row === 2 ? 'shirt' : 'jacket', 0.5 * (rx + 4.5), 0.5 * (F + 3.2), 0.5 * rzA, { hung: true });
+          }
+        }
+        for (let mx = Xi0 + 8; mx <= Xi1 - 8; mx += 12) {
+          kit.prop('shoe', 0.5 * mx, 0.5 * (F + 1), 0.5 * zIn(16), { color: 0x38bdf8 });
+        }
+      } else if (type === 'market3x') {
+        for (let ax = Xi0 + 4; ax <= Xi1 - 10; ax += 6) {
+          const [rzA, rzB] = zInRange(3, 14);
+          kit.put(ax, F, rzA, ax + 1, F + 3, rzB, P.IRON);
+          kit.put(ax, F + 3, rzA, ax + 1, F + 4, rzB, ax % 2 === 0 ? P.LAMP_GREEN : P.GOLD);
+          for (let vz = Math.min(rzA, rzB) + 2; vz < Math.max(rzA, rzB); vz += 3) {
+            kit.prop(vz % 2 === 0 ? 'can' : 'bottle', 0.5 * (ax + 0.5), 0.5 * (F + 4.5), 0.5 * vz);
+          }
+        }
+      } else {
+        const [rzA, rzB] = zInRange(2, 3);
+        kit.put(Xi0 + 3, F, rzA, Xi1 - 3, F + 3, rzB, FOOD.has(type) ? P.BRICK : P.IRON);
+        kit.put(Xi0 + 3, F + 4, rzA, Xi1 - 3, F + 5, rzB, P.GOLD);
+        const prodList = PRODUCTS[type] || [['gift', 4]];
+        for (let pi = 0; pi < Math.min(8, prodList.length * 2); pi++) {
+          const kName = prodList[pi % prodList.length][0];
+          const px = 0.5 * (Xi0 + 4 + ((pi * 3) % Math.max(4, Xi1 - Xi0 - 8)));
+          kit.prop(kName, px, 0.5 * (F + 4.2), 0.5 * zIn(8));
+        }
+      }
+
+      const cX = Xi1 - 5;
+      const [czA, czB] = zInRange(13, 16);
+      kit.put(cX - 2, F, czA, cX + 2, F + 1, czB, isBlackSport ? P.BLACK : P.WHITE);
+      const staffX = 0.5 * cX, staffZ = 0.5 * zIn(11);
+      const dropX = 0.5 * cX, dropZ = 0.5 * zIn(17);
+      const baseY = 0.5 * F;
+      world.workers.push({
+        x: staffX, y: baseY, z: staffZ,
+        yaw: isNorth ? 0 : Math.PI,
+        pose: 'stand', style: 'shop', shirt: info[1],
+        buildingId: 'AVM',
+        cycle: Math.random() * 6, cycleOff: Math.random() * 6
+      });
+      world.robberyZones.push({
+        kind: 'shop',
+        name: title,
+        rich: spec.uSpan >= 30 || type === 'mucevher' || isBlackSport,
+        bounds: {
+          minX: 0.5 * Xi0, maxX: 0.5 * Xi1,
+          minZ: 0.5 * Zi0, maxZ: 0.5 * Zi1,
+          minY: baseY - 0.5, maxY: baseY + 5.2
+        },
+        counterPos: { x: staffX, y: baseY + 0.9, z: dropZ },
+        dropPos: { x: dropX, y: baseY + 0.9, z: dropZ },
+        reward: spec.uSpan >= 60 ? 2200 : (spec.uSpan >= 30 ? 950 : 450),
+        robbed: false,
+        cooldown: 0,
+        timer: 0
+      });
+    };
+
+    for (let k = 0; k < Math.min(floors.length, 4); k++) {
+      let curU = x1 + 4;
+      for (const spec of MEGA_NORTH[k]) {
+        buildMegaBay(k, 'n', curU, curU + spec.uSpan, spec);
+        curU += spec.uSpan + 2;
+      }
+      curU = x1 + 4;
+      for (const spec of MEGA_SOUTH[k]) {
+        buildMegaBay(k, 's', curU, curU + spec.uSpan, spec);
+        curU += spec.uSpan + 2;
+      }
+      const F = M_ROWS[Math.min(k, 3)];
+      for (let wIdx = 0; wIdx < 4; wIdx++) {
+        const kid = Math.random() < 0.25;
+        world.residents.push({
+          kind: 'shopper',
+          x: 0.5 * (X0v + 16 + wIdx * 42), y: 0.5 * F, z: 0.5 * (czV + (wIdx % 2 === 0 ? -18 : 18)),
+          k: kid ? 0.65 : 1,
+          bag: pickOne([0xdc2626, 0x2563eb, 0xf59e0b, 0x16a34a]),
+          bounds: { minX: 0.5 * (X0v + 8), maxX: 0.5 * (X1v - 8), minZ: 0.5 * (Z0v + 24), maxZ: 0.5 * (Z1v - 24) }
+        });
+      }
+    }
+
+    // 4. SEMBOLİK / İŞE YARAMAZ AVM GÜVENLİK GÖREVLİLERİ
+    const guardSpots = [
+      [X0v + 12, M_ROWS[0], czV - 8], [X1v - 12, M_ROWS[0], czV + 8],
+      [cxV - 24, M_ROWS[0], czV - 14], [cxV + 24, M_ROWS[0], czV + 14],
+      [cxV - 30, M_ROWS[1], czV - 18], [cxV + 30, M_ROWS[1], czV + 18],
+      [cxV - 20, M_ROWS[2], czV + 16], [cxV + 20, M_ROWS[3], czV - 16]
+    ];
+    for (const [gxV, gyR, gzV] of guardSpots) {
+      world.workers.push({
+        x: 0.5 * gxV, y: 0.5 * gyR, z: 0.5 * gzV,
+        yaw: Math.random() * Math.PI * 2,
+        pose: 'stand', style: 'guard',
+        avmUselessGuard: true,
+        cycle: Math.random() * 6, cycleOff: Math.random() * 6
+      });
+    }
+    return;
+  }
+
+  const halves = [[z1 + 3, zc - 8], [zc + 8, z2 - 3]];
 
   floors.forEach(k => {
     let n = 0;
@@ -101,7 +454,23 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
     [[5, 3], [5, W - 4], [10, 3], [10, W - 4]].forEach(([d, v]) => { if (v > 0 && v < W) s.b(d, d, v, v, 8, 8, P.LAMP); });
     SHOP[type](s);
     sprinkle(s, PRODUCTS[type] || []);
-    staff(s, info, type, cafe);
+    const sRes = staff(s, info, type, cafe);
+    world.robberyZones.push({
+      kind: 'shop',
+      name: info[0],
+      rich: !cafe,
+      bounds: {
+        minX: 0.5 * Xi0, maxX: 0.5 * Xi1,
+        minZ: 0.5 * Zi0, maxZ: 0.5 * Zi1,
+        minY: 0.5 * F - 0.5, maxY: 0.5 * (F + 8)
+      },
+      counterPos: { x: sRes ? sRes.x : s.wx(Math.floor(D / 2)), y: 0.5 * (F + 2), z: s.wz(Math.floor(W / 2)) },
+      dropPos: { x: s.wx(D - 2), y: 0.5 * (F + 2), z: s.wz(Math.floor(W / 2)) },
+      reward: cafe ? 250 : 650,
+      robbed: false,
+      cooldown: 0,
+      timer: 0
+    });
   }
 
   // Tezgâh/raf üstlerine tutulabilir ürünler: yeterince boş, üstü açık yüzeyleri bulup serpiştirir
@@ -142,7 +511,9 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
     const c = cands.find(([d, v]) => free(d, v));
     if (!c) return;
     const hat = cafe ? 'cap' : Math.random() < 0.55 ? (KITCHEN_HAT.has(type) ? 'chef' : 'cap') : null;
-    world.workers.push({ x: s.wx(c[0]), y: 0.5 * s.F, z: s.wz(c[1]), yaw: s.side === 'w' ? Math.PI / 2 : -Math.PI / 2, pose: 'stand', style: 'shop', shirt: info[1], hat, hatColor: info[1] });
+    const wObj = { x: s.wx(c[0]), y: 0.5 * s.F, z: s.wz(c[1]), yaw: s.side === 'w' ? Math.PI / 2 : -Math.PI / 2, pose: 'stand', style: 'shop', shirt: info[1], hat, hatColor: info[1], cycle: Math.random() * 6, cycleOff: Math.random() * 6 };
+    world.workers.push(wObj);
+    return wObj;
   }
 
   // ── Masa + sandalyeler + oturan yiyiciler (çocuklar dahil) ──

@@ -2,12 +2,10 @@ import * as THREE from 'three';
 import { VOXEL_SIZE } from './config.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 10× GERÇEK ŞEHİR KLONLAMA MOTORU (CityTiler)
-//  • Merkezdeki gerçek şehrin (bütün yollar, içine girilebilen binalar, lambalar,
-//    kapılar, asma köprü, AVM, hastane, parklar, villa, havalimanı) 10 TAM KOPYASINI
-//    bellek ve GPU yükünü artırmadan sanal karo (virtual tile) mimarisiyle kurar.
-//  • Tüm kopyalar gerçek zemin, katı duvar/bina çarpışması, yıkılabilir bloklar,
-//    çalışan sokak lambaları, açılabilen kapılar ve şehirler arası köprülerle bağlıdır.
+// 3 ANA ADA DÜNYASI (CityTiler):
+//  • Ada 1 (Batı Şehir) + Ada 2 (Doğu Şehir) merkezde yer alır.
+//  • Ada 3 (Birleşik Dev Doğu Kıtası): eskiden parçalı olan adalar birleştirilip
+//    kesintisiz tek dev (~3× büyük) 3. ada haline getirildi (sıfır parça ada!).
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const TILE_W = 1600; // VOXEL_SIZE (0.5 m) katı -> 3200 grid hücresi; ana şehir ~1552.5 m genişlikte
@@ -16,23 +14,18 @@ export const TILE_W_VOX = Math.round(TILE_W / VOXEL_SIZE);
 export const TILE_D_VOX = Math.round(TILE_D / VOXEL_SIZE);
 
 export const CITY_TILES = [
-  { tx: -1, tz: -1, name: 'KUZEYBATI ŞEHİR' },
-  { tx:  0, tz: -1, name: 'KUZEY ŞEHİR' },
-  { tx:  1, tz: -1, name: 'KUZEYDOĞU ŞEHİR' },
-  { tx: -1, tz:  0, name: 'BATI ŞEHİR' },
-  { tx:  0, tz:  0, name: 'MERKEZ ŞEHİR' },
-  { tx:  1, tz:  0, name: 'DOĞU ŞEHİR' },
-  { tx:  2, tz:  0, name: 'BÜYÜK DOĞU METROPOLÜ' },
-  { tx: -1, tz:  1, name: 'GÜNEYBATI ŞEHİR' },
-  { tx:  0, tz:  1, name: 'GÜNEY ŞEHİR' },
-  { tx:  1, tz:  1, name: 'GÜNEYDOĞU ŞEHİR' }
+  { tx:  0, tz:  0, name: 'MERKEZ ŞEHİR', island: 1 },
+  { tx:  1, tz: -1, name: 'BÜYÜK DOĞU KUZEY', island: 3 },
+  { tx:  1, tz:  0, name: 'BÜYÜK DOĞU MERKEZ', island: 3 },
+  { tx:  2, tz:  0, name: 'BÜYÜK DOĞU UCU', island: 3 },
+  { tx:  1, tz:  1, name: 'BÜYÜK DOĞU GÜNEY', island: 3 }
 ];
 
 export const TILED_WORLD_BOUNDS = {
-  minX: -2650,
-  maxX: 3850,
-  minZ: -1640,
-  maxZ: 1640,
+  minX: -1150,
+  maxX: 3880,
+  minZ: -1620,
+  maxZ: 1620,
   maxY: 220
 };
 
@@ -89,7 +82,14 @@ export class CityTiler {
     this.scene.add(this.rootGroup);
 
     this.bridges = [];
+    this.connectorRects = [
+      // Ada 3 içindeki mahalleleri birbirine dikip tek bir 3× büyük kıtaya dönüştüren kesintisiz kara bağları
+      { minX: 980,  maxX: 2180, minZ: -640, maxZ: -460 }, // (1,-1) <-> (1,0) arası birleşik kara
+      { minX: 980,  maxX: 2180, minZ:  420, maxZ:  620 }, // (1,0)  <-> (1,1) arası birleşik kara
+      { minX: 2040, maxX: 2680, minZ: -520, maxZ:  480 }  // (1,0)  <-> (2,0) arası birleşik kara
+    ];
     this._bridgeAssets = null;
+    this._connectorGroup = null;
     this._cullTimer = 99;
     this._attached = false;
   }
@@ -160,6 +160,54 @@ export class CityTiler {
     }
 
     this._buildInterCityBridges();
+    this._buildIsland3LandConnectors();
+  }
+
+  _buildIsland3LandConnectors() {
+    const cg = new THREE.Group();
+    cg.name = 'Island3Connectors';
+    cg.matrixAutoUpdate = false;
+    const landMat = new THREE.MeshLambertMaterial({ color: 0x5a7f42 });
+    const roadMat = new THREE.MeshLambertMaterial({ color: 0x2e3136 });
+    for (const r of this.connectorRects) {
+      const w = r.maxX - r.minX, d = r.maxZ - r.minZ;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.7, d), landMat);
+      slab.position.set((r.minX + r.maxX) * 0.5, 0.15, (r.minZ + r.maxZ) * 0.5);
+      slab.receiveShadow = true;
+      slab.matrixAutoUpdate = false;
+      slab.updateMatrix();
+      cg.add(slab);
+      // Geniş birleştirici bulvar şeridi
+      const alongZ = w >= d;
+      const rSlab = new THREE.Mesh(
+        new THREE.BoxGeometry(alongZ ? 18 : w, 0.74, alongZ ? d : 18),
+        roadMat
+      );
+      rSlab.position.set((r.minX + r.maxX) * 0.5, 0.16, (r.minZ + r.maxZ) * 0.5);
+      rSlab.matrixAutoUpdate = false;
+      rSlab.updateMatrix();
+      cg.add(rSlab);
+    }
+    cg.updateMatrix();
+    cg.updateMatrixWorld(true);
+    this.rootGroup.add(cg);
+    this._connectorGroup = cg;
+  }
+
+  isConnectorLand(x, z) {
+    for (let i = 0; i < this.connectorRects.length; i++) {
+      const r = this.connectorRects[i];
+      if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) return true;
+    }
+    return false;
+  }
+
+  overlapsConnectorLand(x, z, halfW) {
+    for (let i = 0; i < this.connectorRects.length; i++) {
+      const r = this.connectorRects[i];
+      if (x + halfW > r.minX && x - halfW < r.maxX && z + halfW > r.minZ && z - halfW < r.maxZ) return true;
+    }
+    return false;
   }
 
   _buildInterCityBridges() {
@@ -263,9 +311,9 @@ export class CityTiler {
       });
     };
 
-    // Yatay komşu şehirleri bağlayan Doğu-Batı köprüleri
+    // Ada 2 ↔ Birleşik Dev Ada 3 köprüleri (KRİSTAL VADİ SİTESİ'ne asla girmez; Doğu ada açık deniz bağlantıları)
     for (const t of this.tiles) {
-      if (this.tileMap.has(`${t.tx + 1},${t.tz}`)) {
+      if (this.tileMap.has(`${t.tx + 1},${t.tz}`) && t.tx === 0) {
         makeBridge({
           axis: 'x',
           cross: t.oz - 262.5,
@@ -281,25 +329,11 @@ export class CityTiler {
           halfW: BRIDGE_HALF_W
         });
       }
-      // Dikey komşu şehirleri bağlayan Kuzey-Güney köprüleri
-      if (this.tileMap.has(`${t.tx},${t.tz + 1}`)) {
-        makeBridge({
-          axis: 'z',
-          cross: t.ox - 562.5,
-          a0: t.oz + 446,
-          a1: (t.tz + 1) * TILE_D - 506,
-          halfW: BRIDGE_HALF_W
-        });
+      // Ada 3 içindeki güney-kuzey bulvar köprü bağlantıları (yalnız Ada 3 üzerinde, tx >= 1)
+      if (t.tx >= 1 && this.tileMap.has(`${t.tx},${t.tz + 1}`)) {
         makeBridge({
           axis: 'z',
           cross: t.ox - 270.0,
-          a0: t.oz + 446,
-          a1: (t.tz + 1) * TILE_D - 358,
-          halfW: BRIDGE_HALF_W
-        });
-        makeBridge({
-          axis: 'z',
-          cross: t.ox - 127.5,
           a0: t.oz + 446,
           a1: (t.tz + 1) * TILE_D - 358,
           halfW: BRIDGE_HALF_W
@@ -412,6 +446,7 @@ export class CityTiler {
 
     this.rootGroup.add(grp);
     entry = { tile, group: grp, terrainMeshes, chunkProxies: new Map() };
+    grp.updateMatrixWorld(true);
     this.mountedTiles.set(tile.key, entry);
     return entry;
   }
@@ -456,6 +491,8 @@ export class CityTiler {
       entry.group.remove(prev.mesh);
     }
     entry.group.add(im);
+    im.updateMatrix();
+    im.matrixWorld.multiplyMatrices(entry.group.matrixWorld, im.matrix);
     const next = { mesh: im, isInstanced: true };
     entry.chunkProxies.set(ci, next);
     return next;
@@ -639,9 +676,11 @@ export class CityTiler {
           } else {
             const m = new THREE.Mesh(src.geo, src.material);
             m.matrixAutoUpdate = false;
+            m.updateMatrix();
             m.castShadow = false;
             m.receiveShadow = true;
             entry.group.add(m);
+            m.matrixWorld.multiplyMatrices(entry.group.matrixWorld, m.matrix);
             px = { mesh: m, isInstanced: false };
             entry.chunkProxies.set(ci, px);
           }

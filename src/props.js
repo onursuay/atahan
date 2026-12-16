@@ -890,6 +890,7 @@ const KINDS = {
 // Dışarıdan eşya yerleştirirken zemine oturtmak için: türün yarı yüksekliği (m)
 export const PROP_HALF = { ...Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.half[1]])), donut: 0.055 };
 const PALETTE_TINT = [0xdc2626, 0x2563eb, 0x16a34a, 0xf59e0b, 0x9333ea, 0x0891b2, 0xe11d48, 0xf97316, 0x111827, 0xf3f4f6, 0xfacc15, 0x84cc16];
+const SPILLABLE_CUPS = new Set(['coffee', 'mug', 'starbeans_cup', 'turkish_coffee_cup', 'hot_cocoa_mug']);
 
 export class PropManager {
   constructor(scene, voxelWorld) {
@@ -928,6 +929,95 @@ export class PropManager {
     this._cableMat = new THREE.LineBasicMaterial({ color: 0x111827 });
     this.held = null; this.heldDebris = null; this.holdDist = 2.2; this.cam = null;
     this.tmpQ = new THREE.Quaternion(); this.tmpE = new THREE.Euler(); this.tmpM = new THREE.Matrix4(); this.one = new THREE.Vector3(1, 1, 1);
+    // Dökülen kahve zemin lekeleri & havuzlanmış sıvı damlaları (0 kasma)
+    this.floorStains = [];
+    this._stainGroup = new THREE.Group();
+    scene.add(this._stainGroup);
+    this._stainGeo = new THREE.CylinderGeometry(0.32, 0.36, 0.014, 12);
+    this._dripGeo = new THREE.SphereGeometry(0.028, 6, 6);
+    this._dripMat = new THREE.MeshLambertMaterial({ color: 0x3b180b });
+    this._dripPool = [];
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(this._dripGeo, this._dripMat);
+      m.visible = false;
+      this._stainGroup.add(m);
+      this._dripPool.push({ mesh: m, active: false, vx: 0, vy: 0, vz: 0, floorY: 0.52, col: 0x3b180b, fromPlayer: true });
+    }
+    this._spillCooldown = 0;
+    if (this.vw) {
+      this.vw.coffeeStains = this.floorStains;
+      this.vw.addCoffeeStain = (x, y, z, col, fromPlayer = true) => this.addFloorStain(x, y, z, col, fromPlayer);
+      this.vw.removeCoffeeStain = (st) => this.removeFloorStain(st);
+    }
+  }
+
+  _findFloorY(x, refY, z) {
+    const vw = this.vw;
+    if (!vw) return 0.52;
+    const S_GRID = typeof S !== 'undefined' ? S : 0.25;
+    const ix = Math.floor(x / S_GRID + 0.5), iz = Math.floor(z / S_GRID + 0.5);
+    const maxIy = Math.floor((refY + 0.1) / S_GRID);
+    const minIy = Math.max(1, maxIy - 36);
+    if (vw.isSolidAtGrid) {
+      for (let iy = maxIy; iy >= minIy; iy--) {
+        if (vw.isSolidAtGrid(ix, iy, iz) && !vw.isSolidAtGrid(ix, iy + 1, iz)) {
+          return (iy + 1) * S_GRID;
+        }
+      }
+    }
+    if (vw.terrain) {
+      const gy = vw.terrain.heightAt(x, z);
+      if (Number.isFinite(gy)) return gy;
+    }
+    return 0.52;
+  }
+
+  addFloorStain(x, y, z, colHex = 0x3b180b, fromPlayer = true) {
+    if (!this._stainGroup) return null;
+    for (const s of this.floorStains) {
+      if (Math.hypot(s.x - x, s.z - z) < 0.45 && Math.abs(s.y - y) < 0.5) {
+        s.scale = Math.min(1.85, (s.scale || 1) + 0.14);
+        s.wet = 1.0;
+        if (s.mesh) s.mesh.scale.set(s.scale, 1, s.scale);
+        return s;
+      }
+    }
+    if (this.floorStains.length >= 48) {
+      const drop = this.floorStains.shift();
+      if (drop?.mesh) this._stainGroup.remove(drop.mesh);
+    }
+    const mat = new THREE.MeshLambertMaterial({ color: colHex, transparent: true, opacity: 0.88 });
+    const m = new THREE.Mesh(this._stainGeo, mat);
+    m.position.set(x, y + 0.014, z);
+    this._stainGroup.add(m);
+    const rec = { x, y, z, scale: 1.0, radius: 0.36, wet: 1.0, fromPlayer: !!fromPlayer, claimedBy: null, cleaned: false, mesh: m, col: colHex };
+    this.floorStains.push(rec);
+    return rec;
+  }
+
+  removeFloorStain(stain) {
+    if (!stain) return;
+    stain.cleaned = true;
+    if (stain.mesh && this._stainGroup) this._stainGroup.remove(stain.mesh);
+    const idx = this.floorStains.indexOf(stain);
+    if (idx >= 0) this.floorStains.splice(idx, 1);
+  }
+
+  _spawnDrip(x, y, z, col = 0x3b180b, fromPlayer = true) {
+    for (const d of this._dripPool) {
+      if (!d.active) {
+        d.active = true;
+        d.col = col;
+        d.fromPlayer = fromPlayer;
+        d.floorY = this._findFloorY(x, y, z);
+        d.mesh.position.set(x + (Math.random() - 0.5) * 0.04, y, z + (Math.random() - 0.5) * 0.04);
+        d.vx = (Math.random() - 0.5) * 0.25;
+        d.vy = -1.2;
+        d.vz = (Math.random() - 0.5) * 0.25;
+        d.mesh.visible = true;
+        return;
+      }
+    }
   }
 
   clear() {
@@ -938,6 +1028,10 @@ export class PropManager {
     }
     this.cables = [];
     for (const k of Object.values(this.kinds)) { k.mesh.count = 0; k.mesh.visible = false; }
+    for (const s of this.floorStains || []) { if (s.mesh && this._stainGroup) this._stainGroup.remove(s.mesh); }
+    this.floorStains = [];
+    if (this.vw) this.vw.coffeeStains = this.floorStains;
+    for (const d of this._dripPool || []) { d.active = false; d.mesh.visible = false; }
   }
 
   _gridAdd(p) {
@@ -1085,6 +1179,24 @@ export class PropManager {
   }
 
   // Eşyayı kırıp küçük voxel parçalarına ayırır (mermi, çekiç, patlama veya sert fırlatma çarpması)
+  consumeProp(p) {
+    if (!p || p.broken) return;
+    p.broken = true;
+    if (this.held === p) this.held = null;
+    this._gridRemove(p);
+    this._cullDirty = true;
+    for (const c of this.cables) {
+      if (!c.broken && (c.a === p || c.b === p)) {
+        c.broken = true;
+        if (c.line) c.line.visible = false;
+      }
+    }
+    p.pos.set(0, -100, 0);
+    p.sleep = true;
+    p.held = false;
+    this._upload(p);
+  }
+
   breakProp(p, hitOrigin = null) {
     if (!p || p.broken) return;
     p.broken = true;
@@ -1329,8 +1441,12 @@ export class PropManager {
         this.wakeProp(other); other.steadyDrop = false;
       }
     }
-    this.held = p; this.cam = camera; this.holdDist = THREE.MathUtils.clamp(r.dist, 1.0, 3.4);
+    this.held = p; this.cam = camera; this.holdDist = THREE.MathUtils.clamp(r.dist, 0.50, 3.4);
     this.swipeSpeed = 0;
+    if (p.fillFrac === undefined && SPILLABLE_CUPS.has(p.kind)) p.fillFrac = 1.0;
+    p.inspectYaw = p.yaw;
+    p.inspectPitch = p.pitch || 0;
+    p.inspectRoll = p.roll || 0;
     const isCart = p.kind === 'shopping_cart' || p.kind === 'shopping_basket' || p.kind === 'box_cart';
     if (isCart) {
       const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
@@ -1547,7 +1663,16 @@ export class PropManager {
     }
   }
 
-  adjustDistance(delta) { this.holdDist = THREE.MathUtils.clamp(this.holdDist + delta, 0.85, 4.2); }
+  rotateHeld(dx, dy) {
+    const p = this.held;
+    if (!p) return false;
+    p.inspectYaw = (p.inspectYaw ?? p.yaw) + dx * 0.008;
+    p.inspectPitch = THREE.MathUtils.clamp((p.inspectPitch ?? p.pitch ?? 0) + dy * 0.008, -Math.PI, Math.PI);
+    this.wakeProp(p);
+    return true;
+  }
+
+  adjustDistance(delta) { this.holdDist = THREE.MathUtils.clamp(this.holdDist + delta, 0.45, 4.2); }
 
   // Patlama: merkezdeki eşyaları parçalar, yakındakileri savurur
   impulse(center, radius, force) {
@@ -1660,6 +1785,19 @@ export class PropManager {
       if (p.broken || (p.sleep && !p.held)) this.awakeProps.delete(p);
     }
     this._stepCables(dt);
+    // Dökülen kahve damlalarını düşür ve yere leke bırak
+    for (const d of this._dripPool || []) {
+      if (!d.active) continue;
+      d.vy -= 14 * dt;
+      d.mesh.position.x += d.vx * dt;
+      d.mesh.position.y += d.vy * dt;
+      d.mesh.position.z += d.vz * dt;
+      if (d.mesh.position.y <= d.floorY + 0.02) {
+        d.active = false;
+        d.mesh.visible = false;
+        this.addFloorStain(d.mesh.position.x, d.floorY, d.mesh.position.z, d.col, d.fromPlayer);
+      }
+    }
     if (camPos) {
       this._cullTimer += dt;
       const moved2 = (camPos.x - this._lastCullX) ** 2 + (camPos.z - this._lastCullZ) ** 2;
@@ -1766,12 +1904,28 @@ export class PropManager {
       const camYaw = Math.atan2(d.x, d.z);
       const yawT = camYaw + this.grabYawOffset;
       p.yaw += Math.atan2(Math.sin(yawT - p.yaw), Math.cos(yawT - p.yaw)) * Math.min(1, dt * 12);
+      p.pitch = 0;
+      p.roll = 0;
     } else {
-      const yawT = Math.atan2(d.x, d.z) + Math.PI;
-      p.yaw += Math.atan2(Math.sin(yawT - p.yaw), Math.cos(yawT - p.yaw)) * Math.min(1, dt * 8);
+      if (p.inspectYaw === undefined) p.inspectYaw = p.yaw;
+      if (p.inspectPitch === undefined) p.inspectPitch = p.pitch || 0;
+      p.yaw += Math.atan2(Math.sin(p.inspectYaw - p.yaw), Math.cos(p.inspectYaw - p.yaw)) * Math.min(1, dt * 12);
+      p.pitch += (p.inspectPitch - p.pitch) * Math.min(1, dt * 12);
+      p.roll = p.inspectRoll || 0;
+      // Kahve/fincan aşağı çevrilirse içindeki sıvı bitene kadar dökülür ve yere leke bırakır!
+      if (SPILLABLE_CUPS.has(p.kind) && (p.fillFrac ?? 1) > 0) {
+        const upY = Math.cos(p.pitch) * Math.cos(p.roll);
+        if (upY < 0.35) {
+          p.fillFrac = Math.max(0, (p.fillFrac ?? 1) - dt * 0.28);
+          this._spillCooldown = Math.max(0, (this._spillCooldown || 0) - dt);
+          if (this._spillCooldown <= 0) {
+            this._spillCooldown = 0.14;
+            this._spawnDrip(p.pos.x, p.pos.y - 0.06, p.pos.z, 0x3b180b, true);
+            if (sound.playCoffeeSpill && Math.random() < 0.3) sound.playCoffeeSpill();
+          }
+        }
+      }
     }
-    p.pitch = 0;
-    p.roll = 0;
   }
 
   _stepFree(p, dt) {

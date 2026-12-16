@@ -15,6 +15,7 @@ import { buildWarMap } from './war.js';
 import { buildBazaar as buildGrandBazaar } from './bazaar.js';
 import { buildGunShops } from './gunshop.js';
 import { buildCoffeehouses } from './coffeehouse.js';
+import { buildSunkenBridgeSite, KUYUMCU_SPEC } from './jeweler.js';
 import { buildResidentialSite } from './site.js';
 import { createSmartTV } from './tv.js';
 import { MegaHighwaySystem } from './megahighway.js';
@@ -60,7 +61,7 @@ class ScaledBuilder {
 
   blocked(x, z, m = 1) { return this.footprints.some(r => x >= r.minX - m && x <= r.maxX + m && z >= r.minZ - m && z <= r.maxZ + m); }
 
-  beginBuilding() { this.shell = null; }
+  beginBuilding() { this.shell = null; this._layeredShell = null; }
 
   // Eski birim aralığı -> küçük küp aralığı
   _x0(i) { return K * i - 1; }
@@ -93,7 +94,17 @@ class ScaledBuilder {
       else z = this._thin(minZ, 'z', z);
     }
 
-    if (mat === PALETTE.GLASS && onlyExisting) this.world.retypeBox(x[0], y[0], z[0], x[1], y[1], z[1], mat);
+    if (mat === PALETTE.GLASS && onlyExisting) {
+      const s = this._layeredShell;
+      if (s && maxY >= minY) {
+        if (minZ === maxZ && (minZ === s.minZ || minZ === s.maxZ)) {
+          z = minZ === s.minZ ? [s.qz0 * 2 - 1, (s.qz0 + 2) * 2] : [(s.qz1 - 2) * 2 - 1, s.qz1 * 2];
+        } else if (minX === maxX && (minX === s.minX || minX === s.maxX)) {
+          x = minX === s.minX ? [s.qx0 * 2 - 1, (s.qx0 + 2) * 2] : [(s.qx1 - 2) * 2 - 1, s.qx1 * 2];
+        }
+      }
+      this.world.retypeBox(x[0], y[0], z[0], x[1], y[1], z[1], mat);
+    }
     else if (mat === PALETTE.GLASS) this.world.replaceBox(x[0], y[0], z[0], x[1], y[1], z[1], mat);
     else this.world.fillBox(x[0], y[0], z[0], x[1], y[1], z[1], mat);
   }
@@ -120,88 +131,126 @@ class ScaledBuilder {
     const Z0 = this._z0(minZ), Z1 = this._z1(maxZ);
     const w = this.world;
     const T = WALL_T;
+    const qLo = (a) => Math.floor((a + 1) / 2);
+    const qHi = (a) => Math.floor(a / 2);
+    const qY = (a) => Math.floor(a / 2);
+    const qx0 = qLo(X0), qx1 = qHi(X1);
+    const qy0 = qY(Y0), qy1 = qY(Y1);
+    const qz0 = qLo(Z0), qz1 = qHi(Z1);
+    const canLayer = (qx1 - qx0) >= 8 && (qz1 - qz0) >= 8 && (qy1 - qy0) >= 4 &&
+      wallMat !== PALETTE.IRON && wallMat !== PALETTE.VAULT_IRON && wallMat !== PALETTE.GLASS;
 
+    if (canLayer) {
+      const innerWallMat = wallMat === PALETTE.WHITE ? PALETTE.CREAM : PALETTE.WHITE;
+      this._layeredShell = { minX, maxX, minZ, maxZ, qx0, qx1, qz0, qz1, wallMat, innerWallMat };
+      const yStart = minY !== 1 ? qy0 + 1 : qy0;
+      if (minY !== 1) {
+        for (let x = qx0; x <= qx1; x++) for (let z = qz0; z <= qz1; z++) {
+          w.setVoxel(x, qy0, z, floorMat || PALETTE.WOOD);
+          if (qy0 >= 2) w.setVoxel(x, qy0 - 1, z, ((x - qx0) % 6 === 2) ? PALETTE.SKELETON : PALETTE.ADHESIVE);
+        }
+      }
+      // 3 katmanlı tavan/çatı
+      for (let x = qx0; x <= qx1; x++) for (let z = qz0; z <= qz1; z++) {
+        w.setVoxel(x, qy1, z, wallMat);
+        if (qy1 - 1 > yStart) {
+          w.setVoxel(x, qy1 - 1, z, ((x - qx0) % 6 === 2) ? PALETTE.SKELETON : PALETTE.ADHESIVE);
+        }
+      }
+      const wallTop = Math.max(yStart, qy1 - 1);
+      // Kuzey ve Güney 3 katmanlı duvarlar: Dış cephe + Yapışkan harç/iskelet çekirdek + İç duvar kaplaması
+      for (let x = qx0; x <= qx1; x++) for (let y = yStart; y <= wallTop; y++) {
+        w.setVoxel(x, y, qz0, wallMat);
+        w.setVoxel(x, y, qz1, wallMat);
+        if (x > qx0 && x < qx1) {
+          const midMat = ((x - qx0) % 6 === 0) ? PALETTE.SKELETON : PALETTE.ADHESIVE;
+          w.setVoxel(x, y, qz0 + 1, midMat);
+          w.setVoxel(x, y, qz1 - 1, midMat);
+        }
+        if (x >= qx0 + 2 && x <= qx1 - 2) {
+          w.setVoxel(x, y, qz0 + 2, innerWallMat);
+          w.setVoxel(x, y, qz1 - 2, innerWallMat);
+        }
+      }
+      // Batı ve Doğu 3 katmanlı duvarlar
+      for (let z = qz0; z <= qz1; z++) for (let y = yStart; y <= wallTop; y++) {
+        w.setVoxel(qx0, y, z, wallMat);
+        w.setVoxel(qx1, y, z, wallMat);
+        if (z > qz0 && z < qz1) {
+          const midMat = ((z - qz0) % 6 === 0) ? PALETTE.SKELETON : PALETTE.ADHESIVE;
+          w.setVoxel(qx0 + 1, y, z, midMat);
+          w.setVoxel(qx1 - 1, y, z, midMat);
+        }
+        if (z >= qz0 + 2 && z <= qz1 - 2) {
+          w.setVoxel(qx0 + 2, y, z, innerWallMat);
+          w.setVoxel(qx1 - 2, y, z, innerWallMat);
+        }
+      }
+      return;
+    }
+
+    this._layeredShell = null;
     if (minY !== 1) {
       w.fillBox(X0, Y0, Z0, X1, Y0 + T - 1, Z1, floorMat || wallMat); // üst ince yüzey tahta / döşeme
-      if ((X1 - X0) >= 6 && (Z1 - Z0) >= 6 && (Y1 - Y0) <= 32) {
-        // Katmanlı döşeme sandviçi: yapışkan harç + taşıyıcı iskelet kirişleri + alt ince tahta
-        w.fillBox(X0, Y0 - 2, Z0, X1, Y0 - 1, Z1, PALETTE.ADHESIVE);
-        for (let sx = X0 + 2; sx <= X1 - 2; sx += 10) w.fillBox(sx, Y0 - 2, Z0, sx, Y0 - 1, Z1, PALETTE.SKELETON);
-        if (Y0 >= 6) w.fillBox(X0, Y0 - 4, Z0, X1, Y0 - 3, Z1, PALETTE.WOOD);
-      }
     }
     w.fillBox(X0, Y1 - T + 1, Z0, X1, Y1, Z1, wallMat);              // tavan / çatı
-    if ((X1 - X0) >= 6 && (Z1 - Z0) >= 6 && (Y1 - Y0) <= 32) {
-      w.fillBox(X0, Y1 - 2, Z0, X1, Y1 - 1, Z1, PALETTE.ADHESIVE);   // çatı yapışkan harç & iskelet kirişleri
-      for (let sx = X0 + 2; sx <= X1 - 2; sx += 10) w.fillBox(sx, Y1 - 2, Z0, sx, Y1 - 1, Z1, PALETTE.SKELETON);
-    }
     const yA = Y0 + T, yB = Y1 - T;
-    if (T >= 3 && (X1 - X0) >= 6 && (Z1 - Z0) >= 6 && wallMat !== PALETTE.IRON && wallMat !== PALETTE.VAULT_IRON && wallMat !== PALETTE.GLASS) {
-      // Katmanlı duvar sandviçi: dış cephe + orta iskelet/harç çekirdek + iç kaplama
-      const innerMat = wallMat === PALETTE.WOOD ? PALETTE.WOOD : wallMat;
-      // Kuzey duvarı (Z0..Z0+2)
-      w.fillBox(X0, yA, Z0, X1, yB, Z0, wallMat);
-      w.fillBox(X0, yA, Z0 + 1, X1, yB, Z0 + 1, PALETTE.ADHESIVE);
-      for (let sx = X0 + 2; sx <= X1 - 2; sx += 8) w.fillBox(sx, yA, Z0 + 1, sx, yB, Z0 + 1, PALETTE.SKELETON);
-      w.fillBox(X0, yA, Z0 + 2, X1, yB, Z0 + 2, innerMat);
-      // Güney duvarı (Z1-2..Z1)
-      w.fillBox(X0, yA, Z1 - 2, X1, yB, Z1 - 2, innerMat);
-      w.fillBox(X0, yA, Z1 - 1, X1, yB, Z1 - 1, PALETTE.ADHESIVE);
-      for (let sx = X0 + 2; sx <= X1 - 2; sx += 8) w.fillBox(sx, yA, Z1 - 1, sx, yB, Z1 - 1, PALETTE.SKELETON);
-      w.fillBox(X0, yA, Z1, X1, yB, Z1, wallMat);
-      // Batı duvarı (X0..X0+2)
-      w.fillBox(X0, yA, Z0, X0, yB, Z1, wallMat);
-      w.fillBox(X0 + 1, yA, Z0 + 1, X0 + 1, yB, Z1 - 1, PALETTE.ADHESIVE);
-      for (let sz = Z0 + 2; sz <= Z1 - 2; sz += 8) w.fillBox(X0 + 1, yA, sz, X0 + 1, yB, sz, PALETTE.SKELETON);
-      w.fillBox(X0 + 2, yA, Z0 + 2, X0 + 2, yB, Z1 - 2, innerMat);
-      // Doğu duvarı (X1-2..X1)
-      w.fillBox(X1 - 2, yA, Z0 + 2, X1 - 2, yB, Z1 - 2, innerMat);
-      w.fillBox(X1 - 1, yA, Z0 + 1, X1 - 1, yB, Z1 - 1, PALETTE.ADHESIVE);
-      for (let sz = Z0 + 2; sz <= Z1 - 2; sz += 8) w.fillBox(X1 - 1, yA, sz, X1 - 1, yB, sz, PALETTE.SKELETON);
-      w.fillBox(X1, yA, Z0, X1, yB, Z1, wallMat);
-    } else {
-      w.fillBox(X0, yA, Z0, X1, yB, Z0 + T - 1, wallMat);            // duvarlar
-      w.fillBox(X0, yA, Z1 - T + 1, X1, yB, Z1, wallMat);
-      w.fillBox(X0, yA, Z0, X0 + T - 1, yB, Z1, wallMat);
-      w.fillBox(X1 - T + 1, yA, Z0, X1, yB, Z1, wallMat);
-    }
+    w.fillBox(X0, yA, Z0, X1, yB, Z0 + T - 1, wallMat);
+    w.fillBox(X0, yA, Z1 - T + 1, X1, yB, Z1, wallMat);
+    w.fillBox(X0, yA, Z0, X0 + T - 1, yB, Z1, wallMat);
+    w.fillBox(X1 - T + 1, yA, Z0, X1, yB, Z1, wallMat);
   }
 
-  // Kapı / delik aç (eski birim koordinatlarıyla)
+  // Kapı / delik aç (eski birim koordinatlarıyla; 3 katmanlı kabuk kenarlarında 3 katmanı birden açar)
   clearBox(minX, minY, minZ, maxX, maxY, maxZ) {
-    this.world.removeBox(this._x0(minX), this._y0(minY), this._z0(minZ),
-      this._x1(maxX), this._y1(maxY), this._z1(maxZ));
-    this._doorway(minX, minY, minZ, maxX, maxY, maxZ);
+    let x0 = this._x0(minX), x1 = this._x1(maxX);
+    let y0 = this._y0(minY), y1 = this._y1(maxY);
+    let z0 = this._z0(minZ), z1 = this._z1(maxZ);
+    const s = this._layeredShell;
+    if (s) {
+      if (minX === maxX && minX === s.minX) x1 = Math.max(x1, (s.qx0 + 2) * 2);
+      if (minX === maxX && maxX === s.maxX) x0 = Math.min(x0, (s.qx1 - 2) * 2);
+      if (minZ === maxZ && minZ === s.minZ) z1 = Math.max(z1, (s.qz0 + 2) * 2);
+      if (minZ === maxZ && maxZ === s.maxZ) z0 = Math.min(z0, (s.qz1 - 2) * 2);
+    }
+    this.world.removeBox(x0, y0, z0, x1, y1, z1);
+    this._doorway(minX, minY, minZ, maxX, maxY, maxZ, x0, x1, z0, z1);
   }
 
   // Zeminden başlayan, tek eksende ince (duvar düzleminde), en az 3 satır yüksekliğindeki her açıklık GERÇEK kapı olur:
   // geniş (≥6 birim = 4.5 m) açıklıklar sürgülü otomatik kapı (AVM, hastane, itfaiye garajı), diğerleri menteşeli kapı.
-  _doorway(minX, minY, minZ, maxX, maxY, maxZ) {
+  _doorway(minX, minY, minZ, maxX, maxY, maxZ, x0 = null, x1 = null, z0 = null, z1 = null) {
     const w = this.world, doors = w.doors;
     if (!doors || minY !== 1 || maxY - minY < 3) return;
     let alongX;
     if (minZ === maxZ && maxX > minX) alongX = true; else if (minX === maxX && maxZ > minZ) alongX = false; else return;
-    // Açıklığın voxel aralığı (removeBox ile aynı dönüşüm: x/z yuvarlama, y kat)
     const qh = (a) => Math.floor((a + 1) / 2), qv = (a) => Math.floor(a / 2);
-    const X0 = qh(this._x0(minX)), X1 = qh(this._x1(maxX)), Z0 = qh(this._z0(minZ)), Z1 = qh(this._z1(maxZ));
+    const X0 = qh(x0 ?? this._x0(minX)), X1 = Math.floor((x1 ?? this._x1(maxX)) / 2);
+    const Z0 = qh(z0 ?? this._z0(minZ)), Z1 = Math.floor((z1 ?? this._z1(maxZ)) / 2);
     const Y0 = qv(this._y0(minY)), Y1 = qv(this._y1(maxY));
-    const A0 = alongX ? X0 : Z0, A1 = alongX ? X1 : Z1, T0 = alongX ? Z0 : X0, T1 = alongX ? Z1 : X1;   // A: açıklık boyunca, T: duvar kalınlığı
+    const A0 = alongX ? X0 : Z0, A1 = alongX ? X1 : Z1, T0 = alongX ? Z0 : X0, T1 = alongX ? Z1 : X1;
     const cnt = A1 - A0 + 1, hv = Y1 - Y0 + 1;
     if (cnt < 2 || hv < 3) return;
-    // Büyük açıklıklar (AVM, hastane, garaj) iki kanatlı sürgülü otomatik kapı: 4 m x 3 m. Diğerleri normal menteşeli kapı: 1-1.5 m x 2.5 m.
     const big = maxX - minX >= 6 || maxZ - minZ >= 6 || maxY - minY >= 6;
     const dn = big ? Math.min(cnt, 8) : Math.min(cnt, 3);
     const dh = Math.min(hv, big ? 6 : 5);
     const S0 = A0 + Math.floor((cnt - dn) / 2);
-    // Açıklığın kapıdan artan kısmı komşu duvarın malzemesiyle doldurulur (kapı bir duvar deliğine değil, duvara oturur)
     const key = (a, y, t) => alongX ? `${a},${y},${t}` : `${t},${y},${a}`;
     const probe = (a) => { for (let t = T0; t <= T1; t++) { const v = w.voxels.get(key(a, Y0 + 1, t)); if (v) return v.type; } return null; };
     const type = probe(A0 - 1) || probe(A1 + 1) || PALETTE.CONCRETE;
     for (let a = A0; a <= A1; a++) for (let y = Y0; y <= Y1; y++) {
       if (a >= S0 && a < S0 + dn && y < Y0 + dh) continue;
-      for (let t = T0; t <= T1; t++) { if (alongX) w.setVoxel(a, y, t, type); else w.setVoxel(t, y, a, type); }
+      for (let t = T0; t <= T1; t++) {
+        const s = this._layeredShell;
+        let tMat = type;
+        if (s && T1 - T0 >= 2) {
+          tMat = t === T0 ? (alongX && minZ === s.minZ ? s.wallMat : (alongX ? s.innerWallMat : (minX === s.minX ? s.wallMat : s.innerWallMat)))
+            : (t === T1 ? (alongX && minZ === s.maxZ ? s.wallMat : (alongX ? s.innerWallMat : (minX === s.maxX ? s.wallMat : s.innerWallMat)))
+            : PALETTE.ADHESIVE);
+        }
+        if (alongX) w.setVoxel(a, y, t, tMat); else w.setVoxel(t, y, a, tMat);
+      }
     }
-    // Gerçek kapı nesnesi (metre): voxel i'nin merkezi i*0.5; y satırı [iy*0.5, (iy+1)*0.5]
     const aStart = S0 * 0.5 - 0.25, tMid = ((T0 + T1) / 2) * 0.5, inset = 0.04;
     const width = dn * 0.5 - 2 * inset, height = dh * 0.5 - 0.05, y = Y0 * 0.5;
     const spec = alongX ? { x: aStart + inset, z: tMid, ax: 1, az: 0 } : { x: tMid, z: aStart + inset, ax: 0, az: 1 };
@@ -481,7 +530,10 @@ export class LevelManager {
     // 4. DOĞU ADA: HASTANE, AVM, İTFAİYE, POLİS, OKUL, APARTMANLAR
     // ==========================================
     this.buildGrandHospital(324, 1, 52, 360, 26, 126);
-    this.buildMall(323, 1, -127, 360, 34, -50);
+    this.buildMegaSupermarket(324, 1, -126, 360, 18, -50, { secondary: true, name: 'SÜPERMARKET PLAZA' });
+    // DEV 5x AVM VE ÖZEL AVM OTOPARKI (432..-514 .. 574..-356)
+    this.buildMall(432, 1, -514, 574, 34, -414);
+    this.buildMallParkingLot(432, -410, 574, -356);
     this.buildFireStation(270, 1, 52, 288, 14, 82);
     this.buildPoliceStation(270, 1, 96, 286, 12, 120, 'z1');
     this.buildGrandSchoolCampus(274, 1, 146, 356, 18, 258);
@@ -744,6 +796,7 @@ export class LevelManager {
       this.lampSub(x, ZD - 2, DECK_TOP + 1, 0, -1);
       this.lampSub(x + 13, -ZD + 2, DECK_TOP + 1, 0, 1);
     }
+    buildSunkenBridgeSite(this.world.scene, this.world);
   }
 
   // ── GÖBEK (yuvarlak kavşak): halka asfaltı + orta ada zemini ──
@@ -945,6 +998,7 @@ export class LevelManager {
       { kind: 'market', x0: -350, z0: 76,   x1: -320, z1: 118 },
       { kind: 'market', x0: 436,  z0: -120, x1: 464,  z1: -80 },
       { kind: 'bakkal', x0: -252, z0: 170,  x1: -230, z1: 192,  name: 'BİZİM MAHALLE BAKKALI', col: 0x0284c7 },
+      { kind: 'jeweler', x0: KUYUMCU_SPEC.x0, z0: KUYUMCU_SPEC.z0, x1: KUYUMCU_SPEC.x1, z1: KUYUMCU_SPEC.z1, name: KUYUMCU_SPEC.name },
       { kind: 'bakkal', x0: -302, z0: -52,  x1: -280, z1: -26,  name: 'BEREKET BAKKALI', col: 0x16a34a },
       { kind: 'cafe',   x0: -202, z0: 146,  x1: -180, z1: 174 },
       { kind: 'cafe',   x0: 270,  z0: 196,  x1: 288,  z1: 224 }
@@ -954,6 +1008,7 @@ export class LevelManager {
       if (ec.kind === 'bank') this.buildCityBank(ec.x0, 1, ec.z0, ec.x1, 18, ec.z1, { highSec: ec.highSec, bankName: ec.name });
       else if (ec.kind === 'market') this.buildMarket(ec.x0, 1, ec.z0, ec.x1, 10, ec.z1);
       else if (ec.kind === 'bakkal') this.buildBakkal(ec.x0, 1, ec.z0, ec.x1, 8, ec.z1, ec.name, ec.col);
+      else if (ec.kind === 'jeweler') this.buildJewelerShop(ec.x0, 1, ec.z0, ec.x1, 8, ec.z1, ec.name);
       else if (ec.kind === 'cafe') this.buildCoffeeShop(ec.x0, 1, ec.z0, ec.x1, 10, ec.z1);
     }
 
@@ -1756,32 +1811,80 @@ export class LevelManager {
     this.furnishFire(x1, y1, z1, x2, y2, z2);
   }
 
-  // AVM: kocaman alışveriş merkezi; cam cephe, merkezi atrium, mağaza vitrinleri, camlı çatı ve sütunlar
+  // AVM: dev alışveriş merkezi (5x büyük oval koridorlu); cam cephe, merkezi atrium, mağaza vitrinleri, camlı çatı ve sütunlar
   buildMall(x1, y1, z1, x2, y2, z2) {
-    const w = this.b;
+    const w = this.b, vw = this.world;
     w.beginBuilding();
     w.fillHollowBox(x1, y1, z1, x2, y2, z2, PALETTE.CONCRETE, PALETTE.CONCRETE);
-    const zc = Math.round((z1 + z2) / 2);
-    w.clearBox(x1, y1, zc - 5, x1, y1 + 6, zc + 5);                          // geniş giriş (batı yüzü)
-    w.fillBox(x1, y1 + 1, z1 + 3, x1, y2 - 4, zc - 7, PALETTE.GLASS);        // cam cephe
+    const xc = Math.round((x1 + x2) / 2), zc = Math.round((z1 + z2) / 2);
+    const isMega = (x2 - x1) >= 70 || (z2 - z1) >= 70;
+    w.clearBox(x1, y1, zc - 5, x1, y1 + 6, zc + 5);                          // geniş batı girişi
+    w.fillBox(x1, y1 + 1, z1 + 3, x1, y2 - 4, zc - 7, PALETTE.GLASS);
     w.fillBox(x1, y1 + 1, zc + 7, x1, y2 - 4, z2 - 3, PALETTE.GLASS);
     w.fillBox(x1, y1 + 8, zc - 8, x1, y1 + 10, zc + 8, PALETTE.GOLD);        // AVM tabelası
-    // Sütunlar (kafes düzeninde), mağaza vitrinleri duvarlar boyunca
-    for (let x = x1 + 6; x < x2 - 3; x += 9) for (let z = z1 + 6; z < z2 - 3; z += 9) {
-      if (Math.abs(x - Math.round((x1 + x2) / 2)) <= 10 && Math.abs(z - zc) <= 9) continue;      // orta meydan ve merdiven şeritlerinde sütun yok
+    if (isMega) {
+      // Dev otopark cephesinde güney ana kapısı & panoramik cam vitrin
+      w.clearBox(xc - 7, y1, z2, xc + 7, y1 + 6, z2);
+      w.fillBox(x1 + 4, y1 + 1, z2, xc - 9, y2 - 4, z2, PALETTE.GLASS);
+      w.fillBox(xc + 9, y1 + 1, z2, x2 - 4, y2 - 4, z2, PALETTE.GLASS);
+      const kit = new Kit(vw);
+      kit.sign('KRİSTAL DEV AVM', { neon: true, color: 0x0f172a, fg: 0xfacc15, w: 18.0, h: 2.2 }, xc * 0.75, 11.5, z2 * 0.75 + 0.45, Math.PI);
+      kit.sign('KRİSTAL DEV AVM', { neon: true, color: 0x0f172a, fg: 0x38bdf8, w: 16.0, h: 2.0 }, x1 * 0.75 - 0.45, 11.5, zc * 0.75, Math.PI / 2);
+    }
+    const stepXZ = isMega ? 16 : 9;
+    for (let x = x1 + 6; x < x2 - 3; x += stepXZ) for (let z = z1 + 6; z < z2 - 3; z += stepXZ) {
+      if (Math.abs(x - xc) <= (isMega ? 38 : 10) && Math.abs(z - zc) <= (isMega ? 24 : 9)) continue;
       w.fillBox(x, y1, z, x, y2 - 2, z, PALETTE.IRON);
     }
-    for (let z = z1 + 3; z < z2 - 6; z += 8) {
-      w.fillBox(x2 - 3, y1 + 1, z, x2 - 3, y1 + 4, z + 5, PALETTE.GLASS);    // arka duvar mağazaları
-      w.fillBox(x2 - 3, y1 + 5, z, x2 - 3, y1 + 6, z + 5, [PALETTE.GOLD, PALETTE.BRICK, PALETTE.ROOF][Math.abs(z >> 3) % 3]);
+    if (!isMega) {
+      for (let z = z1 + 3; z < z2 - 6; z += 8) {
+        w.fillBox(x2 - 3, y1 + 1, z, x2 - 3, y1 + 4, z + 5, PALETTE.GLASS);
+        w.fillBox(x2 - 3, y1 + 5, z, x2 - 3, y1 + 6, z + 5, [PALETTE.GOLD, PALETTE.BRICK, PALETTE.ROOF][Math.abs(z >> 3) % 3]);
+      }
     }
-    // Katlar: zemin kat hariç her kat TAM döşemelidir (ortada atrium boşluğu yok); katlar arası geçiş merdivenleri mall.js'te açılır
     for (let k = 1; y1 + MALL_FLOOR * k < y2 - 2; k++) w.fillBox(x1 + 2, y1 + MALL_FLOOR * k, z1 + 2, x2 - 2, y1 + MALL_FLOOR * k, z2 - 2, PALETTE.CONCRETE);
     this.addMallLights(x1, y1, z1, x2, y2, z2);
     this.furnishMall(x1, y1, z1, x2, y2, z2);
-    // Çatıda geniş cam ışıklık
-    w.fillBox(x1 + 8, y2, zc - 6, x2 - 8, y2, zc + 6, PALETTE.GLASS);
+    w.fillBox(x1 + 8, y2, zc - (isMega ? 10 : 6), x2 - 8, y2, zc + (isMega ? 10 : 6), PALETTE.GLASS);
     this.addWindowBands(x1, y1, z1, x2, y2, z2, 'x1');
+  }
+
+  // DEV AVM ÖZEL AÇIK & ÇOK ARAÇLI OTOPARKI (binilip çalıştırılıp kaçırılabilir 22 araç!)
+  buildMallParkingLot(x1, z1, x2, z2) {
+    const w = this.b, vw = this.world;
+    w.footprints.push({ minX: x1 - 1, maxX: x2 + 1, minZ: z1 - 1, maxZ: z2 + 1 });
+    w.fillBox(x1, 0, z1, x2, 0, z2, PALETTE.ASPHALT);
+    const kit = new Kit(vw);
+    const cxM = ((x1 + x2) * 0.5) * 0.75;
+    kit.sign('🅿️ DEV AVM OTOPARKI', { neon: true, color: 0x0f172a, fg: 0x38bdf8, w: 11.0, h: 1.5 }, cxM, 4.2, z2 * 0.75 + 0.3, Math.PI);
+    // Düşük kasmayla park çizgileri (tek InstancedMesh veya az sayıda birleşik şerit)
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const curbMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+    const carKinds = ['sport', 'sedan', 'suv', 'bvm', 'merzedes', 'mini', 'van', 'pickup'];
+    const carCols = [0xdc2626, 0x2563eb, 0xf59e0b, 0x16a34a, 0x0f172a, 0xf8fafc, 0x7c3aed, 0x0284c7];
+    const rowsZ = [z1 + 10, z1 + 26, z1 + 42];
+    let cIdx = 0;
+    for (const rz of rowsZ) {
+      if (rz + 4 >= z2) continue;
+      const zm = rz * 0.75;
+      for (let xu = x1 + 10; xu <= x2 - 12; xu += 12) {
+        const xm = xu * 0.75;
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.025, 4.8), lineMat);
+        stripe.position.set(xm - 2.3, 0.525, zm);
+        const stop = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.14, 0.24), curbMat);
+        stop.position.set(xm, 0.57, zm - 2.2);
+        vw.scene.add(stripe, stop); vw.decor.push(stripe, stop);
+        if (cIdx % 5 !== 4) {
+          vw.parkedCars.push({
+            kind: carKinds[cIdx % carKinds.length],
+            color: carCols[(cIdx * 3) % carCols.length],
+            x: xm, y: 0.5, z: zm, heading: rz === rowsZ[1] ? Math.PI : 0
+          });
+        }
+        cIdx++;
+      }
+      if (rz % 16 === 0) this.lamp(Math.round((x1 + x2) / 2), rz, 0, 1);
+    }
   }
 
   // MARKET: cam cepheli bağımsız SÜPERMARKET; raflı reyonlar, yiyecek/içecekler, kasalar ve dondurucu dolabı
@@ -1815,11 +1918,11 @@ export class LevelManager {
     const snackKinds = ['chips', 'cola', 'iced_tea', 'brownie', 'pasta', 'rice', 'bread', 'water_bottle', 'canned_food'];
     for (let ax = x1 + 4; ax <= x2 - 5; ax += 3) {
       w.fillBox(ax, y1, z1 + 2, ax, y1 + 3, z2 - 6, PALETTE.WOOD);
-      for (let z = z1 + 3; z <= z2 - 7; z += 2) {
-        w.fillBox(ax + 1, y1 + 1, z, ax + 1, y1 + 1, z, goods[(z + ax) & 3]);
-        w.fillBox(ax + 1, y1 + 3, z, ax + 1, y1 + 3, z, goods[(z + ax + 1) & 3]);
-        // Tutulabilir market ürünleri: cips, kola, buzlu çay, brownie, makarna, pilav, ekmek
-        const k = snackKinds[(z + ax) % snackKinds.length];
+      for (let z = z1 + 3; z <= z2 - 7; z += 1.5) {
+        const iz = Math.round(z);
+        w.fillBox(ax + 1, y1 + 1, iz, ax + 1, y1 + 1, iz, goods[(iz + ax) & 3]);
+        w.fillBox(ax + 1, y1 + 3, iz, ax + 1, y1 + 3, iz, goods[(iz + ax + 1) & 3]);
+        const k = snackKinds[Math.floor(z * 2 + ax) % snackKinds.length];
         vw.propSpawns.push({ kind: k, x: (ax + 1) * 0.75, y: (y1 + 3.5) * 0.5, z: z * 0.75 });
       }
     }
@@ -1983,6 +2086,111 @@ export class LevelManager {
     });
 
     this.addWindowBands(x1, y1, z1, x2, y2, z2, 'x2');
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // KÖŞE KUYUMCU DÜKKÂNI (Minik bakkal tarzı kuyumcu, vitrinde altınlar & ölebilir NPC)
+  // ═══════════════════════════════════════════════════════════════════════════
+  buildJewelerShop(x1, y1, z1, x2, y2, z2, name = 'KÖŞE KUYUMCU') {
+    const w = this.b, vw = this.world;
+    w.beginBuilding();
+    w.fillHollowBox(x1, y1, z1, x2, y2, z2, PALETTE.MARBLE, PALETTE.SAND);
+    const zc = Math.round((z1 + z2) / 2);
+    // Vitrin camları ve doğu (+x) giriş kapısı
+    w._autoCloseDoors = true;
+    w.clearBox(x2, y1, zc - 1, x2, y1 + 4, zc + 1);
+    const shopDoor = w.lastDoor;
+    w._autoCloseDoors = false;
+    w.fillBox(x2, y1 + 1, z1 + 1, x2, y2 - 2, zc - 2, PALETTE.GLASS);
+    w.fillBox(x2, y1 + 1, zc + 2, x2, y2 - 2, z2 - 1, PALETTE.GLASS);
+
+    const kit = new Kit(vw);
+    kit.sign(`💎 ${name}`, { neon: true, color: 0xb45309, fg: 0xfef08a, w: 5.4, h: 1.05 }, (x2 + 0.25) * 0.75, (y1 + 5.6) * 0.5, zc * 0.75, -Math.PI / 2);
+
+    // Kadife tezgahlar & vitrin sergileri
+    w.fillBox(x1 + 2, y1, z1 + 2, x1 + 4, y1 + 1, z2 - 2, PALETTE.RED);
+    w.fillBox(x2 - 3, y1, z1 + 1, x2 - 1, y1 + 1, zc - 2, PALETTE.RED);
+    w.fillBox(x2 - 3, y1, zc + 2, x2 - 1, y1 + 1, z2 - 1, PALETTE.RED);
+
+    const counterX = (x1 + 3.0) * 0.75;
+    const npcX = (x1 + 1.5) * 0.75;
+    const npcZ = zc * 0.75;
+    const winX = (x2 - 2.0) * 0.75;
+
+    const showcaseItems = [];
+    if (vw.scene) {
+      const grp = new THREE.Group();
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.92, roughness: 0.16, emissive: 0x713f12, emissiveIntensity: 0.16 });
+      const silverMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.2 });
+      const gemMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.3, roughness: 0.1 });
+      const trayMat = new THREE.MeshLambertMaterial({ color: 0x7f1d1d });
+
+      // Ön cam vitrinden dışarıdan parıl parıl görünen altın külçeler, bilezikler & yüzükler
+      const itemsSpec = [
+        { label: '24 Ayar Altın Külçe', value: 1850, x: winX, y: 1.62, z: (z1 + 2.4) * 0.75, kind: 'bar' },
+        { label: 'Altın Bilezik Seti', value: 1350, x: winX, y: 1.62, z: (z1 + 4.4) * 0.75, kind: 'ring' },
+        { label: 'Elmas Yüzük', value: 1650, x: winX, y: 1.62, z: (zc + 3.2) * 0.75, kind: 'diamond' },
+        { label: 'Altın Zincir Kolye', value: 1200, x: winX, y: 1.62, z: (z2 - 2.2) * 0.75, kind: 'ring' },
+        { label: 'Altın Külçe #2', value: 1800, x: counterX, y: 1.62, z: (zc - 3.0) * 0.75, kind: 'bar' },
+        { label: 'Burma Altın Bilezik', value: 1150, x: counterX, y: 1.62, z: (zc - 0.8) * 0.75, kind: 'ring' },
+        { label: 'Safir Taşlı Yüzük', value: 1400, x: counterX, y: 1.62, z: (zc + 1.4) * 0.75, kind: 'diamond' },
+        { label: 'Cumhuriyet Altın Seti', value: 1550, x: counterX, y: 1.62, z: (zc + 3.4) * 0.75, kind: 'bar' },
+      ];
+      itemsSpec.forEach((sp) => {
+        const itG = new THREE.Group();
+        itG.position.set(sp.x, sp.y, sp.z);
+        const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.05, 0.32), trayMat);
+        itG.add(cushion);
+        if (sp.kind === 'bar') {
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.12), goldMat);
+          bar.position.y = 0.065;
+          itG.add(bar);
+        } else if (sp.kind === 'ring') {
+          for (let ri = -1; ri <= 1; ri += 2) {
+            const tor = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.02, 8, 16), goldMat);
+            tor.rotation.x = Math.PI / 2;
+            tor.position.set(ri * 0.075, 0.055, 0);
+            itG.add(tor);
+          }
+        } else {
+          const band = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.016, 8, 16), silverMat);
+          band.position.y = 0.075;
+          const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), gemMat);
+          gem.position.y = 0.135;
+          itG.add(band, gem);
+        }
+        grp.add(itG);
+        showcaseItems.push({ label: sp.label, value: sp.value, x: sp.x, y: sp.y, z: sp.z, mesh: itG, looted: false });
+      });
+
+      const warmLight = new THREE.PointLight(0xfef08a, 1.3, 14);
+      warmLight.position.set((x1 + x2) * 0.5 * 0.75, 3.1, npcZ);
+      grp.add(warmLight);
+      vw.scene.add(grp);
+      vw.decor = vw.decor || [];
+      vw.decor.push(grp);
+    }
+
+    if (vw.switches) {
+      vw.switches.addCeilingLamp(((x1 + x2) * 0.5) * 0.75, 3.4, npcZ, 0xfef08a, 12);
+    }
+    vw.propSpawns.push({ kind: 'cash_register', x: counterX, y: 1.56, z: (zc + 2.4) * 0.75, yaw: Math.PI / 2 });
+
+    vw.workers = vw.workers || [];
+    vw.workers.push({
+      x: npcX, y: 0.5, z: npcZ, yaw: Math.PI / 2,
+      pose: 'stand', style: 'suit', elder: true, mustache: true, female: false, jeweler: true,
+      name: 'Kuyumcu Usta'
+    });
+
+    vw.jewelerShop = {
+      name,
+      door: shopDoor || null,
+      bounds: { minX: x1 * 0.75, maxX: x2 * 0.75, minZ: z1 * 0.75, maxZ: z2 * 0.75 },
+      counterPos: { x: counterX, y: 0.5, z: npcZ },
+      bagPos: { x: counterX + 0.55, y: 0.5, z: npcZ + 0.3 },
+      showcaseItems
+    };
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -2779,7 +2987,11 @@ export class LevelManager {
         { floor: 8, x: 0.5 * (X0 + 28), y: 0.5 * 65, z: 0.5 * (zMid - 8), yaw: Math.PI },
         { floor: 12, x: 0.5 * (X0 + 28), y: 0.5 * 97, z: 0.5 * (zMid + 8), yaw: 0 }
       ],
-      coffeeStations: []
+      coffeeStations: [],
+      floors: Array.from({ length: F }, (_, fi) => 0.5 + fi * 4),
+      stairPos: { x: 0.5 * (X0 + 5.5), z: 0.5 * (Z0 + 7.5) },
+      minY: 0.5,
+      maxY: 0.5 + (F - 1) * 4
     };
     vw.officeBuildings = vw.officeBuildings || [];
     vw.officeBuildings.push(skyRec);
@@ -3553,7 +3765,11 @@ export class LevelManager {
           female: (Math.abs(x1 + z1) % 2 === 0)
         },
         playerDesk: null,
-        coffeeStations: []
+        coffeeStations: [],
+        floors: bases.map(b => 0.5 + Math.max(0, b - GROUND_ROW_SUB) * 0.25),
+        stairPos: { x: 0.75 * (x2 - 3), z: 0.75 * (z1 + 5) },
+        minY: 0.5,
+        maxY: 0.5 + Math.max(0, bases[bases.length - 1] - GROUND_ROW_SUB) * 0.25
       };
       this.world.officeBuildings.push(officeRec);
       this.world.workers.push({
@@ -3851,12 +4067,21 @@ export class LevelManager {
     this.furn(B, x2 - 14, z1 + 6, x2 - 10, z1 + 8, 3, PALETTE.WOOD);                                   // yemek masası
   }
 
-  // Her 6 satırda (4.5 m) bir kat döşemesi
-  addFloors(x1, y1, z1, x2, y2, z2, mat, fromFloor = 1) {
-    const w = this.b;
-    // En çok 3 kat döşemesi: üst katlara çıkılmadığı için küp sayısı makul tutulur
-    for (let k = fromFloor; k <= MAX_FLOORS && y1 + 6 * k < y2 - 2; k++) {
+  // Her 6 satırda (4.5 m) bir katmanlı döşeme (üst ahşap/malzeme + alt yapısal harç/iskelet çekirdek)
+  addFloors(x1, y1, z1, x2, y2, z2, mat, fromFloor = 1, maxFl = MAX_FLOORS) {
+    const w = this.b, vw = this.world;
+    for (let k = fromFloor; k <= maxFl && y1 + 6 * k < y2 - 2; k++) {
       w.fillBox(x1 + 1, y1 + 6 * k, z1 + 1, x2 - 1, y1 + 6 * k, z2 - 1, mat);
+      if (w._layeredShell && vw) {
+        const s = w._layeredShell;
+        const qFloor = Math.floor(w._y0(y1 + 6 * k) / 2);
+        for (let qx = s.qx0 + 2; qx <= s.qx1 - 2; qx++) {
+          const coreM = ((qx - s.qx0) % 6 === 2) ? PALETTE.SKELETON : PALETTE.ADHESIVE;
+          for (let qz = s.qz0 + 2; qz <= s.qz1 - 2; qz++) {
+            if (!vw.voxels.has(`${qx},${qFloor - 1},${qz}`)) vw.setVoxel(qx, qFloor - 1, qz, coreM);
+          }
+        }
+      }
     }
     this.addCeilingLights(x1, y1, z1, x2, y2, z2, fromFloor);
   }
@@ -4701,27 +4926,14 @@ export class LevelManager {
     });
   }
 
-  // Batı Mahalle Apartman Sitesi (eski gecekondular artık çok katlı, balkonlu ve odalı apartmanlara dönüştürüldü)
+  // Batı Mahalle Site Apartmanları (kat kat, her katta 4 adet 3+1 daireli, mutfak + WC + salon + aydınlatmalı bloklar)
   buildGecekonduDistrict() {
     const w = this.b;
     const bx1 = -352, bx2 = -318, bz1 = 142, bz2 = 192;
     w.footprints.push({ minX: bx1 - 1, maxX: bx2 + 1, minZ: bz1 - 1, maxZ: bz2 + 1 });
 
-    const WALLS = [PALETTE.TERRACOTTA, PALETTE.PEACH, PALETTE.CREAM, PALETTE.STONE, PALETTE.BEIGE, PALETTE.WARM_GRAY];
-    const homes = [
-      [bx1 + 1, bz1 + 1, bx1 + 14, bz1 + 14, 'z1'],
-      [bx1 + 18, bz1 + 1, bx2 - 1, bz1 + 14, 'z1'],
-      [bx1 + 1, bz1 + 18, bx1 + 14, bz1 + 31, 'x1'],
-      [bx1 + 18, bz1 + 18, bx2 - 1, bz1 + 31, 'x2'],
-      [bx1 + 1, bz1 + 35, bx1 + 14, bz2 - 1, 'z2'],
-      [bx1 + 18, bz1 + 35, bx2 - 1, bz2 - 1, 'z2']
-    ];
-
-    homes.forEach(([x1, z1, x2, z2, side], idx) => {
-      const h = 16 + (idx % 2) * 4;
-      const wall = WALLS[idx % WALLS.length];
-      this.buildCityApartment(x1, 1, z1, x2, h, z2, wall, side);
-    });
+    this.buildCityApartment(bx1 + 1, 1, bz1 + 1, bx2 - 1, 22, bz1 + 23, PALETTE.TERRACOTTA, 'z1');
+    this.buildCityApartment(bx1 + 1, 1, bz1 + 27, bx2 - 1, 22, bz2 - 1, PALETTE.CREAM, 'z2');
   }
 
   // Çöldeki yeşil ve mor kaktüsler (çekiçle tek vuruşta rahatça kırılır)
@@ -5018,7 +5230,56 @@ export class LevelManager {
     this.furnish(x1, y1, z1, x2, y2, z2, o.interior || (y2 - y1 >= 20 ? 'apt' : (y2 - y1 >= 12 ? 'office' : null)), side);
   }
 
-  // BALKONLU KONUT BİNASI: gerçekçi mimari cephe, insan boyutlu dikdörtgen kapı, yaşanabilir mobilyalı iç mekân & balkonlar
+  // Büyük apartman binalarını kat kat 4 daire + 3+1 düzenine böl (salon, mutfak, küçük WC, odalar & kırılabilir ışık!)
+  _buildMultiAptSiteInterior(x1, y1, z1, x2, y2, z2, side) {
+    const w = this.b, vw = this.world;
+    const mx = Math.round((x1 + x2) / 2), mz = Math.round((z1 + z2) / 2);
+    const numFl = Math.min(3, Math.floor((y2 - 2 - y1) / 6) + 1);
+    const floorLamps = [];
+    for (let fl = 0; fl < numFl; fl++) {
+      const fy = y1 + fl * 6;
+      const fyM = GROUND_ROW_SUB * 0.25 + fl * 4.5 + 0.05;
+      const ceilY = fyM + 3.4;
+      w.fillBox(mx - 2, fy, z1 + 3, mx - 2, fy + 4, z2 - 3, PALETTE.WHITE);
+      w.fillBox(mx + 2, fy, z1 + 3, mx + 2, fy + 4, z2 - 3, PALETTE.WHITE);
+      w.fillBox(x1 + 2, fy, mz, mx - 3, fy + 4, mz, PALETTE.WHITE);
+      w.fillBox(mx + 3, fy, mz, x2 - 2, fy + 4, mz, PALETTE.WHITE);
+      const qZones = [
+        { qx0: x1 + 2, qx1: mx - 3, qz0: z1 + 2, qz1: mz - 1, dx: mx - 2, dz: Math.round((z1 + mz) / 2), sideSgn: -1 },
+        { qx0: x1 + 2, qx1: mx - 3, qz0: mz + 1, qz1: z2 - 2, dx: mx - 2, dz: Math.round((mz + z2) / 2), sideSgn: -1 },
+        { qx0: mx + 3, qx1: x2 - 2, qz0: z1 + 2, qz1: mz - 1, dx: mx + 2, dz: Math.round((z1 + mz) / 2), sideSgn: 1 },
+        { qx0: mx + 3, qx1: x2 - 2, qz0: mz + 1, qz1: z2 - 2, dx: mx + 2, dz: Math.round((mz + z2) / 2), sideSgn: 1 }
+      ];
+      for (const q of qZones) {
+        w.clearBox(q.dx, fy, q.dz - 1, q.dx, fy + 3, q.dz + 1);
+        const wxCenter = ((q.qx0 + q.qx1) * 0.5) * 0.75;
+        const wzCenter = ((q.qz0 + q.qz1) * 0.5) * 0.75;
+        const wcX = q.sideSgn < 0 ? q.qx0 + 1 : q.qx1 - 2;
+        const wcZ = q.qz0 + 1;
+        w.fillBox(wcX, fy, wcZ, wcX + 1, fy + 1, wcZ + 1, PALETTE.WHITE);
+        const kx = q.sideSgn < 0 ? q.qx0 + 1 : q.qx1 - 2;
+        const kz = q.qz1 - 1;
+        w.fillBox(kx, fy, kz, kx + 1, fy + 1, kz, PALETTE.CREAM);
+        if (q === qZones[0] || q === qZones[3]) {
+          floorLamps.push({ x: wxCenter, y: ceilY, z: wzCenter, rodLen: 0.35, shadeColor: 0x334155 });
+        }
+      }
+      floorLamps.push({ x: mx * 0.75, y: ceilY, z: mz * 0.75, rodLen: 0.35, shadeColor: 0x475569 });
+    }
+    if (vw.switches && floorLamps.length) {
+      const doorX = Math.round((x1 + x2) / 2), doorZ = Math.round((z1 + z2) / 2);
+      const swPos = side === 'z1' ? { x: (doorX + 2) * 0.75, z: z1 * 0.75 + 1.25, rot: 0 }
+        : side === 'z2' ? { x: (doorX + 2) * 0.75, z: z2 * 0.75 - 1.25, rot: Math.PI }
+        : side === 'x1' ? { x: x1 * 0.75 + 1.25, z: (doorZ + 2) * 0.75, rot: Math.PI / 2 }
+        : { x: x2 * 0.75 - 1.25, z: (doorZ + 2) * 0.75, rot: -Math.PI / 2 };
+      vw.switches.addSwitch(swPos.x, 1.45, swPos.z, swPos.rot, {
+        name: 'Apartman Kat Aydınlatması',
+        lamps: floorLamps.slice(0, 6)
+      });
+    }
+  }
+
+  // BALKONLU KONUT BİNASI: gerçekçi mimari cephe, 3 katmanlı duvarlar, 4 daire/kat 3+1 düzeni & balkonlar
   buildBalconyResidence(x1, y1, z1, x2, y2, z2, wallMat = null, side = 'z2') {
     y2 = Math.max(y2, y1 + 14);
     const w = this.b;
@@ -5046,6 +5307,14 @@ export class LevelManager {
     this.addWindowBands(x1, y1, z1, x2, y2, z2, side);
     this.addFloors(x1, y1, z1, x2, y2, z2, PALETTE.WOOD);
     this.addStairs(x1, y1, z1, x2, y2, z2);
+    if ((x2 - x1) >= 18 && (z2 - z1) >= 18) this._buildMultiAptSiteInterior(x1, y1, z1, x2, y2, z2, side);
+    else if (this.world.switches) {
+      const mxW = ((x1 + x2) * 0.5) * 0.75, mzW = ((z1 + z2) * 0.5) * 0.75;
+      this.world.switches.addSwitch((doorX + 2) * 0.75, 1.45, (side === 'z2' ? z2 * 0.75 - 1.1 : z1 * 0.75 + 1.1), side === 'z2' ? Math.PI : 0, {
+        name: 'Konut Aydınlatması',
+        lamps: [{ x: mxW, y: 3.5, z: mzW, rodLen: 0.35, shadeColor: 0x334155 }]
+      });
+    }
     this.furnish(x1, y1, z1, x2, y2, z2, 'apt', side);
     if ((Math.abs(Math.round(x1 + z1)) % 3) === 0 && x2 - x1 >= 12 && z2 - z1 >= 12) {
       this.world.propSpawns.push({ kind: 'desktop_pc', x: (x1 + 3.2) * 0.75, y: 1.55, z: (z1 + 3.2) * 0.75, yaw: 0 });
@@ -5093,6 +5362,7 @@ export class LevelManager {
 
     // İç merdiven: zeminden 1. kata ve oradan 2. kata
     this.addStairs(x1, y1, z1, x2, y2, z2);
+    if ((x2 - x1) >= 18 && (z2 - z1) >= 18) this._buildMultiAptSiteInterior(x1, y1, z1, x2, y2, z2, side);
     this.furnish(x1, y1, z1, x2, y2, z2, 'apt');
 
     // Dış cephede avluya bakan şık balkonlar
@@ -5118,18 +5388,18 @@ export class LevelManager {
       let swX = doorX * 0.75, swZ = doorZ * 0.75, swRot = 0;
       if (side === 'z1') {
         swX = (doorX + 2) * 0.75;
-        swZ = z1 * 0.75 + 0.25;
+        swZ = z1 * 0.75 + 1.15;
         swRot = 0;
       } else if (side === 'z2') {
         swX = (doorX + 2) * 0.75;
-        swZ = z2 * 0.75 - 0.25;
+        swZ = z2 * 0.75 - 1.15;
         swRot = Math.PI;
       } else if (side === 'x1') {
-        swX = x1 * 0.75 + 0.25;
+        swX = x1 * 0.75 + 1.15;
         swZ = (doorZ + 2) * 0.75;
         swRot = Math.PI / 2;
       } else if (side === 'x2') {
-        swX = x2 * 0.75 - 0.25;
+        swX = x2 * 0.75 - 1.15;
         swZ = (doorZ + 2) * 0.75;
         swRot = -Math.PI / 2;
       }
@@ -5934,15 +6204,27 @@ export class LevelManager {
     // Doğal sahil kıvrım formülü: Cetvelle çizilmiş düz çizgiyi yok eden sinüzoidal harmonikler
     const coastWave = (z) => 28 * Math.sin(z * 0.014) + 16 * Math.cos(z * 0.032) + 8 * Math.sin(z * 0.065);
 
-    // Her 4 birimlik Z diliminde dalgalı organik kumsal ve ahşap yürüyüş yolu (z: -680 .. 620)
+    // Batı Ada kıyısı boyunca dalgalı kumsal ve kuzey/güney/doğu doğal kıvrımlı sahil şeritleri
     for (let z = -680; z <= 620; z += 4) {
       const wave = coastWave(z);
       const beachX0 = Math.round(-845 + wave);
       const beachX1 = -770;
-      // Geniş altın sarısı kumsal
       w.fillBox(beachX0, 0, z, beachX1, 0, z + 3, PALETTE.SAND);
-      // Sahil boyunca uzanan ahşap gezinti yolu (broadwalk)
       w.fillBox(-780, 0, z, -770, 0, z + 3, PALETTE.WOOD);
+      // Doğu kıyı kenarına (x~20) ve Doğu Ada kıyılarına dalgalı organik kumsal çıkıntıları (düz çizgi yok)
+      const ew = Math.round(10 * Math.sin(z * 0.021) + 6 * Math.cos(z * 0.047));
+      if (z >= -470 && z <= 600 && Math.abs(z) > 22) {
+        w.fillBox(18, 0, z, 28 + Math.max(2, ew), 0, z + 3, z % 16 === 0 ? PALETTE.GRASS : PALETTE.SAND);
+      }
+      if (z >= -530 && z <= 360 && Math.abs(z) > 22) {
+        const w2 = Math.round(9 * Math.cos(z * 0.019) + 5 * Math.sin(z * 0.052));
+        w.fillBox(230 - Math.max(2, w2), 0, z, 242, 0, z + 3, z % 16 === 0 ? PALETTE.GRASS : PALETTE.SAND);
+      }
+    }
+    for (let x = -530; x <= 20; x += 6) {
+      const nw = Math.round(12 * Math.sin(x * 0.025) + 7 * Math.cos(x * 0.06));
+      w.fillBox(x, 0, -496 - Math.max(2, nw), x + 5, 0, -478, PALETTE.SAND);
+      w.fillBox(x, 0, 616, x + 5, 0, 634 + Math.max(2, nw), PALETTE.SAND);
     }
 
     // Denize uzanan 3 adet dev ahşap iskele ve T-platformları

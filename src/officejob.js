@@ -94,14 +94,19 @@ export class OfficeJobManager {
       }
       #office-dialog-ui.open { display: flex; }
       #office-pc-ui {
-        position: fixed; inset: 0; z-index: 100034; display: none; align-items: center; justify-content: center;
-        background: rgba(2, 6, 23, 0.84); backdrop-filter: blur(5px); pointer-events: auto;
+        position: fixed; inset: 0; z-index: 100034; display: none; align-items: stretch; justify-content: stretch;
+        width: 100vw; height: 100vh; background: #020617; padding: 0; margin: 0; pointer-events: auto;
+      }
+      #office-pc-ui, #office-pc-ui *, #office-pc-ui *:hover, #office-pc-ui *:active,
+      #office-pc-ui button, #office-pc-ui button:hover, #office-pc-ui canvas, #office-pc-ui canvas:hover,
+      #office-pc-ui a, #office-pc-ui input {
+        cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 14 18' shape-rendering='crispEdges'%3E%3Cpolygon points='1,1 1,14 4,11 7,17 9,16 6,10 11,10' fill='%23ffffff' stroke='%23000000' stroke-width='1.6'/%3E%3C/svg%3E") 1 1, auto !important;
       }
       #office-pc-ui.open { display: flex; }
       .opc-monitor {
-        width: min(860px, 95vw); height: min(560px, 88vh);
-        background: #0f172a; border: 10px solid #1e293b; border-radius: 18px;
-        box-shadow: 0 28px 90px rgba(0,0,0,0.95); display: flex; flex-direction: column; overflow: hidden;
+        width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh; box-sizing: border-box;
+        background: #0f172a; border: 6px solid #1e293b; border-radius: 0;
+        box-shadow: none; display: flex; flex-direction: column; overflow: hidden;
         font-family: system-ui, sans-serif; color: #f8fafc;
       }
       .opc-topbar {

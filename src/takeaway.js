@@ -577,6 +577,75 @@ export class TakeawayManager {
     return !!(this.heldCoffee || this.heldFood);
   }
 
+  rotateHeldOnFoot(dx, dy) {
+    if (!this.isHoldingOnFoot()) return false;
+    this.onFootRotY = (this.onFootRotY || 0) + dx * 0.008;
+    this.onFootRotX = THREE.MathUtils.clamp((this.onFootRotX || 0) + dy * 0.008, -Math.PI, Math.PI);
+    return true;
+  }
+
+  adjustOnFootDist(delta) {
+    if (!this.isHoldingOnFoot()) return false;
+    this.onFootZoom = THREE.MathUtils.clamp((this.onFootZoom ?? 0.42) + delta, 0.22, 0.72);
+    return true;
+  }
+
+  _clearOnFootHeldMesh() {
+    if (this._onFootHeldMesh && this._onFootHeldMesh.parent) {
+      this._onFootHeldMesh.parent.remove(this._onFootHeldMesh);
+    }
+    this._onFootHeldMesh = null;
+  }
+
+  _syncOnFootHeldMesh(dt) {
+    const inCar = !!(this.ctx.isInCar && this.ctx.isInCar());
+    const cam = this.ctx.camera;
+    if (inCar || !cam || (!this.heldCoffee && !this.heldFood)) {
+      this._clearOnFootHeldMesh();
+      return;
+    }
+    const kindKey = this.heldCoffee ? `c_${this.heldCoffee.id}_${this.heldCoffee.sipsLeft}` : `f_${this.heldFood.id}_${this.heldFood.bitesLeft}`;
+    if (!this._onFootHeldMesh || this._onFootHeldKey !== kindKey) {
+      this._clearOnFootHeldMesh();
+      const mesh = this.heldCoffee ? this._buildCoffeeCupMesh(this.heldCoffee) : this._buildDessertMesh(this.heldFood);
+      mesh.scale.setScalar(1.35);
+      cam.add(mesh);
+      this._onFootHeldMesh = mesh;
+      this._onFootHeldKey = kindKey;
+    }
+    const zoom = this.onFootZoom ?? 0.42;
+    this._onFootHeldMesh.position.set(0.18, -0.13, -zoom);
+    this._onFootHeldMesh.rotation.set(this.onFootRotX || 0, this.onFootRotY || 0, 0);
+
+    // Eldeki kahve aşağı eğildiyse içi bitene kadar dökülür & yere kahve lekesi bırakır!
+    if (this.heldCoffee && (this.heldCoffee.fillFrac ?? 1) > 0 && Math.cos(this.onFootRotX || 0) < 0.35) {
+      this.heldCoffee.fillFrac = Math.max(0, (this.heldCoffee.fillFrac ?? 1) - dt * 0.28);
+      const liq = this._onFootHeldMesh.getObjectByName('liquid');
+      if (liq) liq.scale.y = Math.max(0.02, this.heldCoffee.fillFrac);
+      this._onFootSpillCd = Math.max(0, (this._onFootSpillCd || 0) - dt);
+      if (this._onFootSpillCd <= 0) {
+        this._onFootSpillCd = 0.16;
+        const wp = new THREE.Vector3();
+        this._onFootHeldMesh.getWorldPosition(wp);
+        const propsSys = this.ctx.voxelWorld?.props;
+        if (propsSys?._spawnDrip) {
+          propsSys._spawnDrip(wp.x, wp.y - 0.05, wp.z, this.heldCoffee.liqColor || 0x3b180b, true);
+        } else if (this.ctx.voxelWorld?.addCoffeeStain) {
+          const gy = this.ctx.voxelWorld.terrain?.heightAt(wp.x, wp.z) ?? 0.52;
+          this.ctx.voxelWorld.addCoffeeStain(wp.x, gy, wp.z, this.heldCoffee.liqColor || 0x3b180b, true);
+        }
+        if (sound.playCoffeeSpill && Math.random() < 0.3) sound.playCoffeeSpill();
+      }
+      if (this.heldCoffee.fillFrac <= 0) {
+        this.heldCoffee.sipsLeft = 0;
+        if (!this.heldCoffee._spillEmptyDone) {
+          this.heldCoffee._spillEmptyDone = true;
+          this.ctx.notify?.('☕ Kahvenin tamamı dökülüp bitti!');
+        }
+      }
+    }
+  }
+
   _stowOnFoot() {
     if (this.heldCoffee) {
       this.coffees.unshift({ ...this.heldCoffee });
@@ -787,6 +856,8 @@ export class TakeawayManager {
     this.crumpledBagShown = false;
     this.emptyCupInHolder = false;
     this._clearCarPropGroup();
+    this._clearOnFootHeldMesh();
+    this.onFootRotX = 0; this.onFootRotY = 0; this.onFootZoom = 0.42;
     this._syncHUD();
   }
 
@@ -989,6 +1060,7 @@ export class TakeawayManager {
     }
 
     const inCar = !!(this.ctx.isInCar && this.ctx.isInCar());
+    this._syncOnFootHeldMesh(dt);
     const car = this.ctx.cars?.driven;
     if (!inCar || !car) return;
 
@@ -1080,6 +1152,8 @@ export class TakeawayManager {
     for (const o of this.counterOrders) this.ctx.scene.remove(o.group);
     this.counterOrders = [];
     this._clearCarPropGroup();
+    this._clearOnFootHeldMesh();
+    this.onFootRotX = 0; this.onFootRotY = 0; this.onFootZoom = 0.42;
     this._syncHUD();
   }
 }

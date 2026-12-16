@@ -595,7 +595,7 @@ export class DoorSystem {
     return null;
   }
 
-  // Işın / parça: ilk vurulan kapıyı ve noktayı döndürür
+  // Işın / parça: analitik OBB testiyle ilk vurulan kapıyı ve noktayı döndürür (ince kapıları asla atlamaz)
   rayHit(origin, dir, maxDist) {
     const ox = this.tileOffset.x, oz = this.tileOffset.z;
     const orig = (ox || oz) ? new THREE.Vector3(origin.x - ox, origin.y, origin.z - oz) : origin;
@@ -604,6 +604,7 @@ export class DoorSystem {
     const z0 = Math.min(orig.z, orig.z + dir.z * maxDist) - 2;
     const z1 = Math.max(orig.z, orig.z + dir.z * maxDist) + 2;
     const cand = this._queryRect(x0, z0, x1, z1);
+    if (!cand.length) return null;
     const mx = orig.x + dir.x * maxDist / 2, mz = orig.z + dir.z * maxDist / 2;
     const near = [];
     for (let i = 0; i < cand.length; i++) {
@@ -611,41 +612,78 @@ export class DoorSystem {
       if (this._near(d, mx, mz, maxDist / 2)) near.push(d);
     }
     if (!near.length) return null;
-    const p = new THREE.Vector3();
-    const outPt = (vec) => new THREE.Vector3(vec.x + ox, vec.y, vec.z + oz);
-    for (let t = 0.16; t <= maxDist; t += 0.06) {
-      p.copy(orig).addScaledVector(dir, t);
-      for (const d of near) {
-        if (d.kind === 'oven') {
-          // Fırın kapağı eğimine göre 3B düzlem testi
-          const rx = p.x - d.hx, ry = p.y - d.y, rz = p.z - d.hz;
-          const u = rx * d.ax + rz * d.az;
-          if (u < -0.03 || u > d.width + 0.03) continue;
-          const out = rx * d.nx + rz * d.nz;
-          const c = Math.cos(d.angle), s = Math.sin(d.angle);
-          const along = ry * c + out * s;
-          const perp = Math.abs(-ry * s + out * c);
-          if (along >= -0.03 && along <= d.height + 0.03 && perp <= 0.065) {
-            return { door: d, point: outPt(p), dist: t };
+    let bestT = maxDist + 1e-4, bestDoor = null;
+    const invDy = Math.abs(dir.y) > 1e-8 ? 1 / dir.y : 0;
+
+    for (let i = 0; i < near.length; i++) {
+      const d = near[i];
+      if (d.kind === 'oven' || d.kind === 'drawer') {
+        for (let t = 0.02; t <= Math.min(maxDist, bestT); t += 0.05) {
+          const px = orig.x + dir.x * t, py = orig.y + dir.y * t, pz = orig.z + dir.z * t;
+          if (d.kind === 'oven') {
+            const rx = px - d.hx, ry = py - d.y, rz = pz - d.hz;
+            const u = rx * d.ax + rz * d.az;
+            if (u < -0.03 || u > d.width + 0.03) continue;
+            const out = rx * d.nx + rz * d.nz;
+            const c = Math.cos(d.angle), s = Math.sin(d.angle);
+            const along = ry * c + out * s;
+            const perp = Math.abs(-ry * s + out * c);
+            if (along >= -0.03 && along <= d.height + 0.03 && perp <= 0.075) { bestT = t; bestDoor = d; break; }
+          } else {
+            if (py < d.y - 0.03 || py > d.y + d.height + 0.03) continue;
+            const rx = px - (d.hx + d.nx * d.open), rz = pz - (d.hz + d.nz * d.open);
+            const u = rx * d.ax + rz * d.az, out = rx * d.nx + rz * d.nz;
+            if (u >= -0.03 && u <= d.width + 0.03 && Math.abs(out) <= 0.07) { bestT = t; bestDoor = d; break; }
           }
-          continue;
         }
-        if (d.kind === 'drawer') {
-          if (p.y < d.y - 0.02 || p.y > d.y + d.height + 0.02) continue;
-          const rx = p.x - (d.hx + d.nx * d.open), rz = p.z - (d.hz + d.nz * d.open);
-          const u = rx * d.ax + rz * d.az;
-          const out = rx * d.nx + rz * d.nz;
-          // Ön kapak veya yan kenarlar
-          if (u >= -0.02 && u <= d.width + 0.02 && Math.abs(out) <= 0.055) {
-            return { door: d, point: outPt(p), dist: t };
-          }
-          continue;
+        continue;
+      }
+
+      // Y yüksekliği aralığı için t kırpma
+      let ty0 = 0.01, ty1 = Math.min(maxDist, bestT);
+      if (invDy === 0) {
+        if (orig.y < d.y - 0.04 || orig.y > d.y + d.height + 0.04) continue;
+      } else {
+        const ya = (d.y - 0.04 - orig.y) * invDy;
+        const yb = (d.y + d.height + 0.04 - orig.y) * invDy;
+        ty0 = Math.max(ty0, Math.min(ya, yb));
+        ty1 = Math.min(ty1, Math.max(ya, yb));
+        if (ty0 > ty1) continue;
+      }
+
+      const rects = this._rects(d);
+      for (let j = 0; j < rects.length; j++) {
+        const r = rects[j];
+        const rx = r[0], rz = r[1], ux = r[2], uz = r[3], len = r[4], th = r[5];
+        const nx = -uz, nz = ux;
+        const px0 = orig.x - rx, pz0 = orig.z - rz;
+        const s0 = px0 * ux + pz0 * uz, sd = dir.x * ux + dir.z * uz;
+        const n0 = px0 * nx + pz0 * nz, nd = dir.x * nx + dir.z * nz;
+        const ht = Math.max(0.11, th * 0.5 + 0.045);
+
+        let t0 = ty0, t1 = ty1;
+        if (Math.abs(sd) < 1e-8) {
+          if (s0 < -0.05 || s0 > len + 0.05) continue;
+        } else {
+          const sa = (-0.05 - s0) / sd, sb = (len + 0.05 - s0) / sd;
+          t0 = Math.max(t0, Math.min(sa, sb));
+          t1 = Math.min(t1, Math.max(sa, sb));
+          if (t0 > t1) continue;
         }
-        if (p.y < d.y || p.y > d.y + d.height) continue;
-        for (const r of this._rects(d)) if (this._rectDist(r, p.x, p.z) < r[5] / 2 + 0.045) return { door: d, point: outPt(p), dist: t };
+        if (Math.abs(nd) < 1e-8) {
+          if (Math.abs(n0) > ht) continue;
+        } else {
+          const na = (-ht - n0) / nd, nb = (ht - n0) / nd;
+          t0 = Math.max(t0, Math.min(na, nb));
+          t1 = Math.min(t1, Math.max(na, nb));
+          if (t0 > t1) continue;
+        }
+        if (t0 < bestT) { bestT = t0; bestDoor = d; }
       }
     }
-    return null;
+    if (!bestDoor) return null;
+    const pt = new THREE.Vector3(orig.x + dir.x * bestT + ox, orig.y + dir.y * bestT, orig.z + dir.z * bestT + oz);
+    return { door: bestDoor, point: pt, dist: bestT };
   }
 
   segmentHit(a, b) {

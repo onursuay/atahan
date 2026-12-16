@@ -46,6 +46,7 @@ import { CourierManager } from './courier.js';
 import { SupermarketManager } from './supermarket.js';
 import { OfficeJobManager } from './officejob.js';
 import { BasketballCourtManager } from './basketball.js';
+import { JewelerManager } from './jeweler.js';
 import { AccountManager, showAccountGate } from './accounts.js';
 import { LANGUAGES, getLang, setLang, translateText, installAutoTranslator } from './i18n.js';
 
@@ -56,7 +57,7 @@ let settingsManager = null, dragLookActive = false, lightPool = null, snapCamera
 let cars, hp = 100, lastHitT = 0, invulnUntil = 0;
 let waterMesh = null, fakeOceanMesh = null;
 let planes, bombs, npcs, handWeapons, character, weaponSystem, levelManager, particleSystem, voxelWorld;
-let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, gunShopManager = null, takeawayManager = null, realEstateManager = null, painterCrewManager = null, furnitureManager = null, forexManager = null, gangMission = null, carRadio = null, dealershipManager = null, gasStationManager = null, consulateManager = null, airportManager = null, courierManager = null, supermarketManager = null, officeJobManager = null, basketballManager = null, _lastFootStepIdx = 0;
+let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, gunShopManager = null, takeawayManager = null, realEstateManager = null, painterCrewManager = null, furnitureManager = null, forexManager = null, gangMission = null, carRadio = null, dealershipManager = null, gasStationManager = null, consulateManager = null, airportManager = null, courierManager = null, supermarketManager = null, officeJobManager = null, basketballManager = null, jewelerManager = null, _lastFootStepIdx = 0;
 
 let currentScore = 0;
 let currentMoney = 0;
@@ -386,6 +387,7 @@ function init() {
     scene, camera, voxelWorld, character, handWeapons, weaponSystem,
     selectWeapon,
     addMoney,
+    spendMoney,
     notify: showNotice,
     lockPointer,
     realEstateManager,
@@ -459,8 +461,31 @@ function init() {
         if (handWeapons) handWeapons.fireHeld = false;
       }
     },
+    spendMoney,
+    addMoney,
+    onSnackBoost: (sec) => {
+      if (character) character.staminaBoostTimer = Math.max(character.staminaBoostTimer || 0, sec);
+    },
     notify: showNotice
   });
+  voxelWorld.basketballCourt = basketballManager;
+  jewelerManager = new JewelerManager({
+    scene, vw: voxelWorld, character, cars, npcs, props, handWeapons,
+    getMoney: () => currentMoney,
+    addMoney,
+    notify: showNotice,
+    setHandsFree: (v) => {
+      handsFree = !!v;
+      if (handsFree) {
+        setAds(false);
+        if (handWeapons) handWeapons.fireHeld = false;
+      }
+    },
+    getNpcs: () => npcs,
+    getCars: () => cars,
+  });
+  voxelWorld.jewelerManager = jewelerManager;
+  if (realEstateManager?.ctx) realEstateManager.ctx.jewelerManager = jewelerManager;
   if (typeof document !== 'undefined' && !document.getElementById('fp-armor-hud')) {
     const hud = document.createElement('div');
     hud.id = 'fp-armor-hud';
@@ -1004,8 +1029,9 @@ function updateGame(dt) {
   }
   if (handWeapons) {
     const bballLocked = !!(basketballManager && (basketballManager.playerBall || basketballManager.isWeaponsLocked()));
-    handWeapons.setFirstPerson(firstPerson && !inCar && !handsFree && !bballLocked);
-    handWeapons.root.visible = firstPerson && !inCar && !handsFree && !bballLocked && !(storyManager && storyManager.weaponsLocked) && !introActive;
+    const jwlLocked = !!(jewelerManager && jewelerManager.isWeaponsLocked());
+    handWeapons.setFirstPerson(firstPerson && !inCar && !handsFree && !bballLocked && !jwlLocked);
+    handWeapons.root.visible = firstPerson && !inCar && !handsFree && !bballLocked && !jwlLocked && !(storyManager && storyManager.weaponsLocked) && !introActive;
   }
   // Otomatik (sürgülü) kapıları açan hareketliler: yalnız yakındaki (65m) oyuncu, yayalar ve trafik
   doorActors.length = 0;
@@ -1105,6 +1131,11 @@ function updateGame(dt) {
       basketballManager.onPlayerFired(camera.position);
     }
   }
+  if (jewelerManager) {
+    const moving = !inCar && !!(inputState.forward || inputState.backward || inputState.left || inputState.right);
+    const armed = !inCar && !handsFree && !(basketballManager?.isWeaponsLocked());
+    jewelerManager.update(dt, character.mesh.position, armed, inCar, moving, 0);
+  }
   if (furnitureManager) {
     furnitureManager.update(dt);
     if (rightHeld && !inCar && !props.held && !(npcs && npcs.heldCorpse) && !furnitureManager.isDesigning) {
@@ -1114,6 +1145,8 @@ function updateGame(dt) {
   if (voxelWorld && voxelWorld.megaHighway) voxelWorld.megaHighway.update(dt, camera ? camera.position : null);
   if (voxelWorld && voxelWorld.coffeeManager) voxelWorld.coffeeManager.update(dt, character.mesh.position);
   if (voxelWorld && voxelWorld.siteManager) voxelWorld.siteManager.update(dt, character.mesh.position, dayNight ? dayNight.d : 1);
+  if (voxelWorld && voxelWorld.switches && voxelWorld.switches.update) voxelWorld.switches.update(camera.position, dayNight ? dayNight.d : 1);
+  if (voxelWorld && voxelWorld.updateEscalators && !inCar) voxelWorld.updateEscalators(dt, character);
   if (cars && cars.setNightBoost) cars.setNightBoost(dayNight ? dayNight.d < 0.45 : false);
   if (voxelWorld && voxelWorld.bazaarManager) {
     voxelWorld.bazaarManager.update(dt, character.mesh.position, dayNight ? dayNight.d : 1);
@@ -1592,6 +1625,7 @@ function loadLevel(index) {
   if (supermarketManager) supermarketManager.reset();
   if (officeJobManager) officeJobManager.reset();
   if (basketballManager) basketballManager.reset();
+  if (jewelerManager) jewelerManager.reset();
   if (bombs) { bombs.fragAmmo = 0; bombs.c4Mk2 = false; }
   _lastFootStepIdx = 0;
   _syncCarCameraClip();
@@ -2152,7 +2186,7 @@ function setAds(on) {
     }
     return;
   }
-  if (inCar || handsFree || (basketballManager && basketballManager.isWeaponsLocked()) || (storyManager && (storyManager.controlsLocked || storyManager.weaponsLocked))) return;
+  if (inCar || handsFree || (basketballManager && basketballManager.isWeaponsLocked()) || (jewelerManager && jewelerManager.isWeaponsLocked()) || (storyManager && (storyManager.controlsLocked || storyManager.weaponsLocked))) return;
   adsActive = true;
   if (weaponSystem && weaponSystem.currentWeapon === 8) {
     if (!scopeOn) toggleScope();
@@ -2204,10 +2238,9 @@ function releaseHand() {
   if (!rightHeld) return;
   rightHeld = false;
   voxelWorld.doors.endDrag();
-  props.endGrab();
   if (npcs && npcs.endCorpseGrab) npcs.endCorpseGrab();
   if (voxelWorld.collapse && voxelWorld.collapse.endChunkGrab) voxelWorld.collapse.endChunkGrab();
-  setCrosshair(null);
+  if (!props.held && !props.heldDebris) setCrosshair(null);
 }
 // Her karede: kapıya veya eşyaya bakıyor muyuz?
 function updateCrosshair() {
@@ -2238,6 +2271,7 @@ function updateCrosshair() {
   const supermarketTxt = (!inCar && supermarketManager && character) ? supermarketManager.getPrompt(character.mesh.position) : '';
   const officeTxt = (officeJobManager && character) ? officeJobManager.getPrompt(character.mesh.position) : '';
   const bballTxt = (!inCar && basketballManager && character) ? basketballManager.getPrompt(character.mesh.position, camera) : '';
+  const jewelerTxt = (jewelerManager && character) ? jewelerManager.getPrompt(character.mesh.position, inCar, props?.held) : '';
   let tvTxt = '';
   if (!inCar && voxelWorld && character) {
     const pPos = character.mesh.position;
@@ -2253,7 +2287,7 @@ function updateCrosshair() {
       }
     }
   }
-  const promptTxt = (inCar ? (dealerTxt || gasTxt || officeTxt || takeawayTxt) : '') || bballTxt || officeTxt || airportTxt || consulateTxt || courierTxt || supermarketTxt || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (corpseLoot ? corpseLoot.text : '') || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || tvTxt;
+  const promptTxt = (inCar ? (dealerTxt || gasTxt || officeTxt || takeawayTxt) : '') || jewelerTxt || bballTxt || officeTxt || airportTxt || consulateTxt || courierTxt || supermarketTxt || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (corpseLoot ? corpseLoot.text : '') || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || tvTxt;
   promptEl.style.display = promptTxt ? 'block' : 'none';
   if (promptTxt) promptEl.innerText = promptTxt;
 
@@ -2270,6 +2304,7 @@ function updateCrosshair() {
 function fireWeapon() {
   if (inCar || handsFree) return;
   if (basketballManager && basketballManager.isWeaponsLocked()) return;
+  if (jewelerManager && jewelerManager.isWeaponsLocked()) return;
   if (gunShopManager && gunShopManager.isInsideShop && gunShopManager.isInsideShop(character.mesh.position)) {
     window._triedFireInShop = true;
     return;
@@ -2641,6 +2676,8 @@ function setupEventListeners() {
       if (!inCar && gangMission && gangMission.tryInteract(character.mesh.position)) return;
       if (!inCar && furnitureManager && furnitureManager.tryInteract(character.mesh.position, camera)) return;
       if (!inCar && takeawayManager && takeawayManager.tryInteract(character.mesh.position)) return;
+      if (!inCar && basketballManager && basketballManager.tryInteract(character.mesh.position)) return;
+      if (!inCar && jewelerManager && jewelerManager.tryInteract(character.mesh.position, 'E', props?.held, inCar)) return;
       if (voxelWorld.siteManager && voxelWorld.siteManager.tryInteract(character.mesh.position)) return;
       if (voxelWorld.coffeeManager && voxelWorld.coffeeManager.tryInteract(character.mesh.position, cameraYaw)) return;
       if (voxelWorld.homeTV && !voxelWorld.homeTV.broken && voxelWorld.homeTV.pos && character.mesh.position.distanceTo(voxelWorld.homeTV.pos) < 5.0) {
@@ -2742,6 +2779,10 @@ function setupEventListeners() {
         showNotice('🏀 Maç bitene kadar ellerin boş kalmalı! Şut için [Sol Tık] kullan.');
         return;
       }
+      if (jewelerManager && jewelerManager.isWeaponsLocked()) {
+        showNotice('👜 Ağır mücevher çantasını taşırken silah çıkaramazsın! Araba bagajına koyabilirsin.');
+        return;
+      }
       if (weaponSystem.currentWeapon === 16 && !handsFree) {
         if (seated) seated = false;
         handWeapons.octopus.superJump(character, camera);
@@ -2797,6 +2838,9 @@ function setupEventListeners() {
       if (dealershipManager && dealershipManager.tryInteract(character.mesh.position, 'R')) {
         return;
       }
+      if (jewelerManager && jewelerManager.tryInteract(character.mesh.position, 'R', props?.held, inCar)) {
+        return;
+      }
       if (furnitureManager && furnitureManager.tryToggleTrunk(character.mesh.position)) {
         return;
       }
@@ -2835,19 +2879,37 @@ function setupEventListeners() {
     if (e.code === 'Space') inputState.jump = false;
   });
 
+  let leftDragProp = { down: false, dragged: false, dist: 0, mode: null };
+
   window.addEventListener('mouseup', (e) => {
     dragLookActive = false;
-    if (e.button === 0) handWeapons.fireHeld = false;
+    if (e.button === 0) {
+      handWeapons.fireHeld = false;
+      if (leftDragProp.down) {
+        const m = leftDragProp.mode, dragged = leftDragProp.dragged;
+        leftDragProp.down = false; leftDragProp.mode = null; leftDragProp.dragged = false;
+        if (!dragged) {
+          if (m === 'takeaway' && takeawayManager) takeawayManager.onLeftClick();
+          else if (m === 'prop' && (props.held || props.heldDebris)) {
+            props.throwHeld(camera);
+            rightHeld = false;
+            setCrosshair(null);
+          }
+        }
+        return;
+      }
+    }
     if (e.button === 2) {
       if (handWeapons && handWeapons.elemental) handWeapons.elemental.setDragonBreath(false);
-      setAds(false);
       releaseHand();
     }
   });
   window.addEventListener('blur', () => {
     dragLookActive = false;
+    leftDragProp.down = false; leftDragProp.mode = null;
     if (handWeapons && handWeapons.elemental) handWeapons.elemental.setDragonBreath(false);
     setAds(false);
+    if (props.held || props.heldDebris) props.endGrab();
     releaseHand();
   });
   window.addEventListener('wheel', (e) => {
@@ -2860,8 +2922,15 @@ function setupEventListeners() {
       handWeapons.elemental.cycleElement(Math.sign(e.deltaY));
       return;
     }
+    if (props.held || props.heldDebris) {
+      props.adjustDistance(-Math.sign(e.deltaY) * 0.25);
+      return;
+    }
+    if (!inCar && takeawayManager && takeawayManager.isHoldingOnFoot()) {
+      takeawayManager.adjustOnFootDist(-Math.sign(e.deltaY) * 0.05);
+      return;
+    }
     if (rightHeld && npcs && npcs.heldCorpse) npcs.adjustCorpseDist(-Math.sign(e.deltaY) * 0.3);
-    if (rightHeld && props.held) props.adjustDistance(-Math.sign(e.deltaY) * 0.3);
     if (rightHeld && voxelWorld.collapse && voxelWorld.collapse.heldChunk) voxelWorld.collapse.adjustChunkDist(-Math.sign(e.deltaY) * 0.5);
   });
   window.addEventListener('contextmenu', (e) => e.preventDefault());   // sağ tık menüsü açılmasın: sağ tık = el
@@ -2885,7 +2954,7 @@ function setupEventListeners() {
       return;
     }
     if (furnitureManager && furnitureManager.isModalOpen()) return;
-    if (e.target.closest && e.target.closest('.weapon-selector, #game-phone-shell, #game-phone-btn, #dining-order-ui, #gunshop-ui, #coffee-order-ui, #site-intercom-ui, #site-elev-ui, #takeaway-hud, #takeaway-menu-ui, #inventory-hud-btn, #ev-dizayn-hud-btn, #deed-office-ui, #inventory-ui, #market-checkout-ui, #office-pc-ui, #office-dialog-ui, #home-design-panel, #forex-bureau-ui, #gang-mission-ui')) return;
+    if (e.target.closest && e.target.closest('.weapon-selector, #game-phone-shell, #game-phone-btn, #dining-order-ui, #gunshop-ui, #coffee-order-ui, #site-intercom-ui, #site-elev-ui, #takeaway-hud, #takeaway-menu-ui, #inventory-hud-btn, #ev-dizayn-hud-btn, #deed-office-ui, #inventory-ui, #market-checkout-ui, #office-pc-ui, #office-dialog-ui, #home-design-panel, #forex-bureau-ui, #gang-mission-ui, #jeweler-choice-ui')) return;
     // Canlı ayarlar menüsü açıkken ateş etme — arka planda sürükleyerek kamerayı çevirip gölgeleri/havayı incele!
     if (settingsManager && settingsManager.isOpen) {
       if (e.button === 0 || e.button === 2) dragLookActive = true;
@@ -2897,17 +2966,34 @@ function setupEventListeners() {
       return;
     }
     if (!inCar && takeawayManager && takeawayManager.isHoldingOnFoot()) {
-      if (e.button === 0 && takeawayManager.onLeftClick()) return;
+      if (e.button === 0) {
+        leftDragProp = { down: true, dragged: false, dist: 0, mode: 'takeaway' };
+        return;
+      }
       if (e.button === 2 && takeawayManager.onRightClick()) return;
     }
     if (e.button === 0) {
+      if (!inCar && (props.held || props.heldDebris)) {
+        leftDragProp = { down: true, dragged: false, dist: 0, mode: 'prop' };
+        return;
+      }
       if (!inCar && basketballManager && basketballManager.onLeftClick(camera)) return;
       fireWeapon();
     }
     if (e.button === 2) {
+      if (!inCar && (props.held || props.heldDebris)) {
+        props.endGrab();
+        rightHeld = false;
+        setCrosshair(null);
+        return;
+      }
       if (!inCar && basketballManager && basketballManager.tryRightClick(camera, character.mesh.position)) return;
       if (!inCar && furnitureManager && furnitureManager.tryRightClickPickup(character.mesh.position, camera)) {
         rightHeld = true;
+        return;
+      }
+      if (adsActive) {
+        setAds(false);
         return;
       }
       if (weaponSystem.currentWeapon === 16 && !handsFree) {
@@ -2951,6 +3037,18 @@ function setupEventListeners() {
     if (document.pointerLockElement !== canvasContainer) return;
     if (storyManager && storyManager.controlsLocked) return;
     if (basketballManager && basketballManager.isCinematicActive()) return;
+    if (leftDragProp.down) {
+      leftDragProp.dist += Math.hypot(e.movementX, e.movementY);
+      if (leftDragProp.dist > 4) leftDragProp.dragged = true;
+      if (leftDragProp.mode === 'prop' && (props.held || props.heldDebris)) {
+        props.rotateHeld(e.movementX, e.movementY);
+        return;
+      }
+      if (leftDragProp.mode === 'takeaway' && takeawayManager?.isHoldingOnFoot()) {
+        takeawayManager.rotateHeldOnFoot(e.movementX, e.movementY);
+        return;
+      }
+    }
     // Kapı tutulurken fare bakışı değil kapıyı sürükler
     if (voxelWorld.doors.drag) {
       voxelWorld.doors.dragMove(e.movementX, e.movementY, camera);

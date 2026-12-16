@@ -7,6 +7,7 @@ import { CollapseSystem } from './collapse.js';
 import { buildGreedyGeometry, ChunkGroup } from './chunkmesh.js';
 
 import { VOXEL_SIZE, FINE } from './config.js';
+import { MicroVoxelSystem } from './microvoxel.js';
 export { VOXEL_SIZE };
 
 // Gerçekçi çizgisiz mikro-doku üreticisi (kare/ızgara çizgisi YOK; dikişsiz doğal malzeme dokusu ve renk tonlaması)
@@ -299,6 +300,8 @@ export class VoxelWorld {
     this.siteManager = null;
     this.megaHighway = null;
     this.cityTiler = null;
+    if (this.microVoxels) this.microVoxels.clear();
+    else this.microVoxels = new MicroVoxelSystem(this.scene);
     this.warSoldiers = [];
     this.collapse = new CollapseSystem(this);
     this.props = null;                          // tutulabilir eşyalar (props.js): patlama onları savurur
@@ -899,6 +902,9 @@ export class VoxelWorld {
     if (this.collapse?.damageChunkAt) this.collapse.damageChunkAt(blastPos, blastRadius, (force || 100) * 0.02);
     if (this.megaHighway) this.megaHighway.damageAt(blastPos, blastRadius, force);
     if (this.siteManager?.damageLightAt) this.siteManager.damageLightAt(blastPos, blastRadius);
+    if (this.siteManager?.damageGateAt) this.siteManager.damageGateAt(blastPos, blastRadius, (force || 100) * 0.4);
+    if (this.basketballCourt?.damageFenceAt) this.basketballCourt.damageFenceAt(blastPos, blastRadius, (force || 100) * 0.5);
+    if (this.switches?.damageLampAt) this.switches.damageLampAt(blastPos, blastRadius);
     if (this.siteManager?.damageElevator) this.siteManager.damageElevator(blastPos, (force || 100) * 0.35, blastPos);
     if (this.airportManager?.damageAirlinerAt) this.airportManager.damageAirlinerAt(blastPos, blastRadius);
     if (this.traffic?.hitSignsInSphere) this.traffic.hitSignsInSphere(blastPos, blastRadius * 1.15);
@@ -945,6 +951,28 @@ export class VoxelWorld {
     // Toplu tek seferde GPU güncellemesi (stutter / anlık takılmayı sıfırlar)
     for (const m of affectedMeshes) {
       m.instanceMatrix.needsUpdate = true;
+    }
+    if (this.microVoxels) {
+      this.microVoxels.carveExistingInSphere(blastPos, blastRadius);
+      const rimR2Max = (blastRadius + 0.38) * (blastRadius + 0.38);
+      let rimCount = 0;
+      for (let ix = minIx - 1; ix <= maxIx + 1 && rimCount < 10; ix++) {
+        for (let iy = minIy; iy <= maxIy && rimCount < 10; iy++) {
+          for (let iz = minIz - 1; iz <= maxIz + 1 && rimCount < 10; iz++) {
+            const v = this.getVoxel(ix, iy, iz);
+            if (!v || !v.active || v.type.isVaultIron) continue;
+            const d2 = (v.x - blastPos.x) ** 2 + (v.y - blastPos.y) ** 2 + (v.z - blastPos.z) ** 2;
+            if (d2 > r2 && d2 <= rimR2Max) {
+              if (this._removeVoxel(v, dummy, affectedMeshes)) {
+                this.microVoxels.subdivideAndCarve(v, blastPos, blastRadius + 0.14);
+                rimCount++;
+              }
+            }
+          }
+        }
+      }
+      for (const m of affectedMeshes) m.instanceMatrix.needsUpdate = true;
+      this.microVoxels.flush();
     }
 
 
@@ -993,6 +1021,9 @@ export class VoxelWorld {
   // TEARDOWN ÇEKİÇ VURUŞU (Maddesine göre az hasar veren darbe)
   hammerHit(hitPoint, hammerPower = 1.0) {
     if (this.megaHighway) this.megaHighway.damageAt(hitPoint, 1.4, 35 * hammerPower);
+    if (this.switches?.damageLampAt) this.switches.damageLampAt(hitPoint, 1.35);
+    if (this.siteManager?.damageGateAt) this.siteManager.damageGateAt(hitPoint, 1.35, 35 * hammerPower);
+    if (this.basketballCourt?.damageFenceAt) this.basketballCourt.damageFenceAt(hitPoint, 1.5, 40 * hammerPower);
     const dummy = new THREE.Object3D();
     dummy.scale.set(0, 0, 0);
     dummy.updateMatrix();
@@ -1057,10 +1088,22 @@ export class VoxelWorld {
     // 1. MADDE: TAHTA (ve diğer kırılabilirler) - Çekiçle kırılabilir
     const maxBreak = Math.max(1, Math.round((5 * hammerPower * VOLUME_RATIO) / hardness));
     const affectedHammerMeshes = new Set();
-
-    for (let i = 0; i < Math.min(candidates.length, maxBreak); i++) {
-      if (this._removeVoxel(candidates[i].v, dummy, affectedHammerMeshes)) {
-        removedCount++;
+    if (this.microVoxels) {
+      const mCarved = this.microVoxels.carveExistingInSphere(hitPoint, 0.36 * hammerPower);
+      for (let i = 0; i < Math.min(candidates.length, 4); i++) {
+        const cv = candidates[i].v;
+        if (this._removeVoxel(cv, dummy, affectedHammerMeshes)) {
+          this.microVoxels.subdivideAndCarve(cv, hitPoint, 0.36 * hammerPower);
+          removedCount++;
+        }
+      }
+      if (mCarved > 0) removedCount = Math.max(removedCount, 1);
+      this.microVoxels.flush();
+    } else {
+      for (let i = 0; i < Math.min(candidates.length, maxBreak); i++) {
+        if (this._removeVoxel(candidates[i].v, dummy, affectedHammerMeshes)) {
+          removedCount++;
+        }
       }
     }
     for (const m of affectedHammerMeshes) {
@@ -1159,12 +1202,27 @@ export class VoxelWorld {
         this.particleSystem.createMetalSparks(hitPoint, null, 10);
       }
     } else {
-      // Tahta, tuğla ve beton: kurşun temiz bir delik açar ve harç tozu tüter
+      // Tahta, tuğla ve beton: 6x küçük mikro-küplerle ince hassas kurşun deliği açar (sıfır kasma!)
       const hardness = MATERIAL_HARDNESS[hitMaterial.id] || 1.0;
-      const maxBreak = Math.max(2, Math.round((12 * gunPower * VOLUME_RATIO) / hardness));
+      const holeR = Math.min(0.55, (0.24 * Math.sqrt(gunPower) + 0.12) / Math.max(0.7, Math.sqrt(hardness)));
       const affectedGunMeshes = new Set();
-      for (let i = 0; i < Math.min(candidates.length, maxBreak); i++) {
-        if (this._removeVoxel(candidates[i].v, dummy, affectedGunMeshes)) removedCount++;
+      if (this.microVoxels) {
+        const mCarved = this.microVoxels.carveExistingInSphere(hitPoint, holeR);
+        const subLimit = Math.min(candidates.length, Math.max(2, Math.round(4 * gunPower)));
+        for (let i = 0; i < subLimit; i++) {
+          const cv = candidates[i].v;
+          if (this._removeVoxel(cv, dummy, affectedGunMeshes)) {
+            this.microVoxels.subdivideAndCarve(cv, hitPoint, holeR);
+            removedCount++;
+          }
+        }
+        if (mCarved > 0) removedCount = Math.max(removedCount, 1);
+        this.microVoxels.flush();
+      } else {
+        const maxBreak = Math.max(2, Math.round((12 * gunPower * VOLUME_RATIO) / hardness));
+        for (let i = 0; i < Math.min(candidates.length, maxBreak); i++) {
+          if (this._removeVoxel(candidates[i].v, dummy, affectedGunMeshes)) removedCount++;
+        }
       }
       for (const m of affectedGunMeshes) m.instanceMatrix.needsUpdate = true;
       if (hitMaterial.isWood) sound.playWoodHit();
@@ -1464,6 +1522,7 @@ export class VoxelWorld {
       this._paintedCount = 0;
     }
     this.terrain.clear();
+    if (this.microVoxels) this.microVoxels.clear();
     this.collapse.clear();
     if (this.bridge) { this.bridge.dispose(); this.bridge = null; }
     this.doors.clear();
@@ -1482,6 +1541,8 @@ export class VoxelWorld {
     this.lamps = [];
     this.trees = [];
     this.propSpawns = [];
+    this.escalators = [];
+    this.microVoxels = null;
     this.shelves = [];
     this.officeBuildings = [];
     this.residents = [];
@@ -1525,6 +1586,33 @@ export class VoxelWorld {
     this.megaHighway = null;
     if (this.cityTiler && this.cityTiler.dispose) this.cityTiler.dispose();
     this.cityTiler = null;
+    if (this.microVoxels) this.microVoxels.clear();
+    else this.microVoxels = new MicroVoxelSystem(this.scene);
     this.warSoldiers = [];
+  }
+
+  // AVM yürüyen merdiven animasyonu ve oyuncuyu katlar arası akıcı taşıma
+  updateEscalators(dt, character) {
+    if (!this.escalators || !this.escalators.length) return;
+    const pp = character?.mesh?.position;
+    for (let i = 0; i < this.escalators.length; i++) {
+      const e = this.escalators[i];
+      if (e.animate) e.animate(dt);
+      if (!pp) continue;
+      if (pp.x >= e.minX && pp.x <= e.maxX && pp.z >= e.minZ && pp.z <= e.maxZ &&
+          pp.y >= e.yLow - 0.6 && pp.y <= e.yHigh + 1.1) {
+        const len = Math.max(0.5, e.len);
+        const u = ((pp.x - e.startX) * e.dirX + (pp.z - e.startZ) * e.dirZ) / len;
+        if (u >= -0.05 && u <= 1.05) {
+          const speed = 2.4;
+          const stepU = (speed * dt) / len;
+          const nextU = Math.max(0, Math.min(1, u + stepU));
+          pp.x += e.dirX * speed * dt;
+          pp.z += e.dirZ * speed * dt;
+          const rampY = e.yStart + (e.yEnd - e.yStart) * nextU;
+          if (Math.abs(pp.y - rampY) < 0.95) pp.y = rampY;
+        }
+      }
+    }
   }
 }

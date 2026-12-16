@@ -420,11 +420,11 @@ export class MapSystem {
       const [mx, my] = getCanvasXY(e);
       const [wxBefore, wzBefore] = pixelToWorld(mx, my);
       let dy = e.deltaY;
-      if (e.deltaMode === 1) dy *= 28;
-      else if (e.deltaMode === 2) dy *= 240;
-      dy = Math.max(-140, Math.min(140, dy));
-      const zoomFactor = Math.exp(-dy * 0.0014);
-      this.largeZoom = Math.max(0.85, Math.min(45.0, this.largeZoom * zoomFactor));
+      if (e.deltaMode === 1) dy *= 20;
+      else if (e.deltaMode === 2) dy *= 160;
+      dy = Math.max(-75, Math.min(75, dy));
+      const zoomFactor = Math.exp(-dy * 0.00088);
+      this.largeZoom = Math.max(0.75, Math.min(55.0, this.largeZoom * zoomFactor));
       const [wxAfter, wzAfter] = pixelToWorld(mx, my);
       this.largePan.x += (wxBefore - wxAfter);
       this.largePan.z += (wzBefore - wzAfter);
@@ -677,8 +677,43 @@ export class MapSystem {
     }
   }
 
-  // ── Tek Bir Şehir Karosunu Çizer (10× Klonlanmış Şehirler İçin Ortak Yardımcı) ──
-  _drawCityTile(ctx, ox, oz, width, height, pt, rect, ppm, isMini, showDetails, tileName = null) {
+  _drawCurvyPoly(ctx, pt, x0, z0, x1, z1, seed, waveAmp, fill, stroke = null, lineW = 1) {
+    const steps = 14;
+    const pts = [];
+    const wave = (t, ph) => waveAmp * (0.58 * Math.sin(t * Math.PI * 3 + seed + ph) + 0.42 * Math.cos(t * Math.PI * 5 + seed * 1.7 + ph));
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      pts.push(pt(x0 + (x1 - x0) * u, z0 + wave(u, 0.3)));
+    }
+    for (let i = 1; i <= steps; i++) {
+      const u = i / steps;
+      pts.push(pt(x1 + wave(u, 1.9), z0 + (z1 - z0) * u));
+    }
+    for (let i = 1; i <= steps; i++) {
+      const u = i / steps;
+      pts.push(pt(x1 - (x1 - x0) * u, z1 + wave(u, 3.4)));
+    }
+    for (let i = 1; i < steps; i++) {
+      const u = i / steps;
+      pts.push(pt(x0 + wave(u, 4.8), z1 - (z1 - z0) * u));
+    }
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      if (i === 0) ctx.moveTo(pts[i][0], pts[i][1]);
+      else ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lineW;
+      ctx.stroke();
+    }
+  }
+
+  // ── Tek Bir Şehir Karosunu Çizer (Ada 1, Ada 2 ve Birleşik 3. Kıta İlçeleri) ──
+  _drawCityTile(ctx, ox, oz, width, height, pt, rect, ppm, isMini, showDetails, tileName = null, isCore = true) {
     // Görünüm alanı kırpma (ekran dışındaki karolar çizilmez)
     const [tx0, tz0] = pt(ox - 1020, oz - 520);
     const [tx1, tz1] = pt(ox + 560, oz + 480);
@@ -687,12 +722,19 @@ export class MapSystem {
     const ptL = (x, z) => pt(ox + x, oz + z);
     const rectL = (x0, z0, x1, z1, fill) => rect(ox + x0, oz + z0, ox + x1, oz + z1, fill);
 
-    // 1. Batı & Doğu Adaları
-    rectL(-577, -510, 15, 465, '#334155');
-    rectL(180, -405, 540, 405, '#334155');
+    // 1. Organik kıvrımlı Batı & Doğu Adaları (keskin kare sınır yerine kıvrımlı kıyı!)
+    if (isCore) {
+      this._drawCurvyPoly(ctx, ptL, -642, -525, 22, 475, 1.2, 18, '#fef08a', '#b45309', 1.2);
+      this._drawCurvyPoly(ctx, ptL, -595, -508, 16, 464, 1.2, 13, '#334155');
+      this._drawCurvyPoly(ctx, ptL, 178, -412, 545, 412, 3.7, 16, '#fef08a', '#92400e', 1.1);
+      this._drawCurvyPoly(ctx, ptL, 182, -402, 535, 400, 3.7, 11, '#334155');
+    } else {
+      // Birleşik Ada 3 iç şehir bölgeleri (zaten büyük kıvrımlı Ada 3 silüetinin üzerinde)
+      rectL(-590, -508, 16, 464, '#334155');
+      rectL(180, -405, 536, 402, '#334155');
+    }
     rectL(-486, 291, -276, 444, '#15803d'); // KRİSTAL VADİ SİTESİ
     rectL(-472, 300, -460, 310, '#78350f');
-    rectL(-635, -510, -577, 465, '#fef08a'); // Altın kumsal şeridi
     rectL(-585, -510, -577, 465, '#b45309'); // Ahşap kordon yolu
 
     // 2. Uluslararası Havalimanı
@@ -789,12 +831,14 @@ export class MapSystem {
       ctx.stroke();
     }
 
-    // 5. Doğu Adası (Doğa, AVM, Hastane, Okul, Çam Ormanı, Park, Villa)
+    // 5. Doğu Adası (Doğa, DEV AVM, Özel Otopark, Süpermarket Plaza, Hastane, Okul, Çam Ormanı, Park, Villa)
     rectL(193.5, -160, 480, 270, '#15803d');
     rectL(463.5, -221.25, 537, -108.75, '#14532d'); // Çam Ormanı
     rectL(193.5, -140, 290, 140, '#475569');
     rectL(219, -150, 239, 150, '#0f172a'); // Doğu ana otoyol ekseni
-    rectL(242, -95, 270, -38, '#f43f5e');  // Büyük AVM
+    rectL(242, -95, 270, -38, '#16a34a');  // Süpermarket Plaza
+    rectL(324, -385.5, 430.5, -310.5, '#f43f5e'); // DEV 5x AVM
+    rectL(324, -307.5, 430.5, -267, '#1e293b');   // DEV AVM OTOPARKI
     rectL(320, 38, 366, 134, '#ffffff');   // Hastane
     if (showDetails) {
       const [hx, hz] = ptL(343, 86);
@@ -941,11 +985,17 @@ export class MapSystem {
     ctx.strokeRect(Math.min(w0x, w1x), Math.min(w0z, w1z), Math.abs(w1x - w0x), Math.abs(w1z - w0z));
     ctx.setLineDash([]);
 
-    // 2. Bütün Klonlanmış Şehir Karolarını Çiz (10× Tam Gerçek Şehir)
+    // 2. 3 ANA ADA DÜNYASI (Ada 1 Batı + Ada 2 Doğu + Dev 3× Birleşik 3. Ada)
     const showDetails = isMini || zoom >= 2.2;
     if (tiler && tiler.tiles) {
+      // Dev Birleşik 3. Kıta'nın tek parça organik kıvrımlı yeşil/kumsal kıyı silüeti
+      this._drawCurvyPoly(ctx, pt, 820, -1585, 3810, 1530, 5.4, 34, '#fef08a', '#b45309', 1.4);
+      this._drawCurvyPoly(ctx, pt, 860, -1550, 3770, 1495, 5.4, 24, '#15803d');
+      for (const cr of (tiler.connectorRects || [])) {
+        rect(cr.minX, cr.minZ, cr.maxX, cr.maxZ, '#166534');
+      }
       for (const t of tiler.tiles) {
-        this._drawCityTile(ctx, t.ox, t.oz, width, height, pt, rect, ppm, isMini, showDetails, t.name);
+        this._drawCityTile(ctx, t.ox, t.oz, width, height, pt, rect, ppm, isMini, showDetails, t.name, !!t.isCore);
       }
 
       // Şehirler Arası Bağlantı Köprüleri
@@ -965,15 +1015,18 @@ export class MapSystem {
         }
       }
     } else {
-      this._drawCityTile(ctx, 0, 0, width, height, pt, rect, ppm, isMini, true, null);
+      this._drawCityTile(ctx, 0, 0, width, height, pt, rect, ppm, isMini, true, null, true);
     }
 
-    // 3. Havadaki 8 Şeritli Otoyol (-2550 .. 3750, z = 520)
+    // 3. Havadaki 8 Şeritli Otoyol (-480 .. 3550, iki ucu daralarak 2 şeride iner)
     if (this.voxelWorld?.megaHighway) {
-      rect(-2550, 504, 3750, 536, '#334155');
+      rect(-480, 504, 3550, 536, '#334155');
+      // İki uçta daralan 2 şeritli iniş rampaları
+      rect(-655, 515.5, -480, 524.5, '#1f2937');
+      rect(3550, 515.5, 3725, 524.5, '#1f2937');
       ctx.strokeStyle = '#facc15';
       ctx.lineWidth = Math.max(1.0, 2.0 * ppm);
-      const [h0x, h0z] = pt(-2550, 520), [h1x, h1z] = pt(3750, 520);
+      const [h0x, h0z] = pt(-655, 520), [h1x, h1z] = pt(3725, 520);
       ctx.beginPath(); ctx.moveTo(h0x, h0z); ctx.lineTo(h1x, h1z); ctx.stroke();
     }
 
@@ -986,12 +1039,14 @@ export class MapSystem {
       { id: 'villa', icon: '🏰', name: 'Tepedeki Zengin Villası', x: 400, z: -100, bg: '#422006', col: '#fde047' },
       { id: 'bridge_m', icon: '🌉', name: 'Boğaz Asma Köprüsü', x: 92, z: 0, bg: '#1e293b', col: '#94a3b8' },
       { id: 'hosp_c', icon: '🏥', name: 'Merkez Hastanesi', x: 257, z: 67, bg: '#7f1d1d', col: '#f87171' },
-      { id: 'mall_c', icon: '🏬', name: 'Büyük AVM', x: 256, z: -66, bg: '#4c0519', col: '#fb7185' },
+      { id: 'mall_c', icon: '🏬', name: 'Kristal Dev AVM & Otopark', x: 377, z: -348, bg: '#4c0519', col: '#fb7185' },
+      { id: 'mkt_c', icon: '🛒', name: 'Süpermarket Plaza', x: 256, z: -66, bg: '#14532d', col: '#4ade80' },
       { id: 'cons_air', icon: '🛂', name: 'Havalimanı Konsolosluğu', x: -450, z: -78, bg: '#1e3a8a', col: '#fde047' },
       { id: 'cons_ctr', icon: '🛂', name: 'Merkez Konsolosluğu', x: -369, z: -27, bg: '#1e3a8a', col: '#fde047' },
       { id: 'cons_bog', icon: '🛂', name: 'Boğazyaka Konsolosluğu', x: 338, z: -296, bg: '#1e3a8a', col: '#fde047' },
       { id: 'site_main', icon: '🏘️', name: 'Kristal Vadi Sitesi', x: -423.75, z: 291, bg: '#2e1065', col: '#a78bfa' },
       { id: 'cinema_main', icon: '🎬', name: 'GRAND GALAXY SİNEMASI', x: 285.75, z: 0, bg: '#881337', col: '#fef08a' },
+      { id: 'kuyumcu_corner', icon: '💎', name: 'Köşe Kuyumcu', x: -218.25, z: 65.25, bg: '#422006', col: '#facc15' },
       { id: 'bball', icon: '🏀', name: 'Açık Basketbol Sahası', x: -50.25, z: -74.0, bg: '#7c2d12', col: '#fb923c' }
     ];
     const toff = tiler ? tiler.activeTileOffset : { x: 0, z: 0 };

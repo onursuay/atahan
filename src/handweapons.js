@@ -29,7 +29,7 @@ const GUNS = {
 };
 // Şarjör kapasitesi ve şarjör değiştirme süresi (sn). Diğer silahlar sınırsızdır.
 const MAG_SIZE = { minigun: 120, dualminigun: 240, pistol: 12, shotgun: 6, ak47: 30, sniper: 5, hunting: 5, revolver: 6, autoshotgun: 12, smg: 32 };
-const RELOAD_TIME = { minigun: 3.2, dualminigun: 3.4, pistol: 3.2, shotgun: 2.4, ak47: 3.5, sniper: 2.2, hunting: 2.3, revolver: 2.2, autoshotgun: 2.6, smg: 2.0 };
+const RELOAD_TIME = { minigun: 3.2, dualminigun: 3.4, pistol: 3.2, shotgun: 2.4, ak47: 3.5, sniper: 2.2, hunting: 2.3, revolver: 3.0, autoshotgun: 2.6, smg: 2.0 };
 const WEAPON_KIND = { 1: 'minigun', 5: 'pistol', 6: 'shotgun', 7: 'ak47', 8: 'sniper', 9: 'dualminigun', 21: 'hunting', 22: 'revolver', 23: 'autoshotgun', 24: 'smg' };
 const SABER_SWING_TIME = 0.42;
 const SABER_REACH = 3.2;       // metre: kılıç etkisi
@@ -705,16 +705,24 @@ export class HandWeapons {
     this.huntingBolt = huntBolt;
     this.huntingLeftArm = huntLeft;
 
-    // Kovboy Tabancası (22) döner silindir + horoz + el
+    // Kovboy Tabancası (22) döner silindir + horoz + 6 ayrı hazne & fişek + el
     const cylGroup = new THREE.Group();
     cylGroup.position.set(0, 0.052, -0.02);
     const cylMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.115, 12), steel);
     cylMesh.rotation.x = Math.PI / 2;
     cylGroup.add(cylMesh);
+    this.revolverChambers = [];
     for (let ci = 0; ci < 6; ci++) {
       const a = (ci / 6) * Math.PI * 2;
       const flute = B(0.016, 0.016, 0.118, dark, Math.cos(a) * 0.036, Math.sin(a) * 0.036, 0);
-      cylGroup.add(flute);
+      const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.119, 8), dark);
+      hole.rotation.x = Math.PI / 2;
+      hole.position.set(Math.cos(a) * 0.025, Math.sin(a) * 0.025, 0);
+      const primer = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.022, 8), gold);
+      primer.rotation.x = Math.PI / 2;
+      primer.position.set(Math.cos(a) * 0.025, Math.sin(a) * 0.025, 0.054);
+      cylGroup.add(flute, hole, primer);
+      this.revolverChambers.push(primer);
     }
     const revHammer = B(0.020, 0.046, 0.045, steel, 0, 0.105, 0.09);
     revHammer.rotation.x = -0.35;
@@ -767,11 +775,24 @@ export class HandWeapons {
     this.sniperShell.visible = false;
     this.root.add(this.sniperShell);
 
-    // Şarjör değiştirme animasyonu için tam kol
+    // Şarjör değiştirme animasyonu için tam kol + elde tutulan pirinç mermi
     const handG = this.makeArm(true);
     handG.visible = false;
+    const bulletGrp = new THREE.Group();
+    const casing = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.036, 8), gold);
+    casing.rotation.x = Math.PI / 2;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.009, 0.018, 8), pbrMat(0xd97706, 0.35, 0.7));
+    tip.rotation.x = -Math.PI / 2;
+    tip.position.z = -0.026;
+    const pushFinger = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.052), pbrMat(0xdfb292, 0.56, 0.04));
+    pushFinger.position.set(-0.006, 0.012, 0.026);
+    bulletGrp.add(casing, tip, pushFinger);
+    bulletGrp.position.set(0.018, 0.004, -0.092);
+    bulletGrp.visible = false;
+    handG.add(bulletGrp);
     this.root.add(handG);
     this.reloadHand = handG;
+    this.revolverHeldBullet = bulletGrp;
 
     // ── İKİ ELLİ TUTUŞ KOLLARI (Tabanca tek yerde birleşik çift el, Pompalı sürgü eli, AK-47 kundak eli) ──
     // Tabanca (5): sağ el kabzada, sol el parmakları sağ elin üstünü sıkıca sarar (ekranda belirgin iki elli tutuş)
@@ -1274,12 +1295,47 @@ export class HandWeapons {
 
     // Önce bir kapıya mı çarptı? (kapalı kapı mermiyi durdurur ve hasar alır)
     if (this.voxelWorld.doors) {
-      const dh = this.voxelWorld.doors.rayHit(origin, dir, hit ? origin.distanceTo(hit) : o.range);
-      if (dh) {
+      const hitDist = hit ? origin.distanceTo(hit) : o.range;
+      const dh = this.voxelWorld.doors.rayHit(origin, dir, Math.min(o.range, hitDist + 0.35));
+      if (dh && dh.dist <= hitDist + 0.35) {
         this._spawnTracer(muzzle, dh.point);
         const normal = dir.clone().negate();
         this.voxelWorld.doors.damage(dh.door, o.carDmg, o.kind || 'bullet', dh.point, normal);
         if (dh.door.kind !== 'vault' && this.particleSystem.createSpark) this.particleSystem.createSpark(dh.point);
+        this.flashTimer = 0.04; this.kick = Math.min(1, this.kick + 0.35);
+        this.flashLight.position.copy(muzzle);
+        this._shotSound(o);
+        return;
+      }
+    }
+    if (this.voxelWorld.siteManager && this.voxelWorld.siteManager.rayHitGate) {
+      const gh = this.voxelWorld.siteManager.rayHitGate(origin, dir, hit ? origin.distanceTo(hit) + 0.25 : o.range);
+      if (gh) {
+        this._spawnTracer(muzzle, gh.point);
+        this.voxelWorld.siteManager.damageGate(gh.gate, o.carDmg, gh.point);
+        if (this.particleSystem.createSpark) this.particleSystem.createSpark(gh.point);
+        this.flashTimer = 0.04; this.kick = Math.min(1, this.kick + 0.35);
+        this.flashLight.position.copy(muzzle);
+        this._shotSound(o);
+        return;
+      }
+    }
+    if (this.voxelWorld.switches && this.voxelWorld.switches.rayHitLamp) {
+      const lh = this.voxelWorld.switches.rayHitLamp(origin, dir, hit ? origin.distanceTo(hit) + 0.25 : o.range);
+      if (lh) {
+        this._spawnTracer(muzzle, lh.point);
+        this.voxelWorld.switches.breakLamp(lh.lamp, lh.sw);
+        this.flashTimer = 0.04; this.kick = Math.min(1, this.kick + 0.35);
+        this.flashLight.position.copy(muzzle);
+        this._shotSound(o);
+        return;
+      }
+    }
+    if (this.voxelWorld.basketballCourt && this.voxelWorld.basketballCourt.rayHitFence) {
+      const fh = this.voxelWorld.basketballCourt.rayHitFence(origin, dir, hit ? origin.distanceTo(hit) + 0.25 : o.range);
+      if (fh) {
+        this._spawnTracer(muzzle, fh.point);
+        this.voxelWorld.basketballCourt.damageFence(fh.seg, o.carDmg || 28, fh.point);
         this.flashTimer = 0.04; this.kick = Math.min(1, this.kick + 0.35);
         this.flashLight.position.copy(muzzle);
         this._shotSound(o);
@@ -1357,6 +1413,21 @@ export class HandWeapons {
     }
 
 
+
+    // Terk edilmiş çete binasındaki ekibe ateş edilirse sis bombalı koruma tetiklenir
+    if (this.gangMission && this.gangMission.rayHitCrew) {
+      const hitDist = hit ? origin.distanceTo(hit) : effRange;
+      const ch = this.gangMission.rayHitCrew(origin, dir, hitDist);
+      if (ch) {
+        this._spawnTracer(muzzle, ch.point);
+        this.gangMission.onCrewShot(ch);
+        this.flashTimer = 0.04;
+        this.kick = Math.min(1, this.kick + 0.35);
+        this.flashLight.position.copy(muzzle);
+        this._shotSound(o);
+        return;
+      }
+    }
 
     // Çete Keskin Nişancı Görevi VIP hedeflerine mi çarptı?
     if (this.gangMission && this.gangMission.state === 'active') {
@@ -1440,6 +1511,21 @@ export class HandWeapons {
       this.gangMission.onPlayerShot(o.kind, origin, dir, null);
     }
 
+    if (this.voxelWorld.microVoxels) {
+      const mHitDist = hit ? origin.distanceTo(hit) : effRange;
+      const mh = this.voxelWorld.microVoxels.raycast(origin, dir, mHitDist);
+      if (mh) {
+        this._spawnTracer(muzzle, mh.point);
+        this.voxelWorld.microVoxels.carveExistingInSphere(mh.point, Math.min(0.45, (o.radius || 0.9) * 0.35));
+        if (this.particleSystem.createSpark) this.particleSystem.createSpark(mh.point);
+        this.flashTimer = 0.04;
+        this.kick = Math.min(1, this.kick + 0.35);
+        this.flashLight.position.copy(muzzle);
+        this._shotSound(o);
+        return;
+      }
+    }
+
     const end = hit || origin.clone().addScaledVector(dir, effRange);
     this._spawnTracer(muzzle, end);
 
@@ -1489,6 +1575,13 @@ export class HandWeapons {
       this.akMagFresh.visible = false;
     }
     if (this.reloadHand) this.reloadHand.visible = false;
+    if (this.revolverHeldBullet) this.revolverHeldBullet.visible = false;
+    if (this.revolverChambers) {
+      const filled = this.mag?.revolver ?? 6;
+      for (let ci = 0; ci < this.revolverChambers.length; ci++) {
+        this.revolverChambers[ci].visible = ci < filled;
+      }
+    }
     if (this.pistolLeftGrip) this.pistolLeftGrip.visible = true;
     if (this.akLeftArm) this.akLeftArm.visible = true;
     if (this.shotgunLeftArm) this.shotgunLeftArm.visible = true;
@@ -1603,18 +1696,65 @@ export class HandWeapons {
     const u = Math.max(0, Math.min(1, this.reloading.t / this.reloading.dur));
 
     if (kind === 'revolver') {
-      const tilt = Math.sin(u * Math.PI);
-      g.rotation.z += tilt * 0.65;
-      g.rotation.x += tilt * 0.16;
-      if (this.revolverCylinder) {
-        this.revolverCylinder.position.x = -tilt * 0.055;
-        this.revolverCylinder.rotation.z = this.revolverCylAngle + u * Math.PI * 4;
+      const swing = u < 0.12 ? u / 0.12 : (u < 0.88 ? 1.0 : Math.max(0, 1 - (u - 0.88) / 0.12));
+      g.rotation.z += swing * 0.62;
+      g.rotation.x += swing * 0.22;
+      g.rotation.y -= swing * 0.26;
+      const startMag = Math.max(0, Math.min(5, this.reloading.startMag ?? 0));
+      const need = Math.max(1, 6 - startMag);
+      let cylOffsetAng = 0;
+      let loadedNow = startMag;
+      let handPush = 0;
+      let bulletVis = false;
+
+      if (u >= 0.12 && u < 0.88) {
+        const rel = (u - 0.12) / 0.76;
+        const stepF = rel * need;
+        const stepIdx = Math.min(need - 1, Math.floor(stepF));
+        const cp = stepF - stepIdx;
+        if (cp < 0.52) {
+          // Parmak mermiyi yuvaya bastırarak sokar
+          const p = cp / 0.52;
+          handPush = Math.sin(p * Math.PI);
+          bulletVis = cp < 0.38;
+          loadedNow = startMag + stepIdx + (cp >= 0.36 ? 1 : 0);
+          cylOffsetAng = stepIdx * (Math.PI / 3);
+        } else {
+          // Yuvayı doldurduktan sonra silindiri bir adım (60°) döndürür
+          const tRot = (cp - 0.52) / 0.48;
+          const smoothRot = tRot * tRot * (3 - 2 * tRot);
+          loadedNow = startMag + stepIdx + 1;
+          cylOffsetAng = (stepIdx + smoothRot) * (Math.PI / 3);
+        }
+        if (cp >= 0.36 && (this.reloading.lastInsertedStep ?? -1) < stepIdx) {
+          this.reloading.lastInsertedStep = stepIdx;
+          sound.playEmptyClick?.();
+        }
+      } else if (u >= 0.88) {
+        loadedNow = 6;
+        cylOffsetAng = need * (Math.PI / 3);
+        if (!this.reloading._revSlamPlayed) {
+          this.reloading._revSlamPlayed = true;
+          sound.playMagSlam?.();
+        }
       }
+
+      if (this.revolverCylinder) {
+        this.revolverCylinder.position.x = -swing * 0.064;
+        this.revolverCylinder.rotation.z = this.revolverCylAngle + cylOffsetAng;
+      }
+      if (this.revolverChambers) {
+        for (let ci = 0; ci < this.revolverChambers.length; ci++) {
+          this.revolverChambers[ci].visible = ci < loadedNow;
+        }
+      }
+      if (this.revolverHeldBullet) this.revolverHeldBullet.visible = bulletVis;
       this.reloadHand.visible = true;
-      const hx = lerp(-0.18, -0.04, Math.sin(u * Math.PI));
-      const hy = lerp(-0.28, -0.02, Math.sin(u * Math.PI));
-      this.reloadHand.position.set(hx, hy, -0.02).applyQuaternion(g.quaternion).add(g.position);
-      this.reloadHand.rotation.set(0.2, 0.35, -0.2);
+      const hx = lerp(-0.18, -0.072, swing) + handPush * 0.018;
+      const hy = lerp(-0.24, 0.025, swing) + handPush * 0.012;
+      const hz = lerp(0.14, 0.065, swing) - handPush * 0.075;
+      this.reloadHand.position.set(hx, hy, hz).applyQuaternion(g.quaternion).add(g.position);
+      this.reloadHand.rotation.set(0.14, 0.42 - handPush * 0.16, -0.18);
       return;
     }
     if (kind === 'hunting') {
@@ -1986,7 +2126,8 @@ export class HandWeapons {
     const cap = this._getMaxMag(kind);
     if (!cap || this.reloading || this.mag[kind] >= cap) return false;
     const dur = RELOAD_TIME[kind] / (this.reloadSpeedMult || 1.0);
-    this.reloading = { kind, t: 0, dur, audio: sound.playReload(kind, dur) };
+    const startMag = Math.max(0, Math.min(cap - 1, this.mag[kind] || 0));
+    this.reloading = { kind, t: 0, dur, startMag, lastInsertedStep: -1, audio: sound.playReload(kind, dur) };
     this.fireHeld = false;
     this._ammoChanged();
     return true;

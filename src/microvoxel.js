@@ -1,0 +1,222 @@
+import * as THREE from 'three';
+import { VOXEL_SIZE } from './config.js';
+
+export const MICRO_N = 6; // Ana küpün her eksende 6'da 1'i boyut (0.5 / 6 = 0.08333m)
+export const MICRO_SIZE = VOXEL_SIZE / MICRO_N;
+
+const TOTAL_PER_CELL = MICRO_N * MICRO_N * MICRO_N; // 216
+const MAX_ACTIVE_CELLS = 140;
+const MAX_INSTANCES = 4200;
+
+export class MicroVoxelSystem {
+  constructor(scene) {
+    this.scene = scene;
+    this.cells = new Map(); // `${ix},${iy},${iz}` -> { ix, iy, iz, cx, cy, cz, colorHex, isIron, isVaultIron, grid: Uint8Array(216) }
+    this.order = [];
+    this.mesh = null;
+    this._dirty = false;
+    this._dummy = new THREE.Object3D();
+    this._col = new THREE.Color();
+    this._initMesh();
+  }
+
+  _initMesh() {
+    if (!this.scene || typeof THREE.InstancedMesh !== 'function') return;
+    const geo = new THREE.BoxGeometry(MICRO_SIZE, MICRO_SIZE, MICRO_SIZE);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.85,
+      metalness: 0.05
+    });
+    const mesh = new THREE.InstancedMesh(geo, mat, MAX_INSTANCES);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    this.scene.add(mesh);
+    this.mesh = mesh;
+  }
+
+  clear() {
+    this.cells.clear();
+    this.order.length = 0;
+    if (this.mesh) {
+      this.mesh.count = 0;
+      this.mesh.instanceMatrix.needsUpdate = true;
+    }
+    this._dirty = false;
+  }
+
+  dispose() {
+    this.clear();
+    if (this.mesh) {
+      if (this.mesh.parent) this.mesh.parent.remove(this.mesh);
+      this.mesh.geometry?.dispose?.();
+      this.mesh.material?.dispose?.();
+      this.mesh = null;
+    }
+  }
+
+  _idx(mx, my, mz) {
+    return (my * MICRO_N + mz) * MICRO_N + mx;
+  }
+
+  subdivideAndCarve(v, hitPoint, carveRadius) {
+    if (!v || !v.type) return 0;
+    const key = `${v.ix},${v.iy},${v.iz}`;
+    let cell = this.cells.get(key);
+    if (!cell) {
+      if (this.order.length >= MAX_ACTIVE_CELLS) {
+        const oldKey = this.order.shift();
+        this.cells.delete(oldKey);
+      }
+      cell = {
+        key,
+        ix: v.ix,
+        iy: v.iy,
+        iz: v.iz,
+        cx: v.x,
+        cy: v.y,
+        cz: v.z,
+        colorHex: v.type.color ?? 0x9e9b93,
+        isIron: !!v.type.isIron,
+        isVaultIron: !!v.type.isVaultIron,
+        grid: new Uint8Array(TOTAL_PER_CELL)
+      };
+      cell.grid.fill(1);
+      this.cells.set(key, cell);
+      this.order.push(key);
+    }
+
+    const r2 = carveRadius * carveRadius;
+    const baseX = cell.cx - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+    const baseY = cell.cy - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+    const baseZ = cell.cz - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+    let carved = 0;
+    let remaining = 0;
+
+    for (let my = 0; my < MICRO_N; my++) {
+      const py = baseY + my * MICRO_SIZE;
+      const dy = py - hitPoint.y;
+      const dy2 = dy * dy;
+      for (let mz = 0; mz < MICRO_N; mz++) {
+        const pz = baseZ + mz * MICRO_SIZE;
+        const dz = pz - hitPoint.z;
+        const dyz2 = dy2 + dz * dz;
+        for (let mx = 0; mx < MICRO_N; mx++) {
+          const id = this._idx(mx, my, mz);
+          if (!cell.grid[id]) continue;
+          const px = baseX + mx * MICRO_SIZE;
+          const dx = px - hitPoint.x;
+          if (dx * dx + dyz2 <= r2) {
+            cell.grid[id] = 0;
+            carved++;
+          } else {
+            remaining++;
+          }
+        }
+      }
+    }
+
+    if (remaining === 0) {
+      this.cells.delete(key);
+      const oi = this.order.indexOf(key);
+      if (oi !== -1) this.order.splice(oi, 1);
+    }
+    this._dirty = true;
+    return carved;
+  }
+
+  carveExistingInSphere(hitPoint, carveRadius) {
+    if (!this.cells.size) return 0;
+    const pad = carveRadius + VOXEL_SIZE * 0.6;
+    let totalCarved = 0;
+    for (const cell of Array.from(this.cells.values())) {
+      if (Math.abs(cell.cx - hitPoint.x) > pad || Math.abs(cell.cy - hitPoint.y) > pad || Math.abs(cell.cz - hitPoint.z) > pad) continue;
+      totalCarved += this.subdivideAndCarve({ ix: cell.ix, iy: cell.iy, iz: cell.iz, x: cell.cx, y: cell.cy, z: cell.cz, type: { color: cell.colorHex } }, hitPoint, carveRadius);
+    }
+    if (totalCarved > 0) this.flush();
+    return totalCarved;
+  }
+
+  raycast(origin, dir, maxDist = 45) {
+    if (!this.cells.size) return null;
+    const half = VOXEL_SIZE * 0.5;
+    let bestT = maxDist, bestPt = null, bestCell = null;
+    const invX = Math.abs(dir.x) > 1e-6 ? 1 / dir.x : 1e9;
+    const invY = Math.abs(dir.y) > 1e-6 ? 1 / dir.y : 1e9;
+    const invZ = Math.abs(dir.z) > 1e-6 ? 1 / dir.z : 1e9;
+
+    for (const cell of this.cells.values()) {
+      const t1 = (cell.cx - half - origin.x) * invX, t2 = (cell.cx + half - origin.x) * invX;
+      const t3 = (cell.cy - half - origin.y) * invY, t4 = (cell.cy + half - origin.y) * invY;
+      const t5 = (cell.cz - half - origin.z) * invZ, t6 = (cell.cz + half - origin.z) * invZ;
+      const cmin = Math.max(Math.min(t1, t2), Math.min(t3, t4), Math.min(t5, t6));
+      const cmax = Math.min(Math.max(t1, t2), Math.max(t3, t4), Math.max(t5, t6));
+      if (cmax < Math.max(0.05, cmin) || cmin > bestT) continue;
+
+      const tStart = Math.max(0.05, cmin);
+      const tEnd = Math.min(bestT, cmax);
+      for (let t = tStart; t <= tEnd; t += MICRO_SIZE * 0.55) {
+        const px = origin.x + dir.x * t, py = origin.y + dir.y * t, pz = origin.z + dir.z * t;
+        const mx = Math.floor((px - (cell.cx - half)) / MICRO_SIZE);
+        const my = Math.floor((py - (cell.cy - half)) / MICRO_SIZE);
+        const mz = Math.floor((pz - (cell.cz - half)) / MICRO_SIZE);
+        if (mx < 0 || mx >= MICRO_N || my < 0 || my >= MICRO_N || mz < 0 || mz >= MICRO_N) continue;
+        if (cell.grid[this._idx(mx, my, mz)]) {
+          bestT = t;
+          bestPt = new THREE.Vector3(px, py, pz);
+          bestCell = cell;
+          break;
+        }
+      }
+    }
+    return bestPt ? { point: bestPt, dist: bestT, cell: bestCell } : null;
+  }
+
+  flush() {
+    if (!this._dirty || !this.mesh) return;
+    this._dirty = false;
+    let count = 0;
+    const dummy = this._dummy;
+    const col = this._col;
+
+    for (const cell of this.cells.values()) {
+      if (count >= MAX_INSTANCES) break;
+      col.setHex(cell.colorHex);
+      const baseX = cell.cx - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+      const baseY = cell.cy - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+      const baseZ = cell.cz - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+      const g = cell.grid;
+
+      for (let my = 0; my < MICRO_N && count < MAX_INSTANCES; my++) {
+        for (let mz = 0; mz < MICRO_N && count < MAX_INSTANCES; mz++) {
+          for (let mx = 0; mx < MICRO_N && count < MAX_INSTANCES; mx++) {
+            const id = this._idx(mx, my, mz);
+            if (!g[id]) continue;
+            const exposed = (
+              mx === 0 || mx === MICRO_N - 1 ||
+              my === 0 || my === MICRO_N - 1 ||
+              mz === 0 || mz === MICRO_N - 1 ||
+              !g[id - 1] || !g[id + 1] ||
+              !g[id - MICRO_N] || !g[id + MICRO_N] ||
+              !g[id - MICRO_N * MICRO_N] || !g[id + MICRO_N * MICRO_N]
+            );
+            if (!exposed) continue;
+            dummy.position.set(baseX + mx * MICRO_SIZE, baseY + my * MICRO_SIZE, baseZ + mz * MICRO_SIZE);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            this.mesh.setMatrixAt(count, dummy.matrix);
+            this.mesh.setColorAt(count, col);
+            count++;
+          }
+        }
+      }
+    }
+
+    this.mesh.count = count;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
