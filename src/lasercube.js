@@ -10,7 +10,7 @@ import { VOXEL_SIZE } from './teardown.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 const MAX_ACTIVE_CUBES = 6;
-const CUT_RING_RADIUS = 0.88; // Oyuncunun rahatça sığabileceği ~1.75 m çaplı dairesel giriş deliği
+const CUT_RING_RADIUS = 1.05; // Oyuncunun tamamen girebileceği ~2.1 m çaplı dairesel giriş deliği
 
 export function buildLaserCubeMesh(withStandbyLights = true) {
   const root = new THREE.Group();
@@ -197,6 +197,7 @@ export class LaserCubeSystem {
     const tangentV = new THREE.Vector3(0, 0, 1).applyQuaternion(group.quaternion).normalize();
 
     this.scene.add(group);
+    const wallThick = this._measureSingleWallThickness(hit.point, norm);
 
     const cube = {
       group,
@@ -214,19 +215,47 @@ export class LaserCubeSystem {
       rodAngle: 0,
       cutDepth: 0.15,
       cutTickAccum: 0,
-      maxDepth: 1.45,
+      targetDepth: wallThick,
+      maxDepth: wallThick + 0.08,
       carvedVoxels: 0,
       doneAge: 0
     };
     this.activeCubes.push(cube);
-    notify?.('🧊 Sessiz Lazer Küpü yerleştirildi! İki yanı uzuyor ve yuvarlak kesim başlıyor...');
+    notify?.('🧊 Sessiz Lazer Küpü yerleştirildi! Sadece koyulduğu duvarı/çatıyı gireceğin kadar delecek.');
     return cube;
   }
 
+  // Konulduğu tek duvarın veya çatının kalınlığını ölçer — arkasındaki ikinci duvarı/tabanı delmez!
+  _measureSingleWallThickness(point, normal) {
+    let sawSolid = false;
+    let airAfterSolid = 0;
+    let lastSolidD = 0.55;
+    for (let d = 0.05; d <= 2.2; d += 0.15) {
+      const p = point.clone().addScaledVector(normal, -d);
+      const v = this.vw?.getVoxel?.(
+        Math.round(p.x / VOXEL_SIZE),
+        Math.round((p.y - VOXEL_SIZE * 0.5) / VOXEL_SIZE),
+        Math.round(p.z / VOXEL_SIZE)
+      );
+      if (v && v.active) {
+        sawSolid = true;
+        airAfterSolid = 0;
+        lastSolidD = d;
+      } else if (sawSolid) {
+        airAfterSolid++;
+        if (airAfterSolid >= 2) {
+          return Math.max(0.55, Math.min(1.65, lastSolidD + 0.12));
+        }
+      }
+    }
+    return sawSolid ? Math.max(0.65, Math.min(1.65, lastSolidD + 0.12)) : 1.05;
+  }
+
   _hasSolidInBreachZone(c) {
+    const checkMax = Math.min(1.65, c.targetDepth || 1.15);
     const stepD = 0.25;
-    const pts = [0, 0.35, 0.65];
-    for (let d = 0.05; d <= 1.1; d += stepD) {
+    const pts = [0, 0.45, 0.88];
+    for (let d = 0.05; d <= checkMax; d += stepD) {
       for (const r of pts) {
         const angs = r === 0 ? [0] : [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
         for (const a of angs) {
@@ -280,21 +309,21 @@ export class LaserCubeSystem {
           for (const sideAng of [c.rodAngle, c.rodAngle + Math.PI]) {
             const ox = Math.cos(sideAng) * CUT_RING_RADIUS;
             const oz = Math.sin(sideAng) * CUT_RING_RADIUS;
-            // Daire çevresini keser + içteki orta diski temizleyip giriş deliği açar (tamamen SESSİZ + VAULT destekli!)
-            for (const frac of [1.0, 0.52]) {
-              for (let d = 0.08; d <= c.cutDepth; d += 0.34) {
+            // Daire çevresi + iç halka + orta merkez: konulduğu tek duvarı tamamen geçilecek kadar temiz keser
+            for (const frac of [1.0, 0.55, 0.0]) {
+              for (let d = 0.08; d <= c.cutDepth; d += 0.30) {
                 const cutPt = c.point.clone()
                   .addScaledVector(c.normal, -d)
                   .addScaledVector(c.tangentU, ox * frac)
                   .addScaledVector(c.tangentV, oz * frac);
 
-                const carved = this.vw.sweepCut(cutPt, 0.29, null, { silent: true, allowVault: true });
+                const carved = this.vw.sweepCut(cutPt, 0.31, null, { silent: true, allowVault: true });
                 c.carvedVoxels += carved;
                 if (this.vw.microVoxels) {
-                  this.vw.microVoxels.carveExistingInSphere(cutPt, 0.30, true, false);
+                  this.vw.microVoxels.carveExistingInSphere(cutPt, 0.32, true, false);
                 }
                 if (this.vw.doors?.rayHit) {
-                  const hitDoor = this.vw.doors.rayHit(c.point.clone().addScaledVector(c.normal, 0.3), c.normal.clone().negate(), c.cutDepth + 0.5);
+                  const hitDoor = this.vw.doors.rayHit(c.point.clone().addScaledVector(c.normal, 0.3), c.normal.clone().negate(), c.cutDepth + 0.4);
                   if (hitDoor?.door?.kind === 'vault' && !hitDoor.door.broken) {
                     this.vw.doors.cutVaultWithLaser?.(hitDoor.door, hitDoor.point, 0.16);
                   }
@@ -311,8 +340,8 @@ export class LaserCubeSystem {
           }
         }
 
-        // Katmanı delip oyuncunun girebileceği delik açılınca dur
-        if (c.timer >= 8.2 || (c.timer >= 2.8 && !this._hasSolidInBreachZone(c))) {
+        // Sadece o duvar katmanını tam delip açılınca dur
+        if (c.timer >= 9.0 || (c.cutDepth >= c.targetDepth && !this._hasSolidInBreachZone(c))) {
           c.state = 'done';
           if (c.rodRig) c.rodRig.visible = false;
         }

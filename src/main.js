@@ -65,6 +65,16 @@ let currentMoney = 0;
 let isLevelCompleted = false;
 let screenShake = 0;
 let _pctUiTimer = 0;
+let tabHold = { active: false, heldT: 0, stepT: 0 };
+
+function cycleNextWeapon() {
+  releaseHand();
+  let next = (weaponSystem.currentWeapon + 1) % weaponSystem.weapons.length;
+  if (next === 16 && !window._octopusUnlocked) {
+    next = (next + 1) % weaponSystem.weapons.length;
+  }
+  selectWeapon(next);
+}
 let clouds = [];
 
 // Kamera Açıları
@@ -1168,6 +1178,16 @@ function updateGame(dt) {
   if (supermarketManager) supermarketManager.update(dt);
   if (officeJobManager) officeJobManager.update(dt, character.mesh.position);
   if (smartTVSystem) smartTVSystem.update(dt);
+  if (tabHold.active && !inCar) {
+    tabHold.heldT += dt;
+    if (tabHold.heldT >= 0.35) {
+      tabHold.stepT += dt;
+      if (tabHold.stepT >= 0.26) {
+        tabHold.stepT -= 0.26;
+        cycleNextWeapon();
+      }
+    }
+  }
   if (basketballManager) {
     basketballManager.update(dt, character.mesh.position, camera);
     if (!inCar && !handsFree && handWeapons && handWeapons.fireHeld && [1, 7, 9, 17, 23, 24, 25].includes(weaponSystem.currentWeapon)) {
@@ -1494,6 +1514,7 @@ function setFirstPerson(on) {
   eyeY = null;
   character.setFirstPerson(on && !inCar);
   if (handWeapons) handWeapons.setFirstPerson(on && !inCar);
+  if (handWeapons?.sorcerer) handWeapons.sorcerer.setCostumeVisible(!on && !inCar && weaponSystem?.currentWeapon === 28 && !handsFree);
   _syncCarOccupantVis();
   _syncCarCameraClip();
   if (gunShopManager) gunShopManager._syncFPArmorHud();
@@ -1689,6 +1710,7 @@ function loadLevel(index) {
   _lastFootStepIdx = 0;
   _syncCarCameraClip();
   if (cars && cars.driven) cars.driven = null;
+  try { handWeapons?.sorcerer?.cancel(character); } catch(e){}
   try { weaponSystem.clear(); } catch(e){}
   try { bombs.clear(); } catch(e){}
   try { planes.clear(); } catch(e){}
@@ -2138,6 +2160,7 @@ function enterCar(car) {
   handWeapons.setFirstPerson(false);   // elde silah görünmez
   handWeapons.fireHeld = false;
   if (handWeapons.grapple) handWeapons.grapple.cancel();
+  if (handWeapons.sorcerer) handWeapons.sorcerer.cancel(character);
   cameraYaw = -Math.PI / 2 - car.heading;
   if (firstPerson) cameraPitch = 0.08;
   _syncCarOccupantVis();
@@ -2396,10 +2419,11 @@ function fireWeapon() {
   sound.init();
   if (basketballManager) basketballManager.onPlayerFired(camera.position);
   const cur = weaponSystem.currentWeapon;
-  if (airportManager && cur !== 25 && cur !== 26 && cur !== 27) airportManager.notifyPlayerShotNear(character.mesh.position);
+  if (airportManager && cur !== 25 && cur !== 26 && cur !== 27 && cur !== 28) airportManager.notifyPlayerShotNear(character.mesh.position);
 
   if (cur === 26) { handWeapons.fireGrapple(); return; }    // Kanca Silahı
   if (cur === 27) { handWeapons.placeLaserCube(showNotice); return; } // Sessiz Lazer Küpü
+  if (cur === 28) { handWeapons.sorcerer.onLeftClick(props, showNotice); return; } // Mistik Büyücü
   if (cur === 2) { handWeapons.startSpin(); return; }    // Işın kılıcı: sol tık = çift bıçağı döndür
   if (cur === 1 || cur === 9) { handWeapons.fireHeld = true; return; } // Minigun / çift minigun: basılı tutunca ateş
   if (cur === 7 || cur === 23 || cur === 24) { handWeapons.fireHeld = true; return; } // AK-47 / Oto Pompalı / SMG: otomatik
@@ -2737,6 +2761,25 @@ function setupEventListeners() {
         e.preventDefault();
         return;
       }
+      if (character && character.sorcererFlight) {
+        if (!e.repeat) {
+          handWeapons?.sorcerer?.toggleFlight(character);
+          character.vel.set(0, 0, 0);
+          character.knock.set(0, 0, 0);
+          character.mesh.rotation.y = cameraYaw + Math.PI;
+          showNotice('🛬 Mistik süzülmeden yere inildi');
+        }
+        e.preventDefault();
+        return;
+      }
+      if (!inCar && !handsFree && weaponSystem && weaponSystem.currentWeapon === 28 && handWeapons && handWeapons.sorcerer) {
+        if (!e.repeat) {
+          handWeapons.sorcerer.toggleFlight(character);
+          showNotice('🧙 Mistik Süzülme Açık (Space / Y: in)');
+        }
+        e.preventDefault();
+        return;
+      }
       // Karakter uçuş modundaysa, Space'e tekrar basıldığında uçmayı bırakır ve eski yürüme kontrollerine döner
       if (character && character.elementalFlight) {
         if (!e.repeat) {
@@ -2867,8 +2910,14 @@ function setupEventListeners() {
       else selectWeapon(16);
     }
 
-    // Y tuşu: Elemental Robot silahını seç / Ateş elementindeyse Alev Kılıcını çek/kına sok (Hikaye modunda kapalı)
+    // Y tuşu: Büyücü modundaysa süzülme uçuşunu aç/kapat; değilse Elemental Robot silahını seç / Alev Kılıcını çek
     if ((key === 'y' || e.code === 'KeyY') && !e.repeat && !inCar) {
+      if (weaponSystem.currentWeapon === 28 && !handsFree && handWeapons && handWeapons.sorcerer) {
+        const flying = handWeapons.sorcerer.toggleFlight(character);
+        if (!flying) character.vel.set(0, 0, 0);
+        showNotice(flying ? '🧙 Mistik Süzülme Açık (Space / Y: in)' : '🛬 Mistik süzülmeden yere inildi');
+        return;
+      }
       if (levelManager && levelManager.currentLevelIndex === 3) return;
       releaseHand();
       if (weaponSystem.currentWeapon !== 20) {
@@ -2962,22 +3011,19 @@ function setupEventListeners() {
       }
     }
 
-    // TAB: sıradaki silaha geç (son silahtan sonra başa döner); menü yoktur, imleç kilitli kalır
+    // TAB: tek basışta veya basılı tutunca silahları sırayla otomatik değiştirir (bırakınca o silahta kalır)
     if (e.code === 'Tab') {
       e.preventDefault();
       if (!e.repeat && !inCar) {
-        releaseHand();
-        let next = (weaponSystem.currentWeapon + 1) % weaponSystem.weapons.length;
-        if (next === 16 && !window._octopusUnlocked) {
-          next = (next + 1) % weaponSystem.weapons.length;
-        }
-        selectWeapon(next);
+        cycleNextWeapon();
+        tabHold = { active: true, heldT: 0, stepT: 0 };
       }
     }
   });
 
   window.addEventListener('keyup', (e) => {
     const key = e.key.toLowerCase();
+    if (e.code === 'Tab') tabHold.active = false;
     if (key === 'w' || e.code === 'KeyW') inputState.forward = false;
     if (key === 's' || e.code === 'KeyS') inputState.backward = false;
     if (key === 'a' || e.code === 'KeyA') inputState.left = false;
@@ -3115,6 +3161,8 @@ function setupEventListeners() {
         }
       } else if (weaponSystem.currentWeapon === 20 && !handsFree && handWeapons && handWeapons.elemental && handWeapons.elemental.currentElement === 'fire') {
         handWeapons.elemental.setDragonBreath(true);
+      } else if (weaponSystem.currentWeapon === 28 && !inCar && !handsFree && handWeapons && handWeapons.sorcerer) {
+        handWeapons.sorcerer.onRightClick(showNotice);
       } else {
         if (!grabDoor() && !inCar && !handsFree) {
           setAds(true);

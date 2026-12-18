@@ -957,7 +957,7 @@ export class VoxelWorld {
       this.microVoxels.carveExistingInSphere(blastPos, blastRadius + 0.14, allowVault, false);
       const rimPad = blastRadius <= 2.4 ? 0.52 : 0.42;
       const rimR2Max = (blastRadius + rimPad) * (blastRadius + rimPad);
-      const rimCap = blastRadius <= 2.4 ? 120 : 96;
+      const rimCap = blastRadius <= 2.4 ? 180 : 140;
       let rimCount = 0;
       for (let ix = minIx - 1; ix <= maxIx + 1 && rimCount < rimCap; ix++) {
         for (let iy = minIy - 1; iy <= maxIy + 1 && rimCount < rimCap; iy++) {
@@ -1314,7 +1314,7 @@ export class VoxelWorld {
     dummy.updateMatrix();
     const affectedMeshes = new Set();
     let partialSubCount = 0;
-    const partialCap = radius > 1.5 ? 40 : 88;
+    const partialCap = radius > 1.5 ? 64 : 120;
 
     const minIx = Math.floor((point.x - pad) / VOXEL_SIZE), maxIx = Math.ceil((point.x + pad) / VOXEL_SIZE);
     const minIy = Math.floor((point.y - pad) / VOXEL_SIZE), maxIy = Math.ceil((point.y + pad) / VOXEL_SIZE);

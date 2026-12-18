@@ -806,6 +806,10 @@ export class NPCManager {
       buildingId: spec.buildingId || null,
       doorPos: spec.doorPos || null,
       tool: spec.tool || null,
+      livelyClerk: !!spec.livelyClerk,
+      homeX: spec.homeX ?? spec.x,
+      homeZ: spec.homeZ ?? spec.z,
+      _spec: spec,
       cutAnimT: 0,
       exitPath: spec.exitPath ? spec.exitPath.map(p => ({ ...p })) : null,
       homeDesk: { x: spec.x, y: spec.y, z: spec.z, yaw: spec.yaw, sit, drop },
@@ -3096,6 +3100,10 @@ export class NPCManager {
         n.head.rotation.x = -0.04 + Math.sin(c * 0.32) * 0.03;
       }
       else if (n.tool === 'baklava_cutter') {
+        if (n._spec?.cutAnimT > 0) {
+          n.cutAnimT = n._spec.cutAnimT;
+          n._spec.cutAnimT = 0;
+        }
         if (n.cutAnimT && n.cutAnimT > 0) {
           n.cutAnimT = Math.max(0, n.cutAnimT - dt);
           n.lArm.rotation.x = -0.65;
@@ -3105,6 +3113,21 @@ export class NPCManager {
           n.lArm.rotation.x = -0.35 + Math.sin(n.cycle * 0.5) * 0.05;
           n.rArm.rotation.x = -0.92 + Math.sin(n.cycle * 0.7) * 0.08;
         }
+      }
+      else if (n.livelyClerk) {
+        // AVM ve mağaza çalışanları: tezgâh arkasında hafifçe sağa-sola adımlar, raf düzenler & müşteriye el sallar
+        const t = n.cycle + (n.cycleOff || 0);
+        const sideStep = Math.sin(t * 0.42) * 0.45;
+        const sideX = Math.cos(n.heading);
+        const sideZ = -Math.sin(n.heading);
+        n.group.position.set(n.homeX + sideX * sideStep, n.y - (n.drop || 0), n.homeZ + sideZ * sideStep);
+        n.group.rotation.y = n.heading + Math.sin(t * 0.35) * 0.24;
+        n.head.rotation.y = Math.sin(t * 0.75) * 0.28;
+        n.head.rotation.x = Math.sin(t * 0.5) * 0.06;
+        n.lArm.rotation.x = -0.38 + Math.sin(t * 1.1) * 0.18;
+        n.rArm.rotation.x = -0.52 - Math.max(0, Math.sin(t * 0.65)) * 0.42;
+        n.lLeg.rotation.x = Math.sin(t * 0.84) * 0.08;
+        n.rLeg.rotation.x = -Math.sin(t * 0.84) * 0.08;
       }
       else { n.lArm.rotation.x = Math.sin(n.cycle) * 0.10; n.rArm.rotation.x = -Math.sin(n.cycle) * 0.10; }
       return;

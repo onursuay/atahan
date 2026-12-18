@@ -6,10 +6,10 @@ const TV_H = 180;
 
 export const TV_CHANNELS = [
   { id: 'news', name: 'HABER TV', short: 'CH 1 • CANLI HABER', color: '#dc2626' },
-  { id: 'sports', name: 'SÜPER SPOR', short: 'CH 2 • CANLI DERBİ', color: '#16a34a' },
-  { id: 'action', name: 'AKSİYON HD', short: 'CH 3 • GECE TAKİBİ', color: '#f59e0b' },
-  { id: 'cooking', name: 'ŞEFİN MUTFAĞI', short: 'CH 4 • GURME ŞOV', color: '#ec4899' },
-  { id: 'weather', name: 'METEO HD', short: 'CH 5 • HAVA DURUMU', color: '#0284c7' }
+  { id: 'sports', name: 'SÜPER SPOR', short: 'CH 2 • SİNEMATİK DERBİ', color: '#16a34a' },
+  { id: 'horror', name: 'GECE KORKU OYUNU', short: 'CH 3 • KORKU OYUNU CANLI', color: '#9333ea' },
+  { id: 'action', name: 'SİNEMA HD', short: 'CH 4 • GECE TAKİBİ', color: '#f59e0b' },
+  { id: 'cooking', name: 'ŞEF & BELGESEL', short: 'CH 5 • GURME & OKYANUS', color: '#0284c7' }
 ];
 
 function drawPixelRect(ctx, x, y, w, h, color) {
@@ -18,255 +18,293 @@ function drawPixelRect(ctx, x, y, w, h, color) {
 }
 
 function drawNewsChannel(ctx, t, tr) {
-  // Gök + şehir panoraması + haber helikopteri (üst bölüm: x 0..226, y 18..90)
-  drawPixelRect(ctx, 0, 18, 226, 40, '#0f172a');
-  drawPixelRect(ctx, 0, 58, 226, 30, '#1e293b');
-  // Uzak şehir binaları
-  const bHeights = [26, 38, 20, 44, 30, 50, 28, 36, 22, 42, 32];
-  for (let i = 0; i < bHeights.length; i++) {
-    const bx = i * 21;
-    const bh = bHeights[i];
-    drawPixelRect(ctx, bx, 88 - bh, 18, bh, '#0b1322');
-    for (let wy = 92 - bh; wy < 84; wy += 6) {
-      for (let wx = bx + 3; wx < bx + 15; wx += 5) {
-        if ((i + wy + wx) % 3 !== 0) drawPixelRect(ctx, wx, wy, 2, 3, '#fde047');
-      }
+  const shot = Math.floor(t / 4.8) % 3;
+  if (shot === 0) {
+    // Stüdyo Ana Haber Spikeri (detaylı yüz, konuşma, göz kırpma + şehir camı)
+    const sky = ctx.createLinearGradient(0, 0, 0, TV_H);
+    sky.addColorStop(0, '#090d16'); sky.addColorStop(1, '#1e3a8a');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, TV_W, TV_H);
+    for (let i = 0; i < 12; i++) {
+      const bh = 32 + ((i * 27) % 58);
+      drawPixelRect(ctx, i * 28, 128 - bh, 24, bh, '#0f172a');
+      drawPixelRect(ctx, i * 28 + 4, 132 - bh, 12, 4, '#38bdf8');
     }
-  }
-
-  // Uçan Haber Helikopteri + dönen ana & kuyruk pervanesi
-  const hx = Math.round(52 + Math.sin(t * 0.75) * 44);
-  const hy = Math.round(38 + Math.cos(t * 1.4) * 5);
-  // Işık huzmesi
-  ctx.fillStyle = 'rgba(254, 240, 138, 0.22)';
-  ctx.beginPath();
-  ctx.moveTo(hx + 6, hy + 10);
-  ctx.lineTo(hx - 14, 88);
-  ctx.lineTo(hx + 26, 88);
-  ctx.closePath();
-  ctx.fill();
-  // Helikopter gövdesi & iniş takımı
-  drawPixelRect(ctx, hx - 20, hy + 2, 16, 4, '#ef4444'); // kuyruk bomu
-  drawPixelRect(ctx, hx - 22, hy - 2, 4, 8, '#f8fafc'); // kuyruk dikey kanat
-  drawPixelRect(ctx, hx - 5, hy - 1, 24, 11, '#f8fafc'); // kabin
-  drawPixelRect(ctx, hx - 5, hy + 5, 24, 3, '#dc2626');  // kırmızı haber şeridi
-  drawPixelRect(ctx, hx + 8, hy + 1, 9, 5, '#38bdf8');   // kokpit camı
-  drawPixelRect(ctx, hx - 3, hy + 12, 20, 2, '#94a3b8'); // kızak
-  drawPixelRect(ctx, hx + 2, hy + 10, 2, 2, '#94a3b8');
-  drawPixelRect(ctx, hx + 12, hy + 10, 2, 2, '#94a3b8');
-  // Ana pervane (hızlı dönen pikseller)
-  drawPixelRect(ctx, hx + 6, hy - 5, 3, 4, '#cbd5e1');
-  const rotorHalf = Math.max(4, Math.round(Math.abs(Math.cos(t * 28)) * 28));
-  drawPixelRect(ctx, hx + 7 - rotorHalf, hy - 6, rotorHalf * 2, 2, '#e2e8f0');
-  drawPixelRect(ctx, hx + 7 - Math.round(rotorHalf * 0.55), hy - 7, Math.max(4, Math.round(rotorHalf * 1.1)), 1, '#94a3b8');
-  // Kuyruk pervanesi
-  const tailSpin = Math.round(Math.sin(t * 36) * 5);
-  drawPixelRect(ctx, hx - 22, hy + Math.min(0, tailSpin), 2, Math.max(2, Math.abs(tailSpin) * 2), '#f1f5f9');
-
-  // Alt sol bölüm: TRAFİK KAMERASI #04 (soygun, itme ve polis takibi) (x 0..226, y 88..154)
-  drawPixelRect(ctx, 0, 88, 226, 16, '#334155'); // kaldırım
-  drawPixelRect(ctx, 0, 104, 226, 50, '#1f2937'); // asfalt yol
-  for (let cx = 8; cx < 220; cx += 24) drawPixelRect(ctx, cx, 127, 12, 2, '#f8fafc');
-  // Kamera etiketi
-  drawPixelRect(ctx, 4, 90, 96, 11, 'rgba(0,0,0,0.72)');
-  ctx.fillStyle = '#4ade80';
-  ctx.font = 'bold 7px monospace';
-  ctx.fillText(tr('TRAFİK KAMERA #04'), 7, 98);
-  if (Math.floor(t * 2) % 2 === 0) drawPixelRect(ctx, 214, 92, 6, 6, '#ef4444');
-
-  // 9.5 sn tekrarlayan olay örgüsü
-  const cyc = t % 9.5;
-  const vicWalkX = 112 + Math.min(3.2, cyc) * 10;
-  let vx = vicWalkX, vy = 112, vDown = false;
-  let tx = 30, ty = 114, hasWallet = true;
-  if (cyc < 3.2) {
-    tx = 30 + (cyc / 3.2) * (vicWalkX - 42);
-  } else if (cyc < 5.0) {
-    const p = (cyc - 3.2) / 1.8;
-    tx = vicWalkX - 10 + p * 18;
-    vDown = p > 0.35;
-    vx = vicWalkX + (vDown ? 10 : 0);
-    hasWallet = false;
+    const bob = Math.sin(t * 2.1) * 1.5;
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.ellipse(115, 146, 46, 34, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#f8fafc'; ctx.fillRect(107, 114, 16, 22);
+    ctx.fillStyle = '#dc2626'; ctx.fillRect(113, 116, 4, 22);
+    ctx.fillStyle = '#f3c6a5';
+    ctx.beginPath(); ctx.ellipse(115, 86 + bob, 20, 24, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#451a03';
+    ctx.beginPath(); ctx.ellipse(115, 68 + bob, 22, 12, 0, Math.PI, 0); ctx.fill();
+    const blink = Math.sin(t * 2.3) > 0.96 ? 1 : 4;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(105, 83 + bob, 5, blink);
+    ctx.fillRect(120, 83 + bob, 5, blink);
+    const mouthH = 2 + Math.abs(Math.sin(t * 11)) * 5;
+    ctx.fillStyle = '#9f1239';
+    ctx.fillRect(109, 98 + bob, 12, mouthH);
+    drawPixelRect(ctx, 184, 30, 122, 92, 'rgba(15,23,42,0.9)');
+    drawPixelRect(ctx, 188, 34, 114, 52, '#1d4ed8');
+    const barH = 12 + Math.sin(t * 2.5) * 8;
+    drawPixelRect(ctx, 202, 82 - barH, 14, barH, '#22c55e');
+    drawPixelRect(ctx, 224, 58, 14, 24, '#eab308');
+    drawPixelRect(ctx, 246, 46, 14, 36, '#38bdf8');
+    drawPixelRect(ctx, 268, 52, 14, 30, '#ef4444');
+    ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 8px system-ui';
+    ctx.fillText(tr('CANLI BÜLTEN • EKONOMİ'), 190, 102);
+    ctx.fillStyle = '#94a3b8'; ctx.font = '7px system-ui';
+    ctx.fillText(tr('ATAŞEHİR GÜNDEMİ'), 190, 114);
+    drawPixelRect(ctx, 0, 126, TV_W, 28, '#1e293b');
+  } else if (shot === 1) {
+    drawPixelRect(ctx, 0, 18, 226, 40, '#0f172a');
+    drawPixelRect(ctx, 0, 58, 226, 30, '#1e293b');
+    const bHeights = [26, 38, 20, 44, 30, 50, 28, 36, 22, 42, 32];
+    for (let i = 0; i < bHeights.length; i++) {
+      const bx = i * 21, bh = bHeights[i];
+      drawPixelRect(ctx, bx, 88 - bh, 18, bh, '#0b1322');
+      drawPixelRect(ctx, bx + 4, 92 - bh, 4, 4, '#fde047');
+    }
+    const hx = Math.round(52 + Math.sin(t * 0.9) * 44), hy = Math.round(38 + Math.cos(t * 1.4) * 5);
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.22)';
+    ctx.beginPath(); ctx.moveTo(hx + 6, hy + 10); ctx.lineTo(hx - 14, 88); ctx.lineTo(hx + 26, 88); ctx.closePath(); ctx.fill();
+    drawPixelRect(ctx, hx - 5, hy - 1, 24, 11, '#f8fafc');
+    drawPixelRect(ctx, hx - 5, hy + 5, 24, 3, '#dc2626');
+    drawPixelRect(ctx, hx + 8, hy + 1, 9, 5, '#38bdf8');
+    const rotorHalf = Math.max(4, Math.round(Math.abs(Math.cos(t * 28)) * 28));
+    drawPixelRect(ctx, hx + 7 - rotorHalf, hy - 6, rotorHalf * 2, 2, '#e2e8f0');
+    drawPixelRect(ctx, 0, 88, 226, 66, '#1f2937');
+    for (let cx = 8; cx < 220; cx += 24) drawPixelRect(ctx, cx, 122, 12, 2, '#f8fafc');
+    const copX = ((t * 75) % 240) - 30;
+    drawPixelRect(ctx, copX, 112, 34, 12, '#f8fafc');
+    drawPixelRect(ctx, copX + 8, 106, 18, 6, '#1e3a8a');
+    drawPixelRect(ctx, 226, 18, 94, 136, '#090d16');
+    ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 8px system-ui';
+    ctx.fillText(tr('TRAFİK KAM #04'), 234, 48);
+    ctx.fillStyle = '#f87171'; ctx.fillText(tr('POLİS TAKİBİ'), 234, 68);
   } else {
-    const p = (cyc - 5.0) / 4.5;
-    vDown = true;
-    vx = vicWalkX + 10;
-    tx = vicWalkX + 8 + p * 145;
-    hasWallet = false;
+    drawPixelRect(ctx, 0, 18, TV_W, 136, '#0c4a6e');
+    drawPixelRect(ctx, 0, 108, TV_W, 46, '#334155');
+    for (let i = 0; i < 6; i++) drawPixelRect(ctx, 24 + i * 48, 36, 36, 72, '#475569');
+    const mb = Math.sin(t * 2.5) * 1.2;
+    ctx.fillStyle = '#be123c'; ctx.beginPath(); ctx.ellipse(210, 136, 32, 30, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#fbdcc4'; ctx.beginPath(); ctx.ellipse(210, 82 + mb, 16, 20, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#18181b'; ctx.beginPath(); ctx.ellipse(210, 68 + mb, 18, 11, 0, Math.PI, 0); ctx.fill();
+    drawPixelRect(ctx, 188, 100, 4, 24, '#0f172a');
+    drawPixelRect(ctx, 186, 94, 8, 8, '#ef4444');
+    ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 9px system-ui';
+    ctx.fillText(tr('MUHABİR: MERT YILMAZ • AVM MEYDANI'), 14, 144);
   }
 
-  // Kurban (vatandaş)
-  if (!vDown) {
-    const bob = Math.sin(t * 9) * 1.5;
-    drawPixelRect(ctx, vx, vy + 10 + bob, 4, 8, '#1d4ed8');   // pantolon
-    drawPixelRect(ctx, vx - 1, vy + 3 + bob, 6, 8, '#38bdf8'); // ceket
-    drawPixelRect(ctx, vx, vy - 2 + bob, 4, 5, '#fed7aa');     // kafa
-    if (hasWallet) drawPixelRect(ctx, vx + 5, vy + 7 + bob, 4, 3, '#92400e'); // cüzdan
-  } else {
-    // İtilip yere düşmüş vatandaş
-    drawPixelRect(ctx, vx - 6, vy + 14, 14, 4, '#38bdf8');
-    drawPixelRect(ctx, vx - 10, vy + 13, 4, 4, '#fed7aa');
-    drawPixelRect(ctx, vx + 8, vy + 15, 6, 3, '#1d4ed8');
-  }
-
-  // Cüzdanı çalan kapüşonlu hırsız
-  if (tx < 224) {
-    const run = cyc >= 5.0 ? Math.sin(t * 20) * 2 : Math.sin(t * 8) * 1;
-    drawPixelRect(ctx, tx, ty + 9 + run, 4, 8, '#0f172a');
-    drawPixelRect(ctx, tx - 1, ty + 2 + run, 7, 8, '#111827');
-    drawPixelRect(ctx, tx, ty - 3 + run, 5, 5, '#374151');
-    if (!hasWallet) drawPixelRect(ctx, tx + 6, ty + 5 + run, 4, 3, '#b45309'); // çalınan cüzdan
-  }
-
-  // Polis kovalamacası (cyc >= 5.0)
-  if (cyc >= 4.8) {
-    const pp = (cyc - 4.8) / 4.7;
-    const copCarX = -46 + pp * 265;
-    if (copCarX < 226) {
-      drawPixelRect(ctx, copCarX, 134, 34, 11, '#f8fafc');
-      drawPixelRect(ctx, copCarX + 8, 128, 18, 6, '#1e3a8a');
-      drawPixelRect(ctx, copCarX + 10, 129, 6, 4, '#93c5fd');
-      drawPixelRect(ctx, copCarX + 18, 129, 6, 4, '#93c5fd');
-      drawPixelRect(ctx, copCarX + 4, 143, 6, 5, '#09090b');
-      drawPixelRect(ctx, copCarX + 24, 143, 6, 5, '#09090b');
-      const siren = Math.floor(t * 10) % 2 === 0;
-      drawPixelRect(ctx, copCarX + 14, 126, 4, 2, siren ? '#ef4444' : '#3b82f6');
-      drawPixelRect(ctx, copCarX + 18, 126, 4, 2, siren ? '#3b82f6' : '#ef4444');
-    }
-    const copX = -12 + pp * 225;
-    if (copX < 224) {
-      const cb = Math.sin(t * 18) * 2;
-      drawPixelRect(ctx, copX, 112 + cb, 5, 14, '#1e3a8a');
-      drawPixelRect(ctx, copX, 107 + cb, 4, 4, '#fed7aa');
-      drawPixelRect(ctx, copX - 1, 105 + cb, 6, 3, '#172554');
-    }
-  }
-
-  // Sağ taraf: Yüzü sansürlü şüpheli kartı (x 228..318, y 20..152)
-  drawPixelRect(ctx, 226, 18, 94, 136, '#090d16');
-  drawPixelRect(ctx, 232, 22, 82, 92, '#1e293b');
-  // Omuz + kapüşonlu gövde
-  drawPixelRect(ctx, 247, 78, 52, 36, '#111827');
-  drawPixelRect(ctx, 256, 36, 34, 42, '#334155');
-  drawPixelRect(ctx, 260, 42, 26, 30, '#e2b58f'); // yüz bölgesi
-  drawPixelRect(ctx, 256, 33, 34, 11, '#0f172a'); // şapka/kapüşon
-  // Yüzü sansürleyen pikselli mozaik bloklar!
-  for (let my = 44; my < 68; my += 4) {
-    for (let mx = 260; mx < 286; mx += 4) {
-      const shade = ((mx + my + Math.floor(t * 4)) % 3 === 0) ? '#111827' : ((mx * my) % 2 === 0 ? '#475569' : '#020617');
-      drawPixelRect(ctx, mx, my, 4, 4, shade);
-    }
-  }
-  drawPixelRect(ctx, 244, 52, 58, 9, '#000000');
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 7px monospace';
-  ctx.fillText(tr('SANSÜRLÜ'), 251, 59);
-  ctx.fillStyle = '#f87171';
-  ctx.font = 'bold 7px monospace';
-  ctx.fillText(tr('ŞÜPHELİ EŞKAL'), 234, 126);
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '6px monospace';
-  ctx.fillText(tr('CÜZDAN ÇALDI • KAÇIYOR'), 231, 138);
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillText(tr('POLİS PEŞİNDE'), 234, 148);
-
-  // Üst bar + alt kayan yazı
   drawPixelRect(ctx, 0, 0, TV_W, 18, '#991b1b');
-  drawPixelRect(ctx, 4, 3, 36, 12, '#ef4444');
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 8px monospace';
-  ctx.fillText(tr('CANLI'), 8, 12);
+  drawPixelRect(ctx, 4, 3, 38, 12, '#ef4444');
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 8px system-ui';
+  ctx.fillText(tr('CANLI'), 9, 12);
   ctx.fillStyle = '#fef08a';
-  ctx.fillText(tr('ATAHAN HABER • HELİKOPTER TAKİBİ'), 46, 12);
+  ctx.fillText(tr('ATAHABER 24 • ÖZEL YAYIN'), 50, 12);
 
   drawPixelRect(ctx, 0, 154, TV_W, 26, '#7f1d1d');
   drawPixelRect(ctx, 0, 154, 72, 26, '#dc2626');
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 9px monospace';
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 9px system-ui';
   ctx.fillText(tr('SON DAKİKA'), 5, 170);
-  const ticker = tr('CÜZDAN HIRSIZI VATANDAŞI İTİP KAÇTI • TRAFİK KAMERASI ANBEAN KAYDETTİ • POLİS VE HELİKOPTER PEŞİNDE • ');
+  const ticker = tr('ATAŞEHİR ŞEHRİNDE YENİ AVM VE HIZLI KARGO AÇILDI • SÜPER DERBİ HEYECANI DEVAM EDİYOR • ');
   const shift = Math.floor(t * 44) % Math.max(200, ticker.length * 6);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(74, 154, TV_W - 76, 26);
-  ctx.clip();
-  ctx.fillStyle = '#fef9c3';
-  ctx.font = 'bold 9px monospace';
+  ctx.save(); ctx.beginPath(); ctx.rect(74, 154, TV_W - 76, 26); ctx.clip();
+  ctx.fillStyle = '#fef9c3'; ctx.font = 'bold 9px system-ui';
   ctx.fillText(ticker + ticker, 76 - shift, 170);
   ctx.restore();
 }
 
 function drawSportsChannel(ctx, t, tr) {
-  // Pikselli futbol sahası + maç
-  drawPixelRect(ctx, 0, 0, TV_W, 20, '#14532d');
-  for (let i = 0; i < 10; i++) {
-    drawPixelRect(ctx, i * 32, 20, 32, TV_H - 20, i % 2 === 0 ? '#15803d' : '#166534');
+  const shot = Math.floor(t / 3.6) % 4;
+  if (shot === 0) {
+    // KAMERA 1: KALEYE KOŞAN FORVET YAKIN ÇEKİM
+    drawPixelRect(ctx, 0, 0, TV_W, 64, '#0f172a');
+    for (let cx = 0; cx < TV_W; cx += 6) {
+      drawPixelRect(ctx, cx, 22 + ((cx * 3) % 36), 4, 5, (cx % 12 === 0) ? '#ef4444' : '#fde047');
+    }
+    drawPixelRect(ctx, 0, 64, TV_W, TV_H - 64, '#15803d');
+    const stripeOff = (t * 80) % 40;
+    for (let sx = -40; sx < TV_W + 40; sx += 40) {
+      drawPixelRect(ctx, sx - stripeOff, 64, 20, TV_H - 64, 'rgba(22,101,52,0.45)');
+    }
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+    ctx.strokeRect(212, 42, 92, 54);
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 1;
+    for (let nx = 220; nx < 304; nx += 10) { ctx.beginPath(); ctx.moveTo(nx, 42); ctx.lineTo(nx, 96); ctx.stroke(); }
+
+    const runX = 74 + ((t % 3.6) / 3.6) * 95;
+    const legA = Math.sin(t * 16) * 10;
+    const bob = Math.abs(Math.cos(t * 16)) * 3;
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath(); ctx.ellipse(runX, 148, 16, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(runX - 3, 122 - bob); ctx.lineTo(runX - 8 + legA, 146); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(runX + 3, 122 - bob); ctx.lineTo(runX + 8 - legA, 146); ctx.stroke();
+    drawPixelRect(ctx, runX - 10, 94 - bob, 20, 28, '#dc2626');
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 10px system-ui'; ctx.fillText('10', runX - 6, 112 - bob);
+    ctx.fillStyle = '#fbdcc4'; ctx.beginPath(); ctx.arc(runX, 84 - bob, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#18181b'; ctx.fillRect(runX - 8, 74 - bob, 16, 6);
+    const ballX = runX + 26 + Math.sin(t * 8) * 6;
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(ballX, 142 - Math.abs(Math.sin(t * 12)) * 5, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5; ctx.stroke();
+    const defX = runX - 42;
+    drawPixelRect(ctx, defX - 7, 100 - bob * 0.7, 14, 24, '#2563eb');
+    ctx.fillStyle = '#e4ab86'; ctx.beginPath(); ctx.arc(defX, 92 - bob * 0.7, 7, 0, Math.PI * 2); ctx.fill();
+  } else if (shot === 1) {
+    for (let i = 0; i < 10; i++) drawPixelRect(ctx, i * 32, 20, 32, TV_H - 20, i % 2 === 0 ? '#15803d' : '#166534');
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+    ctx.strokeRect(14, 30, TV_W - 28, TV_H - 42);
+    ctx.beginPath(); ctx.moveTo(TV_W / 2, 30); ctx.lineTo(TV_W / 2, TV_H - 12); ctx.stroke();
+    ctx.beginPath(); ctx.arc(TV_W / 2, TV_H / 2 + 8, 22, 0, Math.PI * 2); ctx.stroke();
+    const bx = Math.round(160 + Math.sin(t * 2.8) * 95);
+    const by = Math.round(104 + Math.cos(t * 3.5) * 32);
+    for (let p = 0; p < 8; p++) {
+      const px = Math.round(52 + p * 31 + Math.sin(t * 3.2 + p * 1.4) * 18);
+      const py = Math.round(54 + (p % 4) * 26 + Math.cos(t * 2.6 + p) * 12);
+      drawPixelRect(ctx, px, py, 7, 10, p < 4 ? '#ef4444' : '#3b82f6');
+      drawPixelRect(ctx, px + 1, py - 5, 5, 5, '#fed7aa');
+    }
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(bx, by, 4, 0, Math.PI * 2); ctx.fill();
+  } else if (shot === 2) {
+    drawPixelRect(ctx, 0, 0, TV_W, 56, '#090d16');
+    drawPixelRect(ctx, 0, 56, TV_W, TV_H - 56, '#166534');
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+    ctx.strokeRect(70, 32, 180, 86);
+    const p2 = ((t % 3.6) / 3.6);
+    const gkY = 92 - Math.sin(p2 * Math.PI) * 28;
+    const gkX = 160 + p2 * 52;
+    drawPixelRect(ctx, gkX - 18, gkY, 34, 12, '#facc15');
+    ctx.fillStyle = '#fbdcc4'; ctx.beginPath(); ctx.arc(gkX + 20, gkY + 5, 6, 0, Math.PI * 2); ctx.fill();
+    const shotX = 115 + p2 * 120;
+    const shotY = 148 - p2 * 102;
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(shotX, shotY, 7 - p2 * 2, 0, Math.PI * 2); ctx.fill();
+  } else {
+    drawPixelRect(ctx, 0, 0, TV_W, TV_H, '#14532d');
+    const flash = Math.floor(t * 8) % 2 === 0 ? '#facc15' : '#ef4444';
+    drawPixelRect(ctx, 18, 42, TV_W - 36, 48, 'rgba(15,23,42,0.9)');
+    ctx.fillStyle = flash; ctx.font = 'bold 26px system-ui';
+    ctx.fillText('GOOOOL!', 95, 76);
+    for (let k = 0; k < 3; k++) {
+      const cx = 86 + k * 66;
+      const jump = Math.abs(Math.sin(t * 10 + k)) * 14;
+      drawPixelRect(ctx, cx - 10, 114 - jump, 20, 32, '#dc2626');
+      ctx.fillStyle = '#fbdcc4'; ctx.beginPath(); ctx.arc(cx, 104 - jump, 8, 0, Math.PI * 2); ctx.fill();
+    }
   }
-  drawPixelRect(ctx, 14, 32, TV_W - 28, 2, '#ffffff');
-  drawPixelRect(ctx, 14, TV_H - 14, TV_W - 28, 2, '#ffffff');
-  drawPixelRect(ctx, 159, 32, 2, TV_H - 46, '#ffffff');
-  drawPixelRect(ctx, 14, 74, 18, 48, 'rgba(255,255,255,0.22)');
-  drawPixelRect(ctx, TV_W - 32, 74, 18, 48, 'rgba(255,255,255,0.22)');
-  const bx = Math.round(160 + Math.sin(t * 2.4) * 95);
-  const by = Math.round(102 + Math.cos(t * 3.1) * 34);
-  for (let p = 0; p < 8; p++) {
-    const teamRed = p < 4;
-    const px = Math.round(52 + p * 31 + Math.sin(t * 3 + p * 1.4) * 18);
-    const py = Math.round(54 + (p % 4) * 26 + Math.cos(t * 2.5 + p) * 12);
-    drawPixelRect(ctx, px, py, 6, 8, teamRed ? '#ef4444' : '#3b82f6');
-    drawPixelRect(ctx, px + 1, py - 4, 4, 4, '#fed7aa');
+  drawPixelRect(ctx, 0, 0, TV_W, 20, 'rgba(2,6,23,0.88)');
+  ctx.fillStyle = '#4ade80'; ctx.font = 'bold 9px system-ui';
+  ctx.fillText(tr('CANLI SÜPER DERBİ • ATAŞEHİR 3 - 2 KADIKÖY • CAM ') + (shot + 1), 10, 14);
+}
+
+function drawHorrorChannel(ctx, t, tr) {
+  const shot = Math.floor(t / 4.2) % 3;
+  drawPixelRect(ctx, 0, 0, TV_W, TV_H, '#030408');
+  if (shot === 0) {
+    ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 2;
+    ctx.strokeRect(86, 42, 148, 96);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(86, 42); ctx.moveTo(TV_W, 0); ctx.lineTo(234, 42);
+    ctx.moveTo(0, TV_H); ctx.lineTo(86, 138); ctx.moveTo(TV_W, TV_H); ctx.lineTo(234, 138); ctx.stroke();
+    const sw = 160 + Math.sin(t * 2.8) * 55;
+    const fl = ctx.createRadialGradient(sw, 92, 6, sw, 92, 74);
+    fl.addColorStop(0, 'rgba(254,249,195,0.45)');
+    fl.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = fl; ctx.fillRect(0, 0, TV_W, TV_H);
+    if (Math.sin(t * 1.6) > -0.2) {
+      drawPixelRect(ctx, 148, 66, 22, 54, '#09090b');
+      drawPixelRect(ctx, 153, 74, 4, 3, '#ef4444');
+      drawPixelRect(ctx, 161, 74, 4, 3, '#ef4444');
+    }
+  } else if (shot === 1) {
+    for (let s = 0; s < 7; s++) {
+      drawPixelRect(ctx, 64 + s * 10, 148 - s * 14, 190 - s * 20, 10, s % 2 === 0 ? '#111827' : '#1f2937');
+    }
+    const pulse = (Math.sin(t * 5) + 1) * 0.5;
+    ctx.fillStyle = `rgba(220,38,38,${0.12 + pulse * 0.16})`;
+    ctx.fillRect(0, 0, TV_W, TV_H);
+    drawPixelRect(ctx, 150, 44, 6, 4, '#ef4444');
+    drawPixelRect(ctx, 164, 44, 6, 4, '#ef4444');
+  } else {
+    drawPixelRect(ctx, 0, 0, TV_W, TV_H, Math.floor(t * 14) % 4 === 0 ? '#450a0a' : '#05050a');
+    for (let gy = 0; gy < TV_H; gy += 14) {
+      if ((gy + Math.floor(t * 30)) % 3 === 0) drawPixelRect(ctx, (t * 90) % 40, gy, 240, 3, 'rgba(248,113,113,0.35)');
+    }
+    ctx.fillStyle = '#f87171'; ctx.font = 'bold 14px system-ui';
+    ctx.fillText(tr('KAÇ! ARKANDA BİRİ VAR!'), 24, 96);
   }
-  drawPixelRect(ctx, bx - 3, by - 3, 6, 6, '#ffffff');
-  ctx.fillStyle = '#fef08a';
-  ctx.font = 'bold 9px monospace';
-  ctx.fillText(tr('CANLI DERBİ • EV 2 - 1 DEP'), 10, 14);
+  drawPixelRect(ctx, 8, 8, 130, 16, 'rgba(0,0,0,0.75)');
+  ctx.fillStyle = '#f87171'; ctx.font = 'bold 8px monospace';
+  ctx.fillText(tr('GECE KORKUSU • PİL %18 • ❤️142'), 12, 19);
+
+  drawPixelRect(ctx, 232, 108, 80, 62, '#1e293b');
+  ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 2; ctx.strokeRect(232, 108, 80, 62);
+  ctx.fillStyle = '#f3c6a5'; ctx.beginPath(); ctx.ellipse(272, 138, 14, 17, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#09090b'; ctx.beginPath(); ctx.ellipse(272, 125, 16, 8, 0, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(264, 133, 5, 5); ctx.fillRect(275, 133, 5, 5);
+  ctx.fillStyle = '#09090b'; ctx.fillRect(266, 134, 3, 3); ctx.fillRect(277, 134, 3, 3);
+  ctx.fillStyle = '#9f1239'; ctx.beginPath(); ctx.ellipse(272, 148, 5, 4 + Math.abs(Math.sin(t * 7)) * 3, 0, 0, Math.PI * 2); ctx.fill();
 }
 
 function drawActionChannel(ctx, t, tr) {
+  const shot = Math.floor(t / 4.0) % 3;
   drawPixelRect(ctx, 0, 0, TV_W, 84, '#1e1b4b');
   drawPixelRect(ctx, 0, 84, TV_W, 96, '#0f172a');
-  const cx = Math.round((t * 95) % (TV_W + 60)) - 30;
-  drawPixelRect(ctx, cx, 114, 38, 14, '#dc2626');
-  drawPixelRect(ctx, cx + 8, 106, 20, 8, '#991b1b');
-  drawPixelRect(ctx, cx + 6, 126, 7, 6, '#000000');
-  drawPixelRect(ctx, cx + 25, 126, 7, 6, '#000000');
-  // Alev patlaması arka planda
-  const boom = (Math.sin(t * 4) + 1) * 0.5;
-  drawPixelRect(ctx, 64, 52, 26 + boom * 24, 24 + boom * 18, '#f97316');
-  drawPixelRect(ctx, 72, 58, 14 + boom * 12, 12 + boom * 10, '#fde047');
-  ctx.fillStyle = '#fbbf24';
-  ctx.font = 'bold 9px monospace';
-  ctx.fillText(tr('AKSİYON SİNEMASI • GECE TAKİBİ'), 10, 16);
+  if (shot === 0) {
+    const cx = Math.round((t * 95) % (TV_W + 60)) - 30;
+    drawPixelRect(ctx, cx, 114, 42, 14, '#dc2626');
+    drawPixelRect(ctx, cx + 10, 106, 20, 8, '#991b1b');
+    drawPixelRect(ctx, cx + 6, 126, 7, 6, '#000000');
+    drawPixelRect(ctx, cx + 27, 126, 7, 6, '#000000');
+    ctx.fillStyle = 'rgba(254,240,138,0.35)';
+    ctx.beginPath(); ctx.moveTo(cx + 42, 118); ctx.lineTo(cx + 110, 106); ctx.lineTo(cx + 110, 132); ctx.closePath(); ctx.fill();
+    const boom = (Math.sin(t * 4) + 1) * 0.5;
+    drawPixelRect(ctx, 64, 52, 26 + boom * 24, 24 + boom * 18, '#f97316');
+  } else if (shot === 1) {
+    if (Math.sin(t * 6) > 0.85) drawPixelRect(ctx, 0, 0, TV_W, 84, '#475569');
+    drawPixelRect(ctx, 132, 74, 56, 106, '#020617');
+    drawPixelRect(ctx, 152, 46, 16, 28, '#1e293b');
+    ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(160, 40, 8, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = '#e4ab86'; ctx.beginPath(); ctx.ellipse(160, 88, 28, 34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#09090b'; ctx.fillRect(136, 76, 20, 9); ctx.fillRect(164, 76, 20, 9);
+    drawPixelRect(ctx, 156, 78, 8, 3, '#09090b');
+    ctx.fillStyle = '#7f1d1d'; ctx.fillRect(148, 106, 24, 4);
+  }
+  ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 9px system-ui';
+  ctx.fillText(tr('SİNEMA HD • GECE TAKİBİ'), 10, 16);
 }
 
 function drawCookingChannel(ctx, t, tr) {
-  drawPixelRect(ctx, 0, 0, TV_W, TV_H, '#7c2d12');
-  drawPixelRect(ctx, 0, 120, TV_W, 60, '#d6d3d1');
-  drawPixelRect(ctx, 130, 42, 42, 60, '#ffffff'); // şef gövde
-  drawPixelRect(ctx, 138, 20, 26, 18, '#ffffff'); // aşçı şapkası
-  drawPixelRect(ctx, 141, 36, 20, 10, '#fed7aa');
-  const flipY = Math.round(74 - Math.abs(Math.sin(t * 4.2)) * 28);
-  drawPixelRect(ctx, 84, 96, 46, 10, '#18181b'); // tava
-  drawPixelRect(ctx, 96, flipY, 22, 8, '#facc15');  // pişen yemek
-  ctx.fillStyle = '#fef08a';
-  ctx.font = 'bold 9px monospace';
-  ctx.fillText(tr('ŞEFİN MUTFAĞI • ÖZEL TARİF'), 10, 16);
+  const shot = Math.floor(t / 4.5) % 2;
+  if (shot === 0) {
+    drawPixelRect(ctx, 0, 0, TV_W, TV_H, '#7c2d12');
+    drawPixelRect(ctx, 0, 120, TV_W, 60, '#d6d3d1');
+    drawPixelRect(ctx, 130, 42, 42, 60, '#ffffff');
+    drawPixelRect(ctx, 138, 20, 26, 18, '#ffffff');
+    ctx.fillStyle = '#fbdcc4'; ctx.beginPath(); ctx.ellipse(151, 44, 13, 14, 0, 0, Math.PI * 2); ctx.fill();
+    const flipY = Math.round(74 - Math.abs(Math.sin(t * 4.2)) * 28);
+    drawPixelRect(ctx, 84, 96, 46, 10, '#18181b');
+    drawPixelRect(ctx, 96, flipY, 22, 8, '#facc15');
+    ctx.fillStyle = '#fef08a'; ctx.font = 'bold 9px system-ui';
+    ctx.fillText(tr('ŞEFİN MUTFAĞI • ÖZEL TARİF'), 10, 16);
+  } else {
+    const sea = ctx.createLinearGradient(0, 0, 0, TV_H);
+    sea.addColorStop(0, '#0284c7'); sea.addColorStop(1, '#082f49');
+    ctx.fillStyle = sea; ctx.fillRect(0, 0, TV_W, TV_H);
+    for (let f = 0; f < 6; f++) {
+      const fx = ((t * (28 + f * 7) + f * 52) % (TV_W + 40)) - 20;
+      const fy = 48 + f * 20 + Math.sin(t * 2 + f) * 8;
+      ctx.fillStyle = f % 2 === 0 ? '#facc15' : '#fb923c';
+      ctx.beginPath(); ctx.ellipse(fx, fy, 11, 6, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#a5f3fc'; ctx.font = 'bold 9px system-ui';
+    ctx.fillText(tr('BELGESEL KUŞAĞI • MARMARA MERCANLARI'), 10, 16);
+  }
 }
 
 function drawWeatherChannel(ctx, t, tr) {
-  drawPixelRect(ctx, 0, 0, TV_W, TV_H, '#0369a1');
-  drawPixelRect(ctx, 48, 38, 224, 108, '#15803d'); // harita
-  // Dönen güneş & yağmur bulutları
-  drawPixelRect(ctx, 250, 36, 28, 28, '#facc15');
-  const clx = Math.round(70 + Math.sin(t * 0.9) * 28);
-  drawPixelRect(ctx, clx, 52, 54, 20, '#e2e8f0');
-  for (let r = 0; r < 6; r++) {
-    const ry = 76 + ((Math.floor(t * 45) + r * 14) % 44);
-    drawPixelRect(ctx, clx + 6 + r * 8, ry, 2, 6, '#7dd3fc');
-  }
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 9px monospace';
-  ctx.fillText(tr('METEO HD • İSTANBUL 24°C • ANKARA 19°C'), 12, 18);
+  drawCookingChannel(ctx, t, tr);
 }
 
 function drawCrackOverlay(ctx, cracks, broken, t) {
@@ -448,9 +486,9 @@ export function createSmartTV({
         if (!this.broken) {
           if (this.channel === 0) drawNewsChannel(ctx, this.animT, tr);
           else if (this.channel === 1) drawSportsChannel(ctx, this.animT, tr);
-          else if (this.channel === 2) drawActionChannel(ctx, this.animT, tr);
-          else if (this.channel === 3) drawCookingChannel(ctx, this.animT, tr);
-          else drawWeatherChannel(ctx, this.animT, tr);
+          else if (this.channel === 2) drawHorrorChannel(ctx, this.animT, tr);
+          else if (this.channel === 3) drawActionChannel(ctx, this.animT, tr);
+          else drawCookingChannel(ctx, this.animT, tr);
         }
         drawCrackOverlay(ctx, this.cracks, this.broken, this.animT);
         ctx.restore();

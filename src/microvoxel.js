@@ -5,14 +5,15 @@ export const MICRO_N = 6; // Ana küpün her eksende 6'da 1'i boyut (0.5 / 6 = 0
 export const MICRO_SIZE = VOXEL_SIZE / MICRO_N;
 
 const TOTAL_PER_CELL = MICRO_N * MICRO_N * MICRO_N; // 216
-const MAX_ACTIVE_CELLS = 1000;
-const MAX_INSTANCES = 32000;
+const MAX_ACTIVE_CELLS = 1600;
+const MAX_INSTANCES = 96000;
 
 export class MicroVoxelSystem {
   constructor(scene) {
     this.scene = scene;
     this.cells = new Map(); // `${ix},${iy},${iz}` -> { ix, iy, iz, cx, cy, cz, colorHex, isIron, isVaultIron, grid: Uint8Array(216) }
     this.order = [];
+    this._totalExposed = 0;
     this.mesh = null;
     this._dirty = false;
     this._dummy = new THREE.Object3D();
@@ -41,6 +42,7 @@ export class MicroVoxelSystem {
   clear() {
     this.cells.clear();
     this.order.length = 0;
+    this._totalExposed = 0;
     if (this.mesh) {
       this.mesh.count = 0;
       this.mesh.instanceMatrix.needsUpdate = true;
@@ -87,7 +89,21 @@ export class MicroVoxelSystem {
         }
       }
     }
+    const prevN = cell.exposed ? (cell.exposed.length / 3) : 0;
     cell.exposed = exp;
+    this._totalExposed += (exp.length / 3) - prevN;
+  }
+
+  _evictOldestIfNeeded() {
+    while (this.order.length > 0 && (this.order.length >= MAX_ACTIVE_CELLS || this._totalExposed > MAX_INSTANCES - 240)) {
+      const oldKey = this.order.shift();
+      const oldCell = this.cells.get(oldKey);
+      if (oldCell) {
+        this._totalExposed -= oldCell.exposed ? (oldCell.exposed.length / 3) : 0;
+        this.cells.delete(oldKey);
+      }
+    }
+    if (this._totalExposed < 0) this._totalExposed = 0;
   }
 
   subdivideAndCarve(v, hitPoint, carveRadius) {
@@ -97,10 +113,7 @@ export class MicroVoxelSystem {
     let isNew = false;
     if (!cell) {
       isNew = true;
-      if (this.order.length >= MAX_ACTIVE_CELLS) {
-        const oldKey = this.order.shift();
-        this.cells.delete(oldKey);
-      }
+      this._evictOldestIfNeeded();
       cell = {
         key,
         ix: v.ix,
@@ -119,6 +132,12 @@ export class MicroVoxelSystem {
       cell.grid.fill(1);
       this.cells.set(key, cell);
       this.order.push(key);
+    } else {
+      const oi = this.order.indexOf(key);
+      if (oi !== -1 && oi < this.order.length - 1) {
+        this.order.splice(oi, 1);
+        this.order.push(key);
+      }
     }
 
     const r2 = carveRadius * carveRadius;
@@ -152,6 +171,7 @@ export class MicroVoxelSystem {
     }
 
     if (remaining === 0) {
+      this._totalExposed = Math.max(0, this._totalExposed - (cell.exposed ? cell.exposed.length / 3 : 0));
       this.cells.delete(key);
       const oi = this.order.indexOf(key);
       if (oi !== -1) this.order.splice(oi, 1);
@@ -160,6 +180,7 @@ export class MicroVoxelSystem {
     }
     if (isNew || carved > 0) {
       this._rebuildCellExposed(cell);
+      this._evictOldestIfNeeded();
       this._dirty = true;
     }
     return carved;
@@ -233,8 +254,10 @@ export class MicroVoxelSystem {
     const arr = this.mesh.instanceMatrix.array;
     const col = this._col;
 
-    for (const cell of this.cells.values()) {
-      if (count >= MAX_INSTANCES) break;
+    // En yeni hasarlar en yüksek öncelikle çizilir -> oyun boyunca yeni atışlarda mini küpler asla kaybolmaz!
+    for (let oi = this.order.length - 1; oi >= 0 && count < MAX_INSTANCES; oi--) {
+      const cell = this.cells.get(this.order[oi]);
+      if (!cell) continue;
       const exp = cell.exposed;
       if (!exp || !exp.length) continue;
       col.setHex(cell.colorHex);

@@ -45,7 +45,8 @@ export class WeaponSystem {
       { id: 24, type: 'smg', name: 'Hafif Makineli (SMG)', ammo: Infinity, desc: 'MP5 taktik hafif makineli — yüksek atış hızı ve çevik kontrol' },
       { id: 25, type: 'silentlaser', name: 'Sessiz Lazer Kesici', ammo: Infinity, desc: 'Basılı tut: panelleri açılıp dönen sessiz lazer — duvarları yüzeysel keser, kasa kapısını ikiye böler, kimseyi uyarmaz' },
       { id: 26, type: 'grapple', name: 'Kanca Silahı', ammo: Infinity, desc: 'Sol Tık: Kanca fırlat — tutunursa seni hızla çeker, tutamazsa düşüp sallanarak geri gelir' },
-      { id: 27, type: 'lasercube', name: 'Sessiz Lazer Küpü', ammo: Infinity, desc: 'Sol Tık: Çatıya/duvara koy — iki yanı uzar, lazer çubukları dönerek sessizce giriş deliği ve banka kasasını keser' }
+      { id: 27, type: 'lasercube', name: 'Sessiz Lazer Küpü', ammo: Infinity, desc: 'Sol Tık: Çatıya/duvara koy — iki yanı uzar, lazer çubukları dönerek sessizce giriş deliği ve banka kasasını keser' },
+      { id: 28, type: 'sorcerer', name: 'Mistik Büyücü', ammo: Infinity, desc: 'Sol Tık: Bina/eşya kaldırıp fırlat veya mini küp büyüsü at • Sağ Tık: Duvar/çatıyı konserve açar gibi ikiye katlayıp aç • Space/Y: Havada süzül • V: Büyücü kostümü' }
     ];
 
     this.cooldown = 0;

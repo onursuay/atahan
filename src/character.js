@@ -90,6 +90,7 @@ export class Character {
     this.externalSpeedMul = 1.0;
     this.carryingLootBag = false;
     this.watchEquippedSide = null;
+    this.sorcererFlight = false;
 
     // Uzuv Grupları
     this.head = null;
@@ -594,6 +595,36 @@ export class Character {
         this.triggerGroundSlam(this.body.position, Math.abs(this.vel.y));
       }
 
+      this._stepPhysics(dt, inputState);
+      this.mesh.position.copy(this.body.position);
+      this.mesh.position.y -= FOOT_OFFSET_Y;
+      return;
+    }
+
+    // Mistik Büyücü sakin havada asılı kalma ve 3B süzülme uçuşu (Space / Y)
+    if (this.sorcererFlight) {
+      const lookX = -Math.sin(cameraEulerY) * Math.cos(cameraPitch);
+      const lookY = Math.sin(cameraPitch);
+      const lookZ = -Math.cos(cameraEulerY) * Math.cos(cameraPitch);
+      const strafeX = Math.cos(cameraEulerY);
+      const strafeZ = -Math.sin(cameraEulerY);
+      let fx = 0, fy = 0, fz = 0;
+      if (inputState.forward) { fx += lookX; fy += lookY; fz += lookZ; }
+      if (inputState.backward) { fx -= lookX; fy -= lookY; fz -= lookZ; }
+      if (inputState.right) { fx += strafeX; fz += strafeZ; }
+      if (inputState.left) { fx -= strafeX; fz -= strafeZ; }
+      if (inputState.jump) fy += 0.65;
+      const flen = Math.hypot(fx, fy, fz);
+      const glideSpeed = inputState.sprint ? 16.5 : 11.5;
+      if (flen > 0.01) {
+        this.vel.set((fx / flen) * glideSpeed, (fy / flen) * glideSpeed, (fz / flen) * glideSpeed);
+      } else {
+        // Tuşa basılmadığında havada sabit asılı kalır
+        this.vel.set(0, 0, 0);
+      }
+      this.mesh.rotation.y = cameraEulerY + Math.PI;
+      this.isMoving = flen > 0.01;
+      this.isSprinting = false;
       this._stepPhysics(dt, inputState);
       this.mesh.position.copy(this.body.position);
       this.mesh.position.y -= FOOT_OFFSET_Y;
@@ -1108,8 +1139,8 @@ export class Character {
             this.vel.y += ((depth - target) * 16 - this.vel.y * 3.6) * h;
           }
         }
-      } else if (this.elementalFlight) {
-        // Süpersonik uçuş modunda yerçekimi düşüşü uygulanmaz
+      } else if (this.elementalFlight || this.sorcererFlight) {
+        // Uçuş / Büyücü havada asılı kalma modunda yerçekimi düşüşü uygulanmaz
       } else {
         this.vel.y = Math.max(-MAX_FALL, this.vel.y - GRAVITY * h);
       }

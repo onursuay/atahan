@@ -7,6 +7,7 @@ import { OctopusSystem } from './octopus.js';
 import { ElementalSystem } from './elemental.js';
 import { GrappleHookSystem } from './grapple.js';
 import { LaserCubeSystem, buildLaserCubeMesh } from './lasercube.js';
+import { SorcererSystem } from './sorcerer.js';
 
 // Elde taşınan silahlar: ekranın sağ altında görünen silah modelleri (birinci şahıs),
 // minigun (basılı tutunca otomatik ateş) ve ışın kılıcı (savurma ile yıkım).
@@ -136,6 +137,7 @@ export class HandWeapons {
     this.elemental = new ElementalSystem(this); // Elemental Robot silahı (kimlik 20)
     this.grapple = new GrappleHookSystem(mainScene, camera, voxelWorld, particleSystem); // Kanca silahı (kimlik 26)
     this.laserCube = new LaserCubeSystem(mainScene, camera, voxelWorld, particleSystem); // Sessiz döner lazer küpü (kimlik 27)
+    this.sorcerer = new SorcererSystem(this); // Mistik Büyücü / Doctor Strange (kimlik 28)
     this._buildGrappleAndCubeModels();
     this.gunCooldown = 0;
     this.scoped = false;
@@ -403,6 +405,7 @@ export class HandWeapons {
     if (this.elemental && this.elemental.gauntletRoot) this.elemental.gauntletRoot.visible = !h && i === 20;
     if (this.grappleGun) this.grappleGun.visible = !h && i === 26;
     if (this.laserCubeModel) this.laserCubeModel.visible = !h && i === 27;
+    if (this.sorcerer && this.sorcerer.handGroup) this.sorcerer.handGroup.visible = !h && i === 28;
   }
 
   _buildGrappleAndCubeModels() {
@@ -940,6 +943,7 @@ export class HandWeapons {
     this._applyVisibility();
     if (this.arsenal) this.arsenal.onSwitch(i);
     if (this.elemental) this.elemental.onSwitch(i, this.character);
+    if (this.sorcerer) this.sorcerer.onSwitch(i, this.character);
     if (i !== 26 && this.grapple) this.grapple.cancel();
     if (i !== 8) this.scoped = false;
     if (i === 2) sound.playSaberOn();
@@ -1083,6 +1087,9 @@ export class HandWeapons {
     }
     if (this.laserCube) {
       this.laserCube.update(dt);
+    }
+    if (this.sorcerer) {
+      this.sorcerer.update(dt, ctx.character);
     }
     this.gunCooldown = Math.max(0, this.gunCooldown - dt);
     if (this.gunModels[this.current]) {

@@ -308,11 +308,15 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
         for (let vx = Xi0 + 3; vx <= Xi1 - 3; vx += 3) {
           kit.put(vx, F + 2, rzA, vx + 1, F + 4, rzB, vx % 2 === 0 ? P.LAMP_ORANGE : P.LAMP_BLUE);
         }
-        const midZBall = 0.5 * zIn(9);
+        // Orta sergi masaları & rafları (eşyalar havada veya yerde değil masa üstünde durur)
+        const [dA1, dB1] = zInRange(6, 6);
+        const [dA2, dB2] = zInRange(9, 9);
+        kit.put(Xi0 + 3, F, dA1, Xi1 - 3, F + 1, dB1, P.WHITE);
+        kit.put(Xi0 + 3, F, dA2, Xi1 - 3, F + 1, dB2, P.WHITE);
         for (let bx = Xi0 + 4; bx <= Xi1 - 4; bx += 4) {
-          kit.prop('ball', 0.5 * bx, 0.5 * F + 0.65, midZBall, { color: bx % 2 === 0 ? 0xea580c : 0xf8fafc });
-          kit.prop('dumbbell', 0.5 * (bx + 1), 0.5 * F + 0.65, midZBall + (isNorth ? 1.0 : -1.0));
-          kit.prop('shoe', 0.5 * (bx + 2), 0.5 * F + 0.65, 0.5 * zIn(6), { color: 0xf97316 });
+          kit.prop('ball', 0.5 * bx, baseY + 1.05, 0.5 * zIn(9), { color: bx % 2 === 0 ? 0xea580c : 0xf8fafc });
+          kit.prop('dumbbell', 0.5 * (bx + 1), baseY + 1.05, 0.5 * zIn(9));
+          kit.prop('shoe', 0.5 * (bx + 1.5), baseY + 1.05, 0.5 * zIn(6), { color: 0xf97316 });
         }
         const [czA, czB] = zInRange(12, 13);
         kit.put(midX - 4, F, czA, midX + 4, F + 1, czB, P.BLACK);
@@ -328,8 +332,10 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
             kit.prop(row === 2 ? 'shirt' : 'jacket', 0.5 * (rx + 4.5), 0.5 * (F + 3.2), 0.5 * rzA, { hung: true });
           }
         }
+        const [plA, plB] = zInRange(15, 16);
         for (let mx = Xi0 + 8; mx <= Xi1 - 8; mx += 12) {
-          kit.prop('shoe', 0.5 * mx, 0.5 * (F + 1), 0.5 * zIn(16), { color: 0x38bdf8 });
+          kit.put(mx - 1, F, plA, mx + 1, F, plB, P.WHITE);
+          kit.prop('shoe', 0.5 * mx, baseY + 0.56, 0.5 * zIn(15.5), { color: 0x38bdf8 });
         }
         const [czA, czB] = zInRange(14, 15);
         kit.put(Xi1 - 10, F, czA, Xi1 - 3, F + 1, czB, P.WHITE);
@@ -367,17 +373,18 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
             kit.put(rx, F + rOff + 1, swA, rx, F + rOff + 1, swB, toyMats[(rx + rOff) % toyMats.length]);
           }
         }
-        // Orta renkli oyuncak adası + şato kulesi
+        // Orta renkli oyuncak adası + raflara dizili ürünler (yere düşmez)
         const [ia, ib] = zInRange(6, 9);
-        kit.put(midX - 3, F, ia, midX + 3, F + 1, ib, P.WHITE);
+        kit.put(midX - 4, F, ia, midX + 4, F + 1, ib, P.WHITE);
         kit.put(midX - 1, F + 2, ia + 1, midX + 1, F + 4, ib - 1, P.LAMP_BLUE);
         kit.put(midX, F + 5, ia + 1, midX, F + 5, ia + 1, P.GOLD);
-        for (let tx = Xi0 + 4; tx <= Xi1 - 4; tx += 3) {
-          kit.prop(tx % 2 === 0 ? 'toycar' : 'ball', 0.5 * tx, baseY + 1.05, 0.5 * zIn(7.5), { color: toyMats[tx % 4].color });
-          kit.prop('teddy', 0.5 * tx, baseY + 0.55, 0.5 * zIn(11));
+        for (let ti = 0; ti < 4; ti++) {
+          const px = 0.5 * (midX - 3 + ti * 2);
+          kit.prop(ti % 2 === 0 ? 'toycar' : 'ball', px, baseY + 1.05, 0.5 * zIn(7.5), { color: toyMats[ti % 4].color });
+          kit.prop('teddy', 0.5 * (Xi0 + 4 + ((ti * 3) % Math.max(4, Xi1 - Xi0 - 8))), baseY + 1.05, 0.5 * zIn(2));
         }
-        kit.prop('gift', 0.5 * (Xi0 + 4), baseY + 0.55, 0.5 * zIn(5));
-        kit.prop('gift', 0.5 * (Xi1 - 4), baseY + 0.55, 0.5 * zIn(5));
+        kit.prop('gift', 0.5 * (Xi0 + 2), baseY + 1.05, 0.5 * zIn(6));
+        kit.prop('gift', 0.5 * (Xi1 - 2), baseY + 1.05, 0.5 * zIn(6));
         // Ön kasa tezgâhı ve yazar kasa
         const [czA, czB] = zInRange(13, 14);
         kit.put(Xi1 - 8, F, czA, Xi1 - 3, F + 1, czB, P.LAMP_BLUE);
@@ -423,7 +430,9 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
         kit.prop('cash_register', 0.5 * (Xi1 - 4), baseY + 1.45, 0.5 * zIn(9.5), { yaw: isNorth ? 0 : Math.PI });
         const prodList = PRODUCTS[type] || [['tray', 3]];
         for (let pi = 0; pi < 5; pi++) {
-          kit.prop(prodList[pi % prodList.length][0], 0.5 * (Xi0 + 4 + pi * 3), baseY + 1.45, 0.5 * zIn(9.5));
+          const pxU = Xi0 + 4 + pi * 2;
+          if (pxU > Xi1 - 6) break;
+          kit.prop(prodList[pi % prodList.length][0], 0.5 * pxU, baseY + 1.45, 0.5 * zIn(9.5));
         }
         // Dükkan içinde oturan müşteri masası
         for (const tOff of [-4, 4]) {
@@ -449,15 +458,19 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
           kit.put(sxV, F + 1, swA, sxV, F + 1, swB, P.IRON);
           kit.put(sxV, F + 3, swA, sxV, F + 3, swB, P.GOLD);
         }
-        // Orta sergi masası & mağaza ürünleri
+        // Orta sergi masası & mağaza ürünleri (tamamı masa veya arka raf üstüne yerleştirilir, yere düşmez)
         const [ia, ib] = zInRange(6, 8);
         kit.put(midX - 4, F, ia, midX + 4, F + 1, ib, type === 'mucevher' ? P.GLASS : P.WHITE);
         const prodList = PRODUCTS[type] || [['gift', 4]];
-        for (let pi = 0; pi < Math.min(10, Math.max(6, prodList.length * 3)); pi++) {
+        for (let pi = 0; pi < Math.min(8, Math.max(4, prodList.length * 2)); pi++) {
           const kName = prodList[pi % prodList.length][0];
-          const px = 0.5 * (Xi0 + 4 + ((pi * 3) % Math.max(4, Xi1 - Xi0 - 8)));
-          const pyOff = (pi % 2 === 0) ? 0.5 * (F + 2.2) : 0.5 * (F + 4.2);
-          kit.prop(kName, px, pyOff, 0.5 * zIn(pi % 2 === 0 ? 7 : 2.2));
+          const onTable = (pi % 2 === 0);
+          const xU = onTable
+            ? (midX - 3 + ((pi * 1.5) % 6))
+            : (Xi0 + 3 + ((pi * 2.5) % Math.max(4, Xi1 - Xi0 - 6)));
+          const yOff = onTable ? baseY + 1.05 : baseY + 1.56;
+          const zU = onTable ? zIn(7) : zIn(1.5);
+          kit.prop(kName, 0.5 * xU, yOff, 0.5 * zU);
         }
         // Ön kasa ve yazar kasa
         const [czA, czB] = zInRange(13, 14);
@@ -470,11 +483,13 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
 
       const wObj = {
         x: staffX, y: baseY, z: staffZ,
+        homeX: staffX, homeZ: staffZ,
         yaw: isNorth ? 0 : Math.PI,
         pose: 'stand', style: 'shop', shirt: info[1],
         hat: isBaklava ? 'chef' : (KITCHEN_HAT.has(type) ? 'chef' : 'cap'),
         hatColor: isBaklava ? 0xf8fafc : info[1],
         tool: isBaklava ? 'baklava_cutter' : null,
+        livelyClerk: true,
         buildingId: 'AVM',
         cycle: Math.random() * 6, cycleOff: Math.random() * 6
       };
