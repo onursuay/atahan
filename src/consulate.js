@@ -198,7 +198,7 @@ export function buildConsulates(lm) {
   const SITES = [
     { x0: -620, z0: -120, x1: -580, z1: -88, face: 'z1', title: 'T.C. HAVALİMANI KONSOLOSLUĞU' },
     { x0: -512, z0: -52,  x1: -472, z1: -20, face: 'z2', title: 'T.C. MERKEZ KONSOLOSLUĞU' },
-    { x0: 438,  z0: -414, x1: 464,  z1: -374, face: 'x1', title: 'T.C. BOĞAZYAKA KONSOLOSLUĞU' }
+    { x0: 374,  z0: -418, x1: 400,  z1: -378, face: 'x1', title: 'T.C. BOĞAZYAKA KONSOLOSLUĞU' }
   ];
 
   for (const cfg of SITES) {

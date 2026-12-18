@@ -126,8 +126,9 @@ export class CollapseSystem {
     if (this.seeds.size === 0) { this.ok.clear(); return; }
     const t0 = performance.now();
     const ok = this.ok;
+    const activeChunks = this.chunks.filter(x => x.phase !== 'resting').length;
     for (const k of this.seeds) {
-      if (this.chunks.length >= MAX_CHUNKS) break;
+      if (activeChunks >= MAX_CHUNKS) break;
       this.seeds.delete(k);
       if (ok.has(k)) continue;
       const v = this.vw.voxels.get(k);
@@ -182,16 +183,14 @@ export class CollapseSystem {
       if (vw.microVoxels) vw.microVoxels.flush();
       return;
     }
-    const asymDir = this._computeAsymmetricCutDir(list);
     this.spawnChunk(list, {
-      asymDir,
       creak: 0 // Teardown tarzı: bağlantısı kopan parça beklemeden anında aşağı çöker
     });
   }
 
-  // Şirket binaları, gökdelenler ve site binaları tabanından ağır hasar aldığında devrilerek düşer
+  // Şirket binaları, gökdelenler ve site binaları tabanından ağır hasar aldığında alt kesiti kırılır ve dik düşer
   _checkTallBuildingCollapse() {
-    if (this.chunks.length >= MAX_CHUNKS) return;
+    if (this.chunks.filter(x => x.phase !== 'resting').length >= MAX_CHUNKS) return;
     const list = [
       ...(this.vw.officeBuildings || []),
       ...(this.vw.siteBuildings || [])
@@ -208,7 +207,6 @@ export class CollapseSystem {
       const minIz = Math.floor(b.minZ / S), maxIz = Math.ceil(b.maxZ / S);
       const cutIyMin = 4, cutIyMax = 6; // zemin üstü ~2.0–3.0m taşıyıcı kesiti ayır
       const topVoxels = [];
-      let sx = 0, sz = 0;
       const maxIy = Math.ceil((b.maxY || 80) / S);
       for (let ix = minIx; ix <= maxIx; ix++) {
         for (let iz = minIz; iz <= maxIz; iz++) {
@@ -225,27 +223,12 @@ export class CollapseSystem {
               }
             } else {
               topVoxels.push(v);
-              sx += v.x; sz += v.z;
             }
           }
         }
       }
       if (topVoxels.length >= 80) {
-        const cx = sx / topVoxels.length, cz = sz / topVoxels.length;
-        // Son darbenin geldiği yöne doğru gerçekçi devrilme
-        let dx = 1, dz = 0.25;
-        if (this.recentBreaks.length) {
-          let bx = 0, bz = 0, cnt = 0;
-          for (let i = this.recentBreaks.length - 1; i >= 0 && cnt < 40; i--) {
-            const rb = this.recentBreaks[i];
-            if (rb.x >= b.minX - 2 && rb.x <= b.maxX + 2 && rb.z >= b.minZ - 2 && rb.z <= b.maxZ + 2) {
-              bx += rb.x - cx; bz += rb.z - cz; cnt++;
-            }
-          }
-          if (cnt > 0 && Math.hypot(bx, bz) > 0.2) { dx = bx; dz = bz; }
-        }
-        const dl = Math.hypot(dx, dz) || 1;
-        this.spawnChunk(topVoxels, { asymDir: { dx: dx / dl, dz: dz / dl, strength: 1.0 }, creak: 0.2 });
+        this.spawnChunk(topVoxels, { creak: 0.12 });
         if (this.onShake) this.onShake(0.65);
         break;
       }
@@ -449,9 +432,11 @@ export class CollapseSystem {
   spawnChunk(list, opts = {}) {
     const vw = this.vw;
     const byType = new Map();
+    const removedKeys = new Set();
     list.forEach(v => {
       if (!v) return;
       const k = key(v.ix, v.iy, v.iz);
+      removedKeys.add(k);
       if (vw.cityTiler) vw.cityTiler.recordCoreCollapse(k, v);
       vw.voxels.delete(k);
       vw._hideVoxel(v);
@@ -542,8 +527,26 @@ export class CollapseSystem {
       wasThrown: false,
       attachedNpcs: [],
       attachedProps: [],
+      attachedSigns: [],
+      resting: false,
       paintedMesh
     };
+
+    // Bağlı düşebilir büyük tabelalar (AVM silindir tabela vb.)
+    if (vw.fallableSigns && vw.fallableSigns.length > 0) {
+      for (const sObj of vw.fallableSigns) {
+        if (!sObj || sObj.attached || !sObj.mesh) continue;
+        if (sObj.anchorKeys && sObj.anchorKeys.some(ak => removedKeys.has(ak))) {
+          sObj.attached = true;
+          c.attachedSigns.push({
+            signObj: sObj,
+            localPos: sObj.mesh.position.clone(),
+            baseQuat: sObj.mesh.quaternion.clone(),
+            lightLocalPos: sObj.light ? sObj.light.position.clone() : null
+          });
+        }
+      }
+    }
 
     if (vw.officeBuildings && vw.officeJobManager?.onBuildingCollapse) {
       for (const b of vw.officeBuildings) {
@@ -694,6 +697,25 @@ export class CollapseSystem {
         if (!p || p.broken || p.held) continue;
         this._place(c, ap.localPos.x, ap.localPos.y, ap.localPos.z, p.pos);
         this.vw.props._upload(p);
+      }
+    }
+    if (c.attachedSigns && c.attachedSigns.length > 0) {
+      for (const as of c.attachedSigns) {
+        const m = as.signObj.mesh;
+        if (!m) continue;
+        this._place(c, as.localPos.x, as.localPos.y, as.localPos.z, m.position);
+        if (c.phase === 'held' || c.phase === 'thrown') {
+          m.quaternion.copy(c.holdQuat).multiply(as.baseQuat);
+        } else if (c.d && c.theta !== 0) {
+          this._ax.set(c.d[1], 0, -c.d[0]);
+          this._q.setFromAxisAngle(this._ax, c.theta);
+          m.quaternion.copy(this._q).multiply(as.baseQuat);
+        } else {
+          m.quaternion.copy(as.baseQuat);
+        }
+        if (as.signObj.light && as.lightLocalPos) {
+          this._place(c, as.lightLocalPos.x, as.lightLocalPos.y, as.lightLocalPos.z, as.signObj.light.position);
+        }
       }
     }
   }
@@ -894,6 +916,7 @@ export class CollapseSystem {
   }
 
   _stepChunk(c, dt) {
+    if (c.phase === 'resting') return false;
     c.t += dt;
     if (c.phase === 'held') {
       this._pose(c);
@@ -945,13 +968,11 @@ export class CollapseSystem {
           continue;
         }
         this._pose(c);
-        this._settle(c, c.vel.length(), 0.35, p.clone());
-        return true;
+        return this._settle(c, c.vel.length(), 0.35, p.clone());
       }
       if (hit === 'ground' && c.t > 0.12) {
         this._pose(c);
-        this._settle(c, speed, 0.35, p.clone());
-        return true;
+        return this._settle(c, speed, 0.35, p.clone());
       }
     }
 
@@ -1061,12 +1082,12 @@ export class CollapseSystem {
   }
 
   _stepFall(c, dt) {
-    // Yüksek yapılarda düşüş başlangıcı çok yavaş olur, yere indikçe kademeli hızlanır
+    // Teardown tarzı dik düşüş: yüksek yapılarda dahi net yerçekimiyle aşağı düşer
     const chunkH = Math.max(2, c.ext.maxY - c.ext.minY);
-    const hSlow = clamp(12 / Math.max(12, chunkH), 0.16, 1.0);
+    const hSlow = clamp(16 / Math.max(16, chunkH), 0.32, 1.0);
     const speedRatio = clamp(c.vy / 14, 0, 1);
-    const effG = GRAVITY * (chunkH > 14 ? (0.16 + 0.34 * speedRatio) * hSlow : 0.65);
-    c.vy = Math.min(22 * Math.sqrt(hSlow) + 8, c.vy + effG * dt);
+    const effG = GRAVITY * (chunkH > 14 ? (0.35 + 0.55 * speedRatio) * hSlow : 0.85);
+    c.vy = Math.min(28 * Math.sqrt(hSlow) + 8, c.vy + effG * dt);
     const drop = c.vy * dt;
     if (c.theta === 0) {
       let minGap = Infinity;
@@ -1098,11 +1119,11 @@ export class CollapseSystem {
               continue;
             }
             if (this._smashBuildingAt(c, p, vImpact)) continue;
-            this._pose(c); this._settle(c, vImpact, c.theta, p.clone()); return true;
+            this._pose(c); return this._settle(c, vImpact, c.theta, p.clone());
           }
           if (hit === 'ground') {
             const vImpact = Math.hypot(c.vy, c.omega * Math.hypot(f.s, f.h));
-            this._pose(c); this._settle(c, vImpact, c.theta, p.clone()); return true;
+            this._pose(c); return this._settle(c, vImpact, c.theta, p.clone());
           }
         }
       }
@@ -1111,18 +1132,38 @@ export class CollapseSystem {
     return false;
   }
 
+  // Kalan aktif küplere göre ağırlık merkezi ve taban kolonlarını tazele
+  _refreshActiveSupport(c) {
+    let sx = 0, sz = 0, activeCount = 0;
+    const colMap = new Map();
+    let lowBy = Infinity;
+    for (const v of c.list) {
+      if (!v.active) continue;
+      activeCount++;
+      sx += v.x; sz += v.z;
+      const ck = `${v.ix},${v.iz}`;
+      const b = colMap.get(ck);
+      if (!b || v.iy < b.iy) colMap.set(ck, v);
+    }
+    if (activeCount === 0) return { activeCount: 0, comX: c.com.x, comZ: c.com.z };
+    const cols = [];
+    for (const v of colMap.values()) {
+      const by = v.iy * S;
+      if (by < lowBy) lowBy = by;
+      cols.push({ v, x: v.x, z: v.z, by, sup: this._support(v.ix, v.iz, v.iy, v.x, v.z) });
+    }
+    const stride = Math.ceil(cols.length / 1200);
+    c.cols = stride > 1 ? cols.filter((_, i) => i % stride === 0) : cols;
+    c.lowBy = lowBy;
+    return { activeCount, comX: sx / activeCount, comZ: sz / activeCount };
+  }
+
   // Düz düşen parça zemine/alt yapıya değdiğinde (Teardown fiziği):
-  // 1) İnce / çubuksu yapılar (Havalimanı kulesi, sütun, baca vb.): temeli kesildiğinde havada durma şansı YOKTUR!
-  //    Alttaki yapıyı parçalayarak yere kadar düşer, hasar alır, devrilir ve zeminde Teardown fiziğiyle parçalanır.
-  // 2) Geniş binalar: altındaki boşluğa düşer, çarpma hızına göre alt katmanı ve temas ettiği yapıyı ezer, frenleyerek oturur.
+  // • Havada duran parça önce dümdüz aşağı düşer, altı kırılır ve yavaşlar.
+  // • Sadece gerçek ağırlık merkezi taban desteğinin dışındaysa (ciddi tek yanlı kesimde) devrilir.
   _contact(c) {
     const impact = c.vy;
     const chunkH = c.ext.maxY - c.ext.minY;
-    const spanX = c.ext.maxX - c.ext.minX;
-    const spanZ = c.ext.maxZ - c.ext.minZ;
-    const minSpan = Math.min(spanX, spanZ);
-    // İnce / çubuksu yapılar: havalimanı kulesi, dar sütun, baca vb.
-    const isSlender = (chunkH / Math.max(minSpan, 1)) > 1.35 || minSpan < 8.5;
 
     // Zemine mi çarptı yoksa altındaki bir yapıya/kesilmiş alt parçaya mı?
     let groundCount = 0;
@@ -1131,73 +1172,58 @@ export class CollapseSystem {
     }
     const hitSolidGround = c.cols.length > 0 && (groundCount / c.cols.length >= 0.65);
 
-    if (isSlender && !hitSolidGround) {
-      this._crushBottomLayer(c, 1);
-      this._crushLowerStructure(c, 3);
-      c.vy = Math.max(5.5, c.vy * 0.90);
-
-      if (!c.d || c.phase !== 'tip') {
-        let dx = c.asymDir ? c.asymDir.dx : (Math.random() - 0.5);
-        let dz = c.asymDir ? c.asymDir.dz : (Math.random() - 0.5);
-        const dl = Math.hypot(dx, dz) || 1;
-        dx /= dl; dz /= dl;
-        const lowP = Math.min(...c.cols.map(b => b.by + c.oy0 + c.oy1));
-        this._beginTip(c, { dx, dz, px: c.com.x + dx * (minSpan * 0.3), py: lowP, pz: c.com.z + dz * (minSpan * 0.3) }, 0.015, 0.08);
-      }
-      return false;
-    }
-
-    // ── AĞIR / GENİŞ DİKDÖRTGEN BİNALAR: durmadan dibe kadar çöker ve altı kırılmaya devam eder ──
-    const isHeavy = c.n >= 220 || chunkH >= 7;
+    // Altında boşluk veya kesik alt yapı varsa: önce alttan kırarak dibe kadar inmeye devam eder
+    const isHeavy = c.n >= 180 || chunkH >= 6;
     const fallen = Math.max(0, (c.initialLowBy ?? c.lowBy) - (c.lowBy + c.oy0 + c.oy1));
     if (!hitSolidGround) {
       const layersNow = isHeavy ? 2 : 1;
       this._crushBottomLayer(c, layersNow);
       this._crushLowerStructure(c, isHeavy ? 3 : 2);
       c.crushLayers += layersNow;
-      c.vy = Math.max(isHeavy ? 6.5 : 4.2, c.vy * 0.92);
-      return false; // Altında boşluk / alt parça kaldığı sürece ASLA durmaz!
+      c.vy = Math.max(4.5, c.vy * 0.86);
+      return false;
     }
 
     const maxCrushLayers = isHeavy
-      ? clamp(Math.floor(Math.max(3, fallen * 1.1 + impact * 0.65)), 3, 24)
-      : clamp(Math.floor((impact - 2.0) / 2.2), 1, 5);
+      ? clamp(Math.floor(Math.max(2, fallen * 0.9 + impact * 0.55)), 2, 18)
+      : clamp(Math.floor(impact / 2.6), 1, 5);
 
-    if (c.crushLayers < maxCrushLayers && (fallen >= 2.0 || c.vy > 1.8)) {
+    if (c.crushLayers < maxCrushLayers && c.vy > 1.2) {
       const layersNow = isHeavy ? (c.vy > 8.0 ? 2 : 1) : 1;
       this._crushBottomLayer(c, layersNow);
       c.crushLayers += layersNow;
-      c.vy = Math.max(isHeavy ? 2.4 : 0, c.vy * (isHeavy ? 0.78 : 0.55) - 0.6);
-      if (c.crushLayers < maxCrushLayers) {
+      c.vy = Math.max(0, c.vy * 0.72 - 0.8);
+      if (c.crushLayers < maxCrushLayers && c.vy > 1.2) {
         return false;
       }
     }
 
-    const lowGap = Math.min(...c.cols.map(b => b.by + c.oy0 + c.oy1 - b.sup));
+    // Kalan alt destek gerçekten ağırlık merkezini taşıyor mu?
+    const supInfo = this._refreshActiveSupport(c);
+    if (supInfo.activeCount === 0) {
+      this._dispose(c);
+      return true;
+    }
+
     const pts = [];
     let py = Infinity;
     for (const b of c.cols) {
-      if (b.by + c.oy0 + c.oy1 - b.sup > lowGap + 0.1) continue;
+      if (b.by + c.oy0 + c.oy1 - b.sup > 0.35) continue;
       pts.push([b.x - S / 2, b.z - S / 2], [b.x + S / 2, b.z - S / 2], [b.x - S / 2, b.z + S / 2], [b.x + S / 2, b.z + S / 2]);
       py = Math.min(py, b.by + c.oy0 + c.oy1);
     }
 
-    const h = hull2(pts), r = nearestOnHull(h, c.com.x, c.com.z);
-    if (r && (!r.inside && r.dist >= 0.25)) {
-      let dx = c.com.x - r.qx, dz = c.com.z - r.qz; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-      this._beginTip(c, { dx, dz, px: r.qx, py, pz: r.qz }, 0.01, 0.05);
-      return false;
-    }
-    if (c.asymDir && c.asymDir.strength >= 0.18) {
-      const { dx, dz } = c.asymDir;
-      const halfSpan = ((c.ext.maxX - c.ext.minX) * Math.abs(dx) + (c.ext.maxZ - c.ext.minZ) * Math.abs(dz)) * 0.35;
-      const px = c.com.x + dx * halfSpan, pz = c.com.z + dz * halfSpan;
-      this._beginTip(c, { dx, dz, px, py: isFinite(py) ? py : c.lowBy + c.oy0 + c.oy1, pz }, 0.01, 0.05);
+    const h = hull2(pts), r = nearestOnHull(h, supInfo.comX, supInfo.comZ);
+    // Yalnızca gerçek ağırlık merkezi kenar desteğinin ciddi biçimde dışındaysa devrilir!
+    if (r && !r.inside && r.dist >= 0.65) {
+      let dx = supInfo.comX - r.qx, dz = supInfo.comZ - r.qz;
+      const dl = Math.hypot(dx, dz) || 1;
+      dx /= dl; dz /= dl;
+      this._beginTip(c, { dx, dz, px: r.qx, py: isFinite(py) ? py : c.lowBy + c.oy0 + c.oy1, pz: r.qz }, 0.01, 0.05);
       return false;
     }
 
-    this._settle(c, Math.max(impact, fallen * 1.4), 0, null);
-    return true;
+    return this._settle(c, Math.max(impact, fallen * 1.4), 0, null);
   }
 
   _stepTip(c, dt) {
@@ -1226,34 +1252,38 @@ export class CollapseSystem {
         const hit = this._checkHit(p.x, p.y, p.z);
         if (hit === 'voxel') {
           const vLocal = Math.abs(c.omega) * Math.hypot(f.s, f.h);
-          const chunkH = c.ext.maxY - c.ext.minY;
           const minSpan = Math.min(c.ext.maxX - c.ext.minX, c.ext.maxZ - c.ext.minZ);
           const isSlenderOrHeavy = (chunkH / Math.max(minSpan, 1)) > 1.35 || minSpan < 8.5 || c.n >= 220 || chunkH >= 7;
           const th = this.vw.terrain.heightAt(p.x, p.z);
-          // Yere ulaşana kadar kendi alt kesimine veya başka binalara çarptığında ASLA durmaz — içinden geçip parçalar!
           if (isSlenderOrHeavy && p.y > th + 0.9) {
             this._smashBuildingAt(c, p, Math.max(vLocal, 8.5));
             continue;
           }
           if (this._smashBuildingAt(c, p, Math.max(vLocal, 4.0))) continue;
+          if (c.theta < 1.38) continue;
           this._pose(c);
-          this._settle(c, vLocal, c.theta, p.clone());
-          return true;
+          return this._settle(c, vLocal, c.theta, p.clone());
         }
         if (hit === 'ground') {
           if (c.theta < 0.45 && f.h < 3.2 && f.s < 3.2) continue;
           const vLocal = Math.abs(c.omega) * Math.hypot(f.s, f.h);
+          if (c.theta < 1.38) {
+            if (!c._groundCrushT || c.t - c._groundCrushT > 0.07) {
+              c._groundCrushT = c.t;
+              this.damageChunkAt(p, clamp(1.2 + vLocal * 0.18, 1.2, 3.2), 1.4, null, c);
+              c.omega *= 0.94;
+            }
+            continue;
+          }
           this._pose(c);
-          this._settle(c, Math.max(vLocal, 8.5), c.theta, p.clone());
-          return true;
+          return this._settle(c, Math.max(vLocal, 8.5), c.theta, p.clone());
         }
       }
-      if (c.theta >= (c.hinge ? TIP_RELEASE : 1.45)) {
+      if (c.theta >= (c.hinge ? TIP_RELEASE : 1.48)) {
         if (c.hinge) { c.phase = 'fall'; c.vy = Math.max(1.5, c.omega * 2); c.hinge = false; this._pose(c); return false; }
         const vLocal = Math.abs(c.omega) * Math.hypot(rs, ry);
         this._pose(c);
-        this._settle(c, vLocal, c.theta, new THREE.Vector3(c.com.x + dx * rs, P.y, c.com.z + dz * rs));
-        return true;
+        return this._settle(c, vLocal, c.theta, new THREE.Vector3(c.com.x + dx * rs, P.y, c.com.z + dz * rs));
       }
     }
     c.shedT -= dt;
@@ -1291,13 +1321,20 @@ export class CollapseSystem {
 
   _dispose(c) {
     c.meshes.forEach(m => { this.vw.scene.remove(m); m.dispose(); });
+    if (c.attachedSigns && c.attachedSigns.length > 0) {
+      for (const as of c.attachedSigns) {
+        if (as.signObj?.mesh) this.vw.scene.remove(as.signObj.mesh);
+        if (as.signObj?.light) this.vw.scene.remove(as.signObj.light);
+      }
+      c.attachedSigns.length = 0;
+    }
     c.list.forEach(v => { v.active = false; });
   }
 
   // ── TEARDOWN TARZI YERE / ENGELE OTURMA VE LOKAL HIZA BAĞLI KIRILMA ──
-  //  • Bina ASLA komple yıkılmaz veya rastgele dağılmaz!
-  //  • Yalnızca çarptığı temas bölgesi (contact çevresi veya yere çarpan alt yüzey) çarpma hızına (v) göre kırılır.
-  //  • Binanın geri kalan tüm gövdesi sağlam kalır ve zincirleme çökme (lag) tetiklemez.
+  //  • Dik düşüşte (theta <= 0.08): grid'e temiz oturur, temas eden alt küpler ezilir.
+  //  • Eğik / devrilmiş / fırlatılmış düşüşte: çarpraz küplere ASLA dönüştürülmez!
+  //    Kendi gerçek sürekli eğik açısında ('resting' fazı) yerde durur; alt/temas noktası ezilir.
   _settle(c, v, theta, contact) {
     const vw = this.vw, p = new THREE.Vector3();
     const speed = Math.max(0, v);
@@ -1309,7 +1346,6 @@ export class CollapseSystem {
     const groundProbMax = clamp((speed - 2.5) / 10.0, 0, 0.88);
 
     const dummy = new THREE.Object3D();
-    const placedByChunk = new Set(); // bu parçanın kendi küplerinin yerleştiği ızgara hücreleri
     let broken = 0, debris = 0;
     const maxDebris = clamp(Math.floor(speed * 4), 10, 48);
 
@@ -1321,8 +1357,93 @@ export class CollapseSystem {
       }
     };
 
-    const isRotated = theta !== 0 || c.phase === 'thrown';
+    const isRotated = Math.abs(theta) > 0.08 || c.phase === 'thrown';
 
+    if (isRotated) {
+      // Eğik / devrilmiş / fırlatılmış parça: ÇAPRAZ KÜP YOK! Sürekli rijit pozunu koru!
+      const rotCrushH = clamp(1.2 + speed * 0.18, 1.2, 3.2);
+      const dirtyMeshes = new Set();
+      let remaining = 0;
+      for (const u of c.list) {
+        if (!u.active) continue;
+        this._place(c, u.x, u.y, u.z, p);
+        const th = vw.terrain.heightAt(p.x, p.z);
+        const relGroundY = th > -Infinity ? (p.y - th) : p.y;
+        let smash = (th > -Infinity && p.y < th - 0.12) || p.y < -8;
+        if (!smash && contact && contactRadius > 0) {
+          const dc = Math.hypot(p.x - contact.x, p.y - contact.y, p.z - contact.z);
+          if (dc < contactRadius && Math.random() < contactProbMax * (1 - dc / contactRadius)) smash = true;
+        }
+        if (!smash && relGroundY >= -0.15 && relGroundY < rotCrushH && Math.random() < clamp(0.85 * (1 - Math.max(0, relGroundY) / rotCrushH), 0.15, 0.92)) {
+          smash = true;
+        }
+        if (smash) {
+          wipe(u, p.x, p.y, p.z);
+          if (u.mesh) dirtyMeshes.add(u.mesh);
+        } else {
+          remaining++;
+        }
+      }
+      dirtyMeshes.forEach(m => { m.instanceMatrix.needsUpdate = true; });
+      vw.destroyedVoxels += broken;
+
+      if (c.attachedNpcs && c.attachedNpcs.length > 0 && vw.npcs) {
+        for (const npc of c.attachedNpcs) {
+          npc.heldChunk = null;
+          if (vw.npcs.npcs.includes(npc)) vw.npcs._kill(npc, contact || new THREE.Vector3(npc.x, npc.y, npc.z));
+        }
+        c.attachedNpcs.length = 0;
+      }
+      if (c.attachedProps && c.attachedProps.length > 0 && vw.props) {
+        for (const ap of c.attachedProps) {
+          const pr = ap.prop;
+          if (pr && !pr.broken) vw.props.breakProp(pr, contact || pr.pos);
+        }
+        c.attachedProps.length = 0;
+      }
+
+      if (speed >= 2.0) {
+        const at = contact || new THREE.Vector3(c.com.x, c.lowBy + c.oy0 + c.oy1, c.com.z);
+        if (vw.particleSystem?.createDemolitionDust) {
+          vw.particleSystem.createDemolitionDust(at, clamp(2.0 + speed * 0.45, 2.0, 7.5), clamp(0.9 + speed * 0.15, 0.9, 2.5));
+        } else {
+          vw.particleSystem.createExplosion(at, clamp(0.8 + speed * 0.25, 0.8, 5.5), 0x9c9484);
+        }
+        sound.playExplosion(clamp(0.35 + speed / 28, 0.35, 1.4));
+        if (this.onShake) this.onShake(clamp(0.08 + speed / 60, 0.08, 0.65));
+      }
+      if (broken > 0 && vw.onScoreGain) {
+        const score = Math.max(10, Math.round(broken * 5));
+        vw.onScoreGain(score, `+${score} HASAR!`);
+      }
+
+      if (remaining < 10) {
+        this._dispose(c);
+        return true;
+      }
+      c.phase = 'resting';
+      c.resting = true;
+      c.settled = false;
+      c.omega = 0;
+      c.vy = 0;
+      c.vel.set(0, 0, 0);
+      c.angVel.set(0, 0, 0);
+      this._pose(c);
+
+      // En fazla 6 durgun enkaz parçası tut (bellek/performans koruması)
+      const restingList = this.chunks.filter(x => x.phase === 'resting');
+      if (restingList.length > 6) {
+        const oldest = restingList.find(x => x !== c);
+        if (oldest) {
+          this._dispose(oldest);
+          const idx = this.chunks.indexOf(oldest);
+          if (idx >= 0) this.chunks.splice(idx, 1);
+        }
+      }
+      return false; // chunks içinde resting olarak kalsın
+    }
+
+    const placedByChunk = new Set(); // düz oturan parçanın yerleştiği ızgara hücreleri
     for (const u of c.list) {
       if (!u.active) continue;
       this._place(c, u.x, u.y, u.z, p);
@@ -1330,71 +1451,32 @@ export class CollapseSystem {
       const th = vw.terrain.heightAt(p.x, p.z);
       const relGroundY = th > -Infinity ? (p.y - th) : p.y;
 
-      // 1) Yalnızca temas bölgesinde ve hıza bağlı kırılma hesabı (diğer bölgelerde pd = 0!)
       let pd = 0;
       if (contact && contactRadius > 0) {
         const dc = Math.hypot(p.x - contact.x, p.y - contact.y, p.z - contact.z);
-        if (dc < contactRadius) {
-          pd = Math.max(pd, contactProbMax * (1 - dc / contactRadius));
-        }
+        if (dc < contactRadius) pd = Math.max(pd, contactProbMax * (1 - dc / contactRadius));
       }
       if (groundCrushH > 0 && relGroundY >= -0.2 && relGroundY < groundCrushH) {
         pd = Math.max(pd, groundProbMax * (1 - Math.max(0, relGroundY) / groundCrushH));
       }
+      if (pd > 0 && Math.random() < pd) { wipe(u, p.x, p.y, p.z); continue; }
+      if ((th > -Infinity && p.y < th - 0.15) || p.y < -8) { wipe(u, p.x, p.y, p.z); continue; }
 
-      if (pd > 0 && Math.random() < pd) {
-        wipe(u, p.x, p.y, p.z);
-        continue;
-      }
-
-      // Yeraltına gömülen alt kenar küpleri kırılır
-      if ((th > -Infinity && p.y < th - 0.15) || p.y < -8) {
-        wipe(u, p.x, p.y, p.z);
-        continue;
-      }
-
-      // 2) Izgara konumunu bul (dönmüş parçada yuvarlama çakışması olursa en yakın boş komşu hücreye yerleştir)
-      const baseIx = Math.round(p.x / S);
-      const baseIz = Math.round(p.z / S);
-      const baseIy = !isRotated ? Math.ceil((u.iy * S + c.oy0 + c.oy1) / S - 1e-6) : Math.floor(p.y / S);
-
-      let chosenIx = baseIx, chosenIy = baseIy, chosenIz = baseIz;
-      let chosenKey = key(baseIx, baseIy, baseIz);
+      const chosenIx = Math.round(p.x / S);
+      const chosenIz = Math.round(p.z / S);
+      const chosenIy = Math.ceil((u.iy * S + c.oy0 + c.oy1) / S - 1e-6);
+      const chosenKey = key(chosenIx, chosenIy, chosenIz);
       let canPlace = false;
-
       if (!placedByChunk.has(chosenKey)) {
         const ex = vw.voxels.get(chosenKey);
-        if (!ex || !ex.active) {
-          canPlace = true;
-        } else if (ex.groundCell === undefined && speed >= 3.5 && c.crushed < 240) {
-          // Çarpılan diğer binanın temas yüzeyindeki küpü hıza bağlı ez
+        if (!ex || !ex.active) canPlace = true;
+        else if (ex.groundCell === undefined && speed >= 3.5 && c.crushed < 240) {
           vw._kill(ex); vw._hideVoxel(ex); c.crushed++;
           wipe(u, p.x, p.y, p.z);
           continue;
         }
       }
-
-      // Eğer hedef hücre bu binanın kendi komşu küpü tarafından az önce doldurulduysa (dönme yuvarlaması),
-      // küpü silmek yerine hemen yanındaki boş yuvarlama hücresine koy (böylece duvarda delik açılmaz ve bina yok olmaz!)
-      if (!canPlace && isRotated) {
-        for (let oi = 1; oi < SETTLE_OFFSETS.length; oi++) {
-          const [ox, oy, oz] = SETTLE_OFFSETS[oi];
-          const tx = baseIx + ox, ty = baseIy + oy, tz = baseIz + oz;
-          if (th > -Infinity && ty * S < th - 0.05) continue;
-          const tk = key(tx, ty, tz);
-          if (placedByChunk.has(tk)) continue;
-          const ex2 = vw.voxels.get(tk);
-          if (!ex2 || !ex2.active) {
-            chosenIx = tx; chosenIy = ty; chosenIz = tz;
-            chosenKey = tk;
-            canPlace = true;
-            break;
-          }
-        }
-      }
-
       if (!canPlace) {
-        // Tamamen iç içe geçmiş fazla örnek varsa döküntü saçmadan sessizce gizle
         u.active = false;
         vw._hideVoxel(u);
         continue;
@@ -1404,7 +1486,7 @@ export class CollapseSystem {
       u.ix = chosenIx; u.iy = chosenIy; u.iz = chosenIz;
       u.x = chosenIx * S; u.y = chosenIy * S + S / 2; u.z = chosenIz * S;
       vw.voxels.set(chosenKey, u);
-      this.ok.add(chosenKey); // oturan bina sabit kabul edilir, tekrar düşme kuyruğuna girip kasma yapmaz!
+      this.ok.add(chosenKey);
       dummy.position.set(u.x, u.y, u.z); dummy.updateMatrix();
       u.mesh.setMatrixAt(u.instanceIdx, dummy.matrix);
     }
@@ -1412,17 +1494,13 @@ export class CollapseSystem {
     c.meshes.forEach(m => { m.quaternion.identity(); m.position.set(0, 0, 0); m.instanceMatrix.needsUpdate = true; });
     vw.destroyedVoxels += broken;
 
-    // Binanın içindeki çalışanlar (attachedNpcs): bina atıldığında veya hızla çarptığında bina içinde hasar görürler!
     if (c.attachedNpcs && c.attachedNpcs.length > 0 && vw.npcs) {
       const damageEmployees = c.wasThrown || speed >= 2.0;
       for (const npc of c.attachedNpcs) {
         npc.heldChunk = null;
         if (!vw.npcs.npcs.includes(npc)) continue;
-        if (damageEmployees) {
-          vw.npcs._kill(npc, contact || new THREE.Vector3(npc.x, npc.y, npc.z));
-        } else {
-          npc.group.rotation.set(0, npc.chunkBaseYaw || 0, 0);
-        }
+        if (damageEmployees) vw.npcs._kill(npc, contact || new THREE.Vector3(npc.x, npc.y, npc.z));
+        else npc.group.rotation.set(0, npc.chunkBaseYaw || 0, 0);
       }
       c.attachedNpcs.length = 0;
     }
@@ -1431,18 +1509,13 @@ export class CollapseSystem {
       for (const ap of c.attachedProps) {
         const pr = ap.prop;
         if (!pr || pr.broken) continue;
-        if (breakProps) {
-          vw.props.breakProp(pr, contact || pr.pos);
-        } else if (vw.props.wakeProp) {
-          vw.props.wakeProp(pr);
-        } else {
-          pr.sleep = false;
-        }
+        if (breakProps) vw.props.breakProp(pr, contact || pr.pos);
+        else if (vw.props.wakeProp) vw.props.wakeProp(pr);
+        else pr.sleep = false;
       }
       c.attachedProps.length = 0;
     }
 
-    // Çarpma hızına orantılı gerçekçi yıkım tozu, ses ve sarsıntı
     if (speed >= 2.0) {
       const at = contact || new THREE.Vector3(c.com.x, c.lowBy + c.oy0 + c.oy1, c.com.z);
       if (vw.particleSystem?.createDemolitionDust) {
@@ -1458,6 +1531,7 @@ export class CollapseSystem {
       vw.onScoreGain(score, `+${score} HASAR!`);
     }
     c.settled = true;
+    return true;
   }
 
   _invPlace(c, wx, wy, wz, out) {

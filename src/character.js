@@ -1118,7 +1118,32 @@ export class Character {
         !bridgeGround &&
         (pos.x >= WORLD_BOUNDS.minX && pos.x <= WORLD_BOUNDS.maxX && pos.z >= WORLD_BOUNDS.minZ && pos.z <= WORLD_BOUNDS.maxZ) &&
         (terY < WATER_LEVEL - 0.2);
-      this.inWater = inWaterZone && depth > 0.65;
+
+      // AVM içi kristal çeşme havuzu: içine girip serin suda yürünebilir / su sıçrar
+      let inMallPool = false;
+      const pools = this.voxelWorld?.mallPools;
+      if (pools && pools.length) {
+        for (let pi = 0; pi < pools.length; pi++) {
+          const pl = pools[pi];
+          const wTop = pl.fountainRef ? pl.fountainRef.waterLevel : pl.waterY;
+          if (wTop > pl.floorY + 0.15 &&
+              Math.hypot(pos.x - pl.cx, pos.z - pl.cz) < pl.radius &&
+              feet < wTop - 0.05 && feet >= pl.floorY - 0.55) {
+            inMallPool = true;
+            break;
+          }
+        }
+      }
+      if (inMallPool) {
+        const hSpd = Math.hypot(this.vel.x, this.vel.z);
+        this.rippleTimer = (this.rippleTimer || 0) - h;
+        if (hSpd > 0.6 && this.rippleTimer <= 0) {
+          this.rippleTimer = 0.22;
+          this.particleSystem?.createSplash?.(new THREE.Vector3(pos.x, feet + 0.55, pos.z), 0.45);
+          sound.updateSwim && sound.updateSwim(true);
+        }
+      }
+      this.inWater = (inWaterZone && depth > 0.65);
 
       if (this.inWater && !wasInWater && this.vel.y < -2.5) {
         this._splash(1.0);

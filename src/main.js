@@ -828,10 +828,16 @@ function updateVitals(dt) {
 
 let fountainTimer = 0;
 function updateFountains(dt) {
+  const cp = character?.mesh?.position;
+  if (cp && voxelWorld.mallFountains && voxelWorld.mallFountains.length) {
+    for (let i = 0; i < voxelWorld.mallFountains.length; i++) {
+      const mf = voxelWorld.mallFountains[i];
+      if (mf.update) mf.update(dt, cp, particleSystem, settingsManager);
+    }
+  }
   fountainTimer += dt;
   if (fountainTimer < 0.045) return;
   fountainTimer = 0;
-  const cp = character.mesh.position;
   const rate = settingsManager ? settingsManager.fx.fountainRate : 1;
   (voxelWorld.fountains || []).forEach(f => {
     if (f.dead) return;
@@ -1046,6 +1052,7 @@ function updateGame(dt) {
 
   // Silahlar ve Parçacıklar
   weaponSystem.update(dt);
+  if (npcs) npcs.dayAmount = dayNight ? dayNight.d : 1;
   npcs.update(dt, character.mesh.position);
   const armedForRobbery = !inCar && !handsFree && !introActive && !introWaiting && [1, 5, 6, 7, 8, 9].includes(weaponSystem.currentWeapon);
   if (gunShopManager && gunShopManager.checkRobberyAttempt) {
@@ -1217,7 +1224,18 @@ function updateGame(dt) {
   if (voxelWorld && voxelWorld.coffeeManager) voxelWorld.coffeeManager.update(dt, character.mesh.position);
   if (voxelWorld && voxelWorld.siteManager) voxelWorld.siteManager.update(dt, character.mesh.position, dayNight ? dayNight.d : 1);
   if (voxelWorld && voxelWorld.switches && voxelWorld.switches.update) voxelWorld.switches.update(camera.position, dayNight ? dayNight.d : 1);
-  if (voxelWorld && voxelWorld.updateEscalators && !inCar) voxelWorld.updateEscalators(dt, character);
+  if (voxelWorld && voxelWorld.updateEscalators && !inCar) voxelWorld.updateEscalators(dt, character, npcs);
+  if (voxelWorld && voxelWorld.mexicanMusicZones && voxelWorld.mexicanMusicZones.length && character?.mesh?.position) {
+    const pp = character.mesh.position;
+    let minMexD2 = 1e9;
+    for (let mi = 0; mi < voxelWorld.mexicanMusicZones.length; mi++) {
+      const mz = voxelWorld.mexicanMusicZones[mi];
+      const dx = pp.x - mz.x, dy = pp.y - mz.y, dz = pp.z - mz.z;
+      const d2 = dx * dx + dy * dy * 4 + dz * dz;
+      if (d2 < minMexD2) minMexD2 = d2;
+    }
+    sound.updateMexicanMusic && sound.updateMexicanMusic(dt, minMexD2);
+  }
   if (cars && cars.setNightBoost) cars.setNightBoost(dayNight ? dayNight.d < 0.45 : false);
   if (voxelWorld && voxelWorld.bazaarManager) {
     voxelWorld.bazaarManager.update(dt, character.mesh.position, dayNight ? dayNight.d : 1);
@@ -2539,6 +2557,12 @@ function useHammer() {
 
   // Çekiç menzilindeki NPC'ye de vurur
   npcs.hitSphere(charPos.clone().addScaledVector(dir, 1.8), 0.9);
+  if (voxelWorld.mallFountains && voxelWorld.mallFountains.length) {
+    const hPt = charPos.clone().addScaledVector(dir, 1.8);
+    for (let fi = 0; fi < voxelWorld.mallFountains.length; fi++) {
+      voxelWorld.mallFountains[fi].hitAt?.(hPt, 1.15);
+    }
+  }
   if (storyManager) storyManager.checkSphereHit(charPos.clone().addScaledVector(dir, 1.8), 1.8);
 
   // Çekiç menzilindeki kapıyı, eşyaları veya televizyon ekranını da kırar

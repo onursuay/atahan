@@ -37,6 +37,36 @@ export const DINING_MENUS = {
   kahve: [
     { id: 'latte', label: '☕ Türk Kahvesi & Lokum', price: 65, propKind: 'coffee', extraProp: 'donut_choco', heal: 20 },
     { id: 'filtre', label: '☕ Sıcak Filtre Kahve', price: 55, propKind: 'coffee', heal: 15 }
+  ],
+  mexican: [
+    { id: 'tacos', label: '🌮 Tacos al Pastor (3 Adet)', price: 155, propKind: 'doner_wrap', extraProp: 'cola', heal: 34 },
+    { id: 'burrito', label: '🌯 Tavuklu & Avokadolu Burrito', price: 175, propKind: 'doner_wrap', extraProp: 'ayran', heal: 38 },
+    { id: 'nachos', label: '🧀 Peynirli Nachos & Guacamole', price: 130, propKind: 'tray', heal: 26 },
+    { id: 'quesadilla', label: '🫓 Acılı Peynirli Quesadilla', price: 145, propKind: 'lahmacun', extraProp: 'cola', heal: 32 }
+  ],
+  tavuk: [
+    { id: 'kova', label: '🍗 Çıtır Tavuk Kovası + Kola', price: 165, propKind: 'tray', extraProp: 'cola', heal: 36 },
+    { id: 'burger_t', label: '🍔 Çıtır Tavuk Burger', price: 125, propKind: 'burger', heal: 28 }
+  ],
+  kumpir: [
+    { id: 'karisik_k', label: '🥔 Bol Malzemeli Kumpir + Ayran', price: 135, propKind: 'tray', extraProp: 'ayran', heal: 34 },
+    { id: 'klasik_k', label: '🥔 Kaşar & Tereyağlı Kumpir', price: 105, propKind: 'tray', heal: 26 }
+  ],
+  sushi: [
+    { id: 'salmon_set', label: '🍣 Somon & Avokado Sushi Set', price: 220, propKind: 'tray', heal: 38 },
+    { id: 'california', label: '🍙 California Roll (8 Parça)', price: 175, propKind: 'tray', heal: 30 }
+  ],
+  dondurma: [
+    { id: 'waffle_d', label: '🧇 Çikolatalı Waffle + Dondurma', price: 135, propKind: 'donut_choco', extraProp: 'coffee', heal: 28 },
+    { id: 'maras_d', label: '🍨 3 Top Maraş Dondurma', price: 85, propKind: 'donut_strawberry', heal: 22 }
+  ],
+  baklava: [
+    { id: 'fistikli_b', label: '🍯 Antep Fıstıklı Baklava + Çay', price: 140, propKind: 'donut_banana', extraProp: 'coffee', heal: 30 },
+    { id: 'sobiyet_b', label: '🥧 Kaymaklı Şöbiyet Porsiyon', price: 160, propKind: 'donut_choco', heal: 32 }
+  ],
+  lahmacun: [
+    { id: 'lahmacun2', label: '🫓 Taş Fırın Lahmacun (2 Adet) + Ayran', price: 120, propKind: 'lahmacun', extraProp: 'ayran', heal: 34 },
+    { id: 'pide', label: '🫓 Kuşbaşılı Kaşarlı Pide', price: 160, propKind: 'lahmacun', extraProp: 'ayran', heal: 38 }
   ]
 };
 
@@ -148,10 +178,16 @@ export class DiningManager {
       if (this._isVenueRobbed(v)) continue;
       for (const tbl of v.tables || []) {
         for (const seat of tbl.seats || []) {
+          if (Math.abs(playerPos.y - (seat.y ?? 0.5)) > 2.2) continue;
           const d = Math.hypot(playerPos.x - seat.x, playerPos.z - seat.z);
           if (d < bd) {
             bd = d;
-            best = { venue: v, table: tbl, seat, label: `[E] Sandalyeye Otur — ${v.name}` };
+            best = {
+              venue: v, table: tbl, seat,
+              label: v.freeSit
+                ? `[E] Sandalyeye Otur — ${v.name}`
+                : `[E] Sandalyeye Otur (${v.name})`
+            };
           }
         }
       }
@@ -194,9 +230,11 @@ export class DiningManager {
       this.ctx.notify?.('🚨 Bu restoran soyuldu — sipariş kapalı!');
       return false;
     }
-    const waiter = this._ensureWaiter(venue);
-    const otherBusy = (venue.tables || []).filter(t => t !== table && t.busyNPC);
-    const firstState = otherBusy.length >= 2 ? 'serving_others' : 'approaching';
+    const waiter = (venue.freeSit || venue.mallShop) ? null : this._ensureWaiter(venue);
+    const otherBusy = (venue.freeSit || venue.mallShop) ? [] : (venue.tables || []).filter(t => t !== table && t.busyNPC);
+    const firstState = venue.freeSit
+      ? 'free_sit'
+      : (venue.mallShop ? 'approaching' : (otherBusy.length >= 2 ? 'serving_others' : 'approaching'));
 
     const ch = this.ctx.character;
     const preSitBodyPos = ch
@@ -216,15 +254,20 @@ export class DiningManager {
     };
 
     if (ch) {
-      ch.body.position.set(seat.x, (seat.y ?? 0.5) + 0.55, seat.z);
+      const sy = seat.y ?? 0.5;
+      ch.body.position.set(seat.x, sy + 1.22, seat.z);
       ch.body.velocity.set(0, 0, 0);
       if (ch.vel) ch.vel.set(0, 0, 0);
-      ch.mesh.position.set(seat.x, (seat.y ?? 0.5) + 0.02, seat.z);
+      ch.mesh.position.set(seat.x, sy + 0.04, seat.z);
     }
     this._setStatus(
-      firstState === 'serving_others'
-        ? '⏳ Mekan kalabalık — garson önce diğer müşterilerin siparişini götürüyor... ([E] Kalk)'
-        : '🚶 Garson masanıza geliyor... ([E] Kalk)'
+      venue.freeSit
+        ? `🪑 ${venue.name} — Oturuyorsun ([E] veya [Space] Kalk)`
+        : (venue.mallShop
+          ? `🍽️ ${venue.name} Masası — Menü açılıyor... ([E] Kalk)`
+          : (firstState === 'serving_others'
+            ? '⏳ Mekan kalabalık — garson önce diğer müşterilerin siparişini götürüyor... ([E] Kalk)'
+            : '🚶 Garson masanıza geliyor... ([E] Kalk)'))
     );
     return true;
   }
@@ -345,10 +388,12 @@ export class DiningManager {
     // Karakter sandalyede oturma konumunda sabit kalır
     const ch = this.ctx.character;
     if (ch) {
-      ch.body.position.set(s.seat.x, (s.seat.y ?? 0.5) + 0.55, s.seat.z);
+      const sy = s.seat.y ?? 0.5;
+      ch.body.position.set(s.seat.x, sy + 1.22, s.seat.z);
       ch.body.velocity.set(0, 0, 0);
-      ch.mesh.position.set(s.seat.x, (s.seat.y ?? 0.5) + 0.02, s.seat.z);
+      ch.mesh.position.set(s.seat.x, sy + 0.04, s.seat.z);
     }
+    if (s.state === 'free_sit') return;
 
     const w = s.waiter;
     if (w && w.dead) {
@@ -415,9 +460,10 @@ export class DiningManager {
         if (w && w.tray) w.tray.visible = false;
         if (w) w.rArm.rotation.x = 0;
         if (this.ctx.props && s.dish) {
-          this.ctx.props.add(s.dish.propKind, s.table.x, (s.table.y ?? 0.5) + 0.65, s.table.z, { awake: true });
+          const dropY = s.table.topY ?? ((s.table.y ?? 0.5) + 0.65);
+          this.ctx.props.add(s.dish.propKind, s.table.x, dropY, s.table.z, { awake: true });
           if (s.dish.extraProp) {
-            this.ctx.props.add(s.dish.extraProp, s.table.x + 0.24, (s.table.y ?? 0.5) + 0.65, s.table.z, { awake: true });
+            this.ctx.props.add(s.dish.extraProp, s.table.x + 0.24, dropY, s.table.z, { awake: true });
           }
         }
         s.state = 'eating';

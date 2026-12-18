@@ -1038,6 +1038,77 @@ class SoundEngine {
       } catch (_) {}
     }
   }
+
+  // CASA MEXICANA (AVM Meksika Restoranı): Neşeli Mariachi gitar, guitarrón bas & ikili trompet arka plan müziği
+  updateMexicanMusic(dt, distSq) {
+    if (this.muted || !this.ctx || distSq > 784) return; // 28 m dışında susar
+    this._mexState = this._mexState || { step: 0, timer: 0, bar: 0 };
+    const st = this._mexState;
+    st.timer -= dt;
+    if (st.timer > 0) return;
+
+    const att = Math.max(0, 1 - Math.sqrt(distSq) / 28);
+    const vol = 0.026 * att * att;
+    st.timer = 0.36;
+    if (vol < 0.001) return;
+
+    // Mariachi Ranchera / Son Jarocho akor ve trompet ezgileri (G major -> D7 -> C -> D7)
+    const PATTERNS = [
+      { bass: [196.0, 293.7, 196.0, 293.7], mel: [392.0, 493.9, 587.3, 659.3, 587.3, 493.9, 392.0, 440.0] },
+      { bass: [146.8, 220.0, 146.8, 220.0], mel: [440.0, 587.3, 659.3, 740.0, 659.3, 587.3, 493.9, 440.0] },
+      { bass: [130.8, 196.0, 130.8, 196.0], mel: [523.3, 659.3, 784.0, 659.3, 587.3, 523.3, 493.9, 440.0] },
+      { bass: [146.8, 220.0, 196.0, 146.8], mel: [587.3, 659.3, 740.0, 784.0, 659.3, 587.3, 493.9, 392.0] }
+    ];
+    const pat = PATTERNS[st.bar % PATTERNS.length];
+    const step = st.step % 8;
+    st.step++;
+    if (st.step >= 8) { st.step = 0; st.bar = (st.bar + 1) % PATTERNS.length; }
+
+    const now = this.ctx.currentTime;
+    // 1. Guitarrón bas vuruşu (her çift adımda)
+    if (step % 2 === 0) {
+      const bf = pat.bass[(step / 2) % pat.bass.length];
+      const oscB = this.ctx.createOscillator();
+      const gB = this.ctx.createGain();
+      oscB.type = 'triangle';
+      oscB.frequency.setValueAtTime(bf, now);
+      gB.gain.setValueAtTime(0.0001, now);
+      gB.gain.linearRampToValueAtTime(vol * 1.15, now + 0.015);
+      gB.gain.exponentialRampToValueAtTime(0.0004, now + 0.30);
+      oscB.connect(gB); gB.connect(this.ctx.destination);
+      oscB.start(now); oscB.stop(now + 0.32);
+    } else {
+      // 2. Vihuela / Naylon gitar ritim akoru ("um-pa" vuruşu)
+      const root = pat.bass[0] * 2;
+      for (const ratio of [1, 1.25, 1.5]) {
+        const oscG = this.ctx.createOscillator();
+        const gG = this.ctx.createGain();
+        oscG.type = 'sine';
+        oscG.frequency.setValueAtTime(root * ratio, now);
+        gG.gain.setValueAtTime(0.0001, now);
+        gG.gain.linearRampToValueAtTime(vol * 0.42, now + 0.01);
+        gG.gain.exponentialRampToValueAtTime(0.0004, now + 0.16);
+        oscG.connect(gG); gG.connect(this.ctx.destination);
+        oscG.start(now); oscG.stop(now + 0.18);
+      }
+    }
+    // 3. İkili Mariachi trompet melodisi (terz aralıkla parlak uyum)
+    const mf = pat.mel[step];
+    for (const harm of [1.0, 1.25]) {
+      const oscT = this.ctx.createOscillator();
+      const filt = this.ctx.createBiquadFilter();
+      const gT = this.ctx.createGain();
+      oscT.type = 'sawtooth';
+      oscT.frequency.setValueAtTime(mf * harm, now);
+      filt.type = 'lowpass';
+      filt.frequency.setValueAtTime(2100, now);
+      gT.gain.setValueAtTime(0.0001, now);
+      gT.gain.linearRampToValueAtTime(vol * (harm === 1.0 ? 0.52 : 0.34), now + 0.025);
+      gT.gain.exponentialRampToValueAtTime(0.0004, now + 0.31);
+      oscT.connect(filt); filt.connect(gT); gT.connect(this.ctx.destination);
+      oscT.start(now); oscT.stop(now + 0.34);
+    }
+  }
 }
 
 export const sound = new SoundEngine();

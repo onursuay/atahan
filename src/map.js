@@ -919,13 +919,14 @@ export class MapSystem {
       ctx.stroke();
     }
 
-    // 5. Doğu Adası (Doğa, DEV AVM, Özel Otopark, Süpermarket Plaza, Hastane, Okul, Çam Ormanı, Park, Villa)
+    // 5. Doğu Adası (Doğa, DEV AVM, Özel Otopark, Dev Şehir & Şirket Kuleleri, Süpermarket Plaza, Hastane, Okul, Çam Ormanı, Park, Villa)
     rectL(193.5, -160, 480, 270, '#15803d');
+    rectL(321, -507, 552, -193.5, '#334155'); // Büyütülmüş AVM & Gökdelen Adası
     rectL(463.5, -221.25, 537, -108.75, '#14532d'); // Çam Ormanı
     rectL(193.5, -140, 290, 140, '#475569');
     rectL(219, -150, 239, 150, '#0f172a'); // Doğu ana otoyol ekseni
     rectL(242, -95, 270, -38, '#16a34a');  // Süpermarket Plaza
-    rectL(324, -385.5, 430.5, -310.5, '#f43f5e'); // DEV 5x AVM
+    rectL(324, -385.5, 430.5, -310.5, '#f43f5e'); // ATAŞEHİR MEGA AVM
     rectL(324, -307.5, 430.5, -267, '#1e293b');   // DEV AVM OTOPARKI
     rectL(320, 38, 366, 134, '#ffffff');   // Hastane
     if (showDetails) {
@@ -1127,7 +1128,7 @@ export class MapSystem {
       { id: 'villa', icon: '🏰', name: 'Tepedeki Zengin Villası', x: 400, z: -100, bg: '#422006', col: '#fde047' },
       { id: 'bridge_m', icon: '🌉', name: 'Boğaz Asma Köprüsü', x: 92, z: 0, bg: '#1e293b', col: '#94a3b8' },
       { id: 'hosp_c', icon: '🏥', name: 'Merkez Hastanesi', x: 257, z: 67, bg: '#7f1d1d', col: '#f87171' },
-      { id: 'mall_c', icon: '🏬', name: 'Kristal Dev AVM & Otopark', x: 377, z: -348, bg: '#4c0519', col: '#fb7185' },
+      { id: 'mall_c', icon: '🏬', name: 'Ataşehir Mega AVM & Otopark', x: 377, z: -348, bg: '#4c0519', col: '#fb7185' },
       { id: 'mkt_c', icon: '🛒', name: 'Süpermarket Plaza', x: 256, z: -66, bg: '#14532d', col: '#4ade80' },
       { id: 'cons_air', icon: '🛂', name: 'Havalimanı Konsolosluğu', x: -450, z: -78, bg: '#1e3a8a', col: '#fde047' },
       { id: 'cons_ctr', icon: '🛂', name: 'Merkez Konsolosluğu', x: -369, z: -27, bg: '#1e3a8a', col: '#fde047' },

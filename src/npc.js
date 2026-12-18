@@ -1529,12 +1529,20 @@ export class NPCManager {
       if (spec.bounds && (x < spec.bounds.minX || x > spec.bounds.maxX || z < spec.bounds.minZ || z > spec.bounds.maxZ)) continue;
       sx = x; sz = z; break search;
     }
-    body.g.position.set(sx, spec.y, sz);
+    const sit = spec.pose === 'sit';
+    const drop = sit ? Math.max(0, 0.62 * SCALE * k - 0.66) : 0;
+    if (sit) {
+      body.lLeg.rotation.x = -Math.PI / 2; body.rLeg.rotation.x = -Math.PI / 2;
+      body.lArm.rotation.x = -1.1; body.rArm.rotation.x = -1.2;
+    }
+    body.g.position.set(sx, spec.y - drop, sz);
+    if (spec.yaw != null) body.g.rotation.y = spec.yaw;
     this.scene.add(body.g);
     const rec = {
       ...body, group: body.g, x: sx, y: spec.y, z: sz, vy: 0,
-      heading: Math.random() * Math.PI * 2, turnTimer: 2 + Math.random() * 3, pause: 1, cycle: Math.random() * 6, grounded: true,
+      heading: spec.yaw ?? Math.random() * Math.PI * 2, turnTimer: 2 + Math.random() * 3, pause: 1, cycle: Math.random() * 6, grounded: true,
       resident: spec, bounds: spec.bounds, value: rich ? 1000 : 100, k, script: spec.script ? spec.script() : null,
+      stationary: sit, sit, drop, eat: !!spec.eat, cycleOff: Math.random() * 6,
       skate: spec.kind === 'skater', skateSpeed: 2.8 + Math.random() * 1.8
     };
     this.npcs.push(rec);
@@ -1830,6 +1838,7 @@ export class NPCManager {
 
     const cullSq = 66 * 66;
     const workerCullSq = 34 * 34;
+    const mallCullSq = 85 * 85;
     const auxIndoorCullSq = 38 * 38;
     const faceSq = 18 * 18;
     const nearSq = 32 * 32;
@@ -1880,9 +1889,13 @@ export class NPCManager {
 
     for (let i = 0; i < this.npcs.length; i++) {
       const n = this.npcs[i];
+      if (n.resident?.foodCourtEvening && (this.dayAmount ?? 1) >= 0.58 && (i % 2 === 0)) {
+        if (n.group.visible) n.group.visible = false;
+        continue;
+      }
       const dx = n.x - playerPos.x, dy = n.y - playerPos.y, dz = n.z - playerPos.z;
       const distSq = n.boss ? (dx * dx + dz * dz) : (dx * dx + dy * dy + dz * dz);
-      const limSq = n.boss ? (150 * 150) : ((n.worker || n.resident) && !n.evacPhase ? workerCullSq : cullSq);
+      const limSq = n.boss ? (150 * 150) : (n.resident?.mall ? mallCullSq : ((n.worker || n.resident) && !n.evacPhase ? workerCullSq : cullSq));
 
       if (distSq > limSq) {
         if (n.group.visible) n.group.visible = false;
@@ -3252,7 +3265,8 @@ export class NPCManager {
       // Önüne bak: deniz, kara dışı veya duvar varsa sağa ya da sola dön
       const ax = n.x + Math.sin(n.heading) * 0.7 * SCALE, az = n.z + Math.cos(n.heading) * 0.7 * SCALE;
       const outside = n.bounds && (ax < n.bounds.minX || ax > n.bounds.maxX || az < n.bounds.minZ || az > n.bounds.maxZ);
-      const blocked = !n.route && (outside || !this._walkableAhead(ax, az) || this._solid(ax, n.y + 0.5, az, HEIGHT - 0.6));   // 0.5 m'ye kadar basamak sayılmaz; tavana değen baş engel sayılmaz
+      const noUpperFloor = n.y > 1.5 && !this._solid(ax, n.y - 0.35, az, 0.35);
+      const blocked = !n.route && (outside || noUpperFloor || !this._walkableAhead(ax, az) || this._solid(ax, n.y + 0.5, az, HEIGHT - 0.6));   // 0.5 m'ye kadar basamak sayılmaz; tavana değen baş engel sayılmaz
       if (blocked) {
         const side = Math.random() < 0.5 ? 1 : -1;
         n.heading += side * (1.0 + Math.random() * 1.2);
@@ -3260,6 +3274,28 @@ export class NPCManager {
       } else {
         this._tryMove(n, dx, 0);
         this._tryMove(n, 0, dz);
+      }
+      // Takılma kurtarma (AVM müşterileri/yayalar mobilya veya köşeye takılırsa açık yöne döner)
+      if (!n.route && !n.stationary) {
+        n._stuckT = (n._stuckT || 0) + dt;
+        if (n._stuckT >= 1.4) {
+          const moved = Math.hypot(n.x - (n._lastCheckX ?? n.x), n.z - (n._lastCheckZ ?? n.z));
+          if (moved < 0.18) {
+            for (let k = 0; k < 8; k++) {
+              const ang = n.heading + k * (Math.PI / 4);
+              const tx = n.x + Math.sin(ang) * 0.9, tz = n.z + Math.cos(ang) * 0.9;
+              const inB = !n.bounds || (tx >= n.bounds.minX && tx <= n.bounds.maxX && tz >= n.bounds.minZ && tz <= n.bounds.maxZ);
+              const flOk = n.y <= 1.5 || this._solid(tx, n.y - 0.35, tz, 0.35);
+              if (inB && flOk && !this._solid(tx, n.y + 0.5, tz, HEIGHT - 0.6)) {
+                n.heading = ang;
+                break;
+              }
+            }
+          }
+          n._lastCheckX = n.x;
+          n._lastCheckZ = n.z;
+          n._stuckT = 0;
+        }
       }
       n.cycle += dt * 8;
     }

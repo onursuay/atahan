@@ -905,6 +905,13 @@ export class VoxelWorld {
         }
       }
       this.collapse.queue(v); // bağlantısı kopan parçalar düşer
+      if (this.mallFountains && this.mallFountains.length) {
+        const vk = `${v.ix},${v.iy},${v.iz}`;
+        for (let fi = 0; fi < this.mallFountains.length; fi++) {
+          const mf = this.mallFountains[fi];
+          if (mf.onVoxelRemoved) mf.onVoxelRemoved(vk, v);
+        }
+      }
       if (!silent) this.notifyBuildingDamage(v.x, v.z, 1);
       return;
     }
@@ -1705,6 +1712,11 @@ export class VoxelWorld {
     this.gunShops = [];
     this.coffeehouses = [];
     this.coffeeManager = null;
+    this.fallableSigns = [];
+    this.mallPools = [];
+    this.mallFountains = [];
+    this.mexicanMusicZones = [];
+    this.skylineWindows = null;
     this.noCityNPCs = false;
     if (this.siteManager && this.siteManager.reset) this.siteManager.reset();
     this.siteManager = null;
@@ -1717,26 +1729,68 @@ export class VoxelWorld {
     this.warSoldiers = [];
   }
 
-  // AVM yürüyen merdiven animasyonu ve oyuncuyu katlar arası akıcı taşıma
-  updateEscalators(dt, character) {
+  // AVM yürüyen merdiven animasyonu ve oyuncuyu/NPC'leri katlar arası akıcı taşıma (üzerine çıkınca çalışır!)
+  updateEscalators(dt, character, npcs = null) {
     if (!this.escalators || !this.escalators.length) return;
     const pp = character?.mesh?.position;
+    const body = character?.body;
+    const npcList = npcs?.npcs;
+    let movedCharThisFrame = false;
+
     for (let i = 0; i < this.escalators.length; i++) {
       const e = this.escalators[i];
-      if (e.animate) e.animate(dt);
-      if (!pp) continue;
-      if (pp.x >= e.minX && pp.x <= e.maxX && pp.z >= e.minZ && pp.z <= e.maxZ &&
-          pp.y >= e.yLow - 0.6 && pp.y <= e.yHigh + 1.1) {
+      let occupied = false;
+
+      if (body) {
+        const feetY = body.position.y - 1.16;
+        if (body.position.x >= e.minX - 1.1 && body.position.x <= e.maxX + 1.1 &&
+            body.position.z >= e.minZ - 0.35 && body.position.z <= e.maxZ + 0.35 &&
+            feetY >= e.yLow - 0.7 && feetY <= e.yHigh + 1.0) {
+          occupied = true;
+        }
+      }
+      if (!occupied && npcList) {
+        for (let ni = 0; ni < npcList.length; ni++) {
+          const n = npcList[ni];
+          if (n.x >= e.minX - 0.9 && n.x <= e.maxX + 0.9 &&
+              n.z >= e.minZ - 0.3 && n.z <= e.maxZ + 0.3 &&
+              n.y >= e.yLow - 0.7 && n.y <= e.yHigh + 0.9) {
+            occupied = true;
+            break;
+          }
+        }
+      }
+
+      if (occupied) e.activeTimer = 7.5;
+      else e.activeTimer = Math.max(0, (e.activeTimer || 0) - dt);
+
+      const targetSpd = e.activeTimer > 0 ? 1.0 : 0.0;
+      e.speedFactor = (e.speedFactor ?? 0) + (targetSpd - (e.speedFactor ?? 0)) * Math.min(1, dt * (occupied ? 4.5 : 1.8));
+      e.tPhase = (e.tPhase || 0) + dt * 0.28 * e.speedFactor;
+      if (e.animate) e.animate(dt, e);
+
+      if (!body || movedCharThisFrame) continue;
+      const feetY = body.position.y - 1.16;
+      if (body.position.x >= e.minX && body.position.x <= e.maxX &&
+          body.position.z >= e.minZ && body.position.z <= e.maxZ &&
+          feetY >= e.yLow - 0.65 && feetY <= e.yHigh + 0.95) {
         const len = Math.max(0.5, e.len);
-        const u = ((pp.x - e.startX) * e.dirX + (pp.z - e.startZ) * e.dirZ) / len;
-        if (u >= -0.05 && u <= 1.05) {
-          const speed = 2.4;
-          const stepU = (speed * dt) / len;
-          const nextU = Math.max(0, Math.min(1, u + stepU));
-          pp.x += e.dirX * speed * dt;
-          pp.z += e.dirZ * speed * dt;
-          const rampY = e.yStart + (e.yEnd - e.yStart) * nextU;
-          if (Math.abs(pp.y - rampY) < 0.95) pp.y = rampY;
+        const u = ((body.position.x - e.startX) * e.dirX + (body.position.z - e.startZ) * e.dirZ) / len;
+        if (u >= -0.08 && u <= 1.04) {
+          const speed = 2.65 * Math.max(0.35, e.speedFactor);
+          const stepDist = speed * dt;
+          const nextU = Math.max(0, Math.min(1.01, u + stepDist / len));
+          const clampedU = Math.min(1, nextU);
+          const rampFeetY = e.yStart + (e.yEnd - e.yStart) * clampedU;
+          if (Math.abs(feetY - rampFeetY) < 1.15) {
+            body.position.x += e.dirX * stepDist;
+            body.position.z += e.dirZ * stepDist;
+            body.position.y = rampFeetY + 1.16 + 0.04;
+            character.vel.y = 0;
+            character.isGrounded = true;
+            if (pp) pp.set(body.position.x, body.position.y - 1.266875, body.position.z);
+            movedCharThisFrame = true;
+          }
         }
       }
     }

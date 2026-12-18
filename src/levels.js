@@ -467,8 +467,9 @@ export class LevelManager {
     w.fillBox(240, 0, -540, 290, 0, 380, PALETTE.CONCRETE);
     w.fillBox(321, 0, -540, 370, 0, 380, PALETTE.CONCRETE);
     w.fillBox(370, 0, -540, 428, 0, 380, PALETTE.CONCRETE);
-    w.fillBox(428, 0, -540, 600, 0, -335, PALETTE.CONCRETE); // Kuzeydoğu yeni şehir bölgesi (Villa Tepesi & Park dışındadır)
-    w.fillBox(428, 0, -346, 588, 0, -258, PALETTE.CONCRETE); // Villa kuzeyi imar alanı
+    w.fillBox(428, 0, -676, 736, 0, -258, PALETTE.CONCRETE); // Büyütülmüş Kuzeydoğu AVM & Gökdelen Adası
+    w.fillBox(434, 0, -674, 734, 0, -660, PALETTE.GRASS);    // Kuzey sahil yeşil yürüyüş bandı
+    w.fillBox(720, 0, -674, 734, 0, -262, PALETTE.GRASS);    // Doğu sahil yeşil yürüyüş bandı
     w.fillBox(428, 0, 258, 588, 0, 355, PALETTE.CONCRETE);   // Merkez Park güneyi imar alanı
     w.fillBox(180, 0, 360, 444, 0, 536, PALETTE.CONCRETE);
 
@@ -566,9 +567,10 @@ export class LevelManager {
     // ==========================================
     this.buildGrandHospital(324, 1, 52, 360, 26, 126);
     this.buildMegaSupermarket(324, 1, -126, 360, 18, -50, { secondary: true, name: 'SÜPERMARKET PLAZA' });
-    // DEV 5x AVM VE ÖZEL AVM OTOPARKI (432..-514 .. 574..-356)
-    this.buildMall(432, 1, -514, 574, 34, -414);
+    // DEV 5x AVM, ALT OTOPARK, DOLU AÇIK OTOPARK & MANZARALI GÖKDELEN ADASI
+    this.buildMall(432, 1, -514, 574, 40, -414);
     this.buildMallParkingLot(432, -410, 574, -356);
+    this.buildMallSkylineDistrict();
     this.buildFireStation(270, 1, 52, 288, 14, 82);
     this.buildPoliceStation(270, 1, 96, 286, 12, 120, 'z1');
     this.buildGrandSchoolCampus(274, 1, 146, 356, 18, 258);
@@ -735,8 +737,8 @@ export class LevelManager {
       });
     }
     for (const xc of [264, 366, 428, 580]) {
-      const zMin = xc >= 428 ? -512 : -512;
-      const zMax = xc >= 428 ? -356 : 344;
+      const zMin = xc === 580 ? -426 : -512;
+      const zMax = xc === 580 ? -356 : (xc >= 428 ? -356 : 344);
       for (let z = zMin; z <= zMax; z += (IS_MOBILE ? 44 : 28)) {
         this.lamp(xc + 6.5, z, -1, 0);
         this.trashBin(xc + 7.0, z + 4);
@@ -998,7 +1000,7 @@ export class LevelManager {
         (px >= -758 && px <= -530 && pz >= -134 && pz <= 610) ||
         (px >= -530 && px <= 12 && pz >= -476 && pz <= 610) ||
         (px >= 242 && px <= 424 && pz >= -534 && pz <= 356) ||
-        (px >= 424 && px <= 592 && pz >= -534 && pz <= -258) ||
+        (px >= 424 && px <= 736 && pz >= -676 && pz <= -258) ||
         (px >= 424 && px <= 588 && pz >= 258 && pz <= 354)
       );
     };
@@ -1269,7 +1271,7 @@ export class LevelManager {
     if (x >= -770 && x <= -530 && z >= -675 && z <= 615) return true; // Havalimanı + güneybatı şehir
     if (x >= -530 && x <= 20 && z >= -475 && z <= 615) return true;    // Batı şehir adası + güney büyüme
     if (x >= 240 && x <= 428 && z >= -535 && z <= 375) return true;    // Doğu ada ana şerit
-    if (x >= 428 && x <= 600 && z >= -535 && z <= -258) return true;   // Kuzeydoğu yeni şehir bölgesi + Villa kuzeyi
+    if (x >= 428 && x <= 736 && z >= -676 && z <= -258) return true;   // Büyütülmüş AVM + Gökdelen Adası + Villa kuzeyi
     if (x >= 428 && x <= 588 && z >= 258 && z <= 355) return true;    // Merkez Park güneyi imar alanı
     if (x >= 428 && x <= 710 && z >= -295 && z <= 295) return true;    // Tepe villa + Merkez Park çim arazisi
     if (x >= 184 && x <= 440 && z >= 360 && z <= 536) return true;     // Balıkesir sahil çarşısı
@@ -1687,8 +1689,8 @@ export class LevelManager {
       carveCircle(18, -482, 24);
       carveCircle(24, 616, 26);
       carveCircle(244, -536, 22);
-      carveCircle(606, -540, 26);
-      carveCircle(424, -380, 18);
+      carveCircle(738, -676, 28);
+      carveCircle(738, -258, 22);
 
       // C) Bütün şehir yollarının iki kenarına temiz kaldırım ekle (bina & yol içine girmez)
       const localBlocked = (list, x, z, m) => list.some(r => x >= r.minX - m && x <= r.maxX + m && z >= r.minZ - m && z <= r.maxZ + m);
@@ -2004,79 +2006,478 @@ export class LevelManager {
     this.furnishFire(x1, y1, z1, x2, y2, z2);
   }
 
-  // AVM: dev alışveriş merkezi (5x büyük oval koridorlu); cam cephe, merkezi atrium, mağaza vitrinleri, camlı çatı ve sütunlar
+  // AVM: dev alışveriş merkezi (5x büyük oval koridorlu); tek ana giriş, altta kapalı otopark, önünde dolu açık otopark, dev silindir tabela
   buildMall(x1, y1, z1, x2, y2, z2) {
     const w = this.b, vw = this.world;
     w.beginBuilding();
-    w.fillHollowBox(x1, y1, z1, x2, y2, z2, PALETTE.CONCRETE, PALETTE.CONCRETE);
     const xc = Math.round((x1 + x2) / 2), zc = Math.round((z1 + z2) / 2);
     const isMega = (x2 - x1) >= 70 || (z2 - z1) >= 70;
-    w.clearBox(x1, y1, zc - 5, x1, y1 + 6, zc + 5);                          // geniş batı girişi
+
+    if (isMega) {
+      w.footprints.push({ minX: x1, maxX: x2, minZ: z1, maxZ: z2 });
+      // Alt kapalı otopark zemini (P1: y = 0.5m)
+      w.fillBox(x1 + 1, 0, z1 + 1, x2 - 1, 0, z2 - 1, PALETTE.ASPHALT);
+      const bX = (u) => Math.round(1.5 * (u - 0.5));
+      const vx0 = bX(x1), vx1 = bX(x2 + 1) - 1;
+      const vz0 = bX(z1), vz1 = bX(z2 + 1) - 1;
+      const cxV = Math.round((vx0 + vx1) / 2);
+      const czV = Math.round((vz0 + vz1) / 2);
+      const kit = new Kit(vw);
+      const ROOF_Y = 60;
+      const SLAB_ROWS = [11, 23, 35, 47];
+
+      // Dış kabuk duvarları (4 cephe)
+      kit.put(vx0, 1, vz0, vx1, ROOF_Y, vz0, PALETTE.CONCRETE);
+      kit.put(vx0, 1, vz1, vx1, ROOF_Y, vz1, PALETTE.CONCRETE);
+      kit.put(vx0, 1, vz0, vx0, ROOF_Y, vz1, PALETTE.CONCRETE);
+      kit.put(vx1, 1, vz0, vx1, ROOF_Y, vz1, PALETTE.CONCRETE);
+
+      // 4 cephede panoramik cam pencereler (kat aralarında beton kolonlar; BATIDA KAPI YOK — tek ana giriş güneyde!)
+      for (const sRow of SLAB_ROWS) {
+        const wy0 = sRow + 2, wy1 = sRow + 9;
+        for (let x = vx0 + 4; x <= vx1 - 4; x++) {
+          if ((x - vx0) % 14 < 2) continue;
+          kit.put(x, wy0, vz0, x, wy1, vz0, PALETTE.GLASS);
+          kit.put(x, wy0, vz1, x, wy1, vz1, PALETTE.GLASS);
+        }
+        for (let z = vz0 + 4; z <= vz1 - 4; z++) {
+          if ((z - vz0) % 14 < 2) continue;
+          kit.put(vx0, wy0, z, vx0, wy1, z, PALETTE.GLASS);
+          kit.put(vx1, wy0, z, vx1, wy1, z, PALETTE.GLASS);
+        }
+      }
+
+      // Kat döşemeleri (iy = 11, 23, 35, 47 -> yürünebilir yüzeyler y = 6, 12, 18, 24 m)
+      for (const sRow of SLAB_ROWS) {
+        kit.put(vx0 + 1, sRow, vz0 + 1, vx1 - 1, sRow, vz1 - 1, PALETTE.CONCRETE);
+      }
+
+      // Merkez çeşme havuzu için Zemin Kat döşemesinde (iy = 11) su geçirmez havuz çanağı (iy = 9 taban, y = 5.0m)
+      const POOL_R = 24;
+      for (let x = cxV - POOL_R - 2; x <= cxV + POOL_R + 2; x++) {
+        for (let z = czV - POOL_R - 2; z <= czV + POOL_R + 2; z++) {
+          const d = Math.hypot(x - cxV, z - czV);
+          if (d <= POOL_R + 0.5) {
+            kit.clr(x, 10, z, x, 11, z);
+            kit.put(x, 9, z, x, 9, z, PALETTE.WHITE);
+          } else if (d <= POOL_R + 2.5) {
+            // Alt otoparkta havuzu taşıyan ışıklı dairesel merkez kaide duvarı
+            kit.put(x, 1, z, x, 10, z, PALETTE.CONCRETE);
+            kit.put(x, 6, z, x, 6, z, PALETTE.LAMP_BLUE);
+          }
+        }
+      }
+
+      // Çatı ve merkez silindirik atrium gökyüzü camı
+      kit.put(vx0, ROOF_Y, vz0, vx1, ROOF_Y, vz1, PALETTE.CONCRETE);
+      for (let x = cxV - 26; x <= cxV + 26; x++) {
+        for (let z = czV - 26; z <= czV + 26; z++) {
+          if (Math.hypot(x - cxV, z - czV) <= 25.5) {
+            kit.put(x, ROOF_Y, z, x, ROOF_Y, z, PALETTE.GLASS);
+          }
+        }
+      }
+
+      // ── 1) TEK ANA GİRİŞ (Güney cephesi merkezi -> görkemli geniş merdiven + sürgülü cam kapı) ──
+      kit.clr(cxV - 10, 12, vz1, cxV + 10, 21, vz1);
+      kit.put(cxV - 12, 20, vz1 + 1, cxV + 12, 20, vz1 + 7, PALETTE.GLASS); // cam giriş sundurması
+      kit.put(cxV - 12, 20, vz1 + 7, cxV + 12, 20, vz1 + 7, PALETTE.GOLD);
+      kit.put(cxV - 12, 11, vz1 + 1, cxV + 12, 11, vz1 + 4, PALETTE.WHITE); // üst giriş terası (y = 6.0m)
+      // 11 basamaklı dış merdiven (her adımda 0.5m yükseklik, 2 voxel derinlik = 1.0m)
+      for (let s = 0; s < 11; s++) {
+        const sy = 11 - s;
+        const zStart = vz1 + 5 + s * 2;
+        kit.put(cxV - 11, 1, zStart, cxV + 11, sy, zStart + 1, PALETTE.WHITE);
+        kit.put(cxV - 3, sy, zStart, cxV + 3, sy, zStart + 1, PALETTE.BRICK); // kırmızı karşılama halısı
+        kit.put(cxV - 12, sy + 1, zStart, cxV - 12, sy + 2, zStart + 1, PALETTE.GLASS);
+        kit.put(cxV + 12, sy + 1, zStart, cxV + 12, sy + 2, zStart + 1, PALETTE.GLASS);
+        kit.put(cxV - 12, sy + 3, zStart, cxV - 12, sy + 3, zStart + 1, PALETTE.LAMP_ORANGE);
+        kit.put(cxV + 12, sy + 3, zStart, cxV + 12, sy + 3, zStart + 1, PALETTE.LAMP_ORANGE);
+      }
+      vw.doors.addSliding({ sx: (cxV - 8) * 0.5, sz: vz1 * 0.5, ax: 1, az: 0, width: 8.0, height: 3.8, y: 6.0 });
+      kit.sign('ATAŞEHİR MEGA AVM', { neon: true, color: 0x0f172a, fg: 0xfacc15, w: 16.0, h: 2.0 }, cxV * 0.5, 11.4, vz1 * 0.5 + 0.55, Math.PI);
+
+      // ── 2) ALTTAKİ KAPALI OTOPARK (P1: y = 0.5m, araç giriş/çıkış kapıları, sütunlar, çizgiler, 20 araç) ──
+      // Araç giriş (doğu-güney) ve çıkış (batı-güney) portalları
+      kit.clr(cxV + 34, 1, vz1, cxV + 58, 8, vz1);
+      kit.clr(cxV - 58, 1, vz1, cxV - 34, 8, vz1);
+      kit.put(cxV + 34, 9, vz1, cxV + 58, 9, vz1, PALETTE.GOLD);
+      kit.put(cxV - 58, 9, vz1, cxV - 34, 9, vz1, PALETTE.GOLD);
+      kit.sign('🅿️ ALT OTOPARK GİRİŞİ', { neon: true, color: 0x0f172a, fg: 0x22c55e, w: 11.0, h: 1.3 }, (cxV + 46) * 0.5, 5.2, vz1 * 0.5 + 0.45, Math.PI);
+      kit.sign('🅿️ ALT OTOPARK ÇIKIŞI', { neon: true, color: 0x0f172a, fg: 0xf97316, w: 11.0, h: 1.3 }, (cxV - 46) * 0.5, 5.2, vz1 * 0.5 + 0.45, Math.PI);
+
+      // P1 Otopark yapısal sütunları & tavan LED aydınlatmaları
+      for (let gx = vx0 + 18; gx <= vx1 - 18; gx += 26) {
+        for (let gz = vz0 + 16; gz <= vz1 - 16; gz += 32) {
+          if (Math.hypot(gx - cxV, gz - czV) <= 34) continue;
+          kit.put(gx, 1, gz, gx + 1, 10, gz + 1, PALETTE.CONCRETE);
+          kit.put(gx, 3, gz, gx + 1, 3, gz + 1, PALETTE.GOLD);
+        }
+      }
+      for (let lx = vx0 + 12; lx <= vx1 - 12; lx += 18) {
+        for (let lz = vz0 + 14; lz <= vz1 - 14; lz += 22) {
+          if (Math.hypot(lx - cxV, lz - czV) <= 27) continue;
+          kit.put(lx, 10, lz, lx + 3, 10, lz, PALETTE.LAMP);
+        }
+      }
+
+      // P1 Otopark iç merdiveni (otoparktan direkt Zemin Kat AVM'ye çıkış, park sıralarından tamamen ayrı)
+      for (let s = 0; s < 10; s++) {
+        const zS = czV + 16 + s * 2;
+        kit.clr(cxV - 44, 11, zS, cxV - 36, 11, zS + 1);
+        kit.put(cxV - 44, 1, zS, cxV - 36, 1 + s, zS + 1, PALETTE.SLATE);
+      }
+
+      // P1 Otopark park çizgileri ve araçları (park edilebilen & binilip sürülebilen 20 araç)
+      const ugLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      const ugCurbMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+      const ugKinds = ['sedan', 'suv', 'sport', 'bvm', 'merzedes', 'mini', 'van', 'pickup'];
+      const ugCols = [0x2563eb, 0xdc2626, 0xf8fafc, 0x0f172a, 0xf59e0b, 0x16a34a, 0x64748b, 0x7c3aed];
+      const ugZRows = [vz0 + 16, vz1 - 24];
+      let ugIdx = 0;
+      const ugStripeList = [];
+      for (const rzV of ugZRows) {
+        const zm = rzV * 0.5;
+        for (let xV = vx0 + 16; xV <= vx1 - 16; xV += 11) {
+          if (Math.abs(xV - cxV) < 34) continue;
+          const xm = xV * 0.5;
+          ugStripeList.push({ xm, zm });
+          vw.parkedCars.push({
+            kind: ugKinds[ugIdx % ugKinds.length],
+            color: ugCols[(ugIdx * 3) % ugCols.length],
+            x: xm, y: 0.5, z: zm,
+            heading: rzV === ugZRows[0] ? 0 : Math.PI
+          });
+          ugIdx++;
+        }
+      }
+      if (ugStripeList.length) {
+        const ugLineIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 0.025, 4.4), ugLineMat, ugStripeList.length);
+        const ugStopIM = new THREE.InstancedMesh(new THREE.BoxGeometry(1.9, 0.14, 0.22), ugCurbMat, ugStripeList.length);
+        const dummy = new THREE.Object3D();
+        ugStripeList.forEach((p, idx) => {
+          dummy.position.set(p.xm - 2.1, 0.525, p.zm); dummy.updateMatrix();
+          ugLineIM.setMatrixAt(idx, dummy.matrix);
+          dummy.position.set(p.xm, 0.57, p.zm - 2.0); dummy.updateMatrix();
+          ugStopIM.setMatrixAt(idx, dummy.matrix);
+        });
+        ugLineIM.instanceMatrix.needsUpdate = true;
+        ugStopIM.instanceMatrix.needsUpdate = true;
+        vw.scene.add(ugLineIM, ugStopIM); vw.decor.push(ugLineIM, ugStopIM);
+      }
+
+      // ── 3) AVM DÜKKANLARI, ÇEŞME, YÜRÜYEN MERDİVENLER VE YEMEK KATI ──
+      this.furnishMall(x1, y1, z1, x2, y2, z2);
+
+      // ── 4) DEV KALIN SİLİNDİRLİ DÜŞEBİLİR IŞIKLI AVM TABELASI ──
+      this.buildMallPylonSign(cxV + 44, vz1 + 36);
+      return;
+    }
+
+    w.fillHollowBox(x1, y1, z1, x2, y2, z2, PALETTE.CONCRETE, PALETTE.CONCRETE);
+    w.clearBox(x1, y1, zc - 5, x1, y1 + 6, zc + 5);
     w.fillBox(x1, y1 + 1, z1 + 3, x1, y2 - 4, zc - 7, PALETTE.GLASS);
     w.fillBox(x1, y1 + 1, zc + 7, x1, y2 - 4, z2 - 3, PALETTE.GLASS);
-    w.fillBox(x1, y1 + 8, zc - 8, x1, y1 + 10, zc + 8, PALETTE.GOLD);        // AVM tabelası
-    if (isMega) {
-      // Dev otopark cephesinde güney ana kapısı & panoramik cam vitrin
-      w.clearBox(xc - 7, y1, z2, xc + 7, y1 + 6, z2);
-      w.fillBox(x1 + 4, y1 + 1, z2, xc - 9, y2 - 4, z2, PALETTE.GLASS);
-      w.fillBox(xc + 9, y1 + 1, z2, x2 - 4, y2 - 4, z2, PALETTE.GLASS);
-      const kit = new Kit(vw);
-      kit.sign('KRİSTAL DEV AVM', { neon: true, color: 0x0f172a, fg: 0xfacc15, w: 18.0, h: 2.2 }, xc * 0.75, 11.5, z2 * 0.75 + 0.45, Math.PI);
-      kit.sign('KRİSTAL DEV AVM', { neon: true, color: 0x0f172a, fg: 0x38bdf8, w: 16.0, h: 2.0 }, x1 * 0.75 - 0.45, 11.5, zc * 0.75, Math.PI / 2);
-    }
-    const stepXZ = isMega ? 16 : 9;
-    for (let x = x1 + 6; x < x2 - 3; x += stepXZ) for (let z = z1 + 6; z < z2 - 3; z += stepXZ) {
-      if (Math.abs(x - xc) <= (isMega ? 38 : 10) && Math.abs(z - zc) <= (isMega ? 24 : 9)) continue;
+    w.fillBox(x1, y1 + 8, zc - 8, x1, y1 + 10, zc + 8, PALETTE.GOLD);
+    for (let x = x1 + 6; x < x2 - 3; x += 9) for (let z = z1 + 6; z < z2 - 3; z += 9) {
+      if (Math.abs(x - xc) <= 10 && Math.abs(z - zc) <= 9) continue;
       w.fillBox(x, y1, z, x, y2 - 2, z, PALETTE.IRON);
     }
-    if (!isMega) {
-      for (let z = z1 + 3; z < z2 - 6; z += 8) {
-        w.fillBox(x2 - 3, y1 + 1, z, x2 - 3, y1 + 4, z + 5, PALETTE.GLASS);
-        w.fillBox(x2 - 3, y1 + 5, z, x2 - 3, y1 + 6, z + 5, [PALETTE.GOLD, PALETTE.BRICK, PALETTE.ROOF][Math.abs(z >> 3) % 3]);
-      }
+    for (let z = z1 + 3; z < z2 - 6; z += 8) {
+      w.fillBox(x2 - 3, y1 + 1, z, x2 - 3, y1 + 4, z + 5, PALETTE.GLASS);
+      w.fillBox(x2 - 3, y1 + 5, z, x2 - 3, y1 + 6, z + 5, [PALETTE.GOLD, PALETTE.BRICK, PALETTE.ROOF][Math.abs(z >> 3) % 3]);
     }
     for (let k = 1; y1 + MALL_FLOOR * k < y2 - 2; k++) w.fillBox(x1 + 2, y1 + MALL_FLOOR * k, z1 + 2, x2 - 2, y1 + MALL_FLOOR * k, z2 - 2, PALETTE.CONCRETE);
     this.addMallLights(x1, y1, z1, x2, y2, z2);
     this.furnishMall(x1, y1, z1, x2, y2, z2);
-    w.fillBox(x1 + 8, y2, zc - (isMega ? 10 : 6), x2 - 8, y2, zc + (isMega ? 10 : 6), PALETTE.GLASS);
+    w.fillBox(x1 + 8, y2, zc - 6, x2 - 8, y2, zc + 6, PALETTE.GLASS);
     this.addWindowBands(x1, y1, z1, x2, y2, z2, 'x1');
   }
 
-  // DEV AVM ÖZEL AÇIK & ÇOK ARAÇLI OTOPARKI (binilip çalıştırılıp kaçırılabilir 22 araç!)
+  // KALIN SİLİNDİRDEN OLUŞAN DEV IŞIKLI DÜŞEBİLİR AVM TABELASI
+  buildMallPylonSign(cxV, czV) {
+    const vw = this.world;
+    const kit = new Kit(vw);
+    vw.fallableSigns = vw.fallableSigns || [];
+    const anchorKeys = [];
+
+    // 1) Kalın Silindir Direk (yarıçap 3.5 voxel = 3.5 m çap!, 15 m yükseklik)
+    for (let iy = 1; iy <= 30; iy++) {
+      for (let dx = -4; dx <= 4; dx++) {
+        for (let dz = -4; dz <= 4; dz++) {
+          const r = Math.hypot(dx, dz);
+          if (r <= 3.6) {
+            const isRim = r >= 2.7;
+            const isStripe = isRim && (Math.abs(dx) <= 0.5 || Math.abs(dz) <= 0.5);
+            const mat = isStripe
+              ? (iy % 3 === 0 ? PALETTE.LAMP_BLUE : PALETTE.IRON)
+              : (iy <= 2 ? PALETTE.STONE : PALETTE.CONCRETE);
+            kit.put(cxV + dx, iy, czV + dz, cxV + dx, iy, czV + dz, mat);
+            if (iy >= 24) anchorKeys.push(`${cxV + dx},${iy},${czV + dz}`);
+          }
+        }
+      }
+    }
+
+    // 2) Üstte dev ışıklı tabela gövdesi (18 m genişlik × 5 m yükseklik)
+    const hw = 17, hd = 2;
+    kit.put(cxV - hw, 30, czV - hd, cxV + hw, 40, czV + hd, PALETTE.BLACK);
+    kit.put(cxV - hw, 30, czV - hd, cxV + hw, 30, czV + hd, PALETTE.GOLD);
+    kit.put(cxV - hw, 40, czV - hd, cxV + hw, 40, czV + hd, PALETTE.GOLD);
+    kit.put(cxV - hw, 30, czV - hd, cxV - hw, 40, czV + hd, PALETTE.GOLD);
+    kit.put(cxV + hw, 30, czV - hd, cxV + hw, 40, czV + hd, PALETTE.GOLD);
+    for (let lx = cxV - hw + 2; lx <= cxV + hw - 2; lx += 3) {
+      kit.put(lx, 31, czV + hd, lx, 31, czV + hd, PALETTE.LAMP_ORANGE);
+      kit.put(lx, 39, czV + hd, lx, 39, czV + hd, PALETTE.LAMP_ORANGE);
+      kit.put(lx, 31, czV - hd, lx, 31, czV - hd, PALETTE.LAMP_ORANGE);
+      kit.put(lx, 39, czV - hd, lx, 39, czV - hd, PALETTE.LAMP_ORANGE);
+      anchorKeys.push(`${lx},31,${czV + hd}`);
+    }
+
+    // Yüksek çözünürlüklü parlayan ön + arka AVM tabela kanvası
+    const cv = document.createElement('canvas');
+    cv.width = 1024; cv.height = 256;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#090d1a'; g.fillRect(0, 0, 1024, 256);
+    g.strokeStyle = '#facc15'; g.lineWidth = 10; g.strokeRect(10, 10, 1004, 236);
+    g.shadowColor = '#facc15'; g.shadowBlur = 24;
+    g.fillStyle = '#fef08a';
+    g.font = '900 76px "Arial Black", Impact, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('ATAŞEHİR MEGA AVM', 512, 106);
+    g.shadowColor = '#38bdf8'; g.shadowBlur = 14;
+    g.fillStyle = '#7dd3fc';
+    g.font = '800 32px sans-serif';
+    g.fillText('★ ALIŞVERİŞ • YEMEK KATI • OTOPARK ★', 512, 186);
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const signMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+
+    const signGrp = new THREE.Group();
+    signGrp.position.set(cxV * 0.5, 35.5 * 0.5, czV * 0.5);
+    const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(16.2, 4.1), signMat);
+    frontFace.position.z = 1.32;
+    const backFace = new THREE.Mesh(new THREE.PlaneGeometry(16.2, 4.1), signMat);
+    backFace.position.z = -1.32;
+    backFace.rotation.y = Math.PI;
+    signGrp.add(frontFace, backFace);
+    vw.scene.add(signGrp);
+    vw.decor.push(signGrp);
+
+    const signLight = new THREE.PointLight(0xfacc15, 2.4, 34);
+    signLight.position.set(cxV * 0.5, 35.5 * 0.5, czV * 0.5 + 3.2);
+    vw.scene.add(signLight);
+    vw.decor.push(signLight);
+
+    vw.fallableSigns.push({ mesh: signGrp, light: signLight, anchorKeys, attached: false });
+  }
+
+  // DEV AVM ÖZEL AÇIK & AĞZINA KADAR DOLU OTOPARKI
   buildMallParkingLot(x1, z1, x2, z2) {
     const w = this.b, vw = this.world;
     w.footprints.push({ minX: x1 - 1, maxX: x2 + 1, minZ: z1 - 1, maxZ: z2 + 1 });
     w.fillBox(x1, 0, z1, x2, 0, z2, PALETTE.ASPHALT);
     const kit = new Kit(vw);
     const cxM = ((x1 + x2) * 0.5) * 0.75;
-    kit.sign('🅿️ DEV AVM OTOPARKI', { neon: true, color: 0x0f172a, fg: 0x38bdf8, w: 11.0, h: 1.5 }, cxM, 4.2, z2 * 0.75 + 0.3, Math.PI);
-    // Düşük kasmayla park çizgileri (tek InstancedMesh veya az sayıda birleşik şerit)
+    kit.sign('🅿️ ATAŞEHİR AVM AÇIK OTOPARK', { neon: true, color: 0x0f172a, fg: 0x38bdf8, w: 12.0, h: 1.5 }, cxM, 4.2, z2 * 0.75 + 0.3, Math.PI);
+
     const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
     const curbMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
     const carKinds = ['sport', 'sedan', 'suv', 'bvm', 'merzedes', 'mini', 'van', 'pickup'];
     const carCols = [0xdc2626, 0x2563eb, 0xf59e0b, 0x16a34a, 0x0f172a, 0xf8fafc, 0x7c3aed, 0x0284c7];
-    const rowsZ = [z1 + 10, z1 + 26, z1 + 42];
+
+    // Güney giriş merdiveni önü (z1..z1+20) merdiven & bırakma alanı olarak temiz kalır; kalan 3 sıra ağzına kadar doludur!
+    const rowsZ = [z1 + 22, z1 + 36, z1 + 49];
+    const bays = [];
     let cIdx = 0;
-    for (const rz of rowsZ) {
+    for (let rIdx = 0; rIdx < rowsZ.length; rIdx++) {
+      const rz = rowsZ[rIdx];
       if (rz + 4 >= z2) continue;
       const zm = rz * 0.75;
-      for (let xu = x1 + 10; xu <= x2 - 12; xu += 12) {
+      const xStep = IS_MOBILE ? 10 : 6.5;
+      for (let xu = x1 + 6; xu <= x2 - 6; xu += xStep) {
+        // Ana giriş yolu ekseni ve pilon tabela etrafını boş bırak
+        if (Math.abs(xu - ((x1 + x2) * 0.5 + 29)) < 6 && rIdx === 0) continue;
+        if (Math.abs(xu - (x1 + x2) * 0.5) < 9 && rIdx === 0) continue;
         const xm = xu * 0.75;
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.025, 4.8), lineMat);
-        stripe.position.set(xm - 2.3, 0.525, zm);
-        const stop = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.14, 0.24), curbMat);
-        stop.position.set(xm, 0.57, zm - 2.2);
-        vw.scene.add(stripe, stop); vw.decor.push(stripe, stop);
-        if (cIdx % 5 !== 4) {
+        bays.push({ xm, zm });
+        // Neredeyse %96 dolu otopark (50+ araç!)
+        if (cIdx % 23 !== 17) {
           vw.parkedCars.push({
             kind: carKinds[cIdx % carKinds.length],
             color: carCols[(cIdx * 3) % carCols.length],
-            x: xm, y: 0.5, z: zm, heading: rz === rowsZ[1] ? Math.PI : 0
+            x: xm, y: 0.5, z: zm, heading: rIdx % 2 === 1 ? Math.PI : 0
           });
         }
         cIdx++;
       }
-      if (rz % 16 === 0) this.lamp(Math.round((x1 + x2) / 2), rz, 0, 1);
+      this.lamp(Math.round((x1 + x2) / 2 - 30), rz, 0, 1);
+      this.lamp(Math.round((x1 + x2) / 2 + 30), rz, 0, 1);
+    }
+    if (bays.length) {
+      const lineIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 0.025, 4.6), lineMat, bays.length);
+      const stopIM = new THREE.InstancedMesh(new THREE.BoxGeometry(1.9, 0.14, 0.22), curbMat, bays.length);
+      const dummy = new THREE.Object3D();
+      bays.forEach((b, i) => {
+        dummy.position.set(b.xm - 2.1, 0.525, b.zm); dummy.updateMatrix();
+        lineIM.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(b.xm, 0.57, b.zm - 2.1); dummy.updateMatrix();
+        stopIM.setMatrixAt(i, dummy.matrix);
+      });
+      lineIM.instanceMatrix.needsUpdate = true;
+      stopIM.instanceMatrix.needsUpdate = true;
+      vw.scene.add(lineIM, stopIM); vw.decor.push(lineIM, stopIM);
+    }
+  }
+
+  // AVM ADASI MANZARALI GÖKDELENLER & ŞİRKET BİNALARI (Akşam hepsinin ışıkları yanar!)
+  buildMallSkylineDistrict() {
+    const w = this.b, vw = this.world;
+    const kit = new Kit(vw);
+    const windows = [];
+
+    const addBuildingWindows = (bx0, bx1, bz0, bz1, maxYUnit, isCorp, seedBase) => {
+      const wx0 = (bx0 - 0.5) * 0.75, wx1 = (bx1 + 0.5) * 0.75;
+      const wz0 = (bz0 - 0.5) * 0.75, wz1 = (bz1 + 0.5) * 0.75;
+      const winColors = isCorp
+        ? [0xe0f2fe, 0xbae6fd, 0xfef3c7, 0xfde68a]
+        : [0xfef08a, 0xfde047, 0xfdba74, 0xfffbeb];
+      const topM = maxYUnit * 1.5;
+      const yStep = isCorp ? 3.2 : 3.6;
+      const hStep = isCorp ? 3.4 : 4.2;
+      let rng = seedBase >>> 0;
+      const nextRnd = () => ((rng = (rng * 1664525 + 1013904223) >>> 0) / 4294967296);
+
+      for (let wy = 4.0; wy < topM - 2.5; wy += yStep) {
+        // Kuzey & Güney cepheler
+        for (let wx = wx0 + 2.2; wx <= wx1 - 2.2; wx += hStep) {
+          if (nextRnd() < (isCorp ? 0.78 : 0.65)) {
+            const col = winColors[Math.floor(nextRnd() * winColors.length)];
+            windows.push({ x: wx, y: wy, z: wz0 - 0.18, w: 1.8, h: 1.5, rotY: Math.PI, col });
+          }
+          if (nextRnd() < (isCorp ? 0.78 : 0.65)) {
+            const col = winColors[Math.floor(nextRnd() * winColors.length)];
+            windows.push({ x: wx, y: wy, z: wz1 + 0.18, w: 1.8, h: 1.5, rotY: 0, col });
+          }
+        }
+        // Batı & Doğu cepheler
+        for (let wz = wz0 + 2.2; wz <= wz1 - 2.2; wz += hStep) {
+          if (nextRnd() < (isCorp ? 0.78 : 0.65)) {
+            const col = winColors[Math.floor(nextRnd() * winColors.length)];
+            windows.push({ x: wx0 - 0.18, y: wy, z: wz, w: 1.8, h: 1.5, rotY: -Math.PI / 2, col });
+          }
+          if (nextRnd() < (isCorp ? 0.78 : 0.65)) {
+            const col = winColors[Math.floor(nextRnd() * winColors.length)];
+            windows.push({ x: wx1 + 0.18, y: wy, z: wz, w: 1.8, h: 1.5, rotY: Math.PI / 2, col });
+          }
+        }
+      }
+    };
+
+    const SPECS = [
+      // KUZEY GÖKDELEN HATTIMIZ (AVM'nin kuzey yemek katı balkonlarından muhteşem manzara!)
+      { x0: 436, z0: -644, x1: 468, z1: -598, h: 48, corp: true,  wall: PALETTE.SLATE,      name: 'ATAHOLDING' },
+      { x0: 480, z0: -648, x1: 516, z1: -600, h: 56, corp: true,  wall: PALETTE.BLACK,      name: 'NOVA TECH' },
+      { x0: 528, z0: -642, x1: 562, z1: -596, h: 44, corp: true,  wall: PALETTE.BLUE,       name: 'BOĞAZ FİNANS' },
+      { x0: 574, z0: -646, x1: 612, z1: -596, h: 54, corp: true,  wall: PALETTE.SLATE,      name: 'ORION CORP' },
+      { x0: 624, z0: -640, x1: 660, z1: -594, h: 42, corp: false, wall: PALETTE.CREAM },
+      { x0: 672, z0: -646, x1: 710, z1: -596, h: 50, corp: true,  wall: PALETTE.BLACK,      name: 'KRİSTAL TOWER' },
+
+      // ORTA KUZEY ŞEHİR BLOKLARI (AVM arkası ile sahil arası)
+      { x0: 436, z0: -578, x1: 468, z1: -536, h: 28, corp: false, wall: PALETTE.BEIGE },
+      { x0: 480, z0: -578, x1: 514, z1: -536, h: 34, corp: false, wall: PALETTE.STONE },
+      { x0: 526, z0: -578, x1: 560, z1: -536, h: 30, corp: false, wall: PALETTE.TERRACOTTA },
+      { x0: 574, z0: -578, x1: 612, z1: -536, h: 40, corp: true,  wall: PALETTE.WARM_GRAY,  name: 'ATLAS GLOBAL' },
+      { x0: 624, z0: -578, x1: 660, z1: -536, h: 32, corp: false, wall: PALETTE.WHITE },
+      { x0: 672, z0: -578, x1: 710, z1: -536, h: 44, corp: true,  wall: PALETTE.SLATE,      name: 'ZEPHYR ENERGY' },
+
+      // DOĞU FİNANS & PLAZA KULELERİ (AVM doğu balkonlarından direkt seyir!)
+      { x0: 602, z0: -518, x1: 642, z1: -474, h: 52, corp: true,  wall: PALETTE.BLUE,       name: 'VERTEX MEDYA' },
+      { x0: 656, z0: -518, x1: 706, z1: -472, h: 46, corp: true,  wall: PALETTE.BLACK,      name: 'DENİZ LOJİSTİK' },
+      { x0: 602, z0: -454, x1: 642, z1: -412, h: 36, corp: false, wall: PALETTE.CREAM },
+      { x0: 656, z0: -454, x1: 706, z1: -410, h: 50, corp: true,  wall: PALETTE.SLATE,      name: 'PARAGON BANK' },
+      { x0: 602, z0: -392, x1: 642, z1: -348, h: 30, corp: false, wall: PALETTE.PEACH },
+      { x0: 656, z0: -392, x1: 706, z1: -348, h: 38, corp: false, wall: PALETTE.WARM_GRAY },
+      { x0: 602, z0: -328, x1: 642, z1: -282, h: 26, corp: false, wall: PALETTE.BEIGE },
+      { x0: 656, z0: -328, x1: 706, z1: -282, h: 34, corp: false, wall: PALETTE.STONE },
+
+      // KUZEYBATI ŞEHİR KULELERİ
+      { x0: 376, z0: -640, x1: 414, z1: -596, h: 36, corp: false, wall: PALETTE.TERRACOTTA },
+      { x0: 376, z0: -580, x1: 414, z1: -536, h: 32, corp: false, wall: PALETTE.WHITE }
+    ];
+
+    SPECS.forEach((sp, idx) => {
+      if (IS_MOBILE && idx % 2 === 1) return;
+      w.beginBuilding();
+      w.footprints.push({ minX: sp.x0 - 1, maxX: sp.x1 + 1, minZ: sp.z0 - 1, maxZ: sp.z1 + 1 });
+      w.fillHollowBox(sp.x0, 1, sp.z0, sp.x1, sp.h, sp.z1, sp.wall, PALETTE.CONCRETE);
+      const xm = Math.round((sp.x0 + sp.x1) / 2);
+      const zm = Math.round((sp.z0 + sp.z1) / 2);
+      // Kat döşemeleri (hafif aralıkla yapısal his)
+      for (let fy = 9; fy < sp.h - 2; fy += 8) {
+        w.fillBox(sp.x0 + 1, fy, sp.z0 + 1, sp.x1 - 1, fy, sp.z1 - 1, PALETTE.CONCRETE);
+      }
+      // Cam cephe şeritleri & çatı kulesi
+      for (let fy = 4; fy < sp.h - 2; fy += 5) {
+        w.fillBox(sp.x0 + 3, fy, sp.z0, sp.x1 - 3, fy + 2, sp.z0, PALETTE.GLASS, true);
+        w.fillBox(sp.x0 + 3, fy, sp.z1, sp.x1 - 3, fy + 2, sp.z1, PALETTE.GLASS, true);
+        w.fillBox(sp.x0, fy, sp.z0 + 3, sp.x0, fy + 2, sp.z1 - 3, PALETTE.GLASS, true);
+        w.fillBox(sp.x1, fy, sp.z0 + 3, sp.x1, fy + 2, sp.z1 - 3, PALETTE.GLASS, true);
+      }
+      if (sp.corp) {
+        // Şirket gökdeleni taç katı + kırmızı uçak ikaz ışığı + ışıklı şirket tabelası
+        w.fillBox(sp.x0 + 4, sp.h + 1, sp.z0 + 4, sp.x1 - 4, sp.h + 4, sp.z1 - 4, PALETTE.IRON);
+        w.fillBox(xm, sp.h + 5, zm, xm, sp.h + 9, zm, PALETTE.IRON);
+        w.fillBox(xm, sp.h + 10, zm, xm, sp.h + 10, zm, PALETTE.LAMP_RED);
+        if (sp.name) {
+          kit.sign(sp.name, { neon: true, color: 0x0f172a, fg: 0x38bdf8, w: 12.0, h: 1.6 }, xm * 0.75, sp.h * 1.5 + 1.4, sp.z1 * 0.75 + 0.4, 0);
+        }
+      }
+      addBuildingWindows(sp.x0, sp.x1, sp.z0, sp.z1, sp.h, sp.corp, 9001 + idx * 73);
+    });
+
+    // Kuzey ve Doğu sahil yürüyüş bandı ağaç & sokak lambaları
+    for (let tx = 444; tx <= 710; tx += (IS_MOBILE ? 36 : 22)) {
+      this.tree(tx, -666, 7);
+      this.lamp(tx + 8, -664, 0, 1);
+    }
+    for (let tz = -650; tz <= -280; tz += (IS_MOBILE ? 36 : 24)) {
+      this.tree(726, tz, 7);
+      this.lamp(724, tz + 8, -1, 0);
+    }
+
+    // Tek InstancedMesh ile tüm gece yanan pencere ışıkları (0 kasma)
+    if (windows.length > 0) {
+      const winGeo = new THREE.PlaneGeometry(1, 1);
+      const winMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        fog: true,
+        depthWrite: false
+      });
+      const winIM = new THREE.InstancedMesh(winGeo, winMat, windows.length);
+      winIM.frustumCulled = false;
+      winIM.visible = false;
+      const dummy = new THREE.Object3D();
+      const col = new THREE.Color();
+      for (let i = 0; i < windows.length; i++) {
+        const wn = windows[i];
+        dummy.position.set(wn.x, wn.y, wn.z);
+        dummy.rotation.set(0, wn.rotY, 0);
+        dummy.scale.set(wn.w, wn.h, 1);
+        dummy.updateMatrix();
+        winIM.setMatrixAt(i, dummy.matrix);
+        col.setHex(wn.col);
+        winIM.setColorAt(i, col);
+      }
+      winIM.instanceMatrix.needsUpdate = true;
+      if (winIM.instanceColor) winIM.instanceColor.needsUpdate = true;
+      vw.scene.add(winIM);
+      vw.decor.push(winIM);
+      vw.skylineWindows = { mesh: winIM, mat: winMat, count: windows.length };
     }
   }
 
@@ -4218,9 +4619,10 @@ export class LevelManager {
     const xc = Math.round((x1 + x2) / 2), zc = Math.round((z1 + z2) / 2);
     furnishMallShops(this, x1, y1, z1, x2, y2, z2, MALL_FLOOR);   // dükkânlar, yemek katı, koridor masaları (src/mall.js)
 
-    // Atrium: ağaçlı beton saksılar (giriş katındaki kahverengi masa/sandalye/tezgâhlar kaldırıldı)
-    [[xc, zc - 8], [xc, zc + 8]].forEach(([x, z]) => { w.fillBox(x - 1, y1, z - 1, x + 1, y1, z + 1, PALETTE.CONCRETE); this.tree(x, z, 7); });
-
+    if ((x2 - x1) < 70 && (z2 - z1) < 70) {
+      // Küçük AVM atriumu: ağaçlı beton saksılar
+      [[xc, zc - 8], [xc, zc + 8]].forEach(([x, z]) => { w.fillBox(x - 1, y1, z - 1, x + 1, y1, z + 1, PALETTE.CONCRETE); this.tree(x, z, 7); });
+    }
   }
 
   // ── HASTANE İÇİ: bekleme salonu, eczane, ameliyathane, ambulans ──

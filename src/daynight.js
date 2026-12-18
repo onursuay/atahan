@@ -278,7 +278,7 @@ export class DayNight {
       }
       if (this.scene.fog) {
         if (this.scene.fog.color && this.scene.fog.color.copy) this.scene.fog.color.copy(sky);
-        const dist = (this.drawDistance || 180) + (camPos && camPos.y > 18 && this.weather !== 'fog' ? Math.min(260, (camPos.y - 18) * 1.9) : 0);
+        const dist = (this.drawDistance || 180) + (camPos && camPos.y > 16 && this.weather !== 'fog' ? Math.min(380, (camPos.y - 14) * 14) : 0);
         let nearFactor = 0.7, farFactor = 1.12;
         if (this.warMode) {
           this.scene.fog.near = 16;
@@ -363,6 +363,10 @@ export class DayNight {
     this.lampFactor = Math.min(1, on * 0.55 + full * 0.45);
     const lampBoost = this.flareEnabled ? 1.35 : 0.85;
     for (const m of this.lampMats) m.emissiveIntensity = (0.2 + 1.0 * on + 1.1 * full) * lampBoost;
+    if (this.vw?.skylineWindows?.mat && this.vw.skylineWindows.mesh) {
+      this.vw.skylineWindows.mat.opacity = 0.92 * this.lampFactor;
+      this.vw.skylineWindows.mesh.visible = this.lampFactor > 0.03;
+    }
     this.poolMat.opacity = 0.9 * this.lampFactor;
     beamMat.opacity = 0.16 * this.lampFactor;
     if (this.sun && this.warMode) {

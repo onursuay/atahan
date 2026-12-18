@@ -187,17 +187,71 @@ export const TAKEAWAY_CATALOG = {
       { id: 'ekler_box', name: 'Çikolatalı Ekler Kutusu', type: 'food', price: 120, heal: 28, bites: 4, icon: '🍩', desc: '6 adet kremalı mini ekler', colors: [0x451a03, 0xfef3c7, 0x92400e] },
       { id: 'pastane_kahve', name: 'Taze Filtre Kahve', type: 'coffee', price: 55, heal: 12, sips: 4, icon: '☕', desc: 'Orta kavrum yumuşak içim', cupColor: 0xbe123c, liqColor: 0x2c1608 }
     ]
+  },
+  spor: {
+    title: '🏋️ SPOR & OUTDOOR MAĞAZASI',
+    accent: '#f97316',
+    items: [
+      { id: 'basket_ball', name: 'Pro Basketbol Topu', type: 'retail', retailKind: 'toy', price: 320, heal: 0, bites: 1, icon: '🏀', desc: 'Salon ve sokak uyumlu resmi boy top', colors: [0xea580c, 0x0f172a, 0xf8fafc] },
+      { id: 'run_sneaker', name: 'Karbon Koşu Ayakkabısı', type: 'retail', retailKind: 'shoe', price: 540, heal: 0, bites: 1, icon: '👟', desc: 'Ultra hafif yastıklamalı koşu ayakkabısı', colors: [0xf97316, 0x0f172a, 0x38bdf8] },
+      { id: 'gym_bag', name: 'Su Geçirmez Spor Çantası', type: 'retail', retailKind: 'clothes', price: 290, heal: 0, bites: 1, icon: '🎒', desc: 'Ayakkabı bölmeli antrenman çantası', colors: [0x0f172a, 0xf97316, 0x94a3b8] },
+      { id: 'sport_flask', name: 'Çelik Sporcu Matarası', type: 'coffee', price: 110, heal: 18, sips: 4, icon: '🥤', desc: 'Elektrolitli soğuk izotonik içecek', cupColor: 0x0f172a, liqColor: 0x38bdf8 },
+      { id: 'protein_bar', name: 'Fıstık Ezmeli Protein Bar', type: 'food', price: 65, heal: 22, bites: 2, icon: '🍫', desc: '24g proteinli enerji barı', colors: [0x78350f, 0xd97706, 0xfef3c7] }
+    ]
+  },
+  mexican: {
+    title: '🌮 CASA MEXICANA — MEKSİKA MUTFAĞI',
+    accent: '#ef4444',
+    items: [
+      { id: 'tacos_pastor', name: 'Tacos al Pastor (3 Adet)', type: 'food', price: 155, heal: 30, bites: 3, icon: '🌮', desc: 'Ananas, kişniş ve acı salsa soslu mısır taco', colors: [0xfacc15, 0xb91c1c, 0x22c55e] },
+      { id: 'mex_burrito', name: 'Tavuklu & Avokadolu Burrito', type: 'food', price: 175, heal: 34, bites: 4, icon: '🌯', desc: 'Siyah fasulye, pirinç ve guacamole dolgulu', colors: [0xfde68a, 0x16a34a, 0xdc2626] },
+      { id: 'nachos_guac', name: 'Nachos & Guacamole', type: 'food', price: 130, heal: 26, bites: 4, icon: '🧀', desc: 'Eritilmiş cheddar, jalapeno ve taze avokado', colors: [0xfacc15, 0x22c55e, 0xef4444] },
+      { id: 'quesadilla', name: 'Acılı Peynirli Quesadilla', type: 'food', price: 145, heal: 28, bites: 3, icon: '🫓', desc: 'Izgara tortilla arasında baharatlı et & peynir', colors: [0xd97706, 0xfef08a, 0x991b1b] },
+      { id: 'churros_choc', name: 'Tarçınlı Churros & Çikolata', type: 'food', price: 95, heal: 20, bites: 3, icon: '🥨', desc: 'Sıcak çikolata soslu çıtır İspanyol tatlısı', colors: [0xd97706, 0x451a03, 0xfde68a] },
+      { id: 'agua_fresca', name: 'Limonlu Agua Fresca', type: 'coffee', price: 55, heal: 14, sips: 4, icon: '🍹', desc: 'Naneli serinletici Meksika limonatası', cupColor: 0x16a34a, liqColor: 0x86efac }
+    ]
+  },
+  donut: {
+    title: '🍩 DONAT & PASTA KÖŞESİ',
+    accent: '#ec4899',
+    items: [
+      { id: 'd_choco_box', name: 'Çikolatalı Donat', type: 'food', price: 65, heal: 18, bites: 3, icon: '🍩', desc: 'Belçika çikolatası kaplı taze donat', colors: [0xe5b887, 0x451a03, 0xd97706] },
+      { id: 'd_straw_box', name: 'Çilekli Donat', type: 'food', price: 65, heal: 18, bites: 3, icon: '🍓', desc: 'Pembe çilek glazürlü renkli donat', colors: [0xe5b887, 0xf472b6, 0xf8fafc] },
+      { id: 'd_banana_box', name: 'Muzlu Donat', type: 'food', price: 65, heal: 18, bites: 3, icon: '🍌', desc: 'Sarı muz kremalı yumuşak donat', colors: [0xe5b887, 0xfacc15, 0x78350f] },
+      { id: 'd_blue_box', name: 'Yaban Mersinli Donat', type: 'food', price: 70, heal: 20, bites: 3, icon: '🫐', desc: 'Mor yaban mersini soslu özel donat', colors: [0xe5b887, 0x4338ca, 0xe0e7ff] },
+      { id: 'd_hot_choc', name: 'Sıcak Çikolata', type: 'coffee', price: 75, heal: 14, sips: 4, icon: '🍫', desc: 'Kremalı sıcak kakao içeceği', cupColor: 0xec4899, liqColor: 0x451a03 }
+    ]
+  },
+  genel: {
+    title: '🛍️ MAĞAZA ALIŞVERİŞİ',
+    accent: '#38bdf8',
+    items: [
+      { id: 'gift_pack', name: 'Özel Hediye Paketi', type: 'retail', retailKind: 'toy', price: 180, heal: 0, bites: 1, icon: '🎁', desc: 'Kurdeleli mağaza hediye kutusu', colors: [0x38bdf8, 0xfacc15, 0xf8fafc] },
+      { id: 'shop_tote', name: 'Alışveriş Bez Çantası', type: 'retail', retailKind: 'clothes', price: 120, heal: 0, bites: 1, icon: '🛍️', desc: 'AVM özel tasarım bez çanta', colors: [0xf8fafc, 0x0f172a, 0x38bdf8] },
+      { id: 'cold_water', name: 'Soğuk Doğal Su', type: 'coffee', price: 25, heal: 10, sips: 3, icon: '💧', desc: 'Buz gibi kaynak suyu', cupColor: 0x0284c7, liqColor: 0xe0f2fe }
+    ]
   }
 };
 
+function _normTr(str) {
+  return String(str || '')
+    .replace(/İ/g, 'i').replace(/I/g, 'ı')
+    .toLowerCase()
+    .replace(/ı/g, 'i').replace(/ğ/g, 'g').replace(/ü/g, 'u')
+    .replace(/ş/g, 's').replace(/ö/g, 'o').replace(/ç/g, 'c');
+}
+
 export function _mapCategory(rawKind = '', name = '', shopType = '') {
-  const s = String(shopType || '').toLowerCase();
+  const s = _normTr(shopType);
   if (s) {
     if (s.includes('baklava')) return 'baklava';
+    if (s.includes('mexican') || s.includes('meksika') || s.includes('taco')) return 'mexican';
+    if (s.includes('donut') || s.includes('donat')) return 'donut';
+    if (s.includes('spor') || s.includes('kort') || s.includes('fit') || s.includes('arena')) return 'spor';
     if (s.includes('ayakkabi') || s.includes('shoe')) return 'ayakkabi';
     if (s.includes('oyuncak') || s.includes('toy')) return 'oyuncak';
-    if (s.includes('giyim') || s.includes('moda') || s.includes('butik')) return 'giyim';
-    if (s.includes('elektronik') || s.includes('teknoloji')) return 'elektronik';
+    if (s.includes('giyim') || s.includes('moda') || s.includes('butik') || s.includes('tisort') || s.includes('jean')) return 'giyim';
+    if (s.includes('elektronik') || s.includes('teknoloji') || s.includes('tekno')) return 'elektronik';
     if (s.includes('kitap')) return 'kitap';
     if (s.includes('mucevher') || s.includes('kuyumcu')) return 'mucevher_shop';
     if (s.includes('kozmetik') || s.includes('parfum')) return 'kozmetik';
@@ -205,32 +259,35 @@ export function _mapCategory(rawKind = '', name = '', shopType = '') {
     if (s.includes('mobilya') || s.includes('dekor')) return 'mobilya';
     if (s.includes('dondurma')) return 'dondurma';
     if (s.includes('pastane') || s.includes('firin')) return 'pastane';
-    if (s.includes('kahve') || s.includes('waffle') || s.includes('cafe')) return 'cafe';
-    if (s.includes('doner') || s.includes('kebap') || s.includes('steak')) return 'doner';
-    if (s.includes('burger') || s.includes('pizza') || s.includes('sushi') || s.includes('taco') || s.includes('donat')) return 'fastfood';
+    if (s.includes('kahve') || s.includes('waffle') || s.includes('espresso') || s.includes('starbeans')) return 'cafe';
+    if (s.includes('doner') || s.includes('kebap') || s.includes('lahmacun') || s.includes('cigkofte') || s.includes('steak')) return 'doner';
+    if (s.includes('burger') || s.includes('pizza') || s.includes('sushi') || s.includes('tavuk') || s.includes('kumpir')) return 'fastfood';
     if (s.includes('corba')) return 'soup';
-    if (s.includes('market') || s.includes('bakkal') || s.includes('manav')) return 'market';
+    if (s.includes('market') || s.includes('bakkal') || s.includes('manav') || s.includes('gross')) return 'market';
   }
-  const k = String(rawKind).toLowerCase();
-  const n = String(name).toLowerCase();
-  if (k.includes('baklava') || n.includes('baklava') || n.includes('şöbiyet') || n.includes('künefe')) return 'baklava';
+  const k = _normTr(rawKind);
+  const n = _normTr(name);
+  if (k.includes('baklava') || n.includes('baklava') || n.includes('sobiyet') || n.includes('kunefe')) return 'baklava';
+  if (k.includes('mexican') || k.includes('meksika') || n.includes('meksika') || n.includes('mexican') || n.includes('taco')) return 'mexican';
+  if (k.includes('donut') || k.includes('donat') || n.includes('donut') || n.includes('donat')) return 'donut';
+  if (k.includes('spor') || k.includes('kort') || n.includes('spor') || n.includes('kort') || n.includes('arena')) return 'spor';
   if (k.includes('ayakkab') || n.includes('ayakkab') || n.includes('sneaker') || n.includes('bot')) return 'ayakkabi';
-  if (k.includes('oyuncak') || n.includes('oyuncak') || n.includes('peluş')) return 'oyuncak';
-  if (k.includes('giyim') || n.includes('giyim') || n.includes('moda') || n.includes('butik')) return 'giyim';
-  if (k.includes('elektronik') || k.includes('teknoloji') || n.includes('elektronik') || n.includes('teknoloji')) return 'elektronik';
-  if (k.includes('kitap') || n.includes('kitap') || n.includes('kırtasiye')) return 'kitap';
-  if (k.includes('mucevher') || n.includes('mücevher') || n.includes('kuyumcu') || n.includes('saat')) return 'mucevher_shop';
-  if (k.includes('kozmetik') || n.includes('kozmetik') || n.includes('parfüm')) return 'kozmetik';
+  if (k.includes('oyuncak') || n.includes('oyuncak') || n.includes('pelus')) return 'oyuncak';
+  if (k.includes('giyim') || k.includes('moda') || k.includes('tisort') || k.includes('jean') || n.includes('giyim') || n.includes('moda') || n.includes('butik') || n.includes('denim')) return 'giyim';
+  if (k.includes('elektronik') || k.includes('teknoloji') || n.includes('elektronik') || n.includes('teknoloji') || n.includes('tekno') || n.includes('gaming')) return 'elektronik';
+  if (k.includes('kitap') || n.includes('kitap') || n.includes('kirtasiye')) return 'kitap';
+  if (k.includes('mucevher') || n.includes('mucevher') || n.includes('kuyumcu') || n.includes('saat')) return 'mucevher_shop';
+  if (k.includes('kozmetik') || n.includes('kozmetik') || n.includes('parfum') || n.includes('guzellik')) return 'kozmetik';
   if (k.includes('eczane') || n.includes('eczane')) return 'eczane';
   if (k.includes('mobilya') || n.includes('mobilya') || n.includes('dekor')) return 'mobilya';
-  if (k.includes('dondurma') || n.includes('dondurma') || n.includes('gelato')) return 'dondurma';
-  if (k.includes('pastane') || n.includes('pastane') || n.includes('fırın')) return 'pastane';
-  if (k.includes('kahve') || k.includes('waffle') || n.includes('starbeans') || n.includes('waffle')) return 'cafe';
-  if (k.includes('corba') || n.includes('çorba')) return 'soup';
-  if (k.includes('doner') || k.includes('kebap') || n.includes('döner') || n.includes('kebap')) return 'doner';
-  if (k.includes('burger') || k.includes('pizza') || k.includes('donat') || n.includes('donut') || n.includes('burger') || n.includes('pizza')) return 'fastfood';
-  if (k.includes('market') || k.includes('bakkal') || k.includes('chips') || n.includes('bakkal')) return 'market';
-  return 'cafe';
+  if (k.includes('dondurma') || n.includes('dondurma') || n.includes('gelato') || n.includes('waffle')) return 'dondurma';
+  if (k.includes('pastane') || n.includes('pastane') || n.includes('firin')) return 'pastane';
+  if (k.includes('kahve') || n.includes('starbeans') || n.includes('kahve') || n.includes('espresso') || n.includes('coffee')) return 'cafe';
+  if (k.includes('corba') || n.includes('corba')) return 'soup';
+  if (k.includes('doner') || k.includes('kebap') || k.includes('lahmacun') || k.includes('cigkofte') || n.includes('doner') || n.includes('kebap') || n.includes('lahmacun') || n.includes('cig kofte')) return 'doner';
+  if (k.includes('burger') || k.includes('pizza') || k.includes('tavuk') || k.includes('kumpir') || k.includes('sushi') || n.includes('burger') || n.includes('pizza') || n.includes('tavuk') || n.includes('kumpir') || n.includes('sushi')) return 'fastfood';
+  if (k.includes('market') || k.includes('bakkal') || k.includes('chips') || n.includes('market') || n.includes('bakkal')) return 'market';
+  return 'genel';
 }
 export const mapTakeawayCategory = _mapCategory;
 
@@ -444,7 +501,7 @@ export class TakeawayManager {
 
   _openMenuUI(venue) {
     if (!this._menuEl) return;
-    const cat = TAKEAWAY_CATALOG[venue.catKey] || TAKEAWAY_CATALOG.cafe;
+    const cat = TAKEAWAY_CATALOG[venue.catKey] || TAKEAWAY_CATALOG.genel;
     this._menuEl.querySelector('#tw-title').textContent = `${cat.title} — ${venue.name}`;
     this._menuEl.querySelector('#tw-card').style.borderColor = cat.accent;
     const grid = this._menuEl.querySelector('#tw-grid');

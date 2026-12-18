@@ -118,9 +118,11 @@ export class CoffeehouseManager {
     const list = this.ctx.voxelWorld?.coffeehouses;
     if (!list || !list.length) return '';
     for (const ch of list) {
+      if (Math.abs(playerPos.y - (ch.y ?? 0.5)) > 3.5) continue;
       const dc = Math.hypot(playerPos.x - ch.counterX, playerPos.z - ch.counterZ);
       if (dc < 5.0) return '[E] STARBEANS Kasası — Tatlı & Kahve Siparişi Ver';
       for (const st of ch.seats || []) {
+        if (Math.abs(playerPos.y - (st.seatY ?? 0.5)) > 2.5) continue;
         const ds = Math.hypot(playerPos.x - st.x, playerPos.z - st.z);
         if (ds < 2.4) return `[E] ${st.tall ? 'Bar Taburesine Otur' : 'Koltukta Otur'} — STARBEANS`;
       }
@@ -164,11 +166,13 @@ export class CoffeehouseManager {
     const list = this.ctx.voxelWorld?.coffeehouses;
     if (!list || !list.length) return false;
     for (const ch of list) {
+      if (Math.abs(playerPos.y - (ch.y ?? 0.5)) > 3.5) continue;
       if (Math.hypot(playerPos.x - ch.counterX, playerPos.z - ch.counterZ) < 5.0) {
         this._openWizard();
         return true;
       }
       for (const st of ch.seats || []) {
+        if (Math.abs(playerPos.y - (st.seatY ?? 0.5)) > 2.5) continue;
         if (Math.hypot(playerPos.x - st.x, playerPos.z - st.z) < 2.4) {
           this._sitAtSeat(ch, st, camYaw);
           return true;
