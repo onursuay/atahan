@@ -5,7 +5,7 @@ import { sound } from './audio.js';
 // BATIK SAAT (Kırmızı Köprü Altı) + KÖŞE KUYUMCU DÜKKÂNI + AĞIR GANİMET ÇANTASI
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const BRIDGE_SUNKEN_SITE = { x: 92.0, y: -2.85, z: 13.5 };
+export const BRIDGE_SUNKEN_SITE = { x: 92.0, y: -2.55, z: 13.5 };
 export const KUYUMCU_SPEC = { x0: -302, z0: 76, x1: -280, z1: 98, name: 'KÖŞE KUYUMCU' };
 
 /**
@@ -169,19 +169,27 @@ export function buildSunkenBridgeSite(scene, vw) {
   const giantLens = makeLens(cx, bedY + 0.56, cz, 0.72, 0.08);
   root.add(pedestal, giantLens);
 
-  const watchPickup = buildLuxuryWatchMesh(2.4);
-  watchPickup.position.set(cx, bedY + 0.30, cz);
-  const glintLight = new THREE.PointLight(0xfacc15, 0, 9);
-  glintLight.position.set(cx, bedY + 0.85, cz);
-  root.add(watchPickup, glintLight);
+  const watchPickup = buildLuxuryWatchMesh(3.2);
+  watchPickup.position.set(cx, bedY + 0.34, cz);
+  const glintLight = new THREE.PointLight(0xfacc15, 0, 14);
+  glintLight.position.set(cx, bedY + 0.95, cz);
+  const beamMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.45, 0.72, 1.75, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+  );
+  beamMesh.position.set(cx, bedY + 0.92, cz);
+  root.add(watchPickup, glintLight, beamMesh);
 
+  root.userData.farDecor = true;
+  root.userData._dx = cx;
+  root.userData._dz = cz;
   scene.add(root);
   vw.decor = vw.decor || [];
   vw.decor.push(root);
 
   vw.sunkenWatchSite = {
-    x: cx, y: bedY + 0.30, z: cz,
-    root, watchMesh: watchPickup, glintLight,
+    x: cx, y: bedY + 0.34, z: cz,
+    root, watchMesh: watchPickup, glintLight, beamMesh,
     collected: false
   };
   return vw.sunkenWatchSite;
@@ -203,6 +211,7 @@ export class JewelerManager {
     this.bagFillProgress = 0;
     this.carryingLootBag = false;
     this.bagStowedCount = 0;
+    this.bagExtraValue = 0;
 
     this._audio = null;
     this._bagWorldMesh = null;
@@ -285,6 +294,7 @@ export class JewelerManager {
     this.robberyState = 'idle';
     this.bagFillProgress = 0;
     this.carryingLootBag = false;
+    this.bagExtraValue = 0;
     this.ctx.character?.setCarryingLootBag?.(false, 0);
     if (this.ctx.character) this.ctx.character.externalSpeedMul = 1.0;
     this.ctx.character?.setLuxuryWatchSide?.(this.watchEquippedSide);
@@ -349,7 +359,7 @@ export class JewelerManager {
     const site = this.ctx.vw?.sunkenWatchSite;
     if (site && !site.collected && !inCar) {
       const d = Math.hypot(playerPos.x - site.x, playerPos.z - site.z);
-      if (d < 4.5 && Math.abs(playerPos.y - site.y) < 3.6) {
+      if (d < 5.0 && Math.abs(playerPos.y - site.y) < 3.8) {
         return '[E] ⌚ Dev Merceğin Altındaki Altın Kaplama Saati Al';
       }
     }
@@ -365,15 +375,21 @@ export class JewelerManager {
 
     // 3. Çalıntı çantayı çete / satış noktasına teslim
     if (this.carryingLootBag && !inCar) {
+      const totalVal = 14500 + (this.bagExtraValue || 0);
       const gh = this.ctx.vw?.gangHideout;
       if (gh && Math.hypot(playerPos.x - gh.bossX, playerPos.z - gh.bossZ) < 4.8) {
-        return '[E] 💰 Çalıntı Mücevher Çantasını Bozdur (+14.500 BR)';
+        return `[E] 💰 Çalıntı Mücevher Çantasını Bozdur (+${totalVal.toLocaleString('tr-TR')} BR)`;
       }
+      return '[E] 👜 Mücevher Çantasını Geri Bırak';
     }
 
-    // 4. Yerdeki hazır ganimet çantası
+    // 4. Yerdeki hazır ganimet çantası (elinde eşya varsa içine bırak, yoksa omzuna al)
     if (!inCar && !this.carryingLootBag && this._bagWorldMesh?.visible && this.bagWorldPos) {
-      if (Math.hypot(playerPos.x - this.bagWorldPos.x, playerPos.z - this.bagWorldPos.z) < 2.8) {
+      const dBag = Math.hypot(playerPos.x - this.bagWorldPos.x, playerPos.z - this.bagWorldPos.z);
+      if (heldProp && dBag < 3.2) {
+        return '[E] 👜 Elindeki Eşyayı Mücevher Çantasına Bırak';
+      }
+      if (dBag < 2.8) {
         return '[E] 👜 Ağır Bantlı Mücevher Çantasını Omzuna Al';
       }
     }
@@ -451,10 +467,11 @@ export class JewelerManager {
     const site = this.ctx.vw?.sunkenWatchSite;
     if (K === 'E' && site && !site.collected) {
       const d = Math.hypot(playerPos.x - site.x, playerPos.z - site.z);
-      if (d < 4.5 && Math.abs(playerPos.y - site.y) < 3.6) {
+      if (d < 5.0 && Math.abs(playerPos.y - site.y) < 3.8) {
         site.collected = true;
         site.watchMesh.visible = false;
         site.glintLight.intensity = 0;
+        if (site.beamMesh) site.beamMesh.visible = false;
         this.hasWatch = true;
         sound.playMoneyPickup?.();
         this.ctx.notify?.('⌚ Altın Kaplama Saat bulundu! Şehirdeki KÖŞE KUYUMCU\'ya götürebilir veya [E] ile değerlendirebilirsin.');
@@ -501,31 +518,58 @@ export class JewelerManager {
       }
     }
 
-    // D) Kuzgun (Karaborsa) önünde çantayı nakde çevir
+    // D) Kuzgun (Karaborsa) önünde çantayı nakde çevir, yoksa çantayı [E] ile yere geri bırak
     if (K === 'E' && this.carryingLootBag) {
       const gh = this.ctx.vw?.gangHideout;
+      const totalVal = 14500 + (this.bagExtraValue || 0);
       if (gh && Math.hypot(playerPos.x - gh.bossX, playerPos.z - gh.bossZ) < 4.8) {
         this.carryingLootBag = false;
+        this.bagExtraValue = 0;
         this.ctx.character?.setCarryingLootBag?.(false, 0);
         if (this.ctx.character) this.ctx.character.externalSpeedMul = 1.0;
         this.robberyState = 'looted';
-        this.ctx.addMoney?.(14500, 'Kuyumcu Soygun Çantası');
+        this.ctx.addMoney?.(totalVal, 'Kuyumcu Soygun Çantası');
         sound.playCashRegister?.();
-        this.ctx.notify?.('💰 Büyük mücevher çantası Kuzgun\'a satıldı! +14.500 BR');
+        this.ctx.notify?.(`💰 Büyük mücevher çantası Kuzgun'a satıldı! +${totalVal.toLocaleString('tr-TR')} BR`);
         return true;
       }
+      const yaw = this.ctx.character?.mesh?.rotation?.y || 0;
+      const dropPos = new THREE.Vector3(
+        playerPos.x - Math.sin(yaw) * 1.15,
+        Math.max(0.5, playerPos.y),
+        playerPos.z - Math.cos(yaw) * 1.15
+      );
+      this._dropLootBagWorld(dropPos);
+      this.carryingLootBag = false;
+      this.ctx.character?.setCarryingLootBag?.(false, 0);
+      if (this.ctx.character) this.ctx.character.externalSpeedMul = 1.0;
+      this.ctx.setHandsFree?.(false);
+      sound.playPaperRustle?.();
+      this.ctx.notify?.('👜 Mücevher çantasını geri bıraktın! Tekrar almak için [E] bas.');
+      return true;
     }
 
-    // E) Hazır bantlı çantayı yerden al (envantere sığmaz, kola/omza alınır!)
+    // E) Hazır bantlı çanta yerdeyken: elinde eşya varsa [E] ile çantaya koy, yoksa omzuna al
     if (K === 'E' && !this.carryingLootBag && this._bagWorldMesh?.visible && this.bagWorldPos) {
-      if (Math.hypot(playerPos.x - this.bagWorldPos.x, playerPos.z - this.bagWorldPos.z) < 2.8) {
+      const dBag = Math.hypot(playerPos.x - this.bagWorldPos.x, playerPos.z - this.bagWorldPos.z);
+      if (heldProp && dBag < 3.2) {
+        const val = Math.min(480, Math.max(80, Math.round(80 + (heldProp.k?.mass || 1) * 45)));
+        const propsSys = this.ctx.props;
+        propsSys?.endGrab?.();
+        propsSys?.consumeProp?.(heldProp);
+        this.bagExtraValue = (this.bagExtraValue || 0) + val;
+        sound.playPaperRustle?.();
+        this.ctx.notify?.(`👜 Eşya mücevher çantasına bırakıldı! (+${val} BR çanta değeri)`);
+        return true;
+      }
+      if (dBag < 2.8) {
         this._bagWorldMesh.visible = false;
         this.carryingLootBag = true;
         this.ctx.setHandsFree?.(true);
         this.ctx.character?.setCarryingLootBag?.(true, 0);
         if (this.ctx.character) this.ctx.character.externalSpeedMul = 0.76;
         sound.playPaperRustle?.();
-        this.ctx.notify?.('👜 Ağır altın çantasını sırtına/eline aldın! Yürüyüş yavaşladı ve silah kullanılamaz. Araba bagajına koyabilirsin.');
+        this.ctx.notify?.('👜 Ağır altın çantasını sırtına/eline aldın! [E] ile geri bırakabilir veya araba bagajına koyabilirsin.');
         return true;
       }
     }
@@ -584,7 +628,7 @@ export class JewelerManager {
       site.watchMesh.rotation.y += dt * 0.9;
       if (playerPos && site.glintLight) {
         const d = Math.hypot(playerPos.x - site.x, playerPos.z - site.z);
-        site.glintLight.intensity = d < 26 ? 1.5 + Math.sin(performance.now() * 0.005) * 0.45 : 0;
+        site.glintLight.intensity = d < 55 ? 2.2 + Math.sin(performance.now() * 0.005) * 0.55 : 0;
       }
     }
 

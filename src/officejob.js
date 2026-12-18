@@ -10,14 +10,17 @@ export class OfficeJobManager {
     this.activeJob = null; // { building, desk, cardTaken, shiftElapsed, shiftDuration, basePay, deduction, insideBuilding, completedToday, pcUnlocked, shiftDayToken }
     this.pcOpen = false;
     this.pcPasswordInput = '';
-    this.pcApp = 'desktop'; // 'desktop' | 'paint' | 'tower' | 'snake' | 'shooter' | 'memory' | 'mines' | 'career' | 'finance' | 'staff'
+    this.pcApp = 'desktop'; // 'desktop' | 'paint' | 'tower' | 'snake' | 'shooter' | 'memory' | 'mines' | 'career' | 'finance' | 'staff' | 'mail' | 'docs' | 'stocks' | 'calendar' | 'notes' | 'calc'
     this.pcMaximized = false;
     this.pcMinimized = false;
     this.completedShifts = 0;
     this.isBoss = false;
+    this.ownedCompany = false;
+    this.ownedCompanyName = '';
     this.companyTreasury = 15000;
     this.dividendClaimedDay = -1;
     this._hiredWorkerSeq = 0;
+    this._initCorpApps();
     this._loadCareerState();
     this.paintColor = '#2563eb';
     this.paintSize = 6;
@@ -132,18 +135,18 @@ export class OfficeJobManager {
       .opc-key.enter { background: #16a34a; border-color: #4ade80; grid-column: span 2; }
       .opc-desktop-dock {
         position: absolute; left: 12px; top: 12px; bottom: 44px; z-index: 2;
-        display: grid; grid-auto-flow: column; grid-template-rows: repeat(5, minmax(64px, auto));
-        gap: 10px; align-content: start;
+        display: grid; grid-auto-flow: column; grid-template-rows: repeat(6, minmax(56px, auto));
+        gap: 8px; align-content: start;
       }
       .opc-app-icon {
-        width: 92px; padding: 8px 6px; border-radius: 10px; background: rgba(15,23,42,0.72);
+        width: 86px; padding: 6px 5px; border-radius: 10px; background: rgba(15,23,42,0.72);
         border: 1.5px solid rgba(56,189,248,0.38); text-align: center; cursor: pointer; color: #fff;
         transition: transform 0.12s ease, border-color 0.12s ease;
       }
       .opc-app-icon:hover { transform: scale(1.05); border-color: #facc15; background: rgba(30,41,59,0.92); }
       .opc-app-icon.active-win { border-color: #4ade80; background: rgba(22,101,52,0.65); }
       .opc-window {
-        position: absolute; z-index: 3; left: 145px; top: 18px; width: calc(100% - 165px); height: calc(100% - 62px);
+        position: absolute; z-index: 3; left: 204px; top: 16px; width: calc(100% - 216px); height: calc(100% - 58px);
         background: #0f172a; border: 2px solid #38bdf8; border-radius: 11px; display: flex; flex-direction: column;
         overflow: hidden; box-shadow: 0 18px 46px rgba(0,0,0,0.82);
       }
@@ -198,6 +201,51 @@ export class OfficeJobManager {
     return this.ctx.getNpcs?.() || this.ctx.vw?.npcs || null;
   }
 
+  _initCorpApps() {
+    this.corpEmails = [
+      { id: 1, from: 'Belediye İmar Müdürlüğü', subj: 'Ataşehir Gökdelen Ruhsat Onayı', date: '09:15', body: 'Skyline & Ataşehir merkez binalarının yıllık ruhsat yenilemesi onaylanmıştır. Onay butonuna basarak dosyayı arşive işleyebilirsiniz.', status: 'pending', action: 'Onayla (+250 BR Kasa)' },
+      { id: 2, from: 'Tedarik Zinciri A.Ş.', subj: 'Ofis Malzemesi ve Kahve Sevkiyatı', date: '10:05', body: 'Katlara yeni kağıt, toner ve taze kahve çekirdeği teslim edildi. Teslimat makbuzunu imzalayınız.', status: 'pending', action: 'Teslimatı Onayla' },
+      { id: 3, from: 'Finans Departmanı', subj: 'Haftalık Ciro & Borsa Değerlendirmesi', date: '11:20', body: 'Ataşehir bölgesi şirket hisseleri bu sabah yükselişte. Borsa Takip uygulamasından güncel fiyatları inceleyebilirsiniz.', status: 'read', action: 'İncelendi' },
+      { id: 4, from: 'İnsan Kaynakları', subj: 'Yeni Personel Güvenlik Kartları', date: '12:40', body: 'Yeni başlayan çalışanların kartları resepsiyon masasına bırakıldı. Giriş çıkış kuralları geçerlidir.', status: 'read', action: 'Arşivle' },
+      { id: 5, from: 'Güvenlik Birimi', subj: 'Gece Vardiyası Devriye Raporu', date: '13:50', body: 'Tüm katlar ve kasa odası kameraları normal çalışıyor. Herhangi bir ihlal tespit edilmedi.', status: 'read', action: 'Onayla' },
+      { id: 6, from: 'Kurumsal VIP Müşteri', subj: '500.000 BR Yatırım Ortaklığı Teklifi', date: '14:10', body: 'Şirket yönetim kurulumuz büyüme hedeflerini kabul etti. Resepsiyon üzerinden şirket devir işlemleri açıktır.', status: 'pending', action: 'Yanıt Gönder (+250 BR Kasa)' }
+    ];
+    this.selectedMailId = 1;
+    this.corpDocs = [
+      { id: 'd1', title: 'Ataşehir Plaza Kira & İşletme Sözleşmesi', dept: 'Hukuk', amount: '12.500 BR', state: 'pending' },
+      { id: 'd2', title: 'Yıllık Teknoloji ve Sunucu Altyapı Bütçesi', dept: 'Bilgi İşlem', amount: '48.000 BR', state: 'pending' },
+      { id: 'd3', title: 'Bina Bakım, Asansör & Yangın Denetim Formu', dept: 'Operasyon', amount: '6.200 BR', state: 'pending' },
+      { id: 'd4', title: 'Dış Ticaret & İhracat Gümrük Beyannamesi', dept: 'Lojistik', amount: '85.000 BR', state: 'pending' },
+      { id: 'd5', title: 'Personel Yıllık İzin ve Vardiya Çizelgesi', dept: 'İK', amount: '—', state: 'pending' }
+    ];
+    this.corpStocks = [
+      { sym: 'ATSH', name: 'Ataşehir Holding', price: 248, base: 240, hist: [232, 236, 238, 241, 245, 248], held: 0 },
+      { sym: 'SKYL', name: 'Skyline Teknoloji', price: 184, base: 180, hist: [176, 179, 182, 180, 183, 184], held: 0 },
+      { sym: 'KRFZ', name: 'Körfez Yatırım Bank', price: 312, base: 310, hist: [305, 308, 315, 310, 311, 312], held: 0 },
+      { sym: 'KRST', name: 'Kristal AVM Perakende', price: 126, base: 125, hist: [122, 124, 123, 127, 125, 126], held: 0 },
+      { sym: 'BGHZ', name: 'Boğaz Lojistik', price: 94, base: 92, hist: [89, 91, 90, 93, 95, 94], held: 0 }
+    ];
+    this._stockTick = 0;
+    this.corpMeetings = [
+      { id: 1, time: '09:00', title: 'Yönetim Kurulu Açılış Brifingi', room: 'Toplantı Odası A', done: true },
+      { id: 2, time: '11:30', title: 'Kurumsal Müşteri & Finans Sunumu', room: 'Ana Salon', done: false },
+      { id: 3, time: '14:00', title: 'Şirket Bütçe & Yatırım Değerlendirmesi', room: 'CEO Odası', done: false },
+      { id: 4, time: '16:30', title: 'Gün Sonu Proje Teslim Kontrolü', room: 'Operasyon Katı', done: false }
+    ];
+    let savedNotes = 'Ataşehir Holding günlük operasyon notları:\n• Resepsiyon ve kat koordinasyonu kontrol edilecek.\n• Evrak onayları mesai bitmeden tamamlanacak.';
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const sn = localStorage.getItem('atahan_office_notes_v1');
+        if (sn !== null) savedNotes = sn;
+      }
+    } catch (_) {}
+    this.corpNotes = savedNotes;
+    this.calcDisplay = '0';
+    this.calcPrev = null;
+    this.calcOp = null;
+    this.calcWaitNext = false;
+  }
+
   _loadCareerState() {
     try {
       if (typeof localStorage === 'undefined') return;
@@ -206,7 +254,9 @@ export class OfficeJobManager {
       const s = JSON.parse(raw);
       if (s && typeof s === 'object') {
         this.completedShifts = Math.max(0, Number(s.completedShifts) || 0);
-        this.isBoss = !!s.isBoss || this.completedShifts >= 10;
+        this.ownedCompany = !!s.ownedCompany;
+        this.ownedCompanyName = String(s.ownedCompanyName || '');
+        this.isBoss = !!s.isBoss || this.ownedCompany || this.completedShifts >= 10;
         this.companyTreasury = Number.isFinite(s.companyTreasury) ? s.companyTreasury : 15000;
         this.dividendClaimedDay = Number.isFinite(s.dividendClaimedDay) ? s.dividendClaimedDay : -1;
       }
@@ -219,6 +269,8 @@ export class OfficeJobManager {
       localStorage.setItem('atahan_office_career_v1', JSON.stringify({
         completedShifts: this.completedShifts,
         isBoss: this.isBoss,
+        ownedCompany: this.ownedCompany,
+        ownedCompanyName: this.ownedCompanyName,
         companyTreasury: this.companyTreasury,
         dividendClaimedDay: this.dividendClaimedDay
       }));
@@ -251,22 +303,80 @@ export class OfficeJobManager {
   _openReceptionDialog(bld) {
     this._dialogBld = bld;
     if (!this._dialogEl) return;
+    const companyPrice = 500000;
+    const alreadyOwned = !!this.ownedCompany;
+    const workingNow = !!(this.activeJob && !this.activeJob.fired);
     this._dialogEl.innerHTML = `
       <div style="font:800 16px system-ui,sans-serif;color:#38bdf8;">💼 ${bld.name || 'Şirket Binası'} • Resepsiyon</div>
       <div style="font:600 14px system-ui,sans-serif;line-height:1.45;background:rgba(255,255,255,0.06);padding:12px;border-radius:10px;">
-        👩‍💼 Resepsiyonist: "Hoş geldin! Şirketimizde işe mi girmek istiyorsun? Günlük maaşın <b>200 BR</b>, mesai akşam gece olunca (10 dk) biter."
+        👩‍💼 Resepsiyonist: "${alreadyOwned ? `Hoş geldiniz Patron! <b>${this.ownedCompanyName || bld.name || 'Şirket'}</b> artık tamamen sizin.` : `Hoş geldin! İstersen <b>200 BR</b> maaşla işe girebilir veya tamı tamına <b>500.000 BR</b> ödeyerek şirketi doğrudan satın alabilirsin.`}"
       </div>
-      <div style="display:flex;gap:10px;justify-content:flex-end;">
-        <button id="odlg-yes" type="button" style="background:#16a34a;color:#fff;border:none;border-radius:9px;padding:10px 18px;font:800 13px system-ui,sans-serif;cursor:pointer;">✅ Evet, İşe Gir</button>
-        <button id="odlg-no" type="button" style="background:#475569;color:#fff;border:none;border-radius:9px;padding:10px 16px;font:700 13px system-ui,sans-serif;cursor:pointer;">❌ Hayır</button>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button id="odlg-yes" type="button" ${workingNow ? 'disabled' : ''} style="background:${workingNow ? '#334155' : '#16a34a'};color:#fff;border:none;border-radius:9px;padding:10px 16px;font:800 13px system-ui,sans-serif;cursor:pointer;">
+          ${workingNow ? '💼 Şu An Şirkette Çalışıyorsun' : '✅ İşe Gir (Günlük 200 BR)'}
+        </button>
+        <button id="odlg-buy" type="button" ${alreadyOwned ? 'disabled' : ''} style="background:${alreadyOwned ? '#854d0e' : '#eab308'};color:${alreadyOwned ? '#fef08a' : '#0f172a'};border:none;border-radius:9px;padding:10px 16px;font:900 13px system-ui,sans-serif;cursor:pointer;">
+          ${alreadyOwned ? '👑 Bu Şirketin Sahibisin!' : `🏢 Şirketi Satın Al (${companyPrice.toLocaleString('tr-TR')} BR)`}
+        </button>
+        <button id="odlg-no" type="button" style="background:#475569;color:#fff;border:none;border-radius:9px;padding:9px 16px;font:700 13px system-ui,sans-serif;cursor:pointer;">❌ Kapat</button>
       </div>
     `;
     const yes = this._dialogEl.querySelector?.('#odlg-yes');
+    const buy = this._dialogEl.querySelector?.('#odlg-buy');
     const no = this._dialogEl.querySelector?.('#odlg-no');
-    if (yes) yes.onclick = () => this._acceptJob(bld);
+    if (yes && !workingNow) yes.onclick = () => this._acceptJob(bld);
+    if (buy && !alreadyOwned) buy.onclick = () => this._buyCompany(bld);
     if (no) no.onclick = () => this.closeDialog(true);
     this._dialogEl.classList?.add('open');
     this.ctx.unlockPointer?.();
+  }
+
+  _buyCompany(bld) {
+    const COMPANY_PRICE = 500000;
+    const bal = this.ctx.getMoney?.() || 0;
+    if (bal < COMPANY_PRICE || !this.ctx.spendMoney?.(COMPANY_PRICE)) {
+      sound.playIronHit?.();
+      this._showTempWarning(`❌ Yetersiz Börü! Şirketi satın almak için tam 500.000 BR gerekli (Bakiye: ${bal.toLocaleString('tr-TR')} BR).`, 4800);
+      this.ctx.notify?.('❌ Yetersiz Börü! Şirketi satın almak için tam 500.000 BR gerekli.');
+      return;
+    }
+    this.closeDialog(true);
+    this.ownedCompany = true;
+    this.ownedCompanyName = bld?.name || 'Ataşehir Holding';
+    this.isBoss = true;
+    this._saveCareerState();
+    this.ctx.realEstateManager?.addInventoryItem?.({
+      id: 'company_deed',
+      name: `Şirket Tapusu (${this.ownedCompanyName})`,
+      icon: '🏢',
+      category: 'deed',
+      desc: '500.000 BR karşılığında satın alınan tam şirket sahipliği.',
+      qty: 1
+    });
+    const targetBld = bld || (this.ctx.vw?.officeBuildings || []).find(b => b.isSkyscraper || b.bossOffice);
+    if (!this.activeJob || this.activeJob.fired) {
+      this.activeJob = {
+        building: targetBld,
+        desk: targetBld?.bossOffice || targetBld?.playerDesk || null,
+        cardTaken: true,
+        shiftElapsed: 0,
+        shiftDuration: 600,
+        basePay: 500,
+        bonusWins: 0,
+        bonusPay: 0,
+        deduction: 0,
+        insideBuilding: true,
+        completedToday: false,
+        fired: false,
+        pcUnlocked: true
+      };
+    } else {
+      this.activeJob.pcUnlocked = true;
+      this.activeJob.basePay = Math.max(500, this.activeJob.basePay || 200);
+    }
+    this._promoteToBoss({ purchased: true, building: targetBld });
+    sound.playLevelWin?.();
+    this.ctx.notify?.(`👑 TEBRİKLER! 500.000 BR ödeyerek ${this.ownedCompanyName} şirketini satın aldın!`);
   }
 
   _acceptJob(bld) {
@@ -476,11 +586,11 @@ export class OfficeJobManager {
     this.ctx.notify?.(`🔥 İŞTEN ATILDIN! ${reason} Hiç maaş alamayacaksın!`);
   }
 
-  _promoteToBoss() {
+  _promoteToBoss(opts = {}) {
     this.isBoss = true;
     this._saveCareerState();
     const list = this.ctx.vw?.officeBuildings || [];
-    const sky = list.find(b => b.isSkyscraper || (b.id && b.id.startsWith('skyline-'))) || this.activeJob?.building;
+    const sky = opts.building || list.find(b => b.isSkyscraper || (b.id && b.id.startsWith('skyline-'))) || this.activeJob?.building;
     const npcs = this._npcs();
     if (npcs && npcs.npcs && sky) {
       for (const n of npcs.npcs) {
@@ -517,8 +627,12 @@ export class OfficeJobManager {
       }
     }
     sound.playCashRegister?.();
-    this._showTempWarning('👑 TERFİ! 10 Mesai Tamamlandı — Gökdelenin Yeni PATRONU Sensin!', 7000);
-    this.ctx.notify?.('👑 TEBRİKLER! 10 mesaiyi (100 dk) tamamladın! Eski şef kovuldu, Skyline Plaza en üst katındaki yeni PATRON sensin!');
+    if (opts.purchased) {
+      this._showTempWarning(`👑 ŞİRKET SENİN! ${sky?.name || 'Şirket'} 500.000 BR ile satın alındı!`, 6500);
+    } else {
+      this._showTempWarning('👑 TERFİ! 10 Mesai Tamamlandı — Gökdelenin Yeni PATRONU Sensin!', 7000);
+      this.ctx.notify?.('👑 TEBRİKLER! 10 mesaiyi (100 dk) tamamladın! Eski şef kovuldu, Skyline Plaza en üst katındaki yeni PATRON sensin!');
+    }
   }
 
   _getCompanyWorkers() {
@@ -677,14 +791,22 @@ export class OfficeJobManager {
     `;
 
     const buildDesktopIconsHtml = () => {
+      const unreadCnt = this.corpEmails.filter(m => m.status === 'pending').length;
+      const docPend = this.corpDocs.filter(d => d.state === 'pending').length;
       const icons = [
+        ['mail', '📧', 'Şirket Posta', unreadCnt ? `${unreadCnt} YENİ` : 'KURUMSAL'],
+        ['docs', '📁', 'Evrak Onay', docPend ? `${docPend} BEKLİYOR` : 'TAMAM'],
+        ['stocks', '📈', 'Borsa Takip', 'CANLI'],
+        ['calendar', '📅', 'Toplantılar', 'AJANDA'],
+        ['notes', '📢', 'Duyuru/Not', 'OFİS'],
+        ['calc', '🧮', 'Hesap Mak.', 'BR KDV'],
+        ['career', '📋', 'Mesai/Kariyer', `${Math.min(10, this.completedShifts)}/10`],
         ['paint', '🎨', 'Ofis Paint', ''],
         ['tower', '🧱', 'Evrak Kulesi', '+25 BR'],
         ['snake', '🐍', 'Ofis Yılanı', '+25 BR'],
         ['shooter', '🎯', 'Hedef Avı', '+25 BR'],
         ['memory', '🃏', 'Hafıza Kartı', '+25 BR'],
-        ['mines', '💣', 'Mayın Tarlası', '+25 BR'],
-        ['career', '📋', 'Mesai/Kariyer', `${Math.min(10, this.completedShifts)}/10`]
+        ['mines', '💣', 'Mayın Tarlası', '+25 BR']
       ];
       if (this.isBoss) {
         icons.push(['finance', '📊', 'Şirket Finans', 'PATRON']);
@@ -694,9 +816,9 @@ export class OfficeJobManager {
         <div class="opc-desktop-dock">
           ${icons.map(([id, ic, lbl, sub]) => `
             <button type="button" class="opc-app-icon ${this.pcApp === id && !this.pcMinimized ? 'active-win' : ''}" data-open-app="${id}">
-              <div style="font-size:24px;">${ic}</div>
-              <div style="font:800 11px system-ui,sans-serif;margin-top:3px;line-height:1.15;">${lbl}</div>
-              ${sub ? `<div style="font:700 9px system-ui,sans-serif;color:${sub === 'PATRON' || sub === 'İŞE AL/AT' ? '#facc15' : '#4ade80'};margin-top:2px;">${sub}</div>` : ''}
+              <div style="font-size:21px;">${ic}</div>
+              <div style="font:800 10.5px system-ui,sans-serif;margin-top:2px;line-height:1.12;">${lbl}</div>
+              ${sub ? `<div style="font:700 8.5px system-ui,sans-serif;color:${sub === 'PATRON' || sub === 'İŞE AL/AT' ? '#facc15' : (sub === 'CANLI' || sub === 'KURUMSAL' || sub === 'AJANDA' || sub === 'OFİS' || sub === 'BR KDV' ? '#38bdf8' : '#4ade80')};margin-top:2px;">${sub}</div>` : ''}
             </button>
           `).join('')}
         </div>
@@ -704,6 +826,8 @@ export class OfficeJobManager {
     };
 
     const APP_NAMES = {
+      mail: '📧 Şirket Posta Kutusu', docs: '📁 Kurumsal Evrak Onay', stocks: '📈 Ataşehir Borsa Takip',
+      calendar: '📅 Toplantı & Ajanda', notes: '📢 Duyuru & Şirket Notları', calc: '🧮 Kurumsal Hesap Makinesi',
       paint: '🎨 Ofis Paint', tower: '🧱 Evrak Kulesi', snake: '🐍 Ofis Yılanı',
       shooter: '🎯 Hedef Avı', memory: '🃏 Hafıza Kartları', mines: '💣 Mayın Tarlası',
       career: '📋 Mesai & Kariyer', finance: '📊 Şirket Finansları', staff: '👥 Personel Yönetimi'
@@ -846,6 +970,116 @@ export class OfficeJobManager {
                 </div>
               `).join('')}
             </div>`);
+        } else if (this.pcApp === 'mail') {
+          const sel = this.corpEmails.find(m => m.id === this.selectedMailId) || this.corpEmails[0];
+          winHtml = wrapWindow('📧 Şirket E-Posta Sistemi (Ataşehir Kurumsal)', `<span style="font:700 11px system-ui;color:#94a3b8;margin-right:6px;">Şirket Kasası: ${this.companyTreasury.toLocaleString('tr-TR')} BR</span>`, `
+            <div style="flex:1;display:grid;grid-template-columns:240px 1fr;overflow:hidden;background:#0b1220;">
+              <div style="border-right:1px solid #334155;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:6px;">
+                ${this.corpEmails.map(m => `
+                  <button type="button" class="opc-mail-row" data-mid="${m.id}" style="text-align:left;padding:8px 10px;border-radius:8px;border:1px solid ${sel?.id === m.id ? '#38bdf8' : '#1e293b'};background:${sel?.id === m.id ? '#1e293b' : '#0f172a'};color:#f8fafc;cursor:pointer;">
+                    <div style="display:flex;justify-content:space-between;font:800 11px system-ui;color:${m.status === 'pending' ? '#facc15' : '#94a3b8'};">
+                      <span>${m.status === 'pending' ? '● ' : ''}${m.from}</span><span>${m.date}</span>
+                    </div>
+                    <div style="font:700 12px system-ui;margin-top:3px;">${m.subj}</div>
+                  </button>
+                `).join('')}
+              </div>
+              <div style="padding:16px;display:flex;flex-direction:column;gap:12px;overflow:auto;">
+                ${sel ? `
+                  <div style="border-bottom:1px solid #334155;padding-bottom:10px;">
+                    <div style="font:800 16px system-ui;color:#38bdf8;">${sel.subj}</div>
+                    <div style="font:600 12px system-ui;color:#94a3b8;margin-top:4px;">Gönderen: ${sel.from} • Saat: ${sel.date}</div>
+                  </div>
+                  <div style="font:500 13.5px system-ui;color:#e2e8f0;line-height:1.55;background:#1e293b;padding:14px;border-radius:10px;">${sel.body}</div>
+                  <div style="display:flex;gap:8px;">
+                    <button type="button" id="opc-mail-act" ${sel.status === 'done' ? 'disabled' : ''} style="background:${sel.status === 'done' ? '#334155' : '#16a34a'};color:#fff;border:none;border-radius:8px;padding:9px 16px;font:800 12px system-ui;cursor:pointer;">
+                      ${sel.status === 'done' ? '✓ İşlem Tamamlandı' : `✅ ${sel.action}`}
+                    </button>
+                  </div>
+                ` : ''}
+              </div>
+            </div>`);
+        } else if (this.pcApp === 'docs') {
+          const appr = this.corpDocs.filter(d => d.state === 'approved').length;
+          const rej = this.corpDocs.filter(d => d.state === 'rejected').length;
+          winHtml = wrapWindow('📁 Kurumsal Evrak & Sözleşme Onayı', `<span style="font:700 11px system-ui;color:#4ade80;margin-right:6px;">Onaylı: ${appr} | Ret: ${rej}</span>`, `
+            <div style="flex:1;padding:14px;overflow:auto;display:flex;flex-direction:column;gap:8px;background:#0b1220;">
+              <div style="font:600 12px system-ui;color:#94a3b8;">Şirket departmanlarından gelen resmi evrakları ve bütçe taleplerini inceleyip onaylayın veya reddedin.</div>
+              ${this.corpDocs.map(d => `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:#1e293b;border:1px solid ${d.state === 'approved' ? '#22c55e' : (d.state === 'rejected' ? '#ef4444' : '#334155')};border-radius:9px;padding:10px 12px;">
+                  <div>
+                    <div style="font:800 13px system-ui;color:#f8fafc;">📄 ${d.title}</div>
+                    <div style="font:600 11px system-ui;color:#94a3b8;margin-top:2px;">Departman: ${d.dept} • Tutar: <b style="color:#facc15;">${d.amount}</b></div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-shrink:0;">
+                    ${d.state === 'pending' ? `
+                      <button type="button" class="opc-doc-btn" data-did="${d.id}" data-act="approved" style="background:#16a34a;color:#fff;border:none;border-radius:7px;padding:6px 11px;font:800 11px system-ui;cursor:pointer;">✅ Onayla</button>
+                      <button type="button" class="opc-doc-btn" data-did="${d.id}" data-act="rejected" style="background:#dc2626;color:#fff;border:none;border-radius:7px;padding:6px 11px;font:800 11px system-ui;cursor:pointer;">❌ Reddet</button>
+                    ` : `<span style="font:800 11.5px system-ui;color:${d.state === 'approved' ? '#4ade80' : '#f87171'};padding:5px 10px;background:#0f172a;border-radius:6px;">${d.state === 'approved' ? '✓ ONAYLANDI' : '✕ REDDEDİLDİ'}</span>`}
+                  </div>
+                </div>
+              `).join('')}
+            </div>`);
+        } else if (this.pcApp === 'stocks') {
+          const bal = this.ctx.getMoney?.() || 0;
+          winHtml = wrapWindow('📈 Ataşehir Kurumsal Borsa Takip', `<span style="font:800 11px monospace;color:#facc15;margin-right:6px;">Bakiye: ${bal.toLocaleString('tr-TR')} BR</span>`, `
+            <div style="flex:1;padding:12px;overflow:auto;display:flex;flex-direction:column;gap:8px;background:#0b1220;">
+              <canvas id="opc-stock-cv" width="600" height="105" style="width:100%;height:105px;background:#020617;border:1px solid #334155;border-radius:8px;flex-shrink:0;"></canvas>
+              ${this.corpStocks.map(st => {
+                const diff = st.price - st.base;
+                const up = diff >= 0;
+                return `
+                  <div style="display:flex;justify-content:space-between;align-items:center;background:#1e293b;border:1px solid #334155;border-radius:8px;padding:8px 12px;">
+                    <div>
+                      <div style="font:800 13px system-ui;color:#f8fafc;">${st.sym} <span style="font:600 11px system-ui;color:#94a3b8;">• ${st.name}</span></div>
+                      <div style="font:700 11px monospace;color:${up ? '#4ade80' : '#f87171'};margin-top:2px;">Fiyat: ${st.price} BR (${up ? '+' : ''}${diff}) • Eldeki Lot: ${st.held}</div>
+                    </div>
+                    <div style="display:flex;gap:6px;">
+                      <button type="button" class="opc-stk-buy" data-sym="${st.sym}" style="background:#16a34a;color:#fff;border:none;border-radius:6px;padding:5px 10px;font:800 11px system-ui;cursor:pointer;">+1 Al</button>
+                      <button type="button" class="opc-stk-sell" data-sym="${st.sym}" ${st.held <= 0 ? 'disabled' : ''} style="background:${st.held <= 0 ? '#334155' : '#0284c7'};color:#fff;border:none;border-radius:6px;padding:5px 10px;font:800 11px system-ui;cursor:pointer;">-1 Sat</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>`);
+        } else if (this.pcApp === 'calendar') {
+          winHtml = wrapWindow('📅 Şirket Toplantı & Ajanda Takvimi', '', `
+            <div style="flex:1;padding:14px;overflow:auto;display:flex;flex-direction:column;gap:10px;background:#0b1220;">
+              <div style="display:flex;gap:6px;">
+                <input id="opc-mtg-time" type="text" value="15:00" maxlength="5" style="width:68px;padding:7px 8px;border-radius:7px;border:1px solid #475569;background:#020617;color:#fff;font:700 12px monospace;" />
+                <input id="opc-mtg-title" type="text" placeholder="Yeni toplantı başlığı yaz..." style="flex:1;padding:7px 10px;border-radius:7px;border:1px solid #475569;background:#020617;color:#fff;font:600 12px system-ui;" />
+                <button type="button" id="opc-mtg-add" style="background:#0284c7;color:#fff;border:none;border-radius:7px;padding:7px 14px;font:800 12px system-ui;cursor:pointer;">➕ Ekle</button>
+              </div>
+              ${this.corpMeetings.map(m => `
+                <div style="display:flex;justify-content:space-between;align-items:center;background:#1e293b;border:1px solid ${m.done ? '#22c55e' : '#334155'};border-radius:8px;padding:9px 12px;">
+                  <div>
+                    <div style="font:800 13px system-ui;color:${m.done ? '#4ade80' : '#f8fafc'};text-decoration:${m.done ? 'line-through' : 'none'};">${m.time} • ${m.title}</div>
+                    <div style="font:600 11px system-ui;color:#94a3b8;">Konum: ${m.room}</div>
+                  </div>
+                  <button type="button" class="opc-mtg-toggle" data-id="${m.id}" style="background:${m.done ? '#16a34a' : '#334155'};color:#fff;border:none;border-radius:6px;padding:5px 10px;font:800 11px system-ui;cursor:pointer;">${m.done ? '✓ Tamamlandı' : 'İşaretle'}</button>
+                </div>
+              `).join('')}
+            </div>`);
+        } else if (this.pcApp === 'notes') {
+          winHtml = wrapWindow('📢 Kurumsal Duyuru & Şirket Notları', '', `
+            <div style="flex:1;padding:14px;display:flex;flex-direction:column;gap:10px;background:#0b1220;">
+              <textarea id="opc-notes-ta" style="flex:1;background:#020617;color:#e2e8f0;border:1px solid #475569;border-radius:9px;padding:12px;font:600 13px system-ui;resize:none;">${this.corpNotes.replace(/</g, '&lt;')}</textarea>
+              <div style="display:flex;gap:8px;justify-content:flex-end;">
+                <button type="button" id="opc-notes-save" style="background:#0284c7;color:#fff;border:none;border-radius:8px;padding:8px 14px;font:800 12px system-ui;cursor:pointer;">💾 Notları Kaydet</button>
+                <button type="button" id="opc-notes-broadcast" style="background:#eab308;color:#0f172a;border:none;border-radius:8px;padding:8px 14px;font:900 12px system-ui;cursor:pointer;">📢 Tüm Çalışanlara Duyuru Yayınla</button>
+              </div>
+            </div>`);
+        } else if (this.pcApp === 'calc') {
+          const calcBtns = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '-', '0', '.', '=', '+', 'C', 'KDV %20'];
+          winHtml = wrapWindow('🧮 Kurumsal Hesap Makinesi', '', `
+            <div style="flex:1;background:#0b1220;display:flex;align-items:center;justify-content:center;padding:12px;">
+              <div style="width:270px;background:#1e293b;border:2px solid #334155;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;">
+                <div id="opc-calc-disp" style="background:#020617;border:1px solid #475569;border-radius:8px;padding:10px 12px;text-align:right;font:900 22px monospace;color:#4ade80;overflow:hidden;">${this.calcDisplay}</div>
+                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+                  ${calcBtns.map(b => `<button type="button" class="opc-calc-btn" data-ck="${b}" style="${b === 'KDV %20' ? 'grid-column:span 3;background:#0284c7;' : (b === '=' ? 'background:#16a34a;' : (b === 'C' ? 'background:#dc2626;' : 'background:#334155;'))}color:#fff;border:none;border-radius:7px;padding:10px 0;font:800 14px monospace;cursor:pointer;">${b}</button>`).join('')}
+                </div>
+              </div>
+            </div>`);
         }
       }
 
@@ -930,12 +1164,161 @@ export class OfficeJobManager {
       });
     });
 
+    this._pcEl.querySelectorAll?.('.opc-mail-row')?.forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.selectedMailId = Number(btn.dataset.mid);
+        this._renderPC();
+      });
+    });
+    this._pcEl.querySelector?.('#opc-mail-act')?.addEventListener('click', () => {
+      const m = this.corpEmails.find(x => x.id === this.selectedMailId);
+      if (m && m.status !== 'done') {
+        m.status = 'done';
+        if (m.action.includes('+250 BR')) {
+          this.companyTreasury += 250;
+          this._saveCareerState();
+          sound.playCashRegister?.();
+          this.ctx.notify?.('📧 Kurumsal e-posta onaylandı! Şirket kasasına +250 BR eklendi.');
+        } else {
+          sound.playElevatorDing?.();
+          this.ctx.notify?.(`📧 "${m.subj}" işlemi tamamlandı.`);
+        }
+        this._renderPC();
+      }
+    });
+    this._pcEl.querySelectorAll?.('.opc-doc-btn')?.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const doc = this.corpDocs.find(d => d.id === btn.dataset.did);
+        if (doc) {
+          doc.state = btn.dataset.act;
+          sound.playElevatorDing?.();
+          this.ctx.notify?.(`📁 "${doc.title}" ${doc.state === 'approved' ? 'onaylandı' : 'reddedildi'}.`);
+          this._renderPC();
+        }
+      });
+    });
+    this._pcEl.querySelectorAll?.('.opc-stk-buy')?.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const st = this.corpStocks.find(s => s.sym === btn.dataset.sym);
+        if (!st) return;
+        if (!this.ctx.spendMoney?.(st.price)) {
+          this.ctx.notify?.(`❌ Yetersiz Börü! (${st.sym} hissesi ${st.price} BR)`);
+          return;
+        }
+        st.held++;
+        sound.playCashRegister?.();
+        this.ctx.notify?.(`📈 1 Lot ${st.sym} hissesi alındı (-${st.price} BR)`);
+        this._renderPC();
+      });
+    });
+    this._pcEl.querySelectorAll?.('.opc-stk-sell')?.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const st = this.corpStocks.find(s => s.sym === btn.dataset.sym);
+        if (!st || st.held <= 0) return;
+        st.held--;
+        this.ctx.addMoney?.(st.price, `Borsa Satış (${st.sym})`);
+        sound.playCashRegister?.();
+        this.ctx.notify?.(`📈 1 Lot ${st.sym} hissesi satıldı (+${st.price} BR)`);
+        this._renderPC();
+      });
+    });
+    this._pcEl.querySelector?.('#opc-mtg-add')?.addEventListener('click', () => {
+      const tm = this._pcEl.querySelector?.('#opc-mtg-time')?.value?.trim() || '17:00';
+      const tt = this._pcEl.querySelector?.('#opc-mtg-title')?.value?.trim();
+      if (!tt) return;
+      this.corpMeetings.push({ id: Date.now(), time: tm, title: tt, room: 'Kurumsal Ofis', done: false });
+      sound.playElevatorDing?.();
+      this._renderPC();
+    });
+    this._pcEl.querySelectorAll?.('.opc-mtg-toggle')?.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const m = this.corpMeetings.find(x => String(x.id) === btn.dataset.id);
+        if (m) { m.done = !m.done; this._renderPC(); }
+      });
+    });
+    this._pcEl.querySelector?.('#opc-notes-save')?.addEventListener('click', () => {
+      const ta = this._pcEl.querySelector?.('#opc-notes-ta');
+      if (ta) this.corpNotes = ta.value;
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem('atahan_office_notes_v1', this.corpNotes); } catch (_) {}
+      sound.playElevatorDing?.();
+      this.ctx.notify?.('💾 Şirket notları kaydedildi.');
+    });
+    this._pcEl.querySelector?.('#opc-notes-broadcast')?.addEventListener('click', () => {
+      const ta = this._pcEl.querySelector?.('#opc-notes-ta');
+      if (ta) this.corpNotes = ta.value;
+      const line = (this.corpNotes.split('\n').find(l => l.trim()) || 'Tüm çalışanların dikkatine!').slice(0, 70);
+      sound.playElevatorDing?.();
+      this._showTempWarning(`📢 KURUMSAL DUYURU: ${line}`, 4800);
+      this.ctx.notify?.(`📢 Şirket içi duyuru yayınlandı: "${line}"`);
+    });
+    this._pcEl.querySelectorAll?.('.opc-calc-btn')?.forEach(btn => {
+      btn.addEventListener('click', () => this._pressCalcKey(btn.dataset.ck));
+    });
+
+    if (!this.pcMinimized && this.pcApp === 'stocks') this._drawStockChart();
     if (!this.pcMinimized && this.pcApp === 'paint') this._wirePaintCanvas();
     if (!this.pcMinimized && this.pcApp === 'tower') this._wireTowerCanvas();
     if (!this.pcMinimized && this.pcApp === 'snake') this._wireSnakeCanvas();
     if (!this.pcMinimized && this.pcApp === 'shooter') this._wireShooterCanvas();
     if (!this.pcMinimized && this.pcApp === 'memory') this._wireMemoryGrid();
     if (!this.pcMinimized && this.pcApp === 'mines') this._wireMinesGrid();
+  }
+
+  _pressCalcKey(k) {
+    if (k === 'C') {
+      this.calcDisplay = '0'; this.calcPrev = null; this.calcOp = null; this.calcWaitNext = false;
+    } else if (k === 'KDV %20') {
+      const v = parseFloat(this.calcDisplay) || 0;
+      this.calcDisplay = String(Math.round(v * 1.2 * 100) / 100);
+      this.calcWaitNext = true;
+    } else if (['+', '-', '×', '÷'].includes(k)) {
+      this.calcPrev = parseFloat(this.calcDisplay) || 0;
+      this.calcOp = k;
+      this.calcWaitNext = true;
+    } else if (k === '=') {
+      if (this.calcOp && this.calcPrev !== null) {
+        const cur = parseFloat(this.calcDisplay) || 0;
+        let out = cur;
+        if (this.calcOp === '+') out = this.calcPrev + cur;
+        else if (this.calcOp === '-') out = this.calcPrev - cur;
+        else if (this.calcOp === '×') out = this.calcPrev * cur;
+        else if (this.calcOp === '÷') out = cur !== 0 ? this.calcPrev / cur : 0;
+        this.calcDisplay = String(Math.round(out * 1000) / 1000);
+        this.calcPrev = null; this.calcOp = null; this.calcWaitNext = true;
+      }
+    } else {
+      if (this.calcWaitNext || this.calcDisplay === '0') {
+        this.calcDisplay = k === '.' ? '0.' : k;
+        this.calcWaitNext = false;
+      } else if (!(k === '.' && this.calcDisplay.includes('.')) && this.calcDisplay.length < 14) {
+        this.calcDisplay += k;
+      }
+    }
+    const el = this._pcEl?.querySelector?.('#opc-calc-disp');
+    if (el) el.textContent = this.calcDisplay;
+  }
+
+  _drawStockChart() {
+    const cv = this._pcEl?.querySelector?.('#opc-stock-cv');
+    const g = cv?.getContext?.('2d');
+    if (!cv || !g) return;
+    g.fillStyle = '#020617';
+    g.fillRect(0, 0, cv.width, cv.height);
+    const cols = ['#38bdf8', '#4ade80', '#facc15', '#f472b6', '#fb923c'];
+    this.corpStocks.forEach((st, si) => {
+      const h = st.hist;
+      if (!h || h.length < 2) return;
+      const minP = Math.min(...h) - 8, maxP = Math.max(...h) + 8;
+      g.strokeStyle = cols[si % cols.length];
+      g.lineWidth = 2;
+      g.beginPath();
+      h.forEach((val, idx) => {
+        const x = 14 + (idx / (h.length - 1)) * (cv.width - 28);
+        const y = cv.height - 14 - ((val - minP) / Math.max(1, maxP - minP)) * (cv.height - 28);
+        if (idx === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      });
+      g.stroke();
+    });
   }
 
   _wirePaintCanvas() {
@@ -1173,6 +1556,8 @@ export class OfficeJobManager {
   handleKeyDown(e) {
     if (!this.pcOpen) return false;
     if (e.code === 'Escape') { this.closePC(true); return true; }
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return false;
     if (this.pcApp === 'login' && !this.activeJob?.pcUnlocked) {
       if (e.key >= '0' && e.key <= '9') { this._pressVirtualKey(e.key); return true; }
       if (e.code === 'Backspace') { this._pressVirtualKey('SIL'); return true; }
@@ -1280,8 +1665,10 @@ export class OfficeJobManager {
       }
     }
     const rec = this._nearestBuildingWith(playerPos, 'lobbyReceptionist', 3.4);
-    if (rec && (!this.activeJob || this.activeJob.fired)) {
-      return '[E] 💼 Resepsiyonist ile Konuş (İşe Gir)';
+    if (rec) {
+      if (this.ownedCompany && this.isBoss) return '[E] 👑 Resepsiyonist ile Konuş (Şirket Sahibi)';
+      if (!this.activeJob || this.activeJob.fired) return '[E] 💼 Resepsiyonist ile Konuş (İşe Gir / Şirketi Satın Al — 500.000 BR)';
+      return '[E] 🏢 Resepsiyonist ile Konuş (Şirketi Satın Al — 500.000 BR)';
     }
     if (this.isBoss) {
       const bo = this._nearestBuildingWith(playerPos, 'bossOffice', 3.2);
@@ -1355,7 +1742,7 @@ export class OfficeJobManager {
       }
     }
     const rec = this._nearestBuildingWith(playerPos, 'lobbyReceptionist', 3.4);
-    if (rec && (!this.activeJob || this.activeJob.fired)) {
+    if (rec) {
       this._openReceptionDialog(rec.b);
       return true;
     }
@@ -1393,6 +1780,17 @@ export class OfficeJobManager {
     // Elde taşınan kahve/donut görünürlüğü (Q ile eller serbestse görünür)
     if (this._handSnackGroup) {
       this._handSnackGroup.visible = !!this.ctx.isHandsFree?.() && !this.isOpen();
+    }
+    this._stockTick += dt;
+    if (this._stockTick >= 3.2 && this.corpStocks) {
+      this._stockTick = 0;
+      for (const st of this.corpStocks) {
+        const delta = Math.round((Math.random() - 0.48) * 10);
+        st.price = Math.max(25, st.price + delta);
+        st.hist.push(st.price);
+        if (st.hist.length > 14) st.hist.shift();
+      }
+      if (this.pcOpen && !this.pcMinimized && this.pcApp === 'stocks') this._drawStockChart();
     }
 
     // PC Evrak Kulesi, Yılan ve Hedef Avı mini oyunları animasyonu

@@ -466,11 +466,40 @@ function tower(f, theme) {
   const bldId = `kule-${theme}-${cx}-${cz}`;
   const doorPos = { x: f.wx(uc, lobbyD0), y: 0.5, z: f.wz(uc, lobbyD0), outX: f.out[0], outZ: f.out[1], chokeX: f.wx(uc, lobbyD1), chokeZ: f.wz(uc, lobbyD1) };
   world.officeBuildings = world.officeBuildings || [];
+  const rdFront = dc - Math.max(6, rd - 8);
+  const lobRecPt = {
+    x: f.wx(uc, rdFront + 2), y: 0.5, z: f.wz(uc, rdFront + 2),
+    deskX: f.wx(uc, rdFront), deskY: 1.56, deskZ: f.wz(uc, rdFront),
+    yaw: f.yawOut(), female: true
+  };
+  const wingR = Math.min(ru - 5, 22);
+  const inOffU = 9, outOffU = wingR;
+  const pDeskU = uc - outOffU + 3, pDeskD = Math.floor((dc - 14 + dc - 5) / 2);
+  const bDeskU = uc + outOffU - 3, bDeskD = Math.floor((dc - 5 + dc + 4) / 2);
   const towerRec = {
     id: bldId,
+    name: T.name,
+    isSkyscraper: true,
     minX: 0.5 * f.box.X0 - 1.5, maxX: 0.5 * f.box.X1 + 1.5,
     minZ: 0.5 * f.box.Z0 - 1.5, maxZ: 0.5 * f.box.Z1 + 1.5,
     damage: 0, evacuated: false, doorPos,
+    lobbyReceptionist: lobRecPt,
+    playerDesk: {
+      x: f.wx(pDeskU, pDeskD), y: 0.5 * flr(1), z: f.wz(pDeskU, pDeskD),
+      seatX: f.wx(pDeskU + 2.5, pDeskD), seatY: 0.5 * flr(1), seatZ: f.wz(pDeskU + 2.5, pDeskD),
+      yaw: f.dirYaw(-1, 0), floor: 1
+    },
+    bossOffice: {
+      x: f.wx(bDeskU, bDeskD), y: 0.5 * flr(F - 1), z: f.wz(bDeskU, bDeskD),
+      seatX: f.wx(bDeskU - 2.5, bDeskD), seatY: 0.5 * flr(F - 1), seatZ: f.wz(bDeskU - 2.5, bDeskD),
+      yaw: f.dirYaw(1, 0), floor: F - 1
+    },
+    workerSlots: [
+      { floor: 1, x: f.wx(uc, dc - 3), y: 0.5 * flr(1), z: f.wz(uc, dc - 3), yaw: f.yawOut() },
+      { floor: 2, x: f.wx(uc, dc + 3), y: 0.5 * flr(2), z: f.wz(uc, dc + 3), yaw: f.yawIn() },
+      { floor: 3, x: f.wx(uc, dc - 3), y: 0.5 * flr(3), z: f.wz(uc, dc - 3), yaw: f.yawOut() },
+      { floor: F - 1, x: f.wx(uc, dc + 3), y: 0.5 * flr(F - 1), z: f.wz(uc, dc + 3), yaw: f.yawIn() }
+    ],
     coffeeStations: [],
     floors: Array.from({ length: F }, (_, fi) => 0.5 + fi * 4),
     stairPos: { x: 0.5 * cx - 2.0, z: 0.5 * cz - 2.0 },
@@ -480,7 +509,6 @@ function tower(f, theme) {
   world.officeBuildings.push(towerRec);
 
   // Giriş katı resepsiyonu + Z-fighting'siz sanatsal tablo
-  const rdFront = dc - Math.max(6, rd - 8);
   f.b(uc - 6, uc + 6, rdFront, rdFront, 1, 2, P.BLACK);
   f.b(uc - 6, uc + 6, rdFront, rdFront, 3, 3, P.WHITE);
   f.prop('office_pc', uc - 2, rdFront, 4, { yaw: f.yawOut() });
@@ -495,7 +523,7 @@ function tower(f, theme) {
     world.scene.add(art); world.decor.push(art);
   }
   world.workers.push({
-    x: f.wx(uc, rdFront + 2), y: 0.5, z: f.wz(uc, rdFront + 2), yaw: f.yawOut(), pose: 'stand', style: 'office',
+    x: lobRecPt.x, y: 0.5, z: lobRecPt.z, yaw: f.yawOut(), pose: 'stand', style: 'office', female: true,
     buildingId: bldId, doorPos,
     exitPath: [
       { x: doorPos.chokeX, y: 0.5, z: doorPos.chokeZ, choke: true },
@@ -551,8 +579,6 @@ function tower(f, theme) {
   };
 
   // Katlar: Herkesin kendi kapalı beyaz duvarlı mini odası (poster, ataç, saksı, canlı PC + çalışan/sekreter/patron)
-  const wingR = Math.min(ru - 5, 22);
-  const inOffU = 9, outOffU = wingR;
   for (let k = 1; k < F; k++) {
     const r = flr(k);
     const floorExit = buildStairExitPath(k);

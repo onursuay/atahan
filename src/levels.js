@@ -277,7 +277,7 @@ export class LevelManager {
         targetPercent: 70,
         spawn: { x: -110.25, y: 7.05, z: 19.75, yaw: 0, pitch: 0.0 },
         bounds: { ...TILED_WORLD_BOUNDS },
-        water: { x: 112.5, y: -0.15, z: 0 },
+        water: { x: 112.5, y: -0.85, z: 0 },
         features: {
           traffic: true,
           cars: true,
@@ -347,7 +347,7 @@ export class LevelManager {
         targetPercent: 70,
         spawn: { x: -110.25, y: 7.05, z: 19.75, yaw: 0, pitch: 0.0 },
         bounds: { ...TILED_WORLD_BOUNDS },
-        water: { x: 112.5, y: -0.15, z: 0 },
+        water: { x: 112.5, y: -0.85, z: 0 },
         features: {
           traffic: true,
           cars: true,
@@ -435,6 +435,8 @@ export class LevelManager {
     w.fillBox(321, 0, -540, 370, 0, 380, PALETTE.CONCRETE);
     w.fillBox(370, 0, -540, 428, 0, 380, PALETTE.CONCRETE);
     w.fillBox(428, 0, -540, 600, 0, -335, PALETTE.CONCRETE); // Kuzeydoğu yeni şehir bölgesi (Villa Tepesi & Park dışındadır)
+    w.fillBox(428, 0, -346, 588, 0, -258, PALETTE.CONCRETE); // Villa kuzeyi imar alanı
+    w.fillBox(428, 0, 258, 588, 0, 355, PALETTE.CONCRETE);   // Merkez Park güneyi imar alanı
     w.fillBox(180, 0, 360, 444, 0, 536, PALETTE.CONCRETE);
 
     // Yollar: asfalt cityplan.js tanımından boyanır
@@ -873,7 +875,8 @@ export class LevelManager {
         (px >= -758 && px <= -530 && pz >= -134 && pz <= 610) ||
         (px >= -530 && px <= 12 && pz >= -476 && pz <= 610) ||
         (px >= 242 && px <= 424 && pz >= -534 && pz <= 356) ||
-        (px >= 424 && px <= 592 && pz >= -534 && pz <= -346)
+        (px >= 424 && px <= 592 && pz >= -534 && pz <= -258) ||
+        (px >= 424 && px <= 588 && pz >= 258 && pz <= 354)
       );
     };
     const lotOnConcrete = (a, b, c, d) =>
@@ -1040,9 +1043,9 @@ export class LevelManager {
           continue;
         }
 
-        // Dış mahallelerde parsel başına tek bina (performans & akıcı GPU yükü); merkezde tam parsel dağılımı
-        const cols = isOuter ? 1 : (bW >= 34 ? 2 : 1);
-        const rows = isOuter ? 1 : (bD >= 34 ? 2 : 1);
+        // Geniş dış mahallelerde 2×2'ye kadar parsel doldur (dev boş beton blok kalmaz); bellek için her bina sınırı korunur
+        const cols = isOuter ? (bW >= 54 ? 2 : 1) : (bW >= 34 ? 2 : 1);
+        const rows = isOuter ? (bD >= 50 ? 2 : 1) : (bD >= 34 ? 2 : 1);
         const colW = Math.floor((bW - (cols - 1) * 4) / cols);
         const rowD = Math.floor((bD - (rows - 1) * 4) / rows);
 
@@ -1056,10 +1059,36 @@ export class LevelManager {
             let doorSide = cols === 2 ? (ci === 0 ? "x1" : "x2") : (rows === 2 ? (ri === 0 ? "z1" : "z2") : (bW >= bD ? (j % 2 === 0 ? "z2" : "z1") : (i % 2 === 0 ? "x2" : "x1")));
 
             if (!placeBuilding(lx0, lx1, lz0, lz1, doorSide, isOuter)) {
-              placeBuilding(lx0 + 2, lx1 - 2, lz0 + 2, lz1 - 2, doorSide, isOuter);
+              if (!placeBuilding(lx0 + 2, lx1 - 2, lz0 + 2, lz1 - 2, doorSide, isOuter)) {
+                // Dönel kavşağa değen parsellerin güvenli köşelerini doldur
+                const mx = Math.round((lx0 + lx1) / 2), mz = Math.round((lz0 + lz1) / 2);
+                const subLots = [
+                  [lx0, mx - 2, lz0, mz - 2],
+                  [mx + 2, lx1, lz0, mz - 2],
+                  [lx0, mx - 2, mz + 2, lz1],
+                  [mx + 2, lx1, mz + 2, lz1]
+                ];
+                for (const [sx0, sx1, sz0, sz1] of subLots) {
+                  if (sx1 - sx0 >= 10 && sz1 - sz0 >= 10) {
+                    placeBuilding(sx0, sx1, sz0, sz1, doorSide, true);
+                  }
+                }
+              }
             }
           }
         }
+      }
+    }
+
+    // 1B. BATI ADA DOĞU SAHİL ŞERİDİ (x: -20 .. +6 arası boş sahil blokları)
+    for (let j = 0; j < Z_ROADS.length - 1; j++) {
+      const rz0 = Z_ROADS[j], rz1 = Z_ROADS[j + 1];
+      const bz0 = rz0 + 8, bz1 = rz1 - 8;
+      if (bz1 - bz0 < 12) continue;
+      if (!placeBuilding(-20, 6, bz0, bz1, 'x1', true)) {
+        const mz = Math.round((bz0 + bz1) / 2);
+        placeBuilding(-20, 6, bz0, mz - 2, 'x1', true);
+        placeBuilding(-20, 6, mz + 2, bz1, 'x1', true);
       }
     }
 
@@ -1078,10 +1107,10 @@ export class LevelManager {
     const EAST_Z_ROADS = [-520, -430, -350, -250, -180, -134, -88, -44, 0, 44, 88, 134, 270, 350];
 
     for (const [bx0, bx1] of EAST_X_COLS) {
-      const bW = bx1 - bx0;
       for (let j = 0; j < EAST_Z_ROADS.length - 1; j++) {
         const rz0 = EAST_Z_ROADS[j], rz1 = EAST_Z_ROADS[j + 1];
-        const bz0 = rz0 + 7, bz1 = rz1 - 7;
+        const bz0 = rz0 === 0 ? 9 : rz0 + 7;
+        const bz1 = rz1 === 0 ? -9 : rz1 - 7;
         const bD = bz1 - bz0;
         if (bD < 10) continue;
 
@@ -1108,7 +1137,8 @@ export class LevelManager {
     if (x >= -770 && x <= -530 && z >= -675 && z <= 615) return true; // Havalimanı + güneybatı şehir
     if (x >= -530 && x <= 20 && z >= -475 && z <= 615) return true;    // Batı şehir adası + güney büyüme
     if (x >= 240 && x <= 428 && z >= -535 && z <= 375) return true;    // Doğu ada ana şerit
-    if (x >= 428 && x <= 600 && z >= -535 && z <= -335) return true;   // Kuzeydoğu yeni şehir bölgesi
+    if (x >= 428 && x <= 600 && z >= -535 && z <= -258) return true;   // Kuzeydoğu yeni şehir bölgesi + Villa kuzeyi
+    if (x >= 428 && x <= 588 && z >= 258 && z <= 355) return true;    // Merkez Park güneyi imar alanı
     if (x >= 428 && x <= 710 && z >= -295 && z <= 295) return true;    // Tepe villa + Merkez Park çim arazisi
     if (x >= 184 && x <= 440 && z >= 360 && z <= 536) return true;     // Balıkesir sahil çarşısı
     return false;

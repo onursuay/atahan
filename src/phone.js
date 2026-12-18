@@ -320,12 +320,22 @@ export class PhoneSystem {
       note.innerHTML = this._taxiStatusText();
       b.appendChild(note);
 
-      if (!this.taxiJob) {
+      if (!this.taxiJob || this.taxiJob.state === 'leaving') {
         const callBtn = document.createElement('button');
         callBtn.className = 'gp-btn taxi';
-        callBtn.textContent = '🚕 SARİ TAKSİ ÇAĞIR';
+        callBtn.textContent = '🚕 SARI TAKSİ ÇAĞIR';
         callBtn.onclick = () => this.callTaxi();
         b.appendChild(callBtn);
+      } else if (this.inTaxi && this.taxiJob.state === 'waiting') {
+        const mapBtn = document.createElement('button');
+        mapBtn.className = 'gp-btn taxi';
+        mapBtn.textContent = '🗺️ OYUN HARİTASINDAN HEDEF SEÇ';
+        mapBtn.onclick = () => {
+          this.toggle(false);
+          const ms = this.ctx.getMapSystem?.() || this.ctx.mapSystem;
+          if (ms && ms.openMap) ms.openMap({ taxiMode: true });
+        };
+        b.appendChild(mapBtn);
       }
 
       const canvas = document.createElement('canvas');
@@ -342,7 +352,10 @@ export class PhoneSystem {
         const cz = (ev.clientY - rect.top) / rect.height;
         const wx = -520 + cx * (440 - (-520));
         const wz = -420 + cz * (420 - (-420));
-        this.setTaxiDestination(wx, wz);
+        const res = this.setTaxiDestination(wx, wz, 'Harita Noktası');
+        if (res && !res.ok && note) {
+          note.innerHTML = `<span style="color:#fca5a5;font-weight:700;">❌ ${res.message}</span>`;
+        }
       };
 
       const back = document.createElement('button');
@@ -399,14 +412,15 @@ export class PhoneSystem {
   }
 
   _taxiStatusText() {
-    if (!this.taxiJob) return 'Taksi durağından araç çağırmak için butona bas.';
+    if (!this.taxiJob) return 'Bulunduğun yere hemen sarı taksi çağırabilirsin.';
     switch (this.taxiJob.state) {
-      case 'walk_to_cab': return 'Şoför duraktan sarı taksiye yürüyor...';
-      case 'coming': return 'Taksi çalıştı, konumuna doğru geliyor!';
-      case 'waiting': return this.inTaxi ? 'Haritada gitmek istediğin noktaya tıkla!' : 'Taksi yanında! [E] tuşuyla taksiye bin.';
-      case 'driving': return `Yolculuk sürüyor • Ücret: ${this.taxiJob.fare} BR`;
-      case 'arrived': return `Hedefe ulaşıldı (${this.taxiJob.fare} BR). İnmek için [E] bas.`;
-      default: return 'Taksi duraktan ayrılıyor...';
+      case 'walk_to_cab': return 'Şoför taksiye doğru yürüyor...';
+      case 'entering_cab': return 'Şoför kapıyı açıp taksiye biniyor...';
+      case 'coming': return 'Sarı taksi konumuna doğru yola çıktı!';
+      case 'waiting': return this.inTaxi ? 'Oyun haritasında gitmek istediğin yere tıkla!' : 'Taksi yanında! Binmek için [E] bas (harita açılır).';
+      case 'driving': return `Hedefe gidiliyor • Ödenen Ücret: ${this.taxiJob.fare} BR`;
+      case 'arrived': return `Hedefe ulaşıldı (${this.taxiJob.fare} BR).`;
+      default: return 'Taksi ayrılıyor... Yeni taksi çağırabilirsin.';
     }
   }
 
@@ -489,80 +503,351 @@ export class PhoneSystem {
     if (this.ctx.notify) this.ctx.notify(`✅ ${item.name} teslim edildi! (-${item.price} BR)`);
   }
 
-  callTaxi() {
-    if (this.taxiJob) return;
-    const depot = this.ctx.voxelWorld?.taxiDepot;
-    const carsMgr = this.ctx.cars;
-    if (!depot || !carsMgr) {
-      if (this.ctx.notify) this.ctx.notify('🚕 Bu haritada taksi durağı yok!');
-      return;
-    }
-    const taxiCabs = (carsMgr.cars || []).filter(c => c.kind && c.kind.startsWith('taxi_') && c.mode === 'parked');
-    const cab = taxiCabs[0];
-    if (!cab) {
-      if (this.ctx.notify) this.ctx.notify('🚕 Şu an uygun taksi yok!');
-      return;
-    }
-    cab.mode = 'npc';
-    cab.speed = 0;
-
-    // Şoför NPC taksiye doğru yürür, biner ve oyuncuya doğru sürer
+  _createTaxiDriverMesh() {
     const drv = new THREE.Group();
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.24), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
-    torso.position.y = 0.95;
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), new THREE.MeshLambertMaterial({ color: 0xf1c27d }));
-    head.position.y = 1.42;
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.1, 0.35), new THREE.MeshLambertMaterial({ color: 0x111827 }));
-    cap.position.y = 1.61;
-    const legs = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.65, 0.22), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-    legs.position.y = 0.33;
-    drv.add(torso, head, cap, legs);
-    drv.position.set(depot.officePos.x, depot.officePos.y, depot.officePos.z);
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xf1c27d });
+    const shirtMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+    const capMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+    const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const shoeMat = new THREE.MeshLambertMaterial({ color: 0x09090b });
+    const tieMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+
+    const lLegPivot = new THREE.Group();
+    lLegPivot.position.set(-0.11, 0.72, 0);
+    const lLeg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.64, 0.18), pantsMat);
+    lLeg.position.y = -0.32;
+    const lShoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.10, 0.24), shoeMat);
+    lShoe.position.set(0, -0.66, 0.03);
+    lLegPivot.add(lLeg, lShoe);
+
+    const rLegPivot = new THREE.Group();
+    rLegPivot.position.set(0.11, 0.72, 0);
+    const rLeg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.64, 0.18), pantsMat);
+    rLeg.position.y = -0.32;
+    const rShoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.10, 0.24), shoeMat);
+    rShoe.position.set(0, -0.66, 0.03);
+    rLegPivot.add(rLeg, rShoe);
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.24), shirtMat);
+    torso.position.y = 1.02;
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.03), tieMat);
+    tie.position.set(0, 1.04, 0.125);
+
+    const lArmPivot = new THREE.Group();
+    lArmPivot.position.set(-0.30, 1.26, 0);
+    const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.44, 0.14), shirtMat);
+    lArm.position.y = -0.22;
+    const lHand = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), skinMat);
+    lHand.position.y = -0.46;
+    lArmPivot.add(lArm, lHand);
+
+    const rArmPivot = new THREE.Group();
+    rArmPivot.position.set(0.30, 1.26, 0);
+    const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.44, 0.14), shirtMat);
+    rArm.position.y = -0.22;
+    const rHand = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), skinMat);
+    rHand.position.y = -0.46;
+    rArmPivot.add(rArm, rHand);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.31, 0.31), skinMat);
+    head.position.y = 1.46;
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.10, 0.34), capMat);
+    cap.position.y = 1.64;
+    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.04, 0.15), capMat);
+    brim.position.set(0, 1.60, 0.18);
+
+    drv.add(lLegPivot, rLegPivot, torso, tie, lArmPivot, rArmPivot, head, cap, brim);
+    drv.userData = { lLegPivot, rLegPivot, lArmPivot, rArmPivot, torso };
+    return drv;
+  }
+
+  _buildTaxiWaypoints(fromX, fromZ, toX, toZ) {
+    const region = (x) => (x < 15 ? 0 : (x < 680 ? 1 : 2));
+    const r0 = region(fromX), r1 = region(toX);
+    const wps = [{ x: fromX, z: fromZ }];
+    const midZ = (fromZ + toZ) * 0.5;
+    const i3BridgeZ = midZ < -326 ? -390 : -262.5;
+
+    if (r0 < r1) {
+      if (r0 === 0) {
+        wps.push({ x: -8, z: 0 }, { x: 92, z: 0 }, { x: 186, z: 0 });
+      }
+      if (r1 === 2) {
+        wps.push({ x: 540, z: i3BridgeZ }, { x: 1020, z: i3BridgeZ });
+      }
+    } else if (r0 > r1) {
+      if (r0 === 2) {
+        wps.push({ x: 1020, z: i3BridgeZ }, { x: 540, z: i3BridgeZ });
+      }
+      if (r1 === 0) {
+        wps.push({ x: 186, z: 0 }, { x: 92, z: 0 }, { x: -8, z: 0 });
+      }
+    }
+    wps.push({ x: toX, z: toZ });
+
+    let dist = 0;
+    for (let i = 1; i < wps.length; i++) {
+      dist += Math.hypot(wps[i].x - wps[i - 1].x, wps[i].z - wps[i - 1].z);
+    }
+    return { waypoints: wps, dist };
+  }
+
+  previewTaxiFare(wx, wz) {
+    const p = this.taxiJob?.cab?.pos || this.ctx.character?.mesh?.position || { x: 0, z: 0 };
+    const { waypoints, dist } = this._buildTaxiWaypoints(p.x, p.z, wx, wz);
+    const fare = Math.max(40, Math.round(dist * 0.45));
+    const money = typeof this.ctx.getMoney === 'function' ? this.ctx.getMoney() : 0;
+    return { waypoints, dist: Math.round(dist), fare, money };
+  }
+
+  _groundYAt(x, z) {
+    const vw = this.ctx.voxelWorld;
+    let gy = 0.5;
+    if (vw?.terrain) {
+      const ty = vw.terrain.topYAt(x, z);
+      if (ty > -Infinity) gy = ty;
+    }
+    if (vw?.cityTiler?.bridgeHeightAt) {
+      const by = vw.cityTiler.bridgeHeightAt(x, z);
+      if (by > -Infinity) gy = Math.max(gy, by);
+    }
+    return gy;
+  }
+
+  _findOrSpawnTaxiCab(playerPos) {
+    const carsMgr = this.ctx.cars;
+    if (!carsMgr) return null;
+
+    const parkedTaxis = (carsMgr.cars || [])
+      .filter(c => c.kind && c.kind.startsWith('taxi_') && c.state === 'parked' && !c.dead)
+      .sort((a, b) => Math.hypot(a.pos.x - playerPos.x, a.pos.z - playerPos.z) - Math.hypot(b.pos.x - playerPos.x, b.pos.z - playerPos.z));
+
+    const best = parkedTaxis[0];
+    if (best) {
+      const d = Math.hypot(best.pos.x - playerPos.x, best.pos.z - playerPos.z);
+      const sameRegion = (x => (x < 15 ? 0 : (x < 680 ? 1 : 2)));
+      if (d <= 125 && sameRegion(best.pos.x) === sameRegion(playerPos.x)) {
+        return { cab: best, wasSpawned: false };
+      }
+    }
+
+    const vw = this.ctx.voxelWorld;
+    const terr = vw?.terrain;
+    let spawnX = null, spawnZ = null, spawnY = 0.5;
+    const radii = [26, 34, 20, 44, 15];
+    outer:
+    for (const r of radii) {
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const cx = playerPos.x + Math.cos(a) * r;
+        const cz = playerPos.z + Math.sin(a) * r;
+        if (terr && terr.isLand && !terr.isLand(cx, cz)) continue;
+        const gy = this._groundYAt(cx, cz);
+        if (gy < -0.2 || gy > 32) continue;
+        if (vw?.solidAt && (vw.solidAt(cx, gy + 1.1, cz) || vw.solidAt(cx + 1.2, gy + 1.1, cz) || vw.solidAt(cx - 1.2, gy + 1.1, cz))) continue;
+        spawnX = cx; spawnZ = cz; spawnY = gy;
+        break outer;
+      }
+    }
+
+    if (spawnX === null) {
+      const fallback = vw?.taxiDepot?.cabHome || { x: playerPos.x + 12, y: 0.5, z: playerPos.z + 12 };
+      spawnX = fallback.x;
+      spawnZ = fallback.z;
+      spawnY = this._groundYAt(spawnX, spawnZ);
+    }
+
+    const heading = Math.atan2(playerPos.z - spawnZ, playerPos.x - spawnX);
+    const cab = carsMgr.spawnCarAt({
+      kind: 'taxi_sedan',
+      color: 0xfacc15,
+      x: spawnX,
+      y: spawnY,
+      z: spawnZ,
+      heading,
+      permanent: true
+    });
+    return { cab, wasSpawned: true };
+  }
+
+  _releaseLeavingJob() {
+    const job = this.taxiJob;
+    if (!job || job.state !== 'leaving') return;
+    const cab = job.cab;
+    const carsMgr = this.ctx.cars;
+    if (job.driverMesh && this.ctx.scene) {
+      this.ctx.scene.remove(job.driverMesh);
+    }
+    if (cab && carsMgr) {
+      if (job.wasSpawned) {
+        this.ctx.scene?.remove(cab.g);
+        const idx = carsMgr.cars.indexOf(cab);
+        if (idx >= 0) carsMgr.cars.splice(idx, 1);
+      } else {
+        cab.state = 'parked';
+        cab.speed = 0;
+        cab.isTaxiRide = false;
+        cab.taxiDriverInside = false;
+        if (cab.g?.userData?.leftDoorPivot) cab.g.userData.leftDoorPivot.rotation.y = 0;
+        cab.g?.traverse(o => { if (o.userData?.person) o.visible = false; });
+      }
+    }
+    this.taxiJob = null;
+  }
+
+  clearTaxiJob() {
+    if (this.taxiJob?.driverMesh && this.ctx.scene) {
+      this.ctx.scene.remove(this.taxiJob.driverMesh);
+    }
+    if (this.taxiJob?.cab) {
+      this.taxiJob.cab.isTaxiRide = false;
+      this.taxiJob.cab.taxiDriverInside = false;
+    }
+    this.taxiJob = null;
+    this.inTaxi = false;
+  }
+
+  callTaxi() {
+    if (this.taxiJob?.state === 'leaving') {
+      this._releaseLeavingJob();
+    }
+    if (this.taxiJob) {
+      this.ctx.notify?.(`🚕 ${this._taxiStatusText()}`);
+      return;
+    }
+    const p = this.ctx.character?.mesh?.position || new THREE.Vector3(0, 0.5, 0);
+    const picked = this._findOrSpawnTaxiCab(p);
+    if (!picked || !picked.cab) return;
+
+    const { cab, wasSpawned } = picked;
+    const depot = this.ctx.voxelWorld?.taxiDepot;
+    const vw = this.ctx.voxelWorld;
+    const terr = vw?.terrain;
+
+    cab.state = 'taxi_ai';
+    cab.isTaxiRide = true;
+    cab.taxiDriverInside = false;
+    cab.permanent = true;
+    cab.speed = 0;
+    cab.g.visible = true;
+    if (cab.g.userData?.leftDoorPivot) cab.g.userData.leftDoorPivot.rotation.y = 0;
+    if (cab.g.userData?.personGroups) {
+      cab.g.userData.personGroups.forEach(pg => {
+        pg.visible = false;
+        pg.traverse(ch => { if (ch.userData?.person) ch.visible = false; });
+      });
+    }
+
+    const drv = this._createTaxiDriverMesh();
+    const lx = cab.fwd.z, lz = -cab.fwd.x;
+    let dx = cab.pos.x + lx * 7.2, dz = cab.pos.z + lz * 7.2;
+    if (depot?.officePos && Math.hypot(cab.pos.x - depot.officePos.x, cab.pos.z - depot.officePos.z) < 42) {
+      dx = depot.officePos.x;
+      dz = depot.officePos.z;
+    } else if (terr?.isLand) {
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + Math.atan2(lz, lx);
+        const tx = cab.pos.x + Math.cos(ang) * 7.2;
+        const tz = cab.pos.z + Math.sin(ang) * 7.2;
+        const gy = this._groundYAt(tx, tz);
+        if (terr.isLand(tx, tz) && !vw?.solidAt?.(tx, gy + 1.0, tz)) {
+          dx = tx; dz = tz; break;
+        }
+      }
+    }
+    drv.position.set(dx, this._groundYAt(dx, dz), dz);
     this.ctx.scene.add(drv);
 
     this.taxiJob = {
       state: 'walk_to_cab',
       cab,
+      wasSpawned,
       driverMesh: drv,
       dest: null,
+      waypoints: [],
+      wpIndex: 0,
       fare: 0,
-      t: 0
+      paid: false,
+      t: 0,
+      enterStart: null,
+      enterSeat: null
     };
+    this.ctx.notify?.('🚕 Sarı taksi çağrıldı! Şoför taksiye biniyor...');
     this._render();
   }
 
-  setTaxiDestination(wx, wz) {
-    if (!this.taxiJob) return;
-    const cab = this.taxiJob.cab;
-    const dist = Math.hypot(wx - cab.pos.x, wz - cab.pos.z);
-    this.taxiJob.dest = { x: wx, z: wz };
-    this.taxiJob.fare = Math.max(40, Math.round(dist * 0.45));
+  setTaxiDestination(wx, wz, label = 'Seçilen Nokta') {
+    if (!this.taxiJob) return { ok: false, message: 'Aktif taksi yok.' };
+    const { waypoints, dist, fare, money } = this.previewTaxiFare(wx, wz);
+
+    if (money < fare || !this.ctx.spendMoney || !this.ctx.spendMoney(fare)) {
+      const message = 'Üzgünüz, bu yola gidecek kadar paranız olmaz.';
+      sound.playError?.();
+      this.ctx.notify?.(`❌ ${message} (Ücret: ${fare} BR • Bakiye: ${Math.floor(money)} BR)`);
+      return { ok: false, fare, money, message };
+    }
+
+    sound.playMoneySpend?.();
+    this._updateBalance();
+    this.taxiJob.dest = { x: wx, z: wz, label };
+    this.taxiJob.waypoints = waypoints;
+    this.taxiJob.wpIndex = waypoints.length > 1 ? 1 : 0;
+    this.taxiJob.fare = fare;
+    this.taxiJob.paid = true;
     this.taxiJob.state = 'driving';
+
+    this.gpsTarget = { x: wx, z: wz, label: `🚕 ${label}` };
+    this.gpsPath = waypoints.map(w => ({ x: w.x, z: w.z }));
+    if (this.ctx.mapSystem) this.ctx.mapSystem.gpsPath = this.gpsPath;
+    this._syncGps3D?.();
+
+    this.ctx.notify?.(`🚕 Yolculuk başladı (${Math.round(dist)} m) • Ödenen: -${fare} BR`);
     this._render();
+    return { ok: true, fare, dist: Math.round(dist) };
   }
 
   _boardTaxi() {
     if (!this.taxiJob || !this.ctx.enterCar || this.inTaxi) return;
+    const cab = this.taxiJob.cab;
+    cab.isTaxiRide = true;
+    cab.taxiDriverInside = true;
     this.inTaxi = true;
-    this.ctx.enterCar(this.taxiJob.cab);
-    this.toggle(true);
-    this.setApp('taxi');
+    this.ctx.enterCar(cab);
+    if (this.isOpen) this.toggle(false);
+
+    const ms = this.ctx.getMapSystem?.() || this.ctx.mapSystem;
+    if (ms && ms.openMap) {
+      ms.openMap({ taxiMode: true });
+    } else {
+      this.toggle(true);
+      this.setApp('taxi');
+    }
   }
 
-  _finishTaxiRide() {
+  _finishTaxiRide(arrived = false) {
     if (!this.taxiJob) return;
-    const fare = this.taxiJob.fare || 0;
+    const job = this.taxiJob;
+    const cab = job.cab;
+    const ms = this.ctx.getMapSystem?.() || this.ctx.mapSystem;
+    if (ms && ms.isOpen && ms.taxiMode) ms.closeMap();
     if (this.inTaxi && this.ctx.exitCar) {
       this.ctx.exitCar();
     }
     this.inTaxi = false;
-    if (fare > 0 && this.ctx.spendMoney) {
-      this.ctx.spendMoney(fare);
-      sound.playMoneySpend();
-      if (this.ctx.notify) this.ctx.notify(`🚕 Taksi ücreti ödendi: -${fare} BR`);
+    this.clearGps();
+
+    if (arrived) {
+      sound.playHorn?.();
+      this.ctx.notify?.(`🚕 Hedefe ulaşıldı! İyi günler (${job.fare} BR ödendi).`);
     }
-    this.taxiJob.state = 'leaving';
-    this.taxiJob.t = 0;
+    if (cab) {
+      cab.state = 'taxi_ai';
+      cab.isTaxiRide = false;
+      cab.taxiDriverInside = true;
+      cab.speed = 0;
+    }
+    job.state = 'leaving';
+    job.t = 0;
     this._render();
   }
 
@@ -570,7 +855,7 @@ export class PhoneSystem {
     if (!this.taxiJob || !this.ctx.character) return false;
     const p = this.ctx.character.mesh.position;
     if (this.inTaxi) {
-      this._finishTaxiRide();
+      this._finishTaxiRide(false);
       return true;
     }
     if (this.taxiJob.state === 'waiting') {
@@ -585,11 +870,15 @@ export class PhoneSystem {
 
   getPromptText() {
     if (!this.taxiJob || !this.ctx.character) return '';
-    if (this.inTaxi) return '[E] Taksiden İn (Ücret Otomatik Ödenir)';
+    if (this.inTaxi) {
+      return this.taxiJob.state === 'waiting'
+        ? '[M] Haritadan Hedef Seç  •  [E] Taksiden İn'
+        : `🚕 Hedefe Gidiliyor (${this.taxiJob.fare} BR)  •  [E] Taksiden İn`;
+    }
     if (this.taxiJob.state === 'waiting') {
       const p = this.ctx.character.mesh.position;
       if (Math.hypot(p.x - this.taxiJob.cab.pos.x, p.z - this.taxiJob.cab.pos.z) < 5.5) {
-        return '[E] Sarı Taksiye Bin';
+        return '[E] Sarı Taksiye Bin (Haritadan Hedef Seç)';
       }
     }
     return '';
@@ -598,24 +887,34 @@ export class PhoneSystem {
   _driveCabToward(cab, tx, tz, spd, dt) {
     const dx = tx - cab.pos.x, dz = tz - cab.pos.z;
     const d = Math.hypot(dx, dz);
-    if (d < 0.5) return 0;
-    const wantHeading = Math.atan2(-dz, dx);
+    if (d < 0.45) {
+      cab.speed = 0;
+      cab._steerAngle = 0;
+      this.ctx.cars?._place?.(cab, dt, -cab.heading);
+      return 0;
+    }
+    const wantHeading = Math.atan2(dz, dx);
     let diff = (wantHeading - cab.heading) % (Math.PI * 2);
     if (diff < -Math.PI) diff += Math.PI * 2;
     if (diff > Math.PI) diff -= Math.PI * 2;
+    const prevHeading = cab.heading;
     cab.heading += diff * Math.min(1, dt * 6);
+    if (this.inTaxi) {
+      cab.lastHeadingDelta = (cab.lastHeadingDelta || 0) + (cab.heading - prevHeading);
+    }
+    cab._steerAngle = THREE.MathUtils.clamp(-diff * 0.85, -0.45, 0.45);
     const step = Math.min(d, spd * dt);
     cab.pos.x += (dx / d) * step;
     cab.pos.z += (dz / d) * step;
-    const vw = this.ctx.voxelWorld;
-    if (vw && vw.terrain) {
-      const gy = vw.terrain.topYAt(cab.pos.x, cab.pos.z);
-      if (gy > -Infinity) cab.pos.y = gy;
-    }
-    cab.g.position.copy(cab.pos);
-    cab.g.rotation.y = cab.heading;
-    cab.fwd.set(Math.cos(cab.heading), 0, -Math.sin(cab.heading));
+    cab.fwd.set(Math.cos(cab.heading), 0, Math.sin(cab.heading));
     cab.speed = spd;
+    if (this.ctx.cars?._place) {
+      this.ctx.cars._place(cab, dt, -cab.heading);
+    } else {
+      cab.pos.y = this._groundYAt(cab.pos.x, cab.pos.z);
+      cab.g.position.copy(cab.pos);
+      cab.g.rotation.y = -cab.heading;
+    }
     return d;
   }
 
@@ -624,54 +923,168 @@ export class PhoneSystem {
     const job = this.taxiJob;
     if (!job) return;
     const cab = job.cab;
-    if (!cab || !cab.g) { this.taxiJob = null; return; }
+    if (!cab || !cab.g) {
+      if (job.driverMesh && this.ctx.scene) this.ctx.scene.remove(job.driverMesh);
+      this.taxiJob = null;
+      this.inTaxi = false;
+      return;
+    }
+
+    const lx = cab.fwd.z, lz = -cab.fwd.x;
+    const sx = cab.T?.seatX ?? -0.1;
+    const doorOutX = cab.pos.x + cab.fwd.x * (sx - 0.12) + lx * ((cab.T?.wid || 2.0) * 0.5 + 0.68);
+    const doorOutZ = cab.pos.z + cab.fwd.z * (sx - 0.12) + lz * ((cab.T?.wid || 2.0) * 0.5 + 0.68);
 
     if (job.state === 'walk_to_cab') {
-      const dx = cab.pos.x - job.driverMesh.position.x, dz = cab.pos.z - job.driverMesh.position.z;
+      job.t += dt;
+      const drv = job.driverMesh;
+      const dx = doorOutX - drv.position.x, dz = doorOutZ - drv.position.z;
       const d = Math.hypot(dx, dz);
-      if (d < 1.8) {
-        this.ctx.scene.remove(job.driverMesh);
-        job.driverMesh = null;
-        job.state = 'coming';
+      const ud = drv.userData;
+      if (d < 0.85 || job.t > 8.0) {
+        if (ud) {
+          ud.lLegPivot.rotation.x = 0; ud.rLegPivot.rotation.x = 0;
+          ud.lArmPivot.rotation.x = 0; ud.rArmPivot.rotation.x = 0;
+        }
+        job.state = 'entering_cab';
+        job.t = 0;
+        job.enterStart = drv.position.clone();
+        job.enterSeat = new THREE.Vector3(
+          cab.pos.x + cab.fwd.x * sx + lx * 0.32,
+          cab.pos.y + 0.18,
+          cab.pos.z + cab.fwd.z * sx + lz * 0.32
+        );
         this._render();
       } else {
-        job.driverMesh.position.x += (dx / d) * 3.4 * dt;
-        job.driverMesh.position.z += (dz / d) * 3.4 * dt;
-        job.driverMesh.rotation.y = Math.atan2(dx, dz);
+        const sp = 4.2;
+        drv.position.x += (dx / d) * sp * dt;
+        drv.position.z += (dz / d) * sp * dt;
+        drv.position.y = this._groundYAt(drv.position.x, drv.position.z);
+        drv.rotation.y = Math.atan2(dx, dz);
+        const swing = Math.sin(job.t * 10.5) * 0.68;
+        if (ud) {
+          ud.lLegPivot.rotation.x = swing;
+          ud.rLegPivot.rotation.x = -swing;
+          ud.lArmPivot.rotation.x = -swing * 0.8;
+          ud.rArmPivot.rotation.x = swing * 0.8;
+        }
       }
-    } else if (job.state === 'coming') {
-      const p = this.ctx.character.mesh.position;
-      const dist = this._driveCabToward(cab, p.x + 2.8, p.z + 2.8, 17, dt);
-      if (dist < 4.2) {
-        cab.speed = 0;
-        job.state = 'waiting';
+      this.ctx.cars?._place?.(cab, dt, -cab.heading);
+    } else if (job.state === 'entering_cab') {
+      job.t += dt;
+      const u = Math.min(1, job.t / 1.05);
+      const drv = job.driverMesh;
+      const ud = drv?.userData;
+      const doorPivot = cab.g.userData?.leftDoorPivot;
+
+      if (u < 0.32) {
+        const p = u / 0.32;
+        if (doorPivot) doorPivot.rotation.y = -1.05 * p;
+        if (drv) {
+          drv.rotation.y = Math.atan2(-lx, -lz);
+          if (ud) ud.rArmPivot.rotation.x = -1.0 * p;
+        }
+      } else if (u < 0.78) {
+        if (doorPivot) doorPivot.rotation.y = -1.05;
+        const p = (u - 0.32) / 0.46;
+        const sm = p * p * (3 - 2 * p);
+        if (drv && job.enterStart && job.enterSeat) {
+          drv.position.lerpVectors(job.enterStart, job.enterSeat, sm);
+          drv.rotation.y = Math.atan2(cab.fwd.x, cab.fwd.z);
+          drv.scale.y = 1 - 0.16 * sm;
+          if (ud) {
+            ud.lLegPivot.rotation.x = -1.15 * sm;
+            ud.rLegPivot.rotation.x = -1.15 * sm;
+            ud.rArmPivot.rotation.x = -0.6 * (1 - sm);
+          }
+        }
+      } else {
+        if (drv) {
+          this.ctx.scene.remove(drv);
+          job.driverMesh = null;
+        }
+        cab.taxiDriverInside = true;
+        if (cab.g.userData?.personGroups?.[0]) {
+          const pg = cab.g.userData.personGroups[0];
+          pg.visible = true;
+          pg.traverse(ch => { if (ch.userData?.person) ch.visible = true; });
+        }
+        const p = (u - 0.78) / 0.22;
+        if (doorPivot) doorPivot.rotation.y = -1.05 * (1 - p);
+      }
+
+      if (u >= 1) {
+        if (doorPivot) doorPivot.rotation.y = 0;
+        const p = this.ctx.character?.mesh?.position || { x: 0, z: 0 };
+        const route = this._buildTaxiWaypoints(cab.pos.x, cab.pos.z, p.x, p.z);
+        job.waypoints = route.waypoints;
+        job.wpIndex = route.waypoints.length > 1 ? 1 : 0;
+        job.state = 'coming';
+        job.t = 0;
+        this.ctx.notify?.('🚕 Şoför taksiye bindi, size doğru yola çıktı!');
         this._render();
       }
+      this.ctx.cars?._place?.(cab, dt, -cab.heading);
+    } else if (job.state === 'coming') {
+      const p = this.ctx.character.mesh.position;
+      const vx = cab.pos.x - p.x, vz = cab.pos.z - p.z;
+      const vd = Math.hypot(vx, vz) || 1;
+      const pickX = p.x + (vx / vd) * 3.0;
+      const pickZ = p.z + (vz / vd) * 3.0;
+      if (job.waypoints && job.waypoints.length) {
+        job.waypoints[job.waypoints.length - 1] = { x: pickX, z: pickZ };
+      } else {
+        const route = this._buildTaxiWaypoints(cab.pos.x, cab.pos.z, pickX, pickZ);
+        job.waypoints = route.waypoints;
+        job.wpIndex = route.waypoints.length > 1 ? 1 : 0;
+      }
+      const isLast = job.wpIndex >= job.waypoints.length - 1;
+      const wp = job.waypoints[job.wpIndex] || { x: pickX, z: pickZ };
+      const dist = this._driveCabToward(cab, wp.x, wp.z, 19, dt);
+      if (!isLast && dist < 6.0) {
+        job.wpIndex++;
+      } else if (isLast && dist < 3.6) {
+        cab.speed = 0;
+        cab._steerAngle = 0;
+        this.ctx.cars?._place?.(cab, dt, -cab.heading);
+        job.state = 'waiting';
+        job.t = 0;
+        sound.playHorn?.();
+        this.ctx.notify?.('🚕 Taksi kapıda! Binmek için [E] tuşuna bas (Harita açılacak).');
+        this._render();
+      }
+    } else if (job.state === 'waiting') {
+      cab.speed = 0;
+      cab._steerAngle = 0;
+      this.ctx.cars?._place?.(cab, dt, -cab.heading);
     } else if (job.state === 'driving' && job.dest) {
-      const dist = this._driveCabToward(cab, job.dest.x, job.dest.z, 22, dt);
+      const wps = (job.waypoints && job.waypoints.length) ? job.waypoints : [job.dest];
+      const isLast = job.wpIndex >= wps.length - 1;
+      const wp = wps[job.wpIndex] || job.dest;
+      const dist = this._driveCabToward(cab, wp.x, wp.z, 24, dt);
       if (this.inTaxi && this.ctx.character) {
         this.ctx.character.body.position.set(cab.pos.x, cab.pos.y + 1.0, cab.pos.z);
         this.ctx.character.mesh.position.copy(cab.pos);
       }
-      if (dist < 4.0) {
+      if (!isLast && dist < 6.5) {
+        job.wpIndex++;
+      } else if (isLast && dist < 4.5) {
         cab.speed = 0;
-        job.state = 'arrived';
-        this._finishTaxiRide();
+        cab._steerAngle = 0;
+        this._finishTaxiRide(true);
       }
     } else if (job.state === 'leaving') {
       job.t += dt;
       const depot = this.ctx.voxelWorld?.taxiDepot;
-      if (depot) {
+      if (job.wasSpawned) {
+        const ax = cab.pos.x + cab.fwd.x * 25, az = cab.pos.z + cab.fwd.z * 25;
+        this._driveCabToward(cab, ax, az, 15, dt);
+        if (job.t > 5.5) this._releaseLeavingJob();
+      } else if (depot) {
         const dist = this._driveCabToward(cab, depot.cabHome.x, depot.cabHome.z, 16, dt);
-        if (dist < 3.0 || job.t > 12) {
-          cab.mode = 'parked'; cab.speed = 0;
-          this.taxiJob = null;
-          this._render();
-        }
-      } else if (job.t > 6) {
-        cab.mode = 'parked'; cab.speed = 0;
-        this.taxiJob = null;
-        this._render();
+        if (dist < 3.0 || job.t > 12) this._releaseLeavingJob();
+      } else if (job.t > 5.5) {
+        this._releaseLeavingJob();
       }
     }
 

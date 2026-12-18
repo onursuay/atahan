@@ -5,8 +5,8 @@ export const MICRO_N = 6; // Ana küpün her eksende 6'da 1'i boyut (0.5 / 6 = 0
 export const MICRO_SIZE = VOXEL_SIZE / MICRO_N;
 
 const TOTAL_PER_CELL = MICRO_N * MICRO_N * MICRO_N; // 216
-const MAX_ACTIVE_CELLS = 140;
-const MAX_INSTANCES = 4200;
+const MAX_ACTIVE_CELLS = 360;
+const MAX_INSTANCES = 14000;
 
 export class MicroVoxelSystem {
   constructor(scene) {
@@ -128,15 +128,16 @@ export class MicroVoxelSystem {
     return carved;
   }
 
-  carveExistingInSphere(hitPoint, carveRadius) {
+  carveExistingInSphere(hitPoint, carveRadius, allowVault = false, autoFlush = false) {
     if (!this.cells.size) return 0;
     const pad = carveRadius + VOXEL_SIZE * 0.6;
     let totalCarved = 0;
     for (const cell of Array.from(this.cells.values())) {
+      if (cell.isVaultIron && !allowVault) continue;
       if (Math.abs(cell.cx - hitPoint.x) > pad || Math.abs(cell.cy - hitPoint.y) > pad || Math.abs(cell.cz - hitPoint.z) > pad) continue;
       totalCarved += this.subdivideAndCarve({ ix: cell.ix, iy: cell.iy, iz: cell.iz, x: cell.cx, y: cell.cy, z: cell.cz, type: { color: cell.colorHex } }, hitPoint, carveRadius);
     }
-    if (totalCarved > 0) this.flush();
+    if (autoFlush && totalCarved > 0) this.flush();
     return totalCarved;
   }
 

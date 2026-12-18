@@ -1,4 +1,4 @@
-# 💥 Teardown 3D — Voxel Şehirde Yıkım ve Keşif Oyunu
+# 🏙️ Ataşehir — 3D Voxel Açık Dünya Şehir ve Yıkım Oyunu
 
 Tarayıcıda çalışan, Three.js ve Cannon-es ile yapılmış, **küplerden (voxel) oluşan iki adalı bir şehirde** geçen yıkım ve keşif oyunu. Binalar yıkılabilir, parçalar fizikle dağılır, bağlantısı kopan üst katlar çöker. Şehirde yürüyen insanlar, trafikte giden arabalar ve gökte uçan uçaklar var.
 

@@ -17,8 +17,10 @@ export const CITY_TILES = [
   { tx:  0, tz:  0, name: 'MERKEZ ŞEHİR', island: 1 },
   { tx:  1, tz: -1, name: 'BÜYÜK DOĞU KUZEY', island: 3 },
   { tx:  1, tz:  0, name: 'BÜYÜK DOĞU MERKEZ', island: 3 },
+  { tx:  2, tz: -1, name: 'BÜYÜK DOĞU KUZEYDOĞU', island: 3 },
   { tx:  2, tz:  0, name: 'BÜYÜK DOĞU UCU', island: 3 },
-  { tx:  1, tz:  1, name: 'BÜYÜK DOĞU GÜNEY', island: 3 }
+  { tx:  1, tz:  1, name: 'BÜYÜK DOĞU GÜNEY', island: 3 },
+  { tx:  2, tz:  1, name: 'BÜYÜK DOĞU GÜNEYDOĞU', island: 3 }
 ];
 
 export const TILED_WORLD_BOUNDS = {
@@ -84,10 +86,15 @@ export class CityTiler {
     this.bridges = [];
     this.connectorRects = [
       // Ada 3 içindeki mahalleleri birbirine dikip tek bir 3× büyük kıtaya dönüştüren kesintisiz kara bağları
-      { minX: 980,  maxX: 2180, minZ: -640, maxZ: -460 }, // (1,-1) <-> (1,0) arası birleşik kara
-      { minX: 980,  maxX: 2180, minZ:  420, maxZ:  620 }, // (1,0)  <-> (1,1) arası birleşik kara
-      { minX: 2040, maxX: 2680, minZ: -520, maxZ:  480 }  // (1,0)  <-> (2,0) arası birleşik kara
+      { minX: 980,  maxX: 2180, minZ: -640,  maxZ: -460 }, // (1,-1) <-> (1,0) arası birleşik kara
+      { minX: 980,  maxX: 2180, minZ:  420,  maxZ:  620 }, // (1,0)  <-> (1,1) arası birleşik kara
+      { minX: 2040, maxX: 2680, minZ: -520,  maxZ:  480 }, // (1,0)  <-> (2,0) arası birleşik kara
+      { minX: 2560, maxX: 3720, minZ: -640,  maxZ: -460 }, // (2,-1) <-> (2,0) arası birleşik kara
+      { minX: 2560, maxX: 3720, minZ:  420,  maxZ:  620 }, // (2,0)  <-> (2,1) arası birleşik kara
+      { minX: 2040, maxX: 2680, minZ: -1580, maxZ: -560 }, // (1,-1) <-> (2,-1) arası birleşik kara
+      { minX: 2040, maxX: 2680, minZ:  560,  maxZ: 1580 }  // (1,1)  <-> (2,1) arası birleşik kara
     ];
+    this.connectorBoxes = [];
     this._bridgeAssets = null;
     this._connectorGroup = null;
     this._cullTimer = 99;
@@ -169,6 +176,9 @@ export class CityTiler {
     cg.matrixAutoUpdate = false;
     const landMat = new THREE.MeshLambertMaterial({ color: 0x5a7f42 });
     const roadMat = new THREE.MeshLambertMaterial({ color: 0x2e3136 });
+    const concreteMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    this.connectorBoxes = [];
+
     for (const r of this.connectorRects) {
       const w = r.maxX - r.minX, d = r.maxZ - r.minZ;
       const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.7, d), landMat);
@@ -188,6 +198,81 @@ export class CityTiler {
       rSlab.updateMatrix();
       cg.add(rSlab);
     }
+
+    // Ada 3'teki iki şehir sütunu (tx=1 ve tx=2) arasındaki boş kara şeridine düzenli şehir binaları ekle
+    const facadeColors = [0xd6c7b2, 0xe8dfd1, 0x94a3b8, 0xb87356, 0x475569, 0xd1d5db];
+    const bldInstances = facadeColors.map(() => []);
+    const glassInstances = [];
+    const roofInstances = [];
+    const zones = [
+      { z0: -1480, z1: -620, midZ: -1070 },
+      { z0: -470,  z1: 450,  midZ: -20 },
+      { z0: 620,   z1: 1480, midZ: 1070 }
+    ];
+    let seed = 719341;
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+
+    // Kaldırım betonu şeritleri (x: 2180..2485)
+    for (const zn of zones) {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(305, 0.72, zn.z1 - zn.z0), concreteMat);
+      pad.position.set(2332.5, 0.155, (zn.z0 + zn.z1) * 0.5);
+      pad.matrixAutoUpdate = false;
+      pad.updateMatrix();
+      cg.add(pad);
+
+      for (let x = 2200; x <= 2468; x += 38) {
+        for (let z = zn.z0 + 24; z <= zn.z1 - 24; z += 40) {
+          // Merkez bulvar (midZ ± 18) ve havadaki 8 şeritli otoyol (z: 488..552) koridoru boş kalır
+          if (Math.abs(z - zn.midZ) < 24) continue;
+          if (z >= 482 && z <= 558) continue;
+
+          const bw = 18 + Math.floor(rnd() * 8);
+          const bd = 18 + Math.floor(rnd() * 8);
+          const bh = 12 + Math.floor(rnd() * 24);
+          const ci = Math.floor(rnd() * facadeColors.length);
+
+          bldInstances[ci].push({ x, y: 0.5 + bh * 0.5, z, w: bw, h: bh, d: bd });
+          roofInstances.push({ x, y: 0.5 + bh + 0.35, z, w: bw + 0.6, h: 0.7, d: bd + 0.6 });
+          for (let fy = 3.5; fy < bh - 1.5; fy += 4.2) {
+            glassInstances.push({ x, y: 0.5 + fy, z, w: bw + 0.25, h: 1.4, d: bd - 2.2 });
+            glassInstances.push({ x, y: 0.5 + fy, z, w: bw - 2.2, h: 1.4, d: bd + 0.25 });
+          }
+          this.connectorBoxes.push({
+            minX: x - bw * 0.5, maxX: x + bw * 0.5,
+            minY: 0.5, maxY: 0.5 + bh + 0.7,
+            minZ: z - bd * 0.5, maxZ: z + bd * 0.5
+          });
+        }
+      }
+    }
+
+    const unitGeo = new THREE.BoxGeometry(1, 1, 1);
+    const matObj = new THREE.Object3D();
+    const emitBatch = (items, mat) => {
+      if (!items.length) return;
+      const im = new THREE.InstancedMesh(unitGeo, mat, items.length);
+      im.matrixAutoUpdate = false;
+      im.castShadow = false;
+      im.receiveShadow = true;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        matObj.position.set(it.x, it.y, it.z);
+        matObj.scale.set(it.w, it.h, it.d);
+        matObj.updateMatrix();
+        im.setMatrixAt(i, matObj.matrix);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+      im.updateMatrix();
+      cg.add(im);
+    };
+
+    for (let ci = 0; ci < facadeColors.length; ci++) {
+      emitBatch(bldInstances[ci], new THREE.MeshLambertMaterial({ color: facadeColors[ci] }));
+    }
+    emitBatch(roofInstances, new THREE.MeshLambertMaterial({ color: 0x334155 }));
+    emitBatch(glassInstances, new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
+
     cg.updateMatrix();
     cg.updateMatrixWorld(true);
     this.rootGroup.add(cg);
@@ -591,6 +676,12 @@ export class CityTiler {
       if (feetY < ySurf - 0.02 && feetY >= ySurf - 0.85) return true;
       // Kenar korkulukları
       if (Math.abs(c - b.cross) >= b.halfW - 0.35 - halfW && feetY >= ySurf - 0.05 && feetY < ySurf + 0.95) {
+        return true;
+      }
+    }
+    for (let i = 0; i < this.connectorBoxes.length; i++) {
+      const bx = this.connectorBoxes[i];
+      if (x + halfW > bx.minX && x - halfW < bx.maxX && z + halfW > bx.minZ && z - halfW < bx.maxZ && feetY < bx.maxY - 0.02 && feetY + 1.6 > bx.minY) {
         return true;
       }
     }

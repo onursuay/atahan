@@ -28,7 +28,8 @@ const SPRINT_SPEED_MUL = 1.62;
 const EPS = 1e-4;
 const GRAVITY = 25;
 const MAX_FALL = 40;
-const WATER_LEVEL = -0.15;   // main.js içindeki deniz yüzeyi (waterMesh.position.y) ile aynı olmalı
+const WATER_LEVEL = -0.85;   // main.js içindeki deniz yüzeyi (waterMesh.position.y) ile aynı olmalı
+const SEAFLOOR_Y = -3.35;    // batık saat ve su altı dalış tabanı
 // ── Görünmez Okyanus Duvarı, Gökyüzü Tavanı & Dünya Sınırları ──
 // Kullanıcı İsteği: "Çok fazla havaya gidemeyelim. Sanki şehirde bir tüpün içindeymiş gibi, çok fazla yukarı çıktığımızda bir yerden sonra çıkamayalım."
 export const WORLD_BOUNDS = {
@@ -68,6 +69,8 @@ export class Character {
     this.jumpForce = 12;
     this.isGrounded = false;
     this.inWater = false;
+    this.underwaterDive = false;
+    this.lastPitch = 0;
     this.waterHopTimer = 0;
     this.rippleTimer = 0;
     this.blockedHoriz = false;
@@ -501,6 +504,7 @@ export class Character {
   // W, A, S, D ve Zıplama Güncellemesi
   update(dt, inputState, cameraEulerY, cameraPitch = 0) {
     if (!this.body) return;
+    this.lastPitch = cameraPitch;
 
     // Sinematik sırasında kontroller kilitliyse (storyManager.controlsLocked) Cannon fiziği ve yerçekimi devre dışıdır
     if (this.storyManager && this.storyManager.controlsLocked) {
@@ -1074,13 +1078,36 @@ export class Character {
         this._splash(1.0);
       }
       if (this.waterHopTimer > 0) this.waterHopTimer -= h;
+      if (!inWaterZone) this.underwaterDive = false;
 
-      // Dikey hız (Suda yüzme, C/Ctrl ile su altına dalma ve salınım)
+      // Dikey hız (Suda yüzme, C/Ctrl veya bakış açısı ile su altına dalma, Space ile yüzeye çıkış)
       if (this.inWater && this.waterHopTimer <= 0) {
         this.swimBobTime = (this.swimBobTime || 0) + h;
         const bob = Math.sin(this.swimBobTime * 2.2) * 0.055;
-        const target = this.crouching ? 2.55 : (inputState.jump ? FLOAT_DEPTH_UP : (FLOAT_DEPTH + bob));
-        this.vel.y += ((depth - target) * 16 - this.vel.y * 3.6) * h;
+        const lookY = -Math.sin(this.lastPitch || 0);
+        if (inputState.jump) {
+          this.underwaterDive = false;
+          this.vel.y += ((depth - FLOAT_DEPTH_UP) * 18 - this.vel.y * 3.6) * h;
+        } else if (this.crouching) {
+          this.underwaterDive = true;
+          this.vel.y = THREE.MathUtils.lerp(this.vel.y, -5.2, Math.min(1, h * 8));
+        } else if (this.underwaterDive) {
+          if (inputState.forward) {
+            const targetVy = lookY * 6.5;
+            this.vel.y = THREE.MathUtils.lerp(this.vel.y, targetVy, Math.min(1, h * 6));
+            if (depth < 0.85 && lookY > 0.25) this.underwaterDive = false;
+          } else {
+            this.vel.y *= Math.exp(-5.0 * h);
+          }
+        } else {
+          if (inputState.forward && lookY < -0.35) {
+            this.underwaterDive = true;
+            this.vel.y = THREE.MathUtils.lerp(this.vel.y, lookY * 6.5, Math.min(1, h * 6));
+          } else {
+            const target = FLOAT_DEPTH + bob;
+            this.vel.y += ((depth - target) * 16 - this.vel.y * 3.6) * h;
+          }
+        }
       } else if (this.elementalFlight) {
         // Süpersonik uçuş modunda yerçekimi düşüşü uygulanmaz
       } else {
@@ -1144,9 +1171,9 @@ export class Character {
       } else {
         feet = newFeet;
       }
-      // Deniz tabanı güvenlik tabanı (-2.85m: batık köprü altı hazinelerine dalış yapılabilir)
-      if (inWaterZone && feet < -2.85) {
-        feet = -2.85;
+      // Deniz tabanı güvenlik tabanı (SEAFLOOR_Y = -3.35m: batık köprü altı hazinelerine dalış yapılabilir)
+      if (inWaterZone && feet < SEAFLOOR_Y) {
+        feet = SEAFLOOR_Y;
         if (this.vel.y < 0) this.vel.y = 0;
         this.isGrounded = true;
       }
@@ -1256,6 +1283,7 @@ export class Character {
     this.crouchBlend = 0;
     this.vel.set(0, 0, 0);
     this.inWater = false;
+    this.underwaterDive = false;
     this.waterHopTimer = 0;
     this.body.position.set(x, y, z);
     this.body.velocity.set(0, 0, 0);

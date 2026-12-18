@@ -555,11 +555,12 @@ export class CarManager {
             const wantWell = car.trunkAngle > 0.02 || !!ud.trunkOpen;
             if (ud.trunkWell.visible !== wantWell) ud.trunkWell.visible = wantWell;
           }
-          if (ud.personGroups && car.state === 'drive') {
-            const wantPer = distFromPlayer <= 26;
+          if (ud.personGroups && (car.state === 'drive' || car.state === 'taxi_ai')) {
+            const wantPer = car.state === 'taxi_ai' ? !!car.taxiDriverInside : distFromPlayer <= 26;
             for (let pi = 0; pi < ud.personGroups.length; pi++) {
               const pg = ud.personGroups[pi];
-              if (pg.visible !== wantPer) pg.visible = wantPer;
+              const v = car.state === 'taxi_ai' ? (pi === 0 && wantPer) : wantPer;
+              if (pg.visible !== v) pg.visible = v;
             }
           }
         }
@@ -582,6 +583,10 @@ export class CarManager {
         car.speed = 0;
       }
       else if (car.state === 'parked') { car.life += dt; if (car.life > 150 && !car.permanent) { this.scene.remove(car.g); this.cars.splice(i, 1); this.respawn.push(3); continue; } this._stepTrunk(car, dt, false, false); }
+      else if (car.state === 'taxi_ai') {
+        car.g.visible = true;
+        this._stepTrunk(car, dt, false, false);
+      }
       else {
         car.life += dt;
         car.smoke -= dt;
@@ -976,7 +981,9 @@ export class CarManager {
     car.wasOccupied = false;
     car.state = 'driven'; car.turn = null; car.speed = Math.max(0, Math.min(car.speed, 6));
     car.heading = Math.atan2(car.fwd.z, car.fwd.x);
-    car.g.traverse(o => { if (o.userData.person) o.visible = false; });
+    if (!car.isTaxiRide) {
+      car.g.traverse(o => { if (o.userData.person) o.visible = false; });
+    }
   }
 
   // Oyuncuyu arabanın soluna indirir; araba park halinde kalır

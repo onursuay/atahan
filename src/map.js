@@ -22,6 +22,9 @@ export class MapSystem {
     this.hoveredPoi = null;
     this.customPin = null;
     this._renderedPois = [];
+    this.taxiMode = false;
+    this._taxiErrorMsg = '';
+    this._hoverWorld = null;
 
     // Dünya sınırları ve Görünmez Okyanus Duvarı
     this.worldBounds = {
@@ -82,6 +85,7 @@ export class MapSystem {
             <button class="largemap-close" id="largemap-close-btn" title="Kapat (ESC / M)">✖ KAPAT</button>
           </div>
         </div>
+        <div id="largemap-taxi-banner" class="largemap-taxi-banner" style="display:none;"></div>
         <div class="largemap-canvas-container">
           <canvas id="largemap-canvas" width="1000" height="700"></canvas>
           <div class="largemap-drag-hint">🖱️ Sürükle: Gez • Tekerlek: Yakınlaş • Sembole/Noktaya Tıkla: Navigasyon Rotası Çiz</div>
@@ -324,6 +328,23 @@ export class MapSystem {
         align-items: center;
         gap: 4px;
       }
+      .largemap-taxi-banner {
+        display: none;
+        padding: 10px 16px;
+        background: linear-gradient(90deg, rgba(250,204,21,0.18), rgba(234,179,8,0.12));
+        border-bottom: 2px solid #facc15;
+        color: #fef08a;
+        font-size: 13px;
+        font-weight: 800;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .largemap-taxi-banner.error {
+        background: linear-gradient(90deg, rgba(185,28,28,0.92), rgba(127,29,29,0.92));
+        border-bottom-color: #f87171;
+        color: #ffffff;
+      }
       .leg-dot {
         width: 8px;
         height: 8px;
@@ -339,6 +360,7 @@ export class MapSystem {
     this.largeCanvas = document.getElementById('largemap-canvas');
     this.largeCtx = this.largeCanvas.getContext('2d');
     this.largeModal = largeModal;
+    this.taxiBanner = document.getElementById('largemap-taxi-banner');
     this.minimapEl = minimap;
     this.locText = document.getElementById('largemap-loc-text');
   }
@@ -460,11 +482,25 @@ export class MapSystem {
           const d = Math.hypot(mx - (sp._px ?? -999), my - (sp._pz ?? -999));
           if (d < bestD) { bestD = d; best = sp; }
         }
-        if ((this.hoveredPoi && this.hoveredPoi.id) !== (best && best.id)) {
+        const poiChanged = (this.hoveredPoi && this.hoveredPoi.id) !== (best && best.id);
+        if (poiChanged) {
           this.hoveredPoi = best;
           this.largeCanvas.style.cursor = best ? 'pointer' : 'crosshair';
+        }
+        if (this.taxiMode) {
+          const [wx, wz] = pixelToWorld(mx, my);
+          this._hoverWorld = best ? { x: best.x, z: best.z } : { x: wx, z: wz };
+          this._drawLarge();
+        } else if (poiChanged) {
           this._drawLarge();
         }
+      }
+    });
+
+    this.largeCanvas.addEventListener('mouseleave', () => {
+      if (this._hoverWorld) {
+        this._hoverWorld = null;
+        if (this.isOpen) this._drawLarge();
       }
     });
 
@@ -479,6 +515,23 @@ export class MapSystem {
         for (const sp of this._renderedPois) {
           const d = Math.hypot(mx - (sp._px ?? -999), my - (sp._pz ?? -999));
           if (d < bestD) { bestD = d; pick = sp; }
+        }
+        if (this.taxiMode) {
+          const tx = pick ? pick.x : pixelToWorld(mx, my)[0];
+          const tz = pick ? pick.z : pixelToWorld(mx, my)[1];
+          const label = pick ? pick.name : this._getLocationName(tx, tz);
+          const res = this.phoneSystem.setTaxiDestination?.(tx, tz, label);
+          if (!res || !res.ok) {
+            this._taxiErrorMsg = (res && res.message) || 'Üzgünüz, bu yola gidecek kadar paranız olmaz.';
+            this._updateTaxiBanner();
+            this._drawLarge();
+            return;
+          }
+          this._taxiErrorMsg = '';
+          this.customPin = { x: tx, z: tz };
+          this.closeMap();
+          this.phoneSystem?.ctx?.lockPointer?.();
+          return;
         }
         if (pick) {
           this.customPin = null;
@@ -505,7 +558,10 @@ export class MapSystem {
 
   toggleMap() {
     if (this.isOpen) this.closeMap();
-    else this.openMap();
+    else {
+      const wantTaxi = !!(this.phoneSystem?.inTaxi && this.phoneSystem?.taxiJob?.state === 'waiting');
+      this.openMap({ taxiMode: wantTaxi });
+    }
   }
 
   setContext({ phoneSystem, voxelWorld } = {}) {
@@ -513,7 +569,34 @@ export class MapSystem {
     if (voxelWorld !== undefined) this.voxelWorld = voxelWorld;
   }
 
-  openMap() {
+  _updateTaxiBanner() {
+    if (!this.taxiBanner) return;
+    if (!this.taxiMode) {
+      this.taxiBanner.style.display = 'none';
+      this.taxiBanner.classList.remove('error');
+      return;
+    }
+    const bal = Math.floor(this.phoneSystem?.ctx?.getMoney?.() ?? 0);
+    this.taxiBanner.style.display = 'flex';
+    if (this._taxiErrorMsg) {
+      this.taxiBanner.classList.add('error');
+      this.taxiBanner.innerHTML = `
+        <span>❌ ${this._taxiErrorMsg} (Daha yakın bir nokta seç veya [E] ile in)</span>
+        <span style="background:rgba(0,0,0,0.35);padding:3px 9px;border-radius:6px;white-space:nowrap;">💰 Bakiye: ${bal.toLocaleString('tr-TR')} BR</span>
+      `;
+    } else {
+      this.taxiBanner.classList.remove('error');
+      this.taxiBanner.innerHTML = `
+        <span>🚕 TAKSİ HEDEFİ SEÇİN: Gitmek istediğiniz yere haritada tıklayın — ücret mesafeye göre peşin ödenir!</span>
+        <span style="background:rgba(15,23,42,0.7);color:#4ade80;padding:3px 9px;border-radius:6px;white-space:nowrap;">💰 Bakiye: ${bal.toLocaleString('tr-TR')} BR</span>
+      `;
+    }
+  }
+
+  openMap(opts = {}) {
+    this.taxiMode = !!opts?.taxiMode;
+    this._taxiErrorMsg = '';
+    this._hoverWorld = null;
     this.isOpen = true;
     this.largeModal.style.display = 'flex';
     if (document.exitPointerLock) document.exitPointerLock();
@@ -524,12 +607,17 @@ export class MapSystem {
       this.largePan = { x: (wb.minX + wb.maxX) * 0.5, z: (wb.minZ + wb.maxZ) * 0.5 };
       this.largeZoom = 1.0;
     }
+    this._updateTaxiBanner();
     this._drawLarge();
   }
 
   closeMap() {
     this.isOpen = false;
+    this.taxiMode = false;
+    this._taxiErrorMsg = '';
+    this._hoverWorld = null;
     this.largeModal.style.display = 'none';
+    if (this.taxiBanner) this.taxiBanner.style.display = 'none';
   }
 
   // Oyuncunun konumu, rotasyonu ve aktif görev güncellenir
@@ -1122,6 +1210,47 @@ export class MapSystem {
         if (i === 0) ctx.moveTo(gx, gz); else ctx.lineTo(gx, gz);
       });
       ctx.stroke();
+    }
+
+    // TAKSİ HEDEFİ ÖNİZLEME ROTASI VE ÜCRET ETİKETİ
+    if (!isMini && this.taxiMode && this._hoverWorld && this.phoneSystem?.previewTaxiFare) {
+      const info = this.phoneSystem.previewTaxiFare(this._hoverWorld.x, this._hoverWorld.z);
+      const canPay = info.money >= info.fare;
+      const lineCol = canPay ? '#facc15' : '#ef4444';
+      if (info.waypoints && info.waypoints.length >= 2) {
+        ctx.save();
+        ctx.strokeStyle = lineCol;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        info.waypoints.forEach((wp, i) => {
+          const [wxp, wzp] = pt(wp.x, wp.z);
+          if (i === 0) ctx.moveTo(wxp, wzp); else ctx.lineTo(wxp, wzp);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const last = info.waypoints[info.waypoints.length - 1];
+        const [lx, lz] = pt(last.x, last.z);
+        ctx.fillStyle = lineCol;
+        ctx.beginPath(); ctx.arc(lx, lz, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
+
+        const msg = canPay
+          ? `🚕 ${info.dist} m • Ücret: ${info.fare} BR (Tıkla & Git)`
+          : `❌ ${info.dist} m • Ücret: ${info.fare} BR (Yetersiz Bakiye!)`;
+        ctx.font = 'bold 12px Inter,sans-serif';
+        const mw = Math.min(width - 40, ctx.measureText(msg).width + 28);
+        const bx = Math.max(12, Math.min(width - mw - 12, lx - mw * 0.5));
+        const by = Math.max(44, lz - 36);
+        ctx.fillStyle = canPay ? 'rgba(15, 23, 42, 0.94)' : 'rgba(127, 29, 29, 0.95)';
+        ctx.fillRect(bx, by, mw, 26);
+        ctx.strokeStyle = lineCol; ctx.lineWidth = 1.6;
+        ctx.strokeRect(bx, by, mw, 26);
+        ctx.fillStyle = canPay ? '#fef08a' : '#ffffff';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(msg, bx + mw * 0.5, by + 13);
+        ctx.restore();
+      }
     }
 
     // ÇETE KESKİN NİŞANCI GÖREVİ HEDEFLERİ (🎯)

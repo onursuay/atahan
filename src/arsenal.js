@@ -262,11 +262,15 @@ export class Arsenal {
       if (v && v.active) { best = { dist: d, point: p.clone(), type: 'voxel', obj: v }; break; }
       const gy = ter.topYAt(p.x, p.z);
       if (p.y <= gy && ter.topIntactAt(p.x, p.z)) { best = { dist: d, point: new THREE.Vector3(p.x, gy, p.z), type: 'ground' }; break; }
-      if (p.y < -0.4) { best = { dist: d, point: new THREE.Vector3(p.x, -0.15, p.z), type: 'water' }; break; }
+      if (p.y < -0.85) { best = { dist: d, point: new THREE.Vector3(p.x, -0.85, p.z), type: 'water' }; break; }
     }
     const lim = () => best.dist;
     const consider = (h, type, objKey) => { if (!h) return; const dd = origin.distanceTo(h.point); if (dd < best.dist) best = { dist: dd, point: h.point.clone(), type, obj: h[objKey] }; };
     if (vw.doors) consider(vw.doors.rayHit(origin, dir, lim()), 'door', 'door');
+    if (vw.microVoxels?.raycast) {
+      const mh = vw.microVoxels.raycast(origin, dir, lim());
+      if (mh && mh.dist < best.dist) best = { dist: mh.dist, point: mh.point.clone(), type: 'microvoxel', obj: mh.cell };
+    }
     if (vw.collapse?.rayHitChunk) {
       const ch = vw.collapse.rayHitChunk(origin, dir, lim());
       if (ch && ch.dist < best.dist) best = { dist: ch.dist, point: ch.point.clone(), type: 'chunk', obj: ch.chunk };
@@ -663,8 +667,8 @@ export class Arsenal {
             sound.playWreckHit && sound.playWreckHit(clamp(imp / 20, 0.25, 1));
           }
         }
-      } else if (b.pos.y < -0.2) {
-        if (hw.particleSystem.createSplash) hw.particleSystem.createSplash(new THREE.Vector3(b.pos.x, -0.15, b.pos.z), 2.5);
+      } else if (b.pos.y < -0.85) {
+        if (hw.particleSystem.createSplash) hw.particleSystem.createSplash(new THREE.Vector3(b.pos.x, -0.85, b.pos.z), 2.5);
         sound.playSplash && sound.playSplash(); b.life = 0; break;
       }
     }
@@ -854,7 +858,7 @@ export class Arsenal {
       const n = vw.collapse.damageChunkAt(hitP, 1.65, 3.8, dir, tr.obj);
       if (n > 0) this._score(n, 'PLAZMA YIKIMI');
     } else {
-      const n = vw.sweepCut(hitP, 1.3, dir.clone().multiplyScalar(4));
+      const n = vw.sweepCut(hitP, 0.58, dir.clone().multiplyScalar(4));
       if (n > 0) this._score(n, 'PLAZMA YIKIMI');
     }
     if (hw.particleSystem.createSpark) hw.particleSystem.createSpark(hitP);
@@ -944,10 +948,10 @@ export class Arsenal {
       return;
     }
 
-    // Yavaş ve yüzeysel kesim: tutulan yüzeyi 0.095 sn arayla 0.44m yarıçapla deler; öbür duvara sıçramaz, sessizdir!
+    // Yavaş ve yüzeysel kesim: tutulan yüzeyi 0.095 sn arayla 0.26m yarıçapla mikro-voksel hassasiyetinde keser; öbür duvara sıçramaz, sessizdir!
     if (this.silentCutAccum >= 0.095) {
       this.silentCutAccum = 0;
-      const n = vw.sweepCut(hitP, 0.44, null, { silent: true, allowVault: false });
+      const n = vw.sweepCut(hitP, 0.26, null, { silent: true, allowVault: false });
       if (n > 0) this._score(n, 'SESSİZ KESİM');
       if (hw.particleSystem?.createSpark) hw.particleSystem.createSpark(hitP);
     }

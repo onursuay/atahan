@@ -437,8 +437,17 @@ export class ElementalSystem {
       const range = 22;
       const step = 1.2;
       let hit = null;
+      let bestDist = range + 1;
 
-      for (let d = 1.5; d <= range; d += step) {
+      if (this.vw?.microVoxels?.raycast) {
+        const mh = this.vw.microVoxels.raycast(origin, fwd, range);
+        if (mh) {
+          hit = mh.point;
+          bestDist = mh.dist;
+        }
+      }
+
+      for (let d = 1.5; d <= Math.min(range, bestDist); d += step) {
         const testPt = origin.clone().addScaledVector(fwd, d);
         if (this.vw && this.vw.getVoxel) {
           const ix = Math.floor(testPt.x / VOXEL_SIZE);
@@ -743,11 +752,23 @@ export class ElementalSystem {
         });
       }
 
-      // Çarpışma kontrolü (Voxel / Dünya / Zemin)
+      // Çarpışma kontrolü (Voxel / Mikro-voksel / Dünya / Zemin)
       let hit = false;
       const hitPt = nextPos.clone();
 
-      if (this.vw && this.vw.getVoxel) {
+      if (this.vw?.microVoxels?.raycast) {
+        const stepVec = nextPos.clone().sub(fb.pos);
+        const stepLen = stepVec.length();
+        if (stepLen > 0.01) {
+          const mh = this.vw.microVoxels.raycast(fb.pos, stepVec.divideScalar(stepLen), stepLen + 0.35);
+          if (mh) {
+            hit = true;
+            hitPt.copy(mh.point);
+          }
+        }
+      }
+
+      if (!hit && this.vw && this.vw.getVoxel) {
         const ix = Math.floor(nextPos.x / VOXEL_SIZE);
         const iy = Math.floor(nextPos.y / VOXEL_SIZE);
         const iz = Math.floor(nextPos.z / VOXEL_SIZE);

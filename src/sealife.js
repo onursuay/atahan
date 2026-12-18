@@ -66,10 +66,10 @@ export class SeaLife {
       g.add(eyeL);
       g.add(eyeR);
 
-      // Konum: Sığ sular (x: -890 .. -820, z: -400 .. 400, y: -0.45 .. -1.2)
+      // Konum: Sığ sular (x: -890 .. -820, z: -400 .. 400, y: -1.15 .. -1.9)
       const x = -835 - Math.random() * 55;
       const z = (Math.random() - 0.5) * 750;
-      const y = -0.45 - Math.random() * 0.75;
+      const y = -1.15 - Math.random() * 0.75;
       g.position.set(x, y, z);
 
       this.group.add(g);

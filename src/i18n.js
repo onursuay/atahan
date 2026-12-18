@@ -17,10 +17,10 @@ export const LANGUAGES = [
 
 const PHRASES = {
   // Ana Menü & Haritalar
-  'ŞEHİR YIKIMI': {
-    en: 'CITY DESTRUCTION', es: 'DESTRUCCIÓN DE LA CIUDAD', fr: 'DESTRUCTION DE LA VILLE',
-    it: 'DISTRUZIONE DELLA CITTÀ', pt: 'DESTRUIÇÃO DA CIDADE', zh: '城市破坏',
-    de: 'STADTZERSTÖRUNG', ja: '都市破壊', ru: 'РАЗРУШЕНИЕ ГОРОДА', ar: 'تدمير المدينة'
+  'ATAŞEHİR': {
+    en: 'ATAŞEHİR', es: 'ATAŞEHİR', fr: 'ATAŞEHİR',
+    it: 'ATAŞEHİR', pt: 'ATAŞEHİR', zh: 'ATAŞEHİR',
+    de: 'ATAŞEHİR', ja: 'ATAŞEHİR', ru: 'ATAŞEHİR', ar: 'ATAŞEHİR'
   },
   '▶ OYNA (BÜYÜK ŞEHİR)': {
     en: '▶ PLAY (BIG CITY)', es: '▶ JUGAR (GRAN CIUDAD)', fr: '▶ JOUER (GRANDE VILLE)',

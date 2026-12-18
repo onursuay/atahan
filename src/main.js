@@ -313,7 +313,9 @@ function init() {
     healPlayer,
     notify: showNotice,
     enterCar,
-    exitCar
+    exitCar,
+    getMapSystem: () => mapSystem,
+    lockPointer: () => { try { canvasContainer?.requestPointerLock?.(); } catch (e) {} }
   });
   diningManager = new DiningManager({
     scene, voxelWorld, npcs, props, character,
@@ -443,6 +445,7 @@ function init() {
     dayNight, getDayNight: () => dayNight, getSettings: () => settingsManager, getNpcs: () => npcs,
     phoneSystem, props,
     getMoney: () => currentMoney,
+    spendMoney,
     addMoney,
     isHandsFree: () => handsFree,
     notify: showNotice,
@@ -472,6 +475,7 @@ function init() {
   jewelerManager = new JewelerManager({
     scene, vw: voxelWorld, character, cars, npcs, props, handWeapons,
     getMoney: () => currentMoney,
+    spendMoney,
     addMoney,
     notify: showNotice,
     setHandsFree: (v) => {
@@ -606,6 +610,9 @@ function init() {
 
     const _t0 = performance.now();
     updateGame(dt);
+    if (voxelWorld && voxelWorld.microVoxels) voxelWorld.microVoxels.flush();
+    const uwEl = document.getElementById('underwater-overlay');
+    if (uwEl) uwEl.style.opacity = (!inCar && camera && camera.position.y < -0.85) ? '1' : '0';
     if (lightPool) lightPool.update(dt, camera.position);
     const _t1 = performance.now();
     renderer.clear();
@@ -639,37 +646,45 @@ function createWorldArena() {
   const waterCX = (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2;
   const waterCZ = (WORLD_BOUNDS.minZ + WORLD_BOUNDS.maxZ) / 2;
 
-  // Gerçek interaktif su (sadece görünmez duvar içi — canlı okyanus mavisi)
+  // Gerçek interaktif su (sadece görünmez duvar içi — berrak okyanus mavisi, batık nesneler üstten görünür)
   waterGeo = new THREE.PlaneGeometry(waterW, waterD, 64, 32);
   waterMat = new THREE.MeshStandardMaterial({
-    color: 0x0284c7,
+    color: 0x0ea5e9,
     emissive: new THREE.Color(0x0369a1),
     emissiveIntensity: 0.22,
-    roughness: 0.48,
+    roughness: 0.35,
     metalness: 0.04,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.62,
+    side: THREE.DoubleSide,
     depthWrite: false
   });
   waterMesh = new THREE.Mesh(waterGeo, waterMat);
   waterMesh.rotation.x = -Math.PI / 2;
-  waterMesh.position.set(waterCX, -0.15, waterCZ);
+  waterMesh.position.set(waterCX, -0.85, waterCZ);
   waterMesh.renderOrder = -1;
   waterMesh.receiveShadow = false;
   scene.add(waterMesh);
 
-  // Sahte Ufuk Okyanus Görseli (Tüm klon şehir çevresini kapsar; su asla siyaha düşmez)
+  // Sahte Ufuk Okyanus Tabanı (deniz tabanının altında yer alır, batık hazineleri ve dalışı asla kapatmaz)
   const fakeOceanGeo = new THREE.PlaneGeometry(waterW + 8000, waterD + 8000, 1, 1);
   const fakeOceanMat = new THREE.MeshBasicMaterial({
-    color: 0x0284c7,
+    color: 0x082f49,
     fog: true,
     depthWrite: false
   });
   fakeOceanMesh = new THREE.Mesh(fakeOceanGeo, fakeOceanMat);
   fakeOceanMesh.rotation.x = -Math.PI / 2;
-  fakeOceanMesh.position.set(waterCX, -0.55, waterCZ);
+  fakeOceanMesh.position.set(waterCX, -3.95, waterCZ);
   fakeOceanMesh.renderOrder = -2;
   scene.add(fakeOceanMesh);
+
+  if (typeof document !== 'undefined' && !document.getElementById('underwater-overlay')) {
+    const uw = document.createElement('div');
+    uw.id = 'underwater-overlay';
+    uw.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:12;background:radial-gradient(circle, rgba(14,165,233,0.16), rgba(3,105,161,0.44));opacity:0;transition:opacity 0.18s ease;';
+    document.body.appendChild(uw);
+  }
 
   // Yüzen Voxel Bulutlar (Dünya sınırları içinde hafif süzülüş)
   const cloudMat = new THREE.MeshBasicMaterial({
@@ -873,12 +888,15 @@ function updateGame(dt) {
 
   // Karakter Kontrolü (W tuşu ileri vb.)
   if (inCar) {
-    cars.updateDriven(dt, inputState);
-    const cp = cars.driven.pos;
+    const ridingTaxi = !!(phoneSystem && phoneSystem.inTaxi);
+    if (!ridingTaxi) {
+      cars.updateDriven(dt, inputState);
+    }
+    const dc = cars.driven;
+    const cp = dc.pos;
     character.mesh.position.set(cp.x, cp.y, cp.z);       // kamera ve diğer sistemler oyuncuyu arabayla birlikte görür
     character.body.position.set(cp.x, cp.y + 1, cp.z);
-    const dc = cars.driven;
-    sound.updateEngine(dc.speed / (dc.T.speed[1] * 1.4), inputState.forward, inputState.jump || inputState.backward && dc.speed > 0);
+    sound.updateEngine(Math.abs(dc.speed) / (dc.T.speed[1] * 1.4), ridingTaxi ? Math.abs(dc.speed) > 1.2 : inputState.forward, ridingTaxi ? false : (inputState.jump || inputState.backward && dc.speed > 0));
     if (carRadio) {
       carRadio.update(dt);
       const rMat = dc.g && dc.g.userData && dc.g.userData.radioScreenMat;
@@ -1420,6 +1438,20 @@ function _syncCarCameraClip() {
 
 function _syncCarOccupantVis() {
   if (!inCar || !cars || !cars.driven) return;
+  const ridingTaxi = !!(phoneSystem && phoneSystem.inTaxi);
+  const pGroups = cars.driven.g.userData?.personGroups;
+  if (ridingTaxi && pGroups && pGroups.length) {
+    cars.driven.g.traverse(o => {
+      if (o.userData && o.userData.fpLegs) o.visible = false;
+    });
+    for (let i = 0; i < pGroups.length; i++) {
+      const pg = pGroups[i];
+      const show = i === 0 ? true : !firstPerson;
+      pg.visible = show;
+      pg.traverse(ch => { if (ch.userData && ch.userData.person) ch.visible = show; });
+    }
+    return;
+  }
   let shownOne = false;
   cars.driven.g.traverse(o => {
     if (o.userData && o.userData.person) {
@@ -1475,10 +1507,12 @@ function updateCamera(dt) {
     if (firstPerson) {
       // 1. Şahıs araç içi: baş tavan altında, direksiyon/siyah kolon/gösterge, bacak/ayak, pedal, koltuk ve vites net görünür
       const cab = c.g.userData.cabin || { seatX: c.T.seatX, seatZ: -0.32, eyeY: c.T.seatY - 0.14 };
+      const ridingTaxi = !!(phoneSystem && phoneSystem.inTaxi);
+      const seatZOff = ridingTaxi ? Math.abs(cab.seatZ || 0.34) : cab.seatZ;
       const rightX = -c.fwd.z, rightZ = c.fwd.x;
-      const cx = c.pos.x + c.fwd.x * (cab.seatX - 0.04) + rightX * cab.seatZ;
+      const cx = c.pos.x + c.fwd.x * (cab.seatX - 0.04) + rightX * seatZOff;
       const cy = c.pos.y + cab.eyeY;
-      const cz = c.pos.z + c.fwd.z * (cab.seatX - 0.04) + rightZ * cab.seatZ;
+      const cz = c.pos.z + c.fwd.z * (cab.seatX - 0.04) + rightZ * seatZOff;
       camera.position.set(cx, cy, cz);
       const dirX = -Math.sin(cameraYaw) * Math.cos(cameraPitch);
       const dirY = -Math.sin(cameraPitch);
@@ -1701,12 +1735,12 @@ function loadLevel(index) {
       if (waterMesh.geometry) waterMesh.geometry.dispose();
       waterMesh.geometry = new THREE.PlaneGeometry(wW, wD, 64, 32);
       waterGeo = waterMesh.geometry;
-      waterMesh.position.set(wCX, cfg.water.y !== undefined ? cfg.water.y : -0.15, wCZ);
+      waterMesh.position.set(wCX, cfg.water.y !== undefined ? cfg.water.y : -0.85, wCZ);
       if (fakeOceanMesh) {
         fakeOceanMesh.visible = true;
         if (fakeOceanMesh.geometry) fakeOceanMesh.geometry.dispose();
         fakeOceanMesh.geometry = new THREE.PlaneGeometry(wW + 8000, wD + 8000, 1, 1);
-        fakeOceanMesh.position.set(wCX, -0.55, wCZ);
+        fakeOceanMesh.position.set(wCX, -3.95, wCZ);
       }
     } else {
       waterMesh.visible = false;
@@ -1939,7 +1973,7 @@ function triggerLevelWin(pct) {
   modalDestruction.innerText = `${pct}%`;
   modalScore.innerText = currentScore;
   modalTitle.innerText = 'BÖLÜM TAMAMLANDI!';
-  modalSubtitle.innerText = `Harika Teardown Yıkımı! Hedef %${cfg.targetPercent} aşıldı.`;
+  modalSubtitle.innerText = `Ataşehir — Harika Yıkım! Hedef %${cfg.targetPercent} aşıldı.`;
 
   setTimeout(() => {
     levelModal.classList.add('active');
@@ -2478,6 +2512,7 @@ function useHammer() {
     }
   }
 
+  let bestDist = HAMMER_REACH + 1;
   for (let dist = 0.4; dist <= HAMMER_REACH; dist += VOXEL_SIZE * 0.4) {
     const checkPos = charPos.clone().addScaledVector(dir, dist);
     const ix = Math.round(checkPos.x / VOXEL_SIZE);
@@ -2487,8 +2522,13 @@ function useHammer() {
     const v = voxelWorld.getVoxel(ix, iy, iz);
     if (v && v.active) {
       hitPoint = new THREE.Vector3(v.x, v.y, v.z);
+      bestDist = dist;
       break;
     }
+  }
+  if (voxelWorld.microVoxels?.raycast) {
+    const mh = voxelWorld.microVoxels.raycast(charPos, dir, Math.min(HAMMER_REACH, bestDist));
+    if (mh) hitPoint = mh.point.clone();
   }
 
   // Havada voxel yoksa çekiç yere vurmuş olabilir: zemin üst katmanı kırılır (alt katman kırılmaz)

@@ -74,6 +74,7 @@ export class OctopusSystem {
     this.grappleRightTarget = new THREE.Vector3();
     this.leftPullStartPts = [];
     this.grappleBlockedTime = 0;
+    this.grappleUnderwater = false;
 
     // E tuşu: Topaç gibi dönme durumu
     this.spinT = -1;
@@ -290,7 +291,7 @@ export class OctopusSystem {
       <div><span class="octo-key">FARE KAYDIR</span> Tutulan Binayı Sök / İnsanı Kaldır</div>
       <div><span class="octo-key">SOL TIK (TUTARKEN)</span> Binayı / İnsanı Fırlat!</div>
       <div><span class="octo-key">SAĞ TIK</span> Sarılan Binayı Çek ve Kır</div>
-      <div><span class="octo-key">R</span> İki Kolu Kanca Gibi At (Kendini Çek)</div>
+      <div><span class="octo-key">R</span> İki Kolu Kanca Gibi At / Suda: Su Altına Dal</div>
       <div><span class="octo-key">E</span> Topaç Dönüşü &nbsp;|&nbsp; <span class="octo-key">Q</span> Dev Zıpla</div>
       <div class="octo-status" id="octopus-status">DURUM: KOL HAZIR</div>
     `;
@@ -596,6 +597,7 @@ export class OctopusSystem {
     this.wrapLocalPts = [];
     this.leftPullStartPts = [];
     this.mouseSlideDist = 0;
+    this.grappleUnderwater = false;
     this.worldGroup.visible = false;
     if (this.leftWorldGroup) this.leftWorldGroup.visible = false;
     this._setStatus('DURUM: KOL HAZIR [SOL TIK / R: KANCA]');
@@ -707,6 +709,7 @@ export class OctopusSystem {
     const step = VOXEL_SIZE * 0.45;
     const p = new THREE.Vector3();
     let hit = null;
+    let waterHit = null;
 
     for (let d = 1.2; d <= MAX_GRAPPLE_RANGE; d += step) {
       p.copy(cam.position).addScaledVector(dir, d);
@@ -722,10 +725,26 @@ export class OctopusSystem {
         hit = new THREE.Vector3(p.x, gy + 0.3, p.z);
         break;
       }
+      if (!waterHit && p.y <= -0.85 && !this.vw.terrain.isLand(p.x, p.z)) {
+        waterHit = new THREE.Vector3(p.x, -0.85, p.z);
+        break;
+      }
     }
 
-    // Eğer açık havaya veya çok uzağa nişan alındıysa da baktığı yönde 45m ileriye kanca atıp çeksin
-    if (!hit) {
+    const wantDive = !!(waterHit || (character.inWater && !(hit && dir.y > 0.45 && hit.y > -0.6)));
+    if (wantDive) {
+      const horizX = Math.hypot(dir.x, dir.z) > 0.1 ? dir.x / Math.hypot(dir.x, dir.z) : 0;
+      const horizZ = Math.hypot(dir.x, dir.z) > 0.1 ? dir.z / Math.hypot(dir.x, dir.z) : -1;
+      const basePt = waterHit || cam.position;
+      const ahead = character.inWater ? 11 : 6;
+      const tx = basePt.x + horizX * ahead;
+      const tz = basePt.z + horizZ * ahead;
+      hit = new THREE.Vector3(tx, -3.05, tz);
+      this.grappleUnderwater = true;
+      character.underwaterDive = true;
+      character.waterHopTimer = 0.55;
+    } else if (!hit) {
+      // Eğer açık havaya veya çok uzağa nişan alındıysa da baktığı yönde 45m ileriye kanca atıp çeksin
       hit = cam.position.clone().addScaledVector(dir, 45);
       const gy = this.vw.terrain.topYAt(hit.x, hit.z);
       if (gy > -Infinity && hit.y < gy + 0.5) hit.y = gy + 0.5;
@@ -749,7 +768,7 @@ export class OctopusSystem {
     this.worldGroup.visible = true;
     this.leftWorldGroup.visible = true;
     if (onScreenShake) onScreenShake(0.12);
-    this._setStatus('İKİ KOL KANCA OLARAK FIRLATILDI...');
+    this._setStatus(this.grappleUnderwater ? 'SU ALTINA DALIŞ! İKİ KOL SENİ DERİNE ÇEKİYOR...' : 'İKİ KOL KANCA OLARAK FIRLATILDI...');
     return true;
   }
 
@@ -1444,7 +1463,7 @@ export class OctopusSystem {
         this.grappleBlockedTime = 0;
         sound.playTentacleWrap();
         sound.playTentaclePull();
-        this._setStatus('İKİ KOL TUTUNDU! HEDEFE ÇEKİLİYORSUN...');
+        this._setStatus(this.grappleUnderwater ? 'SU ALTINA ÇEKİLİYORSUN...' : 'İKİ KOL TUTUNDU! HEDEFE ÇEKİLİYORSUN...');
       }
     } else if (this.state === 'grapple_pull') {
       const character = ctx && ctx.character;
@@ -1453,9 +1472,10 @@ export class OctopusSystem {
       } else {
         const pPos = character.body.position;
         const target = this.grappleTarget;
+        const isDive = !!this.grappleUnderwater;
         const toTarget = new THREE.Vector3(
           target.x - pPos.x,
-          (target.y + 0.65) - pPos.y,
+          (target.y + (isDive ? 0 : 0.65)) - pPos.y,
           target.z - pPos.z
         );
         const dist = toTarget.length();
@@ -1467,17 +1487,31 @@ export class OctopusSystem {
         }
 
         if (dist <= 2.35 || this.stateT >= 1.35 || this.grappleBlockedTime >= 0.24) {
-          // Hedefe ulaştı: çatıya veya çıkıntıya rahatça çıkabilmesi için hafif yukarı ivme bırak
-          character.vel.y = Math.max(character.vel.y, 6.5);
-          character.knock.multiplyScalar(0.2);
-          this._startRetract();
-          this._setStatus('HEDEFE ULAŞILDI!');
+          if (isDive) {
+            character.vel.y = Math.min(character.vel.y, 0);
+            character.underwaterDive = true;
+            character.knock.multiplyScalar(0.1);
+            this._startRetract();
+            this._setStatus('SU ALTINDASIN! [SPACE: YÜZEYE ÇIK]');
+          } else {
+            // Hedefe ulaştı: çatıya veya çıkıntıya rahatça çıkabilmesi için hafif yukarı ivme bırak
+            character.vel.y = Math.max(character.vel.y, 6.5);
+            character.knock.multiplyScalar(0.2);
+            this._startRetract();
+            this._setStatus('HEDEFE ULAŞILDI!');
+          }
         } else {
           toTarget.divideScalar(dist);
           const PULL_SPEED = 38;
           // Yatay çekiş knock üzerinden verilir ki W/A/S/D basılı değilken sönümlenmesin
           character.knock.set(toTarget.x * PULL_SPEED, 0, toTarget.z * PULL_SPEED);
-          character.vel.y = toTarget.y * PULL_SPEED + (character.blockedHoriz ? 13.0 : 3.2);
+          if (isDive) {
+            character.vel.y = toTarget.y * PULL_SPEED;
+            character.underwaterDive = true;
+            character.waterHopTimer = 0.15;
+          } else {
+            character.vel.y = toTarget.y * PULL_SPEED + (character.blockedHoriz ? 13.0 : 3.2);
+          }
           character.isGrounded = false;
           character.usedJet = false;
         }
