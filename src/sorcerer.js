@@ -564,7 +564,7 @@ export class SorcererSystem {
         this.mainScene.add(grp);
         mesh = grp;
       }
-      this.meteors.push({ pos: start, vel, mesh, radius: superMeteor ? 5.2 : 2.9, force: superMeteor ? 380 : 210, life: 3.0 });
+      this.meteors.push({ pos: start, vel, mesh, radius: superMeteor ? 9.5 : 5.4, force: superMeteor ? 760 : 420, life: 3.0 });
     }
     this.gestureT = 1.5;
     if (sound.playShoot) sound.playShoot();
@@ -659,18 +659,18 @@ export class SorcererSystem {
     this.novas.push({ mesh, life: 0.65, maxLife: 0.65 });
 
     // Yakındaki eşyaları, NPC'leri ve araçları fırlat
-    if (this.vw?.props?.impulse) this.vw.props.impulse(center, 15, 340);
-    if (ctx?.npcs?.hitSphere) ctx.npcs.hitSphere(center, 14);
+    if (this.vw?.props?.impulse) this.vw.props.impulse(center, 22, 680);
+    if (ctx?.npcs?.hitSphere) ctx.npcs.hitSphere(center, 20);
     if (ctx?.cars?.cars) {
       for (const c of ctx.cars.cars) {
         if (!c?.pos) continue;
         const d = c.pos.distanceTo(center);
-        if (d < 15 && d > 0.2) {
-          c.speed = Math.max(c.speed || 0, 18);
+        if (d < 22 && d > 0.2) {
+          c.speed = Math.max(c.speed || 0, 28);
         }
       }
     }
-    this.vw?.explode?.(center.clone().add(new THREE.Vector3(0, 0.2, 0)), 2.6, 160);
+    this.vw?.explode?.(center.clone().add(new THREE.Vector3(0, 0.2, 0)), 4.8, 320);
     ctx?.onShake?.(0.55);
     sound.playExplosion && sound.playExplosion(0.9);
     notify?.('💥 Mistik Şok Dalgası!');
@@ -705,7 +705,7 @@ export class SorcererSystem {
       this.mainScene.add(grp);
       this.lightnings.push({ mesh: grp, life: 0.35 });
     }
-    this.vw?.explode?.(point, 3.4, 260);
+    this.vw?.explode?.(point, 6.2, 520);
     this.ps?.createExplosion?.(point, 3.5, 0x38bdf8);
     ctx?.onShake?.(0.45);
     sound.playExplosion && sound.playExplosion(1.1);

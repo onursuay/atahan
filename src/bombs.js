@@ -7,8 +7,8 @@ import { VOXEL_SIZE } from './teardown.js';
 //  • C4 / Gelişmiş Yapışkan Bomba MK-II (remote): askeri C4 blokları, bantlar, LCD ekran, kablolar, anten.
 //  • El Bombası (frag): fırlatılabilir parça tesirli el bombası (sadece silahçıdan satın alınır).
 const FUSE_SECONDS = 3;
-const BLAST_RADIUS = 4.4;
-const BLAST_FORCE = 360;
+const BLAST_RADIUS = 7.2;
+const BLAST_FORCE = 720;
 const PLACE_REACH = 6;
 const MAX_REMOTE = 8;
 
@@ -184,7 +184,7 @@ export class BombManager {
         p.y += 0.15;
         this.particleSystem.createExplosion(p, 8.8, 0xff7a1a);
         sound.playExplosion(1.65);
-        this.voxelWorld.explode(p, 4.6, 380);
+        this.voxelWorld.explode(p, 7.6, 760);
         if (window._storyManager) window._storyManager.checkSphereHit(p, 9.5);
         if (this.onShake) this.onShake(0.65);
       }
@@ -204,8 +204,8 @@ export class BombManager {
     this.scene.remove(b.light);
     this.bombs.splice(index, 1);
     const p = b.pos.clone(); p.y += 0.15;
-    const rad = b.mk2 ? 6.8 : BLAST_RADIUS;
-    const frc = b.mk2 ? 540 : BLAST_FORCE;
+    const rad = b.mk2 ? 10.5 : BLAST_RADIUS;
+    const frc = b.mk2 ? 1080 : BLAST_FORCE;
     this.particleSystem.createExplosion(p, rad * 2, b.mk2 ? 0x38bdf8 : 0xff7a1a);
     sound.playExplosion(b.mk2 ? 2.1 : 1.6);
     this.voxelWorld.explode(p, rad, frc);

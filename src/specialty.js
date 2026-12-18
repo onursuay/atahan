@@ -140,17 +140,22 @@ function bank(f, theme) {
     f.b(au - 1, au + 1, d0 - 4, d0 - 2, 6, 6, T.wall);
     f.kit.sign('ATM 7/24', { bg: T.sign[0], fg: 0xfacc15, w: 1.5, h: 0.42 }, f.wx(au, d0 - 4) + f.out[0] * 0.35, 3.0, f.wz(au, d0 - 4) + f.out[1] * 0.35, f.rot);
   }
-  // Geniş güvenlik tarayıcısı (kapıdan uzakta ve geniş açıklıklı)
-  f.b(mid - 4, mid - 4, d0 + 3, d0 + 3, 1, 5, P.BLACK);
-  f.b(mid + 3, mid + 3, d0 + 3, d0 + 3, 1, 5, P.BLACK);
-  f.b(mid - 4, mid + 3, d0 + 3, d0 + 3, 6, 6, P.SLATE);
-  f.b(mid, mid, d0 + 3, d0 + 3, 6, 6, P.LAMP_GREEN);
-  f.b(u1 - 3, u1 - 2, d0 + 3, d0 + 3, 1, 3, P.SLATE);
-  f.b(u1 - 3, u1 - 3, d0 + 3, d0 + 3, 3, 3, P.LAMP_BLUE);
-
-  // İç: halı, derinde gişe tezgahı (kapının hemen önünde değil!), şirket ofis PC'leri, şifreli duvar kasası, torba askısı
+  // Bankalardaki güvenlik sensörleri kaldırıldı; halı yürünebilir zemin seviyesine (sıfır çıkıntı) serilir.
   const world = f.world, gb = f.box;
-  f.b(mid - 2, mid + 1, d0 + 1, d1 - 10, 1, 1, P.ROOF);
+  {
+    const cA = f.map(mid - 2, d0 + 1), cB = f.map(mid + 1, d1 - 10);
+    const minX = 0.5 * Math.min(cA[0], cB[0]) - 0.25, maxX = 0.5 * Math.max(cA[0], cB[0]) + 0.25;
+    const minZ = 0.5 * Math.min(cA[1], cB[1]) - 0.25, maxZ = 0.5 * Math.max(cA[1], cB[1]) + 0.25;
+    const carpetMat = new THREE.MeshLambertMaterial({ color: 0x991b1b });
+    const carpetMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.max(0.5, maxX - minX), 0.014, Math.max(0.5, maxZ - minZ)),
+      carpetMat
+    );
+    carpetMesh.position.set((minX + maxX) * 0.5, 0.507, (minZ + maxZ) * 0.5);
+    carpetMesh.receiveShadow = true;
+    world.scene.add(carpetMesh);
+    world.decor.push(carpetMesh);
+  }
   // Gişe bankosu + yan GTA güvenlik kapısı
   const gy = d1 - 11;
   f.b(u0 + 2, u1 - 4, gy, gy, 1, 2, P.WHITE); f.b(u0 + 2, u1 - 4, gy, gy, 3, 3, P.WHITE);

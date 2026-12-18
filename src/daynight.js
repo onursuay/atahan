@@ -364,8 +364,22 @@ export class DayNight {
     const lampBoost = this.flareEnabled ? 1.35 : 0.85;
     for (const m of this.lampMats) m.emissiveIntensity = (0.2 + 1.0 * on + 1.1 * full) * lampBoost;
     if (this.vw?.skylineWindows?.mat && this.vw.skylineWindows.mesh) {
-      this.vw.skylineWindows.mat.opacity = 0.92 * this.lampFactor;
-      this.vw.skylineWindows.mesh.visible = this.lampFactor > 0.03;
+      const lit = this.lampFactor > 0.04;
+      this.vw.skylineWindows.mesh.visible = lit;
+      if (lit) {
+        this.vw.skylineWindows.mat.color.setScalar(0.32 + 0.68 * this.lampFactor);
+      }
+    }
+    if (this.vw?.mallNightReflections) {
+      const rf = this.vw.mallNightReflections;
+      const rOn = this.lampFactor > 0.04;
+      if (rf.stripMat) rf.stripMat.opacity = rOn ? (0.14 + 0.34 * this.lampFactor) : 0;
+      if (rf.stripMesh) rf.stripMesh.visible = rOn;
+      if (rf.lights) {
+        for (let i = 0; i < rf.lights.length; i++) {
+          rf.lights[i].intensity = rOn ? (1.4 + 2.4 * this.lampFactor) : 0;
+        }
+      }
     }
     this.poolMat.opacity = 0.9 * this.lampFactor;
     beamMat.opacity = 0.16 * this.lampFactor;

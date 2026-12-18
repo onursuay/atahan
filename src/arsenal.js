@@ -324,7 +324,7 @@ export class Arsenal {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 28), glow(0xc4b5fd, 0.75, true));
     ring.rotation.x = Math.PI / 2;
     g.add(core, halo, ring); g.position.copy(pos); this.group.add(g);
-    this.wells.push({ mesh: g, core, halo, ring, pos: pos.clone(), t: 0, dur: 3.6, R: 11, cutT: 0, hitT: 0, shed: 0 });
+    this.wells.push({ mesh: g, core, halo, ring, pos: pos.clone(), t: 0, dur: 3.6, R: 15, cutT: 0, hitT: 0, shed: 0 });
     sound.playBlockHit();
   }
 
@@ -343,8 +343,8 @@ export class Arsenal {
       const u = new THREE.Vector3(rnd(-1, 1), rnd(-0.6, 1), rnd(-1, 1)).normalize();
       const r = rnd(1.8, R);
       const pt = w.pos.clone().addScaledVector(u, r);
-      const push = w.pos.clone().sub(pt).normalize().multiplyScalar(16 + 22 * p);
-      const n = vw.sweepCut(pt, 0.6 + 0.35 * p, push);
+      const push = w.pos.clone().sub(pt).normalize().multiplyScalar(24 + 34 * p);
+      const n = vw.sweepCut(pt, 0.95 + 0.55 * p, push);
       w.shed += n;
     }
     // Zemin üst katını yer yer kopar
@@ -360,7 +360,7 @@ export class Arsenal {
       const b = d.body, dx = w.pos.x - b.position.x, dy = w.pos.y - b.position.y, dz = w.pos.z - b.position.z;
       const dist = Math.hypot(dx, dy, dz);
       if (dist > R * 1.25 || dist < 0.05) continue;
-      const a = (120 / (1 + dist * 0.35)) * (0.5 + p) * dt;
+      const a = (240 / (1 + dist * 0.35)) * (0.5 + p) * dt;
       b.velocity.x += dx / dist * a; b.velocity.y += dy / dist * a; b.velocity.z += dz / dist * a;
       b.velocity.scale(1 - 0.5 * dt, b.velocity);
       if (dist < 0.9) d.life = Math.min(d.life, 0.15);
@@ -381,7 +381,7 @@ export class Arsenal {
     if (w.t >= w.dur) {
       this.group.remove(w.mesh);
       const idx = this.wells.indexOf(w); if (idx >= 0) this.wells.splice(idx, 1);
-      vw.explode(w.pos, 4.4, 280);
+      vw.explode(w.pos, 7.2, 560);
       hw.particleSystem.createExplosion(w.pos, 7, 0x7c3aed);
       sound.playImplosion && sound.playImplosion();
       this._shake(0.7);
@@ -404,14 +404,14 @@ export class Arsenal {
     const hit = new Set();
     const zap = (pt, kind, obj) => {
       this.zapLight.position.copy(pt); this.zapLight.intensity = 2.4; this.zapT = 0.07;
-      if (kind === 'car') hw.cars.bulletHit(obj, { dmg: 2, point: pt, iron: true });
+      if (kind === 'car') hw.cars.bulletHit(obj, { dmg: 4, point: pt, iron: true });
       else if (kind === 'npc') hw.npcs.killNpc(obj, pt);
       else if (kind === 'plane') hw.planes.bulletHit(obj);
-      else if (kind === 'door') vw.doors.damage(obj, 3);
+      else if (kind === 'door') vw.doors.damage(obj, 6);
       else if (kind === 'rope') vw.bridge.cutRope(obj, pt, null);
-      else if (kind === 'ground') { if (Math.random() < 0.6) vw.breakGround(pt, 0.5, 40); }
-      let n = vw.sweepCut(pt, 0.55, null);                 // yıldırım demiri de eritir
-      if (kind === 'voxel' || kind === 'ground') for (let d = 0.6; d <= 1.8; d += 0.6) n += vw.sweepCut(pt.clone().addScaledVector(dir, d), 0.5, null);   // ark içeri doğru oyar
+      else if (kind === 'ground') { if (Math.random() < 0.75) vw.breakGround(pt, 0.9, 80); }
+      let n = vw.sweepCut(pt, 1.05, null);                 // yıldırım demiri de eritir
+      if (kind === 'voxel' || kind === 'ground') for (let d = 0.6; d <= 2.4; d += 0.6) n += vw.sweepCut(pt.clone().addScaledVector(dir, d), 0.95, null);   // ark içeri doğru oyar
       this.cutTotal = (this.cutTotal || 0) + n;
       if (hw.particleSystem.createSpark) hw.particleSystem.createSpark(pt);
     };
@@ -510,7 +510,7 @@ export class Arsenal {
   _updateMelt(m, dt) {
     const vw = this.vw, hw = this.hw;
     m.t += dt;
-    const r = Math.min(2.8, 0.55 + 0.42 * m.t), c = m.pos.clone(); c.y -= 0.28 * m.t;     // akkor kütle aşağı süzülür
+    const r = Math.min(4.8, 0.95 + 0.78 * m.t), c = m.pos.clone(); c.y -= 0.28 * m.t;     // akkor kütle aşağı süzülür
     m.mesh.position.copy(c); m.mesh.scale.setScalar(r * 0.5 * (0.9 + 0.2 * Math.random()));
     m.mesh.material.color.setHex(Math.random() < 0.5 ? 0xff7a1a : 0xffc04d);
     this.meltLight.position.copy(c); this.meltLight.intensity = 2.2;
@@ -551,7 +551,7 @@ export class Arsenal {
     const mesh = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 56), glow(0xffa24d, 0.8, true));
     mesh.rotation.x = -Math.PI / 2; mesh.position.set(cx, gy + 0.15, cz); mesh.material.side = THREE.DoubleSide;
     this.group.add(mesh);
-    this.quakes.push({ mesh, cx, cz, gy, r: 0.5, Rmax: 30, speed: 24, removed: 0 });
+    this.quakes.push({ mesh, cx, cz, gy, r: 0.5, Rmax: 45, speed: 30, removed: 0 });
     sound.playQuake && sound.playQuake();
     hw.kick = 1; this._shake(0.9);
     if (hw.particleSystem.createExplosion) hw.particleSystem.createExplosion(new THREE.Vector3(cx, gy + 0.3, cz), 4, 0x9c8a6a);
@@ -569,10 +569,10 @@ export class Arsenal {
       const pt = new THREE.Vector3(px, gy + 0.9, pz);
       const strong = 1 - r / q.Rmax;
       // Binaların dibini ez: iki yükseklikte kes (dalga zayıfladıkça daha az)
-      q.removed += vw.sweepCut(pt, 0.55 + 0.25 * strong, new THREE.Vector3(Math.cos(a) * 3, 6 * strong + 2, Math.sin(a) * 3));
-      if (i % 2 === 0) { pt.y = gy + 2.1; q.removed += vw.sweepCut(pt, 0.5, new THREE.Vector3(0, 4, 0)); }
+      q.removed += vw.sweepCut(pt, 0.90 + 0.45 * strong, new THREE.Vector3(Math.cos(a) * 5, 10 * strong + 3, Math.sin(a) * 5));
+      if (i % 2 === 0) { pt.y = gy + 2.1; q.removed += vw.sweepCut(pt, 0.85, new THREE.Vector3(0, 6, 0)); }
       if (i % 4 === 0) {
-        vw.breakGround(new THREE.Vector3(px, gy, pz), 0.85, 60);
+        vw.breakGround(new THREE.Vector3(px, gy, pz), 1.45, 120);
         if (hw.npcs) hw.npcs.hitSphere(new THREE.Vector3(px, gy + 0.8, pz), 1.3);
         vw.doors.hitSphere(pt, 1.2, 5);
         if (i % 8 === 0 && hw.cars) hw.cars.hitSphere(new THREE.Vector3(px, gy + 0.7, pz), 2.2);
@@ -593,7 +593,7 @@ export class Arsenal {
     g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 1), new THREE.MeshLambertMaterial({ color: 0x2b323b, flatShading: true })),
           new THREE.Mesh(new THREE.TorusGeometry(1.17, 0.08, 5, 14), lam(0xb45309)));
     g.position.copy(m); this.group.add(g);
-    this.balls.push({ mesh: g, pos: m.clone(), vel: dir.clone().multiplyScalar(36).add(new THREE.Vector3(0, 2, 0)), bounces: 0, removed: 0, slowT: 0, burstT: 0, life: 12, spin: new THREE.Vector3(rnd(-6, 6), rnd(-4, 4), rnd(-6, 6)) });
+    this.balls.push({ mesh: g, pos: m.clone(), vel: dir.clone().multiplyScalar(48).add(new THREE.Vector3(0, 2.5, 0)), bounces: 0, removed: 0, slowT: 0, burstT: 0, life: 12, spin: new THREE.Vector3(rnd(-6, 6), rnd(-4, 4), rnd(-6, 6)) });
     sound.playWreckLaunch && sound.playWreckLaunch();
     this.hw.kick = 1; this._shake(0.35);
   }
@@ -640,14 +640,14 @@ export class Arsenal {
       }
 
       const stats = { cost: 0 };
-      const n = vw.sweepCut(b.pos, 1.75, b.vel.clone().multiplyScalar(0.55), stats);   // 3.5 m'lik tünel: oda kesitini siler
+      const n = vw.sweepCut(b.pos, 2.8, b.vel.clone().multiplyScalar(0.75), stats);   // dev 5.6 m'lik tünel: oda kesitini siler
       b.removed += n;
       if (hitIronVoxel && n > 0 && hw.particleSystem?.createMetalSparks) {
         hw.particleSystem.createMetalSparks(b.pos, b.vel.clone().negate().normalize(), 16);
         sound.playIronHit && sound.playIronHit();
       }
       b.burstT -= h;
-      if (n >= 5 && b.vel.length() > 12 && b.burstT <= 0) { b.burstT = 0.2; b.removed += vw.explode(b.pos, 2.7, 80 + b.vel.length() * 3); this._shake(0.25); }   // duvarı çatlatan çarpma dalgası
+      if (n >= 5 && b.vel.length() > 10 && b.burstT <= 0) { b.burstT = 0.2; b.removed += vw.explode(b.pos, 4.6, 160 + b.vel.length() * 6); this._shake(0.25); }   // duvarı çatlatan çarpma dalgası
       if (n > 0) { const sp = b.vel.length(); const k = clamp(stats.cost * 0.0035, 0, 0.22); b.vel.multiplyScalar(1 - k); if (sp > 6 && Math.random() < 0.3) sound.playWreckHit && sound.playWreckHit(clamp(sp / 30, 0.2, 1)); }
       const sp = b.vel.length();
       if (hw.cars) { hw.cars.bladeHit(b.pos, 1.3); if (sp > 10) hw.cars.hitSphere(b.pos, 1.6); }
@@ -717,7 +717,7 @@ export class Arsenal {
       for (let k = -4; k <= 4; k++) {
         const pt = s.pos.clone().addScaledVector(s.ax, k * 0.55);
         const stats = { cost: 0 };
-        s.removed += vw.sweepCut(pt, 0.85, s.dir.clone().multiplyScalar(7), stats);
+        s.removed += vw.sweepCut(pt, 1.45, s.dir.clone().multiplyScalar(11), stats);
         cost += stats.cost;
         if (hw.cars) hw.cars.bladeHit(pt, 0.45);
         if (hw.npcs && (k % 2 === 0)) hw.npcs.hitSphere(pt, 0.7);
@@ -733,7 +733,7 @@ export class Arsenal {
     s.mesh.position.copy(s.pos);
     if (hw.particleSystem.createSpark && cost > 2 && Math.random() < 0.3) hw.particleSystem.createSpark(s.pos);
     sound.updateSaw && sound.updateSaw(true, clamp(s.speed / 36, 0.2, 1));
-    if (s.phase === 'out' && (s.out > 52 || s.speed < 8.5 || s.t > 3.2)) { s.phase = 'back'; s.speed = Math.max(s.speed, 16); }
+    if (s.phase === 'out' && (s.out > 75 || s.speed < 8.5 || s.t > 3.6)) { s.phase = 'back'; s.speed = Math.max(s.speed, 16); }
     if (s.t > 9) this._catchSaw();
   }
 
@@ -982,8 +982,8 @@ export class Arsenal {
       const hit = tr.point || n.pos;
       this.group.remove(n.mesh);
       const idx = this.nukes.indexOf(n); if (idx >= 0) this.nukes.splice(idx, 1);
-      const removed = vw.explode(hit, 10.5, 600);
-      vw.breakGround(hit, 7.5, 350);
+      const removed = vw.explode(hit, 16.5, 1200);
+      vw.breakGround(hit, 11.5, 700);
       if (hw.particleSystem.createExplosion) hw.particleSystem.createExplosion(hit, 12, 0xfacc15);
       if (hw.cars) hw.cars.hitSphere(hit, 12);
       if (hw.npcs) for (const npc of [...hw.npcs.npcs]) if (hit.distanceTo(new THREE.Vector3(npc.x, npc.y, npc.z)) < 16) hw.npcs.killNpc(npc, hit);
@@ -1021,8 +1021,8 @@ export class Arsenal {
       const hit = tr.point || c.pos;
       this.group.remove(c.mesh);
       const idx = this.cryos.indexOf(c); if (idx >= 0) this.cryos.splice(idx, 1);
-      const removed = vw.explode(hit, 5.5, 200);
-      vw.breakGround(hit, 4.0, 150);
+      const removed = vw.explode(hit, 9.2, 420);
+      vw.breakGround(hit, 6.8, 300);
       if (hw.particleSystem.createExplosion) hw.particleSystem.createExplosion(hit, 5, 0x38bdf8);
       if (hw.cars) hw.cars.hitSphere(hit, 6);
       if (hw.npcs) for (const npc of [...hw.npcs.npcs]) if (hit.distanceTo(new THREE.Vector3(npc.x, npc.y, npc.z)) < 7) hw.npcs.killNpc(npc, hit);

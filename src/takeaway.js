@@ -305,6 +305,16 @@ export class TakeawayManager {
     this.heldFood = null;   // { ...item, wrapped, bitesLeft, maxBites, phase:'idle'|'biting'|'dropped', animT, dropTimer }
     this.crumpledBagShown = false;
     this.emptyCupInHolder = false;
+    this._unpackSeq = null;       // { t, dur, hasFood, hasCoffee }
+    this._emptyCupState = null;   // { item, waitTrash: true }
+    this._loweringRightHandT = 0; // Sağ el tatlı bitince yumuşakça inme süresi
+    this._fpMealGroup = null;     // Birinci şahıs sol/sağ el & cep poşeti grubu
+    this._fpLeftArm = null;
+    this._fpRightArm = null;
+    this._fpBagMesh = null;
+    this._fpCoffeeMesh = null;
+    this._fpFoodMesh = null;
+    this._tossedTrashCups = [];
 
     // Direksiyon sert dönüş dökülme takibi
     this._sharpSteerTime = 0;
@@ -465,6 +475,19 @@ export class TakeawayManager {
     return best;
   }
 
+  _findNearestTrashBin(playerPos, maxDist = 4.0) {
+    const bins = this.ctx?.voxelWorld?.trashBins;
+    if (!playerPos || !bins || !bins.length) return null;
+    let best = null, bd = maxDist;
+    for (let i = 0; i < bins.length; i++) {
+      const b = bins[i];
+      if (Math.abs((b.y ?? 0.5) - playerPos.y) > 4.2) continue;
+      const d = Math.hypot(playerPos.x - b.x, playerPos.z - b.z);
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+
   getPrompt(playerPos) {
     if (this.isMenuOpen()) return '';
     if (this.ctx.isInCar && this.ctx.isInCar()) {
@@ -473,8 +496,17 @@ export class TakeawayManager {
       if (this.heldFood) return '[Sağ Tık] Tatlı Isır • [E] Pakete Koy';
       return '';
     }
-    if (this.isHoldingOnFoot()) {
-      return '[Sol Tık] Yudumla • [Sağ Tık] Isır • [E] Kılıfa Koy';
+    if (this.isHoldingOnFoot() || this._emptyCupState) {
+      const nearBin = this._findNearestTrashBin(playerPos, 4.0);
+      if (nearBin && (this._emptyCupState || (this.heldCoffee && this.heldCoffee.sipsLeft <= 0))) {
+        return '[E] 🗑️ Boş Bardağı En Yakındaki Çöpe At';
+      }
+      const parts = [];
+      if (this.heldCoffee && this.heldCoffee.sipsLeft > 0) parts.push('[Sol Tık] Yudumla');
+      else if (this._emptyCupState) parts.push('☕ Bardak bitti — Çöp kutusuna yaklaş [E] at');
+      if (this.heldFood && this.heldFood.bitesLeft > 0) parts.push('[Sağ Tık] Isır');
+      parts.push('[E] Paketi Kapat (Silahları Aç)');
+      return parts.join(' • ');
     }
     const ready = this._getNearestReadyOrder(playerPos);
     const c = this.getNearestCounter(playerPos);
@@ -667,12 +699,20 @@ export class TakeawayManager {
   }
 
   tryInteract(playerPos) {
-    // 1. Önce yürürken elde paket/kahve varsa bel kılıfına koy
-    if (this.isHoldingOnFoot()) {
+    // 1. Boş bardak varken çöp kutusunun yanındaysak çöpe at!
+    if ((this._emptyCupState || (this.heldCoffee && this.heldCoffee.sipsLeft <= 0)) && !this.ctx.isInCar?.()) {
+      const bin = this._findNearestTrashBin(playerPos, 4.0);
+      if (bin) {
+        this._throwEmptyCupIntoBin(bin);
+        return true;
+      }
+    }
+    // 2. Yürürken elde yemek/içecek varsa cebine/kılıfına kapat (silah kilidi açılır)
+    if (this.isHoldingOnFoot() || this._emptyCupState || this._unpackSeq) {
       this._stowOnFoot();
       return true;
     }
-    // 2. Tezgahta bekleyen hazır paketi al
+    // 3. Tezgahta bekleyen hazır paketi al
     const ready = this._getNearestReadyOrder(playerPos);
     if (!ready) return false;
 
@@ -684,7 +724,7 @@ export class TakeawayManager {
 
     if (sound.playPaperRustle) sound.playPaperRustle();
     this._syncHUD();
-    this.ctx.notify?.('🛍️ Paket sırt çantana & termos kılıfına alındı! Sağ üst simgelerden çıkarabilirsin.');
+    this.ctx.notify?.('🛍️ Paket envanterine alındı! [I] Envanter > Paket & Kahve veya Çantam üzerinden çıkarıp yiyebilirsin.');
     return true;
   }
 
@@ -910,6 +950,199 @@ export class TakeawayManager {
     return !!(this.heldCoffee || this.heldFood);
   }
 
+  isWeaponsLocked() {
+    if (this.ctx.isInCar && this.ctx.isInCar()) return false;
+    return !!(this.isHoldingOnFoot() || this._unpackSeq || this._emptyCupState || this._loweringRightHandT > 0);
+  }
+
+  _inferDrinkVisuals(name = '', icon = '') {
+    const n = _normTr(name);
+    if (n.includes('ayran') || n.includes('sut')) return { cupColor: 0x2563eb, liqColor: 0xf8fafc, icon: '🥛', sips: 3 };
+    if (n.includes('limonata') || n.includes('portakal')) return { cupColor: 0xf59e0b, liqColor: 0xfef08a, icon: '🍋', sips: 4 };
+    if (n.includes('cay')) return { cupColor: 0xb91c1c, liqColor: 0x7f1d1d, icon: '🍵', sips: 4 };
+    if (n.includes('kola') || n.includes('soda') || n.includes('gazoz')) return { cupColor: 0xdc2626, liqColor: 0x1c0d07, icon: '🥤', sips: 4 };
+    if (n.includes('salgam')) return { cupColor: 0x991b1b, liqColor: 0x450a0a, icon: '🥤', sips: 3 };
+    if (n.includes('matcha')) return { cupColor: 0x15803d, liqColor: 0x4ade80, icon: '🍵', sips: 4 };
+    if (n.includes('beyaz') || n.includes('milk')) return { cupColor: 0x0f766e, liqColor: 0xfef9c3, icon: icon || '🥛', sips: 4 };
+    return { cupColor: 0x00704a, liqColor: 0x451a03, icon: icon || '☕', sips: 4 };
+  }
+
+  _buildBiteableFoodMesh(item) {
+    const g = new THREE.Group();
+    const cols = item?.colors || [0xd97706, 0xfef3c7, 0xe11d48];
+    const edible = new THREE.Group();
+    edible.name = 'edible';
+    const maxBites = Math.max(2, item?.maxBites || item?.bites || 4);
+    const id = item?.id || '';
+    const nm = _normTr(item?.name || '');
+
+    const addBite = (idx, mesh) => {
+      mesh.name = `bite_${idx}`;
+      edible.add(mesh);
+    };
+
+    if (id === 'rainbow_cake' || id === 'market_rainbow' || nm.includes('gokkusagi')) {
+      for (let i = 0; i < maxBites; i++) {
+        const sub = new THREE.Group();
+        const xOff = (i - (maxBites - 1) * 0.5) * (0.10 / maxBites);
+        cols.forEach((c, l) => {
+          const sl = new THREE.Mesh(
+            new THREE.BoxGeometry(0.10 / maxBites, 0.014, 0.075),
+            new THREE.MeshLambertMaterial({ color: c })
+          );
+          sl.position.set(xOff, 0.01 + l * 0.014, 0);
+          sub.add(sl);
+        });
+        addBite(i, sub);
+      }
+    } else if (id === 'triangle_cake' || id.includes('cheesecake') || id === 'tiramisu' || nm.includes('pasta') || nm.includes('cheesecake') || nm.includes('tiramisu') || nm.includes('pizza')) {
+      for (let i = 0; i < maxBites; i++) {
+        const sub = new THREE.Group();
+        const t = i / maxBites;
+        const t2 = (i + 1) / maxBites;
+        const z0 = THREE.MathUtils.lerp(-0.055, 0.055, t);
+        const z1 = THREE.MathUtils.lerp(-0.055, 0.055, t2);
+        const zMid = (z0 + z1) * 0.5;
+        const sliceLen = Math.max(0.018, z1 - z0);
+        const wFactor = THREE.MathUtils.lerp(0.32, 1.0, (t + t2) * 0.5);
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.095 * wFactor, 0.016, sliceLen), new THREE.MeshLambertMaterial({ color: cols[0] }));
+        base.position.set(0, 0.01, zMid);
+        const mid = new THREE.Mesh(new THREE.BoxGeometry(0.092 * wFactor, 0.036, sliceLen), new THREE.MeshLambertMaterial({ color: cols[1] || 0xfef3c7 }));
+        mid.position.set(0, 0.036, zMid);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(0.090 * wFactor, 0.012, sliceLen), new THREE.MeshLambertMaterial({ color: cols[2] || 0xe11d48 }));
+        top.position.set(0, 0.060, zMid);
+        sub.add(base, mid, top);
+        addBite(i, sub);
+      }
+    } else if (id.includes('durum') || id.includes('tost') || nm.includes('durum') || nm.includes('iskender') || nm.includes('kebap')) {
+      for (let i = 0; i < maxBites; i++) {
+        const sub = new THREE.Group();
+        const segLen = 0.16 / maxBites;
+        const xOff = (i - (maxBites - 1) * 0.5) * segLen;
+        const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.030, segLen * 1.04, 10), new THREE.MeshLambertMaterial({ color: cols[0] }));
+        wrap.rotation.z = Math.PI / 2;
+        wrap.position.set(xOff, 0.032, 0);
+        const meat = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, segLen * 1.06, 8), new THREE.MeshLambertMaterial({ color: cols[1] || 0x7c2d12 }));
+        meat.rotation.z = Math.PI / 2;
+        meat.position.set(xOff, 0.032, 0);
+        sub.add(wrap, meat);
+        addBite(i, sub);
+      }
+    } else if (id === 'cookie' || id === 'donut_box' || nm.includes('cookie') || nm.includes('kurabiye') || nm.includes('simit') || nm.includes('donut')) {
+      for (let i = 0; i < maxBites; i++) {
+        const sub = new THREE.Group();
+        const a0 = (i / maxBites) * Math.PI * 2;
+        const segAng = (Math.PI * 2) / maxBites;
+        const dough = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.024, 8, 1, false, a0, segAng + 0.06), new THREE.MeshLambertMaterial({ color: cols[0] }));
+        dough.position.y = 0.015;
+        const chip = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.010, 0.014), new THREE.MeshLambertMaterial({ color: cols[1] || 0x3b180b }));
+        const am = a0 + segAng * 0.5;
+        chip.position.set(Math.sin(am) * 0.028, 0.027, Math.cos(am) * 0.028);
+        sub.add(dough, chip);
+        addBite(i, sub);
+      }
+    } else {
+      for (let i = 0; i < maxBites; i++) {
+        const sub = new THREE.Group();
+        const segW = 0.10 / maxBites;
+        const xOff = (i - (maxBites - 1) * 0.5) * segW;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(segW * 1.03, 0.044, 0.075), new THREE.MeshLambertMaterial({ color: cols[0] }));
+        body.position.set(xOff, 0.025, 0);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(segW * 1.03, 0.014, 0.072), new THREE.MeshLambertMaterial({ color: cols[1] || 0xfef3c7 }));
+        top.position.set(xOff, 0.052, 0);
+        sub.add(body, top);
+        addBite(i, sub);
+      }
+    }
+
+    edible.userData.maxBites = maxBites;
+    g.add(edible);
+    return g;
+  }
+
+  _updateBiteableVisual(foodMesh, foodItem) {
+    if (!foodMesh || !foodItem) return;
+    const edible = foodMesh.getObjectByName('edible');
+    if (!edible) return;
+    const maxB = edible.userData.maxBites || Math.max(1, foodItem.maxBites || 3);
+    const left = Math.max(0, foodItem.bitesLeft ?? maxB);
+    const eaten = Math.max(0, maxB - left);
+    for (let i = 0; i < maxB; i++) {
+      const ch = edible.getObjectByName(`bite_${i}`);
+      if (ch) ch.visible = i >= eaten;
+    }
+    const sc = left <= 0 ? 0.01 : Math.max(0.35, 0.55 + 0.45 * (left / maxB));
+    edible.scale.setScalar(sc);
+  }
+
+  startOnFootMeal({ foodItem = null, coffeeItem = null, pullBoth = true } = {}) {
+    if (this.ctx.isInCar && this.ctx.isInCar()) return false;
+    if (this.heldCoffee) { this.coffees.unshift({ ...this.heldCoffee, phase: 'idle', animT: 0 }); this.heldCoffee = null; }
+    if (this.heldFood) { this.bags.unshift({ ...this.heldFood, phase: 'idle', animT: 0 }); this.heldFood = null; }
+    this._emptyCupState = null;
+    this._loweringRightHandT = 0;
+
+    let f = foodItem;
+    let c = coffeeItem;
+    if (!f && (pullBoth || !c) && this.bags.length) f = this.bags.shift();
+    if (!c && (pullBoth || !f) && this.coffees.length) c = this.coffees.shift();
+    if (!f && !c) {
+      this.ctx.notify?.('🛍️ Çantanda yiyecek veya içecek yok!');
+      return false;
+    }
+
+    if (f) {
+      const maxB = f.maxBites || f.bites || 4;
+      this.heldFood = { ...f, wrapped: false, bitesLeft: f.bitesLeft ?? maxB, maxBites: maxB, phase: 'idle', animT: 0 };
+    }
+    if (c) {
+      const maxS = c.maxSips || c.sips || 4;
+      this.heldCoffee = { ...c, sipsLeft: c.sipsLeft ?? maxS, maxSips: maxS, fillFrac: c.fillFrac ?? 1, phase: 'idle', animT: 0 };
+    }
+
+    this._clearOnFootHeldMesh();
+    this._unpackSeq = { t: 0, dur: 1.55, hasFood: !!this.heldFood, hasCoffee: !!this.heldCoffee };
+    if (this.ctx.handWeapons) this.ctx.handWeapons.fireHeld = false;
+    if (sound.playPaperRustle) sound.playPaperRustle();
+    this._syncHUD();
+    this.ctx.notify?.('🛍️ Paket cebinden çıkarılıyor — [Sol Tık] İç • [Sağ Tık] Ye • [E] Kapat');
+    return true;
+  }
+
+  startOnFootMealFromInventoryItem(invItem) {
+    if (!invItem || (this.ctx.isInCar && this.ctx.isInCar())) return false;
+    const n = _normTr(invItem.name || invItem.id || '');
+    const isDrink = invItem.type === 'coffee' || n.includes('limonata') || n.includes('kahve') || n.includes('cay') || n.includes('ayran') || n.includes('kola') || n.includes('su');
+    if (isDrink) {
+      const vis = this._inferDrinkVisuals(invItem.name, invItem.icon);
+      const cof = {
+        id: invItem.id || 'inv_drink',
+        name: invItem.name || 'İçecek',
+        icon: invItem.icon || vis.icon,
+        type: 'coffee',
+        heal: invItem.heal || 18,
+        sips: vis.sips,
+        maxSips: vis.sips,
+        sipsLeft: vis.sips,
+        cupColor: vis.cupColor,
+        liqColor: vis.liqColor
+      };
+      return this.startOnFootMeal({ coffeeItem: cof, foodItem: this.bags.length ? this.bags.shift() : null, pullBoth: false });
+    }
+    const food = {
+      id: invItem.propKind || invItem.id || 'inv_food',
+      name: invItem.name || 'Yiyecek',
+      icon: invItem.icon || '🥐',
+      type: 'food',
+      heal: invItem.heal || 24,
+      bites: 4,
+      maxBites: 4,
+      bitesLeft: 4,
+      colors: invItem.color ? [parseInt(String(invItem.color).replace('#', ''), 16) || 0xd97706, 0xfef3c7, 0xe11d48] : [0xd97706, 0xfef3c7, 0xe11d48]
+    };
+    return this.startOnFootMeal({ foodItem: food, coffeeItem: this.coffees.length ? this.coffees.shift() : null, pullBoth: false });
+  }
+
   rotateHeldOnFoot(dx, dy) {
     if (!this.isHoldingOnFoot()) return false;
     this.onFootRotY = (this.onFootRotY || 0) + dx * 0.008;
@@ -924,73 +1157,274 @@ export class TakeawayManager {
   }
 
   _clearOnFootHeldMesh() {
-    if (this._onFootHeldMesh && this._onFootHeldMesh.parent) {
-      this._onFootHeldMesh.parent.remove(this._onFootHeldMesh);
+    if (this._fpMealGroup && this._fpMealGroup.parent) {
+      this._fpMealGroup.parent.remove(this._fpMealGroup);
     }
-    this._onFootHeldMesh = null;
+    this._fpMealGroup = null;
+    this._fpLeftArm = null;
+    this._fpRightArm = null;
+    this._fpBagMesh = null;
+    this._fpCoffeeMesh = null;
+    this._fpFoodMesh = null;
+    this._fpKey = null;
+  }
+
+  _buildFpHandArm(isLeft) {
+    const arm = new THREE.Group();
+    const sleeveMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xf1c27d });
+    const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.068, 0.26), sleeveMat);
+    sleeve.position.set(isLeft ? -0.02 : 0.02, -0.03, 0.14);
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.054, 0.075), skinMat);
+    palm.position.set(0, -0.01, 0.015);
+    arm.add(sleeve, palm);
+    return arm;
+  }
+
+  _throwEmptyCupIntoBin(bin) {
+    const item = this._emptyCupState?.item || this.heldCoffee || { cupColor: 0x00704a, liqColor: 0x1e293b };
+    this._emptyCupState = null;
+    if (this.heldCoffee && this.heldCoffee.sipsLeft <= 0) this.heldCoffee = null;
+    const cam = this.ctx.camera;
+    if (cam && this.ctx.scene) {
+      const start = cam.position.clone();
+      const fwd = new THREE.Vector3();
+      cam.getWorldDirection(fwd);
+      start.addScaledVector(fwd, 0.45);
+      start.y -= 0.18;
+      const cup = this._buildCoffeeCupMesh(item);
+      const liq = cup.getObjectByName('liquid');
+      if (liq) liq.visible = false;
+      cup.position.copy(start);
+      this.ctx.scene.add(cup);
+      this._tossedTrashCups.push({
+        mesh: cup,
+        start,
+        end: new THREE.Vector3(bin.x, (bin.y ?? 0.5) + 0.92, bin.z),
+        t: 0,
+        dur: 0.42
+      });
+    }
+    if (sound.playPaperRustle) sound.playPaperRustle();
+    this._clearOnFootHeldMesh();
+    this._syncHUD();
+    this.ctx.notify?.('🗑️ Boş bardak en yakındaki çöp kutusuna atıldı!');
   }
 
   _syncOnFootHeldMesh(dt) {
     const inCar = !!(this.ctx.isInCar && this.ctx.isInCar());
     const cam = this.ctx.camera;
-    if (inCar || !cam || (!this.heldCoffee && !this.heldFood)) {
+    if (this._loweringRightHandT > 0) {
+      this._loweringRightHandT = Math.max(0, this._loweringRightHandT - dt);
+    }
+    const activeMeal = this.heldCoffee || this.heldFood || this._emptyCupState || this._unpackSeq || this._loweringRightHandT > 0;
+    if (inCar || !cam || !activeMeal) {
       this._clearOnFootHeldMesh();
       return;
     }
-    const kindKey = this.heldCoffee ? `c_${this.heldCoffee.id}_${this.heldCoffee.sipsLeft}` : `f_${this.heldFood.id}_${this.heldFood.bitesLeft}`;
-    if (!this._onFootHeldMesh || this._onFootHeldKey !== kindKey) {
-      this._clearOnFootHeldMesh();
-      const mesh = this.heldCoffee ? this._buildCoffeeCupMesh(this.heldCoffee) : this._buildDessertMesh(this.heldFood);
-      mesh.scale.setScalar(1.35);
-      cam.add(mesh);
-      this._onFootHeldMesh = mesh;
-      this._onFootHeldKey = kindKey;
-    }
-    const zoom = this.onFootZoom ?? 0.42;
-    this._onFootHeldMesh.position.set(0.18, -0.13, -zoom);
-    this._onFootHeldMesh.rotation.set(this.onFootRotX || 0, this.onFootRotY || 0, 0);
 
-    // Eldeki kahve aşağı eğildiyse içi bitene kadar dökülür & yere kahve lekesi bırakır!
-    if (this.heldCoffee && (this.heldCoffee.fillFrac ?? 1) > 0 && Math.cos(this.onFootRotX || 0) < 0.35) {
-      this.heldCoffee.fillFrac = Math.max(0, (this.heldCoffee.fillFrac ?? 1) - dt * 0.28);
-      const liq = this._onFootHeldMesh.getObjectByName('liquid');
-      if (liq) liq.scale.y = Math.max(0.02, this.heldCoffee.fillFrac);
-      this._onFootSpillCd = Math.max(0, (this._onFootSpillCd || 0) - dt);
-      if (this._onFootSpillCd <= 0) {
-        this._onFootSpillCd = 0.16;
-        const wp = new THREE.Vector3();
-        this._onFootHeldMesh.getWorldPosition(wp);
-        const propsSys = this.ctx.voxelWorld?.props;
-        if (propsSys?._spawnDrip) {
-          propsSys._spawnDrip(wp.x, wp.y - 0.05, wp.z, this.heldCoffee.liqColor || 0x3b180b, true);
-        } else if (this.ctx.voxelWorld?.addCoffeeStain) {
-          const gy = this.ctx.voxelWorld.terrain?.heightAt(wp.x, wp.z) ?? 0.52;
-          this.ctx.voxelWorld.addCoffeeStain(wp.x, gy, wp.z, this.heldCoffee.liqColor || 0x3b180b, true);
-        }
-        if (sound.playCoffeeSpill && Math.random() < 0.3) sound.playCoffeeSpill();
+    const cupItem = this.heldCoffee || this._emptyCupState?.item || null;
+    const kindKey = `${cupItem ? `${cupItem.id}_${cupItem.sipsLeft || 0}` : 'noC'}|${this.heldFood ? this.heldFood.id : 'noF'}|${this._emptyCupState ? 'eC' : ''}|${this._loweringRightHandT > 0 ? 'lR' : ''}`;
+    if (!this._fpMealGroup || this._fpKey !== kindKey) {
+      this._clearOnFootHeldMesh();
+      const root = new THREE.Group();
+      root.name = 'fpMealGroup';
+
+      const lArm = this._buildFpHandArm(true);
+      lArm.position.set(-0.22, -0.17, -0.38);
+      if (cupItem) {
+        const cup = this._buildCoffeeCupMesh(cupItem);
+        cup.scale.setScalar(1.15);
+        cup.position.set(0, 0.015, -0.01);
+        lArm.add(cup);
+        this._fpCoffeeMesh = cup;
+      } else {
+        lArm.visible = false;
       }
-      if (this.heldCoffee.fillFrac <= 0) {
-        this.heldCoffee.sipsLeft = 0;
-        if (!this.heldCoffee._spillEmptyDone) {
-          this.heldCoffee._spillEmptyDone = true;
-          this.ctx.notify?.('☕ Kahvenin tamamı dökülüp bitti!');
+
+      const rArm = this._buildFpHandArm(false);
+      rArm.position.set(0.22, -0.17, -0.38);
+      if (this.heldFood) {
+        const food = this._buildBiteableFoodMesh(this.heldFood);
+        food.scale.setScalar(1.22);
+        food.position.set(0, 0.018, -0.015);
+        this._updateBiteableVisual(food, this.heldFood);
+        rArm.add(food);
+        this._fpFoodMesh = food;
+      } else if (this._loweringRightHandT <= 0) {
+        rArm.visible = false;
+      }
+
+      const bag = this._buildPaperBagMesh(false);
+      bag.scale.setScalar(1.25);
+      bag.visible = false;
+      root.add(lArm, rArm, bag);
+      cam.add(root);
+      this._fpMealGroup = root;
+      this._fpLeftArm = lArm;
+      this._fpRightArm = rArm;
+      this._fpBagMesh = bag;
+      this._fpKey = kindKey;
+    }
+
+    // Paket çıkarma & açma & cebine koyma animasyonu
+    if (this._unpackSeq) {
+      const seq = this._unpackSeq;
+      seq.t += dt;
+      const u = Math.min(1, seq.t / seq.dur);
+      if (this._fpBagMesh) {
+        this._fpBagMesh.visible = true;
+        if (u < 0.32) {
+          const p = u / 0.32;
+          this._fpBagMesh.position.set(0, THREE.MathUtils.lerp(-0.48, -0.14, p), -0.44);
+          this._fpBagMesh.rotation.set(0.18 * (1 - p), 0.12, 0);
+        } else if (u < 0.65) {
+          const p = (u - 0.32) / 0.33;
+          this._fpBagMesh.position.set(0, -0.14, -0.44);
+          this._fpBagMesh.rotation.set(0, 0.12, Math.sin(p * Math.PI * 2) * 0.08);
+          this._fpBagMesh.scale.set(1.25 + p * 0.16, 1.25, 1.25 + p * 0.18);
+        } else {
+          const p = (u - 0.65) / 0.35;
+          this._fpBagMesh.position.set(THREE.MathUtils.lerp(0, -0.18, p), THREE.MathUtils.lerp(-0.14, -0.58, p), -0.42);
+          this._fpBagMesh.rotation.set(-0.35 * p, 0.25 * p, 0.3 * p);
         }
+      }
+      const handOut = THREE.MathUtils.clamp((u - 0.35) / 0.35, 0, 1);
+      if (this._fpLeftArm && (this.heldCoffee || this._emptyCupState)) {
+        this._fpLeftArm.visible = u >= 0.32;
+        this._fpLeftArm.position.set(
+          THREE.MathUtils.lerp(0, -0.22, handOut),
+          THREE.MathUtils.lerp(-0.12, -0.17, handOut),
+          THREE.MathUtils.lerp(-0.44, -0.38, handOut)
+        );
+      }
+      if (this._fpRightArm && this.heldFood) {
+        this._fpRightArm.visible = u >= 0.32;
+        this._fpRightArm.position.set(
+          THREE.MathUtils.lerp(0, 0.22, handOut),
+          THREE.MathUtils.lerp(-0.12, -0.17, handOut),
+          THREE.MathUtils.lerp(-0.44, -0.38, handOut)
+        );
+      }
+      if (u >= 1) {
+        this._unpackSeq = null;
+        if (this._fpBagMesh) this._fpBagMesh.visible = false;
+      }
+      return;
+    }
+
+    if (this._fpBagMesh) this._fpBagMesh.visible = false;
+
+    // Sol el: Kahve / İçecek (Sol tıkta ağza götür + iç + bitince "Bardak bitti")
+    if (this._fpLeftArm) {
+      if (this.heldCoffee) {
+        this._fpLeftArm.visible = true;
+        if (this.heldCoffee.phase === 'sipping') {
+          this.heldCoffee.animT += dt;
+          const u = Math.sin(Math.min(1, this.heldCoffee.animT / 0.52) * Math.PI);
+          this._fpLeftArm.position.set(
+            THREE.MathUtils.lerp(-0.22, -0.04, u),
+            THREE.MathUtils.lerp(-0.17, -0.03, u),
+            THREE.MathUtils.lerp(-0.38, -0.20, u)
+          );
+          this._fpLeftArm.rotation.set(u * 0.42, 0, -u * 0.34);
+          if (this.heldCoffee.animT >= 0.52) {
+            this.heldCoffee.phase = 'idle';
+            this.heldCoffee.animT = 0;
+            this.heldCoffee.fillFrac = Math.max(0, this.heldCoffee.sipsLeft / Math.max(1, this.heldCoffee.maxSips));
+            if (this.heldCoffee.sipsLeft <= 0) {
+              const finished = { ...this.heldCoffee };
+              this.heldCoffee = null;
+              this._emptyCupState = { item: finished };
+              this._syncHUD();
+              this.ctx.notify?.('☕ Bardak bitti! En yakındaki çöpe [E] ile atabilirsin.');
+            }
+          }
+        } else {
+          this._fpLeftArm.position.set(-0.22, -0.17, -0.38);
+          this._fpLeftArm.rotation.set(this.onFootRotX || 0, this.onFootRotY || 0, 0);
+        }
+        if (this._fpCoffeeMesh && this.heldCoffee) {
+          const liq = this._fpCoffeeMesh.getObjectByName('liquid');
+          if (liq) {
+            const frac = Math.max(0, this.heldCoffee.sipsLeft / Math.max(1, this.heldCoffee.maxSips));
+            liq.visible = frac > 0.01;
+            liq.scale.y = Math.max(0.03, frac);
+          }
+        }
+      } else if (this._emptyCupState) {
+        this._fpLeftArm.visible = true;
+        this._fpLeftArm.position.set(-0.22, -0.21, -0.38);
+        this._fpLeftArm.rotation.set(0.14, 0, 0.06);
+        if (this._fpCoffeeMesh) {
+          const liq = this._fpCoffeeMesh.getObjectByName('liquid');
+          if (liq) liq.visible = false;
+        }
+      } else {
+        this._fpLeftArm.visible = false;
+      }
+    }
+
+    // Sağ el: Tatlı / Yemek (Sağ tıkta ağza götür + lokma eksilerek yok olsun + bitince el yumuşakça insin)
+    if (this._fpRightArm) {
+      if (this.heldFood) {
+        this._fpRightArm.visible = true;
+        if (this.heldFood.phase === 'biting') {
+          this.heldFood.animT += dt;
+          const u = Math.sin(Math.min(1, this.heldFood.animT / 0.46) * Math.PI);
+          this._fpRightArm.position.set(
+            THREE.MathUtils.lerp(0.22, 0.04, u),
+            THREE.MathUtils.lerp(-0.17, -0.04, u),
+            THREE.MathUtils.lerp(-0.38, -0.19, u)
+          );
+          this._fpRightArm.rotation.set(u * 0.34, 0, u * 0.25);
+          if (this.heldFood.animT >= 0.20 && !this.heldFood._biteVisualUpdated) {
+            this.heldFood._biteVisualUpdated = true;
+            if (this._fpFoodMesh) this._updateBiteableVisual(this._fpFoodMesh, this.heldFood);
+          }
+          if (this.heldFood.animT >= 0.46) {
+            this.heldFood.phase = 'idle';
+            this.heldFood.animT = 0;
+            this.heldFood._biteVisualUpdated = false;
+            if (this.heldFood.bitesLeft <= 0) {
+              this.heldFood = null;
+              this._loweringRightHandT = 0.48;
+              this._syncHUD();
+              this.ctx.notify?.('😋 Tatlın bitti! Sağ elini indirdin.');
+            }
+          }
+        } else {
+          this._fpRightArm.position.set(0.22, -0.17, -0.38);
+          this._fpRightArm.rotation.set(this.onFootRotX || 0, this.onFootRotY || 0, 0);
+          if (this._fpFoodMesh) this._updateBiteableVisual(this._fpFoodMesh, this.heldFood);
+        }
+      } else if (this._loweringRightHandT > 0) {
+        const p = 1 - (this._loweringRightHandT / 0.48);
+        this._fpRightArm.visible = true;
+        this._fpRightArm.position.set(0.22, THREE.MathUtils.lerp(-0.17, -0.58, p), -0.38);
+        this._fpRightArm.rotation.set(-p * 0.45, 0, 0);
+      } else {
+        this._fpRightArm.visible = false;
       }
     }
   }
 
   _stowOnFoot() {
     if (this.heldCoffee) {
-      this.coffees.unshift({ ...this.heldCoffee });
+      if (this.heldCoffee.sipsLeft > 0) this.coffees.unshift({ ...this.heldCoffee, phase: 'idle', animT: 0 });
       this.heldCoffee = null;
     }
     if (this.heldFood) {
-      this.bags.unshift({ ...this.heldFood });
+      if (this.heldFood.bitesLeft > 0) this.bags.unshift({ ...this.heldFood, wrapped: true, phase: 'idle', animT: 0 });
       this.heldFood = null;
     }
+    this._emptyCupState = null;
+    this._unpackSeq = null;
+    this._loweringRightHandT = 0;
+    this._clearOnFootHeldMesh();
     if (sound.playPaperRustle) sound.playPaperRustle();
     this._syncHUD();
-    this.ctx.notify?.('🎒 Paket sırt çantana & termos kılıfına kondu (iki el serbest!).');
+    this.ctx.notify?.('🎒 Paket & bardak kapatılıp cebine kondu — silahlar tekrar açılabilir!');
   }
 
   // ── SAĞ ÜST SİMGE TIKLAMALARI ──
@@ -1011,7 +1445,6 @@ export class TakeawayManager {
         this.ctx.notify?.('☕ Çantanda kahve yok — bir kafeden [R] ile paket al!');
         return;
       }
-      // Hareket halindeyken elde zaten tatlı varsa iki eli kullanamaz!
       if (Math.abs(car.speed) > 1.2 && this.heldFood) {
         this._showTwoHandRedWarning();
         return;
@@ -1024,18 +1457,16 @@ export class TakeawayManager {
       return;
     }
 
-    // Yürürken: kısa kahve yudumlama modu
     if (this.heldCoffee) {
-      this.coffees.unshift({ ...this.heldCoffee });
+      this.coffees.unshift({ ...this.heldCoffee, phase: 'idle', animT: 0 });
       this.heldCoffee = null;
+      this._clearOnFootHeldMesh();
+      this._syncHUD();
     } else if (this.coffees.length) {
-      this.heldCoffee = { ...this.coffees.shift(), phase: 'idle', animT: 0 };
-      if (sound.playPaperRustle) sound.playPaperRustle();
-      this.ctx.notify?.('☕ Termos bel kılıfından çıkarıldı. [Sol Tık] yudumla, [E] kılıfa geri tak.');
+      this.startOnFootMeal({ coffeeItem: this.coffees.shift(), foodItem: this.heldFood, pullBoth: false });
     } else {
       this.ctx.notify?.('☕ Kahven yok — kafeden [R] ile paket al!');
     }
-    this._syncHUD();
   }
 
   onBagIconClick() {
@@ -1062,7 +1493,6 @@ export class TakeawayManager {
         return;
       }
       const next = this.bags.shift();
-      // Dururken kahve eldeyse -> önce kahveyi direksiyon arkasına koy -> poşetten tatlıyı çıkar -> poşeti kenara buruştur -> kahveyi yeniden al!
       if (!moving && this.heldCoffee) {
         this.heldCoffee.phase = 'dash_place_then_pick';
         this.heldCoffee.animT = 0;
@@ -1076,20 +1506,37 @@ export class TakeawayManager {
     }
 
     if (this.heldFood) {
-      this.bags.unshift({ ...this.heldFood });
+      this.bags.unshift({ ...this.heldFood, wrapped: true, phase: 'idle', animT: 0 });
       this.heldFood = null;
+      this._clearOnFootHeldMesh();
+      this._syncHUD();
     } else if (this.bags.length) {
-      this.heldFood = { ...this.bags.shift(), wrapped: false, phase: 'idle', animT: 0 };
-      if (sound.playPaperRustle) sound.playPaperRustle();
-      this.ctx.notify?.('🧁 Tatlı paketten çıkarıldı. [Sağ Tık] ısır, [E] çantaya koy.');
+      this.startOnFootMeal({ foodItem: this.bags.shift(), coffeeItem: this.heldCoffee, pullBoth: false });
     } else {
       this.ctx.notify?.('🛍️ Paketinde yiyecek yok!');
     }
-    this._syncHUD();
   }
 
   // ── TIKLAMALAR & [E] İLE GERİ KOYMA ──
   onLeftClick() {
+    const inCar = !!(this.ctx.isInCar && this.ctx.isInCar());
+    if (!inCar) {
+      if (this._unpackSeq) return true;
+      if (this._emptyCupState) {
+        this.ctx.notify?.('☕ Bardak bitti! En yakındaki çöpe [E] ile atabilirsin.');
+        return true;
+      }
+      if (!this.heldCoffee || this.heldCoffee.phase === 'sipping' || this.heldCoffee.sipsLeft <= 0) {
+        return !!(this.heldFood || this._loweringRightHandT > 0);
+      }
+      this.heldCoffee.phase = 'sipping';
+      this.heldCoffee.animT = 0;
+      this.heldCoffee.sipsLeft--;
+      if (sound.playSip) sound.playSip();
+      this.ctx.healPlayer?.(5);
+      return true;
+    }
+
     if (!this.heldCoffee || this.heldCoffee.phase === 'sipping') return false;
     if (this.heldCoffee.sipsLeft <= 0) return false;
     this.heldCoffee.phase = 'sipping';
@@ -1099,7 +1546,6 @@ export class TakeawayManager {
     this.ctx.healPlayer?.(4);
 
     if (this.heldCoffee.sipsLeft <= 0) {
-      // Kahve bitti! Karakter fark eder ve bardağı aracın bardak tutma yerine koyar
       setTimeout(() => {
         if (this.heldCoffee && this.heldCoffee.sipsLeft <= 0) {
           this.heldCoffee = null;
@@ -1113,6 +1559,22 @@ export class TakeawayManager {
   }
 
   onRightClick() {
+    const inCar = !!(this.ctx.isInCar && this.ctx.isInCar());
+    if (!inCar) {
+      if (this._unpackSeq) return true;
+      if (!this.heldFood || this.heldFood.phase === 'biting' || this.heldFood.bitesLeft <= 0) {
+        return !!(this.heldCoffee || this._emptyCupState || this._loweringRightHandT > 0);
+      }
+      this.heldFood.wrapped = false;
+      this.heldFood.phase = 'biting';
+      this.heldFood.animT = 0;
+      this.heldFood._biteVisualUpdated = false;
+      this.heldFood.bitesLeft--;
+      if (sound.playBite) sound.playBite();
+      this.ctx.healPlayer?.(8);
+      return true;
+    }
+
     if (!this.heldFood) return false;
     if (this.heldFood.bitesLeft <= 0) return false;
     if (this.heldFood.wrapped) {
@@ -1147,7 +1609,6 @@ export class TakeawayManager {
   stowInCar() {
     if (!this.hasActiveInCarItems()) return false;
     if (this.heldFood && this.heldFood.phase === 'dropped') {
-      // Dökülen/düşen paketli tatlıyı tekrar çıkarıp yemek için aç
       this.heldFood.phase = 'pull';
       this.heldFood.animT = 0;
       this.heldFood.wrapped = false;
@@ -1172,12 +1633,15 @@ export class TakeawayManager {
   }
 
   onEnterCar(car) {
+    this._emptyCupState = null;
+    this._unpackSeq = null;
+    this._loweringRightHandT = 0;
+    this._clearOnFootHeldMesh();
     this._attachCarPropGroup(car);
     this._syncHUD();
   }
 
   onExitCar() {
-    // Araçtan inerken kahve & tatlıyı gerçekçi şekilde bel termosuna ve sırt çantasına geri al
     if (this.heldCoffee) {
       this.coffees.unshift({ ...this.heldCoffee, phase: 'idle', animT: 0 });
       this.heldCoffee = null;
@@ -1188,6 +1652,9 @@ export class TakeawayManager {
     }
     this.crumpledBagShown = false;
     this.emptyCupInHolder = false;
+    this._emptyCupState = null;
+    this._unpackSeq = null;
+    this._loweringRightHandT = 0;
     this._clearCarPropGroup();
     this._clearOnFootHeldMesh();
     this.onFootRotX = 0; this.onFootRotY = 0; this.onFootZoom = 0.42;
@@ -1392,6 +1859,21 @@ export class TakeawayManager {
       }
     }
 
+    // 4. Çöpe fırlatılan boş bardakların düşme yayı
+    for (let i = this._tossedTrashCups.length - 1; i >= 0; i--) {
+      const tc = this._tossedTrashCups[i];
+      tc.t += dt;
+      const u = Math.min(1, tc.t / tc.dur);
+      tc.mesh.position.lerpVectors(tc.start, tc.end, u);
+      tc.mesh.position.y += Math.sin(u * Math.PI) * 0.45;
+      tc.mesh.rotation.x += dt * 7.5;
+      tc.mesh.rotation.z += dt * 5.2;
+      if (u >= 1) {
+        this.ctx.scene?.remove(tc.mesh);
+        this._tossedTrashCups.splice(i, 1);
+      }
+    }
+
     const inCar = !!(this.ctx.isInCar && this.ctx.isInCar());
     this._syncOnFootHeldMesh(dt);
     const car = this.ctx.cars?.driven;
@@ -1480,6 +1962,11 @@ export class TakeawayManager {
     this.heldFood = null;
     this.crumpledBagShown = false;
     this.emptyCupInHolder = false;
+    this._unpackSeq = null;
+    this._emptyCupState = null;
+    this._loweringRightHandT = 0;
+    for (const tc of this._tossedTrashCups) this.ctx.scene?.remove(tc.mesh);
+    this._tossedTrashCups = [];
     this._spilledCoffee = null;
     this._spilledFood = null;
     for (const o of this.counterOrders) this.ctx.scene.remove(o.group);

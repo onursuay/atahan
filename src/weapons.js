@@ -18,7 +18,7 @@ export class WeaponSystem {
     // Silah Tanımları
     this.currentWeapon = 0;
     this.weapons = [
-      { id: 0, type: 'rocket', name: 'Delici Roket', ammo: Infinity, speed: 48, radius: 2.2, force: 220, color: 0xff4400, desc: 'Duvarda delik açar' },
+      { id: 0, type: 'rocket', name: 'Delici Roket', ammo: Infinity, speed: 62, radius: 3.6, force: 440, color: 0xff4400, desc: 'Duvarda dev delik açar' },
       { id: 1, type: 'minigun', name: 'Minigun', ammo: Infinity, desc: 'Basılı tut: seri ateş' },
       { id: 2, type: 'saber', name: 'Işın Kılıcı', ammo: Infinity, desc: 'Tıkla: döndür, her şeyi keser' },
       { id: 3, type: 'timed', name: 'Süreli Bomba', ammo: Infinity, desc: '3 sn sonra patlar' },

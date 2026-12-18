@@ -338,6 +338,7 @@ function init() {
   diningManager = new DiningManager({
     scene, voxelWorld, npcs, props, character,
     getMoney: () => currentMoney,
+    getTakeawayManager: () => takeawayManager,
     spendMoney,
     healPlayer,
     notify: showNotice,
@@ -1087,14 +1088,16 @@ function updateGame(dt) {
     if (character.heldWeaponGroup) character.heldWeaponGroup.visible = false;
     if (character.leftHeldWeaponGroup) character.leftHeldWeaponGroup.visible = false;
   } else if (character && !firstPerson && !inCar) {
-    if (character.heldWeaponGroup) character.heldWeaponGroup.visible = !handsFree && character.currentMode !== 'cyborg';
-    if (character.leftHeldWeaponGroup) character.leftHeldWeaponGroup.visible = !handsFree && weaponSystem.currentWeapon === 9 && character.currentMode !== 'cyborg';
+    const twLocked3 = !!(takeawayManager && takeawayManager.isWeaponsLocked());
+    if (character.heldWeaponGroup) character.heldWeaponGroup.visible = !handsFree && !twLocked3 && character.currentMode !== 'cyborg';
+    if (character.leftHeldWeaponGroup) character.leftHeldWeaponGroup.visible = !handsFree && !twLocked3 && weaponSystem.currentWeapon === 9 && character.currentMode !== 'cyborg';
   }
   if (handWeapons) {
     const bballLocked = !!(basketballManager && (basketballManager.playerBall || basketballManager.isWeaponsLocked()));
     const jwlLocked = !!(jewelerManager && jewelerManager.isWeaponsLocked());
-    handWeapons.setFirstPerson(firstPerson && !inCar && !handsFree && !bballLocked && !jwlLocked);
-    handWeapons.root.visible = firstPerson && !inCar && !handsFree && !bballLocked && !jwlLocked && !(storyManager && storyManager.weaponsLocked) && !introActive;
+    const twLocked = !!(takeawayManager && takeawayManager.isWeaponsLocked());
+    handWeapons.setFirstPerson(firstPerson && !inCar && !handsFree && !bballLocked && !jwlLocked && !twLocked);
+    handWeapons.root.visible = firstPerson && !inCar && !handsFree && !bballLocked && !jwlLocked && !twLocked && !(storyManager && storyManager.weaponsLocked) && !introActive;
   }
   // Otomatik (sürgülü) kapıları açan hareketliler: yalnız yakındaki (65m) oyuncu, yayalar ve trafik
   doorActors.length = 0;
@@ -1211,7 +1214,7 @@ function updateGame(dt) {
   }
   if (jewelerManager) {
     const moving = !inCar && !!(inputState.forward || inputState.backward || inputState.left || inputState.right);
-    const armed = !inCar && !handsFree && !(basketballManager?.isWeaponsLocked());
+    const armed = !inCar && !handsFree && !(basketballManager?.isWeaponsLocked()) && !(takeawayManager?.isWeaponsLocked());
     jewelerManager.update(dt, character.mesh.position, armed, inCar, moving, 0);
   }
   if (furnitureManager) {
@@ -1737,7 +1740,7 @@ function loadLevel(index) {
   _syncCarCameraClip();
   if (cars && cars.driven) cars.driven = null;
   try { handWeapons?.sorcerer?.cancel(character); } catch(e){}
-  try { handWeapons?.sprayGun?.cancel(); } catch(e){}
+  try { handWeapons?.sprayGun?.cancel(); handWeapons?.sprayGun?.clearDots?.(); } catch(e){}
   try { weaponSystem.clear(); } catch(e){}
   try { bombs.clear(); } catch(e){}
   try { planes.clear(); } catch(e){}
@@ -2299,7 +2302,7 @@ function setAds(on) {
     }
     return;
   }
-  if (inCar || handsFree || (basketballManager && basketballManager.isWeaponsLocked()) || (jewelerManager && jewelerManager.isWeaponsLocked()) || (storyManager && (storyManager.controlsLocked || storyManager.weaponsLocked))) return;
+  if (inCar || handsFree || (takeawayManager && takeawayManager.isWeaponsLocked()) || (basketballManager && basketballManager.isWeaponsLocked()) || (jewelerManager && jewelerManager.isWeaponsLocked()) || (storyManager && (storyManager.controlsLocked || storyManager.weaponsLocked))) return;
   adsActive = true;
   if (weaponSystem && weaponSystem.currentWeapon === 8) {
     if (!scopeOn) toggleScope();
@@ -2421,6 +2424,7 @@ function updateCrosshair() {
 
 function fireWeapon() {
   if (inCar || handsFree) return;
+  if (takeawayManager && takeawayManager.isWeaponsLocked()) return;
   if (basketballManager && basketballManager.isWeaponsLocked()) return;
   if (jewelerManager && jewelerManager.isWeaponsLocked()) return;
   if (gunShopManager && gunShopManager.isInsideShop && gunShopManager.isInsideShop(character.mesh.position)) {
@@ -2507,6 +2511,10 @@ function fireWeapon() {
 
 function selectWeapon(idx) {
   if (storyManager && storyManager.weaponsLocked) return;
+  if (takeawayManager && takeawayManager.isWeaponsLocked()) {
+    showNotice('🍽️ Elindeki yiyeceği/içeceği [E] ile kapatmadan silah açamazsın!');
+    return;
+  }
   if (basketballManager && basketballManager.isWeaponsLocked()) {
     showNotice('🏀 Maç bitene kadar silah çıkaramazsın!');
     return;
@@ -2532,6 +2540,7 @@ function selectWeapon(idx) {
 // Bilgisayarın E Tuşuna Basınca Çekiç Vursun (Ahtapot modundaysa Topaç gibi dönerek etrafındaki eşyaları kırsın!)
 function useHammer() {
   if (storyManager && storyManager.controlsLocked) return;
+  if (takeawayManager && takeawayManager.isWeaponsLocked()) return;
   sound.init();
   if (weaponSystem.currentWeapon === 16) {
     handWeapons.octopus.startTopacSpin(
@@ -2945,6 +2954,7 @@ function setupEventListeners() {
 
     // T tuşu: Son silah olan Mekanik Ahtapot silahını al (açıksa)
     if ((key === 't' || e.code === 'KeyT') && !e.repeat && !inCar) {
+      if (takeawayManager && takeawayManager.isWeaponsLocked()) { showNotice('🍽️ Elindeki yemeği/içeceği [E] ile kapatmadan silah açamazsın!'); return; }
       if (!window._octopusUnlocked) return;
       releaseHand();
       if (weaponSystem.currentWeapon === 16) selectWeapon(0);
@@ -2953,6 +2963,7 @@ function setupEventListeners() {
 
     // Y tuşu: Büyücü modundaysa süzülme uçuşunu aç/kapat; değilse Elemental Robot silahını seç / Alev Kılıcını çek
     if ((key === 'y' || e.code === 'KeyY') && !e.repeat && !inCar) {
+      if (takeawayManager && takeawayManager.isWeaponsLocked()) { showNotice('🍽️ Elindeki yemeği/içeceği [E] ile kapatmadan silah açamazsın!'); return; }
       if (weaponSystem.currentWeapon === 28 && !handsFree && handWeapons && handWeapons.sorcerer) {
         const flying = handWeapons.sorcerer.toggleFlight(character);
         if (!flying) character.vel.set(0, 0, 0);
@@ -2978,6 +2989,10 @@ function setupEventListeners() {
       }
       if (jewelerManager && jewelerManager.isWeaponsLocked()) {
         showNotice('👜 Ağır mücevher çantasını taşırken silah çıkaramazsın! Araba bagajına koyabilirsin.');
+        return;
+      }
+      if (takeawayManager && takeawayManager.isWeaponsLocked()) {
+        showNotice('🍽️ Elindeki yemeği/içeceği [E] ile kapatmadan silah açamazsın!');
         return;
       }
       if (weaponSystem.currentWeapon === 16 && !handsFree) {
@@ -3177,12 +3192,10 @@ function setupEventListeners() {
       if (e.button === 2 && takeawayManager.onRightClick()) return;
       return;
     }
-    if (!inCar && takeawayManager && takeawayManager.isHoldingOnFoot()) {
-      if (e.button === 0) {
-        leftDragProp = { down: true, dragged: false, dist: 0, mode: 'takeaway' };
-        return;
-      }
+    if (!inCar && takeawayManager && takeawayManager.isWeaponsLocked()) {
+      if (e.button === 0 && takeawayManager.onLeftClick()) return;
       if (e.button === 2 && takeawayManager.onRightClick()) return;
+      return;
     }
     if (e.button === 0) {
       if (!inCar && (props.held || props.heldDebris)) {

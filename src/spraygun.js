@@ -40,10 +40,11 @@ export const SPRAY_PALETTE = [
 ];
 
 const BRUSH_SIZES = [
-  { label: 'İnce',  radius: 0.38 },
-  { label: 'Orta',  radius: 0.72 },
-  { label: 'Geniş', radius: 1.20 }
+  { label: 'İnce',  radius: 0.076 },
+  { label: 'Orta',  radius: 0.144 },
+  { label: 'Geniş', radius: 0.240 }
 ];
+const MAX_SPRAY_DOTS = 12000;
 
 function _injectSprayStyles() {
   if (typeof document === 'undefined' || document.getElementById('spray-hud-style')) return;
@@ -103,10 +104,53 @@ export class SprayGunSystem {
     this._tmpDir = new THREE.Vector3();
     this._tmpPos = new THREE.Vector3();
     this._tmpCol = new THREE.Color();
+    this._tmpMat = new THREE.Matrix4();
+    this._tmpQuat = new THREE.Quaternion();
+    this._tmpScale = new THREE.Vector3();
+    this._tmpNormal = new THREE.Vector3(0, 0, 1);
+    this._zAxis = new THREE.Vector3(0, 0, 1);
     this._hudEl = null;
+
+    this._dotMesh = null;
+    this._dotCount = 0;
+    this._dotWriteIdx = 0;
+    this._dotAnchors = new Array(MAX_SPRAY_DOTS);
+    this._pruneTimer = 0;
+    this._pruneCursor = 0;
 
     this._buildModel();
     this._buildHud();
+    this._ensureDotMesh();
+  }
+
+  _ensureDotMesh() {
+    if (this._dotMesh || !this.mainScene) return;
+    const geo = new THREE.CircleGeometry(1, 10);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      side: THREE.DoubleSide
+    });
+    const inst = new THREE.InstancedMesh(geo, mat, MAX_SPRAY_DOTS);
+    inst.count = 0;
+    inst.frustumCulled = false;
+    inst.renderOrder = 2;
+    inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    inst.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SPRAY_DOTS * 3).fill(1), 3);
+    this.mainScene.add(inst);
+    this._dotMesh = inst;
+  }
+
+  clearDots() {
+    this._dotCount = 0;
+    this._dotWriteIdx = 0;
+    this._dotAnchors.fill(null);
+    if (this._dotMesh) {
+      this._dotMesh.count = 0;
+      this._dotMesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   _buildModel() {
@@ -296,12 +340,15 @@ export class SprayGunSystem {
   _probeSprayTarget(origin, dir, maxDist = 10.5) {
     let bestT = maxDist;
     let bestPt = null;
+    let bestNorm = null;
+    let bestChunk = null;
 
     if (this.vw?.microVoxels?.raycast) {
       const mh = this.vw.microVoxels.raycast(origin, dir, bestT);
       if (mh && mh.dist < bestT) {
         bestT = mh.dist;
         bestPt = mh.point.clone();
+        bestNorm = mh.normal ? mh.normal.clone().normalize() : dir.clone().negate();
       }
     }
     if (this.vw?.collapse?.rayHitChunk) {
@@ -309,11 +356,14 @@ export class SprayGunSystem {
       if (ch && ch.dist < bestT) {
         bestT = ch.dist;
         bestPt = ch.point.clone();
+        bestNorm = ch.normal ? ch.normal.clone().normalize() : dir.clone().negate();
+        bestChunk = ch.chunk || null;
       }
     }
 
-    const step = VOXEL_SIZE * 0.42;
+    const step = VOXEL_SIZE * 0.14;
     const p = this._tmpPos;
+    let prevX = origin.x, prevY = origin.y, prevZ = origin.z;
     for (let d = 0.45; d <= bestT; d += step) {
       p.copy(origin).addScaledVector(dir, d);
       const ix = Math.round(p.x / VOXEL_SIZE);
@@ -321,10 +371,46 @@ export class SprayGunSystem {
       const iz = Math.round(p.z / VOXEL_SIZE);
       const v = this.vw?.getVoxel?.(ix, iy, iz);
       if (v && v.active) {
-        return { point: p.clone(), dist: d };
+        // Vokselle ilk temas edilen yüz normali + tam yüzey noktası
+        const cx = ix * VOXEL_SIZE, cy = iy * VOXEL_SIZE + VOXEL_SIZE * 0.5, cz = iz * VOXEL_SIZE;
+        const dx = prevX - cx, dy = prevY - cy, dz = prevZ - cz;
+        const ax = Math.abs(dx), ay = Math.abs(dy), az = Math.abs(dz);
+        const norm = new THREE.Vector3();
+        if (ax >= ay && ax >= az) norm.set(dx >= 0 ? 1 : -1, 0, 0);
+        else if (ay >= ax && ay >= az) norm.set(0, dy >= 0 ? 1 : -1, 0);
+        else norm.set(0, 0, dz >= 0 ? 1 : -1);
+        const hitPt = p.clone();
+        if (norm.x !== 0) hitPt.x = cx + norm.x * (VOXEL_SIZE * 0.5);
+        else if (norm.y !== 0) hitPt.y = cy + norm.y * (VOXEL_SIZE * 0.5);
+        else hitPt.z = cz + norm.z * (VOXEL_SIZE * 0.5);
+        return { point: hitPt, dist: d, normal: norm, vKey: `${ix},${iy},${iz}` };
       }
+      prevX = p.x; prevY = p.y; prevZ = p.z;
     }
-    return bestPt ? { point: bestPt, dist: bestT } : null;
+    return bestPt ? { point: bestPt, dist: bestT, normal: bestNorm || dir.clone().negate(), chunk: bestChunk } : null;
+  }
+
+  _stampDot(pt, normal, radius, hex, vKey = null, chunk = null) {
+    this._ensureDotMesh();
+    if (!this._dotMesh) return false;
+    const idx = this._dotWriteIdx;
+    this._dotWriteIdx = (this._dotWriteIdx + 1) % MAX_SPRAY_DOTS;
+    this._dotCount = Math.min(MAX_SPRAY_DOTS, Math.max(this._dotCount, idx + 1));
+
+    const n = this._tmpNormal.copy(normal).normalize();
+    const pos = this._tmpPos.copy(pt).addScaledVector(n, 0.008 + (idx % 5) * 0.0005);
+    this._tmpQuat.setFromUnitVectors(this._zAxis, n);
+    this._tmpScale.set(radius, radius, 1);
+    this._tmpMat.compose(pos, this._tmpQuat, this._tmpScale);
+    this._dotMesh.setMatrixAt(idx, this._tmpMat);
+
+    this._tmpCol.setHex(hex);
+    this._dotMesh.setColorAt(idx, this._tmpCol);
+    this._dotMesh.count = this._dotCount;
+    this._dotMesh.instanceMatrix.needsUpdate = true;
+    if (this._dotMesh.instanceColor) this._dotMesh.instanceColor.needsUpdate = true;
+    this._dotAnchors[idx] = vKey ? { vKey } : (chunk ? { chunk } : null);
+    return true;
   }
 
   sprayOnce() {
@@ -337,11 +423,11 @@ export class SprayGunSystem {
     const hex = this.getActiveHex();
     const radius = BRUSH_SIZES[this.brushIdx].radius;
 
-    // Namlu püskürtme sis partikülü
+    // Namlu püskürtme sis partikülü (5x küçültülmüş sprey çapına uyumlu)
     if (this.ps?.emit && this.hw?._handWorld) {
       const muz = this.hw._handWorld({ x: 0.24, y: -0.20, z: -0.78 });
-      const mistPt = hit ? hit.point.clone().lerp(muz, 0.22) : muz.clone().addScaledVector(dir, 1.5);
-      this.ps.emit(mistPt, 2, hex, 1.6);
+      const mistPt = hit ? hit.point.clone().lerp(muz, 0.22) : muz.clone().addScaledVector(dir, 1.1);
+      this.ps.emit(mistPt, 1, hex, 0.42);
     }
 
     if (!hit) return false;
@@ -349,52 +435,50 @@ export class SprayGunSystem {
     const pt = hit.point;
     let painted = 0;
 
-    // 1. Mikro-vokselleri boya
+    // 1. Küçük mikro-vokselleri ve çökme parçalarını ince fırçayla boya
     if (this.vw.microVoxels?.paintInSphere) {
-      painted += this.vw.microVoxels.paintInSphere(pt, radius * 0.92, hex);
+      painted += this.vw.microVoxels.paintInSphere(pt, radius, hex);
     }
-
-    // 2. Çökmüş / düşen bina parçalarını boya
     if (this.vw.collapse?.paintChunkAt) {
       painted += this.vw.collapse.paintChunkAt(pt, radius, hex);
     }
 
-    // 3. Ana vokselleri boya (v.paintColor kaydedilir; kırılınca havada kalmaz!)
-    const r2 = radius * radius;
-    const minIx = Math.floor((pt.x - radius) / VOXEL_SIZE);
-    const maxIx = Math.ceil((pt.x + radius) / VOXEL_SIZE);
-    const minIy = Math.floor((pt.y - radius) / VOXEL_SIZE);
-    const maxIy = Math.ceil((pt.y + radius) / VOXEL_SIZE);
-    const minIz = Math.floor((pt.z - radius) / VOXEL_SIZE);
-    const maxIz = Math.ceil((pt.z + radius) / VOXEL_SIZE);
-
-    for (let ix = minIx; ix <= maxIx; ix++) {
-      const vx = ix * VOXEL_SIZE;
-      const dx = vx - pt.x;
-      if (dx * dx > r2) continue;
-      for (let iy = minIy; iy <= maxIy; iy++) {
-        const vy = iy * VOXEL_SIZE + VOXEL_SIZE * 0.5;
-        const dy = vy - pt.y;
-        const dxy2 = dx * dx + dy * dy;
-        if (dxy2 > r2) continue;
-        for (let iz = minIz; iz <= maxIz; iz++) {
-          const vz = iz * VOXEL_SIZE;
-          const dz = vz - pt.z;
-          if (dxy2 + dz * dz > r2) continue;
-          const v = this.vw.voxels.get(`${ix},${iy},${iz}`);
-          if (!v || !v.active) continue;
-          if (this.vw.recolorVoxel(v, hex)) painted++;
-        }
-      }
+    // 2. Yüzeye tam oturan 5 kat küçültülmüş boya noktası (0.076m / 0.144m / 0.240m)
+    if (this._stampDot(pt, hit.normal, radius, hex, hit.vKey || null, hit.chunk || null)) {
+      painted++;
     }
 
     if (painted > 0 && this.ps?.emit) {
-      this.ps.emit(pt, 2, hex, 1.3);
+      this.ps.emit(pt, 1, hex, 0.35);
     }
     return painted > 0;
   }
 
   update(dt, fireHeld = false, swayX = 0, swayY = 0, drop = 0) {
+    // Kırılan duvar/voksel varsa üstündeki boya noktasını gizle
+    if (this._dotMesh && this._dotCount > 0 && this.vw?.voxels) {
+      this._pruneTimer += dt;
+      if (this._pruneTimer >= 0.08) {
+        this._pruneTimer = 0;
+        let dirty = false;
+        const batch = Math.min(240, this._dotCount);
+        for (let i = 0; i < batch; i++) {
+          const idx = (this._pruneCursor + i) % this._dotCount;
+          const anc = this._dotAnchors[idx];
+          if (!anc) continue;
+          const dead = anc.vKey ? !this.vw.voxels.get(anc.vKey)?.active : (anc.chunk && !anc.chunk.active);
+          if (dead) {
+            this._dotAnchors[idx] = null;
+            this._tmpMat.makeScale(0, 0, 0);
+            this._dotMesh.setMatrixAt(idx, this._tmpMat);
+            dirty = true;
+          }
+        }
+        this._pruneCursor = (this._pruneCursor + batch) % this._dotCount;
+        if (dirty) this._dotMesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+
     if (!this.active) return;
 
     if (SPRAY_PALETTE[this.colorIdx].rainbow) {

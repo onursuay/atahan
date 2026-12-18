@@ -1838,7 +1838,7 @@ export class NPCManager {
 
     const cullSq = 66 * 66;
     const workerCullSq = 34 * 34;
-    const mallCullSq = 85 * 85;
+    const mallCullSq = 68 * 68;
     const auxIndoorCullSq = 38 * 38;
     const faceSq = 18 * 18;
     const nearSq = 32 * 32;
@@ -1895,9 +1895,11 @@ export class NPCManager {
       }
       const dx = n.x - playerPos.x, dy = n.y - playerPos.y, dz = n.z - playerPos.z;
       const distSq = n.boss ? (dx * dx + dz * dz) : (dx * dx + dy * dy + dz * dz);
-      const limSq = n.boss ? (150 * 150) : (n.resident?.mall ? mallCullSq : ((n.worker || n.resident) && !n.evacPhase ? workerCullSq : cullSq));
+      const isMallShopper = !!n.resident?.mall;
+      const limSq = n.boss ? (150 * 150) : (isMallShopper ? mallCullSq : ((n.worker || n.resident) && !n.evacPhase ? workerCullSq : cullSq));
+      const mallHiddenLayer = isMallShopper && Math.abs(dy) > 14 && distSq > 46 * 46;
 
-      if (distSq > limSq) {
+      if (distSq > limSq || mallHiddenLayer) {
         if (n.group.visible) n.group.visible = false;
         // Kritik durumlar (fırlatılma, havada tutulma veya tahliye) her zaman güncellenir
         if (n.evacPhase || n.thrownVel || n.grabbed) {

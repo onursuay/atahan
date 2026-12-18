@@ -76,13 +76,12 @@ add('otoyol-guney', 305, 270, 305, 350, 32, { lanes: 3, off: 1.75, cells: [290, 
 add('ei-bati', 264, -520, 264, 350, 9);
 add('ei-dogu', 366, -520, 366, 350, 9);
 // Kuzeydoğu dış bulvarlar sadece Villa Tepesi (-247) ve Merkez Park'ın (+18) kuzeyinde (z: -520..-350) kalır
-// Kuzeydoğu Dev AVM & Dev Otopark & Gökyüzü Kuleleri adası: yollar kısa ve doğrudan AVM önüne bağlanır
+// Kuzeydoğu Dev Keçiören AVM & Göl & Atlantis Kuleleri adası: yollar kısa ve doğrudan AVM önüne bağlanır
 add('ei-dogu-avm-bati', 428, -516, 428, -350, 9);
 add('ei-cadde-520', 264, -520, 428, -520, 11);
-add('ei-cadde-350', 264, -350, 590, -350, 11);
+add('ei-cadde-350', 264, -350, 702, -350, 11);
 add('ei-cadde-430', 264, -430, 366, -430, 11);
 add('ei-cadde-avm-dogu', 366, -430, 428, -430, 11);
-add('ei-dogu-3', 580, -430, 580, -350, 9);
 [-250, -180, -134, -44, 44, 134, 270, 350].forEach(z => add(`ei-cadde${z}`, 264, z, 366, z, 11));
 [-88, 88].forEach(z => add(`ei-cadde${z}`, 264, z, 305, z, 11, { paint: [[264, 289]] }));
 

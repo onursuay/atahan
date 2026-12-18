@@ -14,22 +14,22 @@ import { SprayGunSystem } from './spraygun.js';
 // minigun (basılı tutunca otomatik ateş) ve ışın kılıcı (savurma ile yıkım).
 // Silah modelleri ayrı bir sahnede çizilir: duvara yaklaşınca içine girmez.
 
-const MINIGUN_RATE = 18;       // saniyedeki mermi
+const MINIGUN_RATE = 24;       // saniyedeki mermi (2x güçlendirilmiş)
 const MINIGUN_SPINUP = 0.35;   // namlular bu sürede tam hıza çıkar
 const MINIGUN_RANGE = 90;
 
-// Hitscan silah özellikleri: saçılma, voxel gücü/yarıçapı, araç/uçak hasarı, menzil, NPC yara/hasar profili
+// Hitscan silah özellikleri (Lazer silahları hariç tüm silahlar 2x güçlendirildi)
 const GUNS = {
-  minigun:     { kind: 'minigun', iron: true, spread: 0.012, power: 0.78, radius: 0.52, carDmg: 1.5, planeDmg: 1.5, range: 95,  sound: 'every', npcDmg: 42,  woundRadius: 0.14, goreChunks: 8,  canShred: true },
-  dualMinigun: { kind: 'minigun', iron: true, spread: 0.014, power: 0.95, radius: 0.62, carDmg: 2.5, planeDmg: 2.5, range: 110, sound: 'every', npcDmg: 55,  woundRadius: 0.16, goreChunks: 10, canShred: true },
-  pistol:      { kind: 'pistol',              spread: 0.004, power: 1.35, radius: 0.52, carDmg: 3.5, planeDmg: 3.5, range: 120, sound: 'every', kick: 0.6,  npcDmg: 36,  woundRadius: 0.095, goreChunks: 5,  canShred: false },
-  shotgun:     { kind: 'shotgun', iron: true, spread: 0.068, power: 1.25, radius: 0.50, carDmg: 4.5, planeDmg: 2.5, range: 54,  pellets: 9, sound: 'every', kick: 1.0, npcDmg: 34,  woundRadius: 0.125, goreChunks: 5,  canShred: true },
-  ak47:        { kind: 'ak47',                spread: 0.016, power: 0.95, radius: 0.54, carDmg: 2.5, planeDmg: 2.5, range: 140, sound: 'every', kick: 0.45, npcDmg: 48,  woundRadius: 0.13, goreChunks: 7,  canShred: true },
-  sniper:      { kind: 'sniper',  iron: true, spread: 0.0,   power: 3.0,  radius: 0.72, carDmg: 14,  planeDmg: 25,  range: 260, sound: 'every', kick: 1.0,  npcDmg: 185, woundRadius: 0.25, goreChunks: 22, canShred: true },
-  hunting:     { kind: 'hunting', iron: true, spread: 0.002, power: 2.4,  radius: 0.60, carDmg: 9,   planeDmg: 12,  range: 210, sound: 'every', kick: 0.92, npcDmg: 125, woundRadius: 0.19, goreChunks: 16, canShred: true },
-  revolver:    { kind: 'revolver', iron: true, spread: 0.003, power: 1.85, radius: 0.58, carDmg: 6,  planeDmg: 6,   range: 135, sound: 'every', kick: 0.85, npcDmg: 78,  woundRadius: 0.15, goreChunks: 11, canShred: true },
-  autoshotgun: { kind: 'autoshotgun', iron: true, spread: 0.072, power: 1.05, radius: 0.48, carDmg: 3.5, planeDmg: 2.5, range: 52, pellets: 8, sound: 'every', kick: 0.82, npcDmg: 30, woundRadius: 0.125, goreChunks: 6, canShred: true },
-  smg:         { kind: 'smg', spread: 0.022, power: 0.85, radius: 0.46, carDmg: 2.0, planeDmg: 2.0, range: 110, sound: 'every', kick: 0.28, npcDmg: 28, woundRadius: 0.095, goreChunks: 5, canShred: true }
+  minigun:     { kind: 'minigun', iron: true, spread: 0.012, power: 1.56, radius: 0.76, carDmg: 3.0, planeDmg: 3.0, range: 115, sound: 'every', npcDmg: 84,  woundRadius: 0.16, goreChunks: 10, canShred: true },
+  dualMinigun: { kind: 'minigun', iron: true, spread: 0.014, power: 1.90, radius: 0.90, carDmg: 5.0, planeDmg: 5.0, range: 130, sound: 'every', npcDmg: 110, woundRadius: 0.18, goreChunks: 12, canShred: true },
+  pistol:      { kind: 'pistol',              spread: 0.004, power: 2.70, radius: 0.76, carDmg: 7.0, planeDmg: 7.0, range: 140, sound: 'every', kick: 0.6,  npcDmg: 72,  woundRadius: 0.12, goreChunks: 7,  canShred: false },
+  shotgun:     { kind: 'shotgun', iron: true, spread: 0.068, power: 2.50, radius: 0.72, carDmg: 9.0, planeDmg: 5.0, range: 64,  pellets: 9, sound: 'every', kick: 1.0, npcDmg: 68,  woundRadius: 0.15, goreChunks: 8,  canShred: true },
+  ak47:        { kind: 'ak47',                spread: 0.016, power: 1.90, radius: 0.78, carDmg: 5.0, planeDmg: 5.0, range: 165, sound: 'every', kick: 0.45, npcDmg: 96,  woundRadius: 0.15, goreChunks: 9,  canShred: true },
+  sniper:      { kind: 'sniper',  iron: true, spread: 0.0,   power: 6.0,  radius: 1.05, carDmg: 28,  planeDmg: 50,  range: 320, sound: 'every', kick: 1.0,  npcDmg: 370, woundRadius: 0.28, goreChunks: 26, canShred: true },
+  hunting:     { kind: 'hunting', iron: true, spread: 0.002, power: 4.8,  radius: 0.88, carDmg: 18,  planeDmg: 24,  range: 250, sound: 'every', kick: 0.92, npcDmg: 250, woundRadius: 0.22, goreChunks: 20, canShred: true },
+  revolver:    { kind: 'revolver', iron: true, spread: 0.003, power: 3.70, radius: 0.84, carDmg: 12,  planeDmg: 12,  range: 160, sound: 'every', kick: 0.85, npcDmg: 156, woundRadius: 0.18, goreChunks: 14, canShred: true },
+  autoshotgun: { kind: 'autoshotgun', iron: true, spread: 0.072, power: 2.10, radius: 0.70, carDmg: 7.0, planeDmg: 5.0, range: 62, pellets: 8, sound: 'every', kick: 0.82, npcDmg: 60, woundRadius: 0.15, goreChunks: 8, canShred: true },
+  smg:         { kind: 'smg', spread: 0.022, power: 1.70, radius: 0.68, carDmg: 4.0, planeDmg: 4.0, range: 130, sound: 'every', kick: 0.28, npcDmg: 56, woundRadius: 0.12, goreChunks: 7, canShred: true }
 };
 // Şarjör kapasitesi ve şarjör değiştirme süresi (sn). Diğer silahlar sınırsızdır.
 const MAG_SIZE = { minigun: 120, dualminigun: 240, pistol: 12, shotgun: 6, ak47: 30, sniper: 5, hunting: 5, revolver: 6, autoshotgun: 12, smg: 32 };

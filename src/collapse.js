@@ -173,7 +173,7 @@ export class CollapseSystem {
         vw._hideVoxel(v);
         vw.notifySupportLost(v.x, v.y, v.z, 1.4);
         vw.destroyedVoxels++;
-        if (vw.microVoxels && i < 12 && !v.type.isVaultIron) {
+        if (vw.microVoxels && i < 12 && !v.type.isVaultIron && !v.type.transparent && !v.type.isGlass && !v.type.emissive && !v.type.isLamp) {
           vw.microVoxels.subdivideAndCarve(v, new THREE.Vector3(v.x + 0.16, v.y + 0.12, v.z + 0.16), 0.28);
         }
         if (i % 3 === 0 && vw.particleSystem?.createVoxelImpact) {
@@ -865,8 +865,8 @@ export class CollapseSystem {
     if (!isHeavy && c.crushed >= maxCrush) return false;
 
     const r = isHeavy
-      ? clamp(1.6 + speed * 0.22, 1.6, 4.4)
-      : clamp(0.50 + (speed - minSpeed) * 0.13, 0.50, 2.1);
+      ? clamp(2.2 + speed * 0.28, 2.2, 5.2)
+      : clamp(0.70 + (speed - minSpeed) * 0.16, 0.70, 2.4);
     const r2 = r * r;
     const minIx = Math.floor((pt.x - r) / S), maxIx = Math.ceil((pt.x + r) / S);
     const minIy = Math.floor((pt.y - r) / S), maxIy = Math.ceil((pt.y + r) / S);
@@ -877,6 +877,9 @@ export class CollapseSystem {
       ? { x: c.d[0] * speed * 0.5, y: -speed * 0.25, z: c.d[1] * speed * 0.5 }
       : { x: c.vel.x * 0.45, y: c.vel.y * 0.3, z: c.vel.z * 0.45 };
 
+    if (vw.doors) vw.doors.hitSphere(pt, r, 40, 'explosion');
+    if (vw.props) vw.props.hitSphere(pt, r);
+
     for (let ix = minIx; ix <= maxIx; ix++) {
       for (let iy = minIy; iy <= maxIy; iy++) {
         for (let iz = minIz; iz <= maxIz; iz++) {
@@ -886,11 +889,11 @@ export class CollapseSystem {
           if (dx * dx + dy * dy + dz * dz > r2) continue;
           vw._kill(v);
           vw._hideVoxel(v);
-          if (vw.microVoxels && broken < 12 && !v.type.isVaultIron) {
+          if (vw.microVoxels && broken < 12 && !v.type.isVaultIron && !v.type.transparent && !v.type.isGlass && !v.type.emissive && !v.type.isLamp) {
             vw.microVoxels.subdivideAndCarve(v, pt, 0.34);
           }
           broken++;
-          if (broken <= 14 && vw.dynamicDebris.length < vw.maxDynamicDebris && Math.random() < 0.28) {
+          if (broken <= 18 && vw.dynamicDebris.length < vw.maxDynamicDebris && Math.random() < 0.32) {
             vw.spawnLooseVoxel(v.x, v.y, v.z, v.type, pt, 0.35, r, 12 + speed * 1.2, pushDir);
           }
         }
@@ -901,13 +904,13 @@ export class CollapseSystem {
       c.crushed += broken;
       if (isHeavy && c.localMap && (!c._selfSmashT || c.t - c._selfSmashT > 0.08)) {
         c._selfSmashT = c.t;
-        this.damageChunkAt(pt, clamp(r * 0.5, 0.65, 1.9), 1.1, pushDir, c);
+        this.damageChunkAt(pt, clamp(r * 0.48, 0.65, 1.9), 1.1, pushDir, c);
       }
       if (vw.particleSystem.createDust && Math.random() < 0.55) {
         vw.particleSystem.createDust(pt.clone());
       }
       if (Math.random() < 0.3) sound.playBlockHit();
-      const slow = isHeavy ? 0.96 : clamp(1 - broken * 0.010, 0.55, 0.96);
+      const slow = isHeavy ? 0.985 : clamp(1 - broken * 0.008, 0.72, 0.97);
       c.omega *= slow;
       c.vy *= slow;
       return isHeavy ? (pt.y > th + 0.9) : (c.crushed < maxCrush && (c.omega > 0.12 || c.vy > 2.2));
@@ -1112,10 +1115,10 @@ export class CollapseSystem {
             const vImpact = Math.hypot(c.vy, c.omega * Math.hypot(f.s, f.h));
             const chunkH = c.ext.maxY - c.ext.minY;
             const minSpan = Math.min(c.ext.maxX - c.ext.minX, c.ext.maxZ - c.ext.minZ);
-            const isSlenderOrHeavy = (chunkH / Math.max(minSpan, 1)) > 1.35 || minSpan < 8.5 || c.n >= 220 || chunkH >= 7;
+            const isSlenderOrHeavy = (chunkH / Math.max(minSpan, 1)) > 1.2 || minSpan < 10 || c.n >= 80 || chunkH >= 5;
             const th = this.vw.terrain.heightAt(p.x, p.z);
-            if (isSlenderOrHeavy && p.y > th + 0.9) {
-              this._smashBuildingAt(c, p, Math.max(vImpact, 8.0));
+            if (isSlenderOrHeavy && p.y > th + 1.1) {
+              this._smashBuildingAt(c, p, Math.max(vLocal, 10.0));
               continue;
             }
             if (this._smashBuildingAt(c, p, vImpact)) continue;
@@ -1185,15 +1188,15 @@ export class CollapseSystem {
     }
 
     const maxCrushLayers = isHeavy
-      ? clamp(Math.floor(Math.max(2, fallen * 0.9 + impact * 0.55)), 2, 18)
-      : clamp(Math.floor(impact / 2.6), 1, 5);
+      ? clamp(Math.floor(Math.max(4, fallen * 1.15 + impact * 0.7)), 4, 24)
+      : clamp(Math.floor(impact / 2.2), 2, 7);
 
-    if (c.crushLayers < maxCrushLayers && c.vy > 1.2) {
-      const layersNow = isHeavy ? (c.vy > 8.0 ? 2 : 1) : 1;
+    if (c.crushLayers < maxCrushLayers && c.vy > 1.0) {
+      const layersNow = isHeavy ? (c.vy > 6.5 ? 3 : 2) : 1;
       this._crushBottomLayer(c, layersNow);
       c.crushLayers += layersNow;
-      c.vy = Math.max(0, c.vy * 0.72 - 0.8);
-      if (c.crushLayers < maxCrushLayers && c.vy > 1.2) {
+      c.vy = Math.max(0, c.vy * 0.70 - 0.8);
+      if (c.crushLayers < maxCrushLayers && c.vy > 1.0) {
         return false;
       }
     }
@@ -1253,10 +1256,10 @@ export class CollapseSystem {
         if (hit === 'voxel') {
           const vLocal = Math.abs(c.omega) * Math.hypot(f.s, f.h);
           const minSpan = Math.min(c.ext.maxX - c.ext.minX, c.ext.maxZ - c.ext.minZ);
-          const isSlenderOrHeavy = (chunkH / Math.max(minSpan, 1)) > 1.35 || minSpan < 8.5 || c.n >= 220 || chunkH >= 7;
+          const isSlenderOrHeavy = (chunkH / Math.max(minSpan, 1)) > 1.2 || minSpan < 10 || c.n >= 80 || chunkH >= 5;
           const th = this.vw.terrain.heightAt(p.x, p.z);
-          if (isSlenderOrHeavy && p.y > th + 0.9) {
-            this._smashBuildingAt(c, p, Math.max(vLocal, 8.5));
+          if (isSlenderOrHeavy && p.y > th + 1.1) {
+            this._smashBuildingAt(c, p, Math.max(vLocal, 10.0));
             continue;
           }
           if (this._smashBuildingAt(c, p, Math.max(vLocal, 4.0))) continue;
@@ -1339,19 +1342,19 @@ export class CollapseSystem {
     const vw = this.vw, p = new THREE.Vector3();
     const speed = Math.max(0, v);
 
-    // Hıza bağlı lokal hasar parametreleri (Teardown fiziği: yere çarptığında alt kısım hıza göre ezilir)
-    const contactRadius = contact ? clamp((speed - 2.0) * 0.40, 0, 5.0) : 0;
-    const contactProbMax = clamp((speed - 2.0) / 10.0, 0, 0.92);
-    const groundCrushH = clamp((speed - 2.5) * 0.18, 0, 2.2);
-    const groundProbMax = clamp((speed - 2.5) / 10.0, 0, 0.88);
+    // Yere çarptığında temas/alt kısmın güçlüce kırılması
+    const contactRadius = contact ? clamp(2.8 + speed * 0.55, 2.8, 8.2) : 0;
+    const contactProbMax = clamp((speed - 1.5) / 8.0, 0.28, 0.96);
+    const groundCrushH = clamp((speed - 2.0) * 0.24, 0, 3.2);
+    const groundProbMax = clamp((speed - 2.0) / 8.5, 0, 0.92);
 
     const dummy = new THREE.Object3D();
     let broken = 0, debris = 0;
-    const maxDebris = clamp(Math.floor(speed * 4), 10, 48);
+    const maxDebris = clamp(Math.floor(speed * 6), 24, 72);
 
     const wipe = (u, x, y, z) => {
       u.active = false; vw._hideVoxel(u); broken++;
-      if (debris < maxDebris && vw.dynamicDebris.length < vw.maxDynamicDebris && Math.random() < 0.45) {
+      if (debris < maxDebris && vw.dynamicDebris.length < vw.maxDynamicDebris && Math.random() < 0.55) {
         debris++;
         vw.spawnLooseVoxel(x, y, z, u.type, contact || { x: c.com.x, y: Math.max(0.5, y - 0.5), z: c.com.z }, 0.4, 2.5, 10 + speed);
       }
@@ -1360,8 +1363,8 @@ export class CollapseSystem {
     const isRotated = Math.abs(theta) > 0.08 || c.phase === 'thrown';
 
     if (isRotated) {
-      // Eğik / devrilmiş / fırlatılmış parça: ÇAPRAZ KÜP YOK! Sürekli rijit pozunu koru!
-      const rotCrushH = clamp(1.2 + speed * 0.18, 1.2, 3.2);
+      // Eğik / devrilmiş / fırlatılmış parça: ÇAPRAZ KÜP YOK! Yere geldiğinde temas eden altı iyice kırılır!
+      const rotCrushH = clamp(2.6 + speed * 0.30, 2.6, 6.2);
       const dirtyMeshes = new Set();
       let remaining = 0;
       for (const u of c.list) {
@@ -1374,7 +1377,7 @@ export class CollapseSystem {
           const dc = Math.hypot(p.x - contact.x, p.y - contact.y, p.z - contact.z);
           if (dc < contactRadius && Math.random() < contactProbMax * (1 - dc / contactRadius)) smash = true;
         }
-        if (!smash && relGroundY >= -0.15 && relGroundY < rotCrushH && Math.random() < clamp(0.85 * (1 - Math.max(0, relGroundY) / rotCrushH), 0.15, 0.92)) {
+        if (!smash && relGroundY >= -0.15 && relGroundY < rotCrushH && Math.random() < clamp(0.95 * (1 - Math.max(0, relGroundY) / rotCrushH) + 0.15, 0.35, 0.98)) {
           smash = true;
         }
         if (smash) {

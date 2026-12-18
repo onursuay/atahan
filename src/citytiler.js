@@ -61,7 +61,7 @@ export class CityTiler {
     this.tileMap = new Map();
     for (const t of this.tiles) this.tileMap.set(t.key, t);
 
-    this.coreBounds = { minX: -1020, maxX: 560, minZ: -520, maxZ: 480 };
+    this.coreBounds = { minX: -1020, maxX: 800, minZ: -580, maxZ: 480 };
     this.coreMidX = -230;
     this.coreMidZ = -20;
     this.coreMidVx = Math.round(this.coreMidX / VOXEL_SIZE);

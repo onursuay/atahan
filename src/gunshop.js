@@ -522,7 +522,7 @@ export function buildGunShops(lm) {
     { x0: -350, z0: -252, x1: -332, z1: -236, side: 'north', name: 'BATI SİLAHÇI #1' },
     { x0: -440, z0:  276, x1: -422, z1:  292, side: 'north', name: 'BATI SİLAHÇI #2' },
     { x0:  376, z0: -416, x1:  394, z1: -400, side: 'north', name: 'DOĞU SİLAHÇI #1' },
-    { x0:  526, z0: -416, x1:  544, z1: -400, side: 'north', name: 'DOĞU SİLAHÇI #2' }
+    { x0:  376, z0: -396, x1:  394, z1: -380, side: 'north', name: 'DOĞU SİLAHÇI #2' }
   ];
 
   for (const s of SITES) {

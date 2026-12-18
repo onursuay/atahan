@@ -304,8 +304,8 @@ export class ElementalSystem {
     // 1. Voxel yıkımı ve patlaması
     const vw = this.vw;
     if (vw) {
-      vw.explode(hitPt, 2.8, 140);
-      vw.sweepCut(hitPt, 3.4, null);
+      vw.explode(hitPt, 4.6, 280);
+      vw.sweepCut(hitPt, 5.4, null);
       if (vw.doors) vw.doors.hitSphere(hitPt, 3.4, 4);
       if (vw.bridge) vw.bridge.hitSphere(hitPt, 3.4);
     }
@@ -370,7 +370,7 @@ export class ElementalSystem {
     this.fireballs.push({
       mesh: fbGroup,
       pos: start.clone(),
-      vel: fwd.clone().multiplyScalar(58.0), // 58 m/s mermi hızı
+      vel: fwd.clone().multiplyScalar(72.0), // 72 m/s mermi hızı
       life: 3.5
     });
 
@@ -464,7 +464,7 @@ export class ElementalSystem {
       if (hit) {
         // Çarptığı yüzeyde oyuk aç ve yak
         if (this.vw) {
-          this.vw.sweepCut(hit, 1.8, null);
+          this.vw.sweepCut(hit, 3.0, null);
           if (this.vw.doors) this.vw.doors.hitSphere(hit, 1.8, 2);
           if (this.vw.bridge) this.vw.bridge.hitSphere(hit, 1.8);
         }
@@ -789,7 +789,7 @@ export class ElementalSystem {
         if (onShake) onShake(0.4);
 
         if (this.vw) {
-          this.vw.explode(hitPt, 4.2, 240);
+          this.vw.explode(hitPt, 6.8, 480);
           if (this.vw.doors) this.vw.doors.hitSphere(hitPt, 4.2, 5);
           if (this.vw.bridge) this.vw.bridge.hitSphere(hitPt, 4.2);
         }
@@ -814,30 +814,33 @@ export class ElementalSystem {
 
   _emitFlightThrusterParticles(dt) {
     this.thrusterTick = (this.thrusterTick || 0) + dt;
-    if (this.thrusterTick < 0.035) return; // 28 Hz yeterlidir; her karede yüzlerce nesne üretilmesini önler
+    if (this.thrusterTick < 0.06) return; // 16 Hz akıcı itki, sıfır kasma
     this.thrusterTick = 0;
 
     const char = this.hw.character;
     if (!char || !char.mesh) return;
 
-    const p = char.mesh.position.clone();
-    p.y += 0.2; // Ayak hizası
+    const fwd = new THREE.Vector3();
+    if (this.camera) this.camera.getWorldDirection(fwd);
+    else fwd.set(0, 0, -1);
 
-    for (let i = 0; i < 2; i++) {
-      const mat = SHARED_FIRE_MATS[Math.floor(Math.random() * SHARED_FIRE_MATS.length)];
-      const m = new THREE.Mesh(SHARED_GEO_020, mat);
-      m.position.copy(p).add(new THREE.Vector3((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.2, (Math.random() - 0.5) * 0.4));
-      this.group.add(m);
+    // Kameranın arkasına ve altına yerleştirerek birinci şahıs görüşünü asla kapatmaz
+    const p = char.mesh.position.clone().addScaledVector(fwd, -0.95);
+    p.y -= 0.35;
 
-      this.ps.particles.push({
-        mesh: m,
-        velocity: new THREE.Vector3((Math.random() - 0.5) * 3, -16 - Math.random() * 8, (Math.random() - 0.5) * 3),
-        gravity: 0,
-        rotSpeed: 8,
-        life: 0.22,
-        maxLife: 0.22,
-        scaleSpeed: -0.7
-      });
-    }
+    const mat = SHARED_FIRE_MATS[Math.floor(Math.random() * SHARED_FIRE_MATS.length)];
+    const m = new THREE.Mesh(SHARED_GEO_020, mat);
+    m.position.copy(p).add(new THREE.Vector3((Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.15, (Math.random() - 0.5) * 0.25));
+    this.group.add(m);
+
+    this.ps.particles.push({
+      mesh: m,
+      velocity: new THREE.Vector3((Math.random() - 0.5) * 2, -12 - Math.random() * 6, (Math.random() - 0.5) * 2),
+      gravity: 0,
+      rotSpeed: 6,
+      life: 0.18,
+      maxLife: 0.18,
+      scaleSpeed: -0.7
+    });
   }
 }

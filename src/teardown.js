@@ -1048,6 +1048,8 @@ export class VoxelWorld {
             if (!v || !v.active || (v.type.isVaultIron && !allowVault)) continue;
             const d2 = (v.x - blastPos.x) ** 2 + (v.y - blastPos.y) ** 2 + (v.z - blastPos.z) ** 2;
             if (d2 > r2 && d2 <= rimR2Max) {
+              const noMicro = !v.type || v.type.transparent || v.type.isGlass || !!v.type.emissive || v.type.isLamp;
+              if (noMicro) continue;
               if (this._removeVoxel(v, dummy, affectedMeshes)) {
                 this.microVoxels.subdivideAndCarve(v, blastPos, blastRadius + 0.16);
                 rimCount++;
@@ -1193,7 +1195,8 @@ export class VoxelWorld {
         const cv = candidates[i].v;
         if (cv.type.isIron || cv.type.canBreakWithHammer === false) continue;
         if (this._removeVoxel(cv, dummy, affectedHammerMeshes)) {
-          this.microVoxels.subdivideAndCarve(cv, hitPoint, 0.36 * hammerPower);
+          const noMicro = !cv.type || cv.type.transparent || cv.type.isGlass || !!cv.type.emissive || cv.type.isLamp;
+          if (!noMicro) this.microVoxels.subdivideAndCarve(cv, hitPoint, 0.36 * hammerPower);
           removedCount++;
         }
       }
@@ -1314,7 +1317,8 @@ export class VoxelWorld {
           if (candidates[i].boxDistSq > (ironR + 0.05) ** 2 && i > 0) break;
           const cv = candidates[i].v;
           if (this._removeVoxel(cv, dummy, affectedGunMeshes)) {
-            this.microVoxels.subdivideAndCarve(cv, hitPoint, ironR);
+            const noMicro = !cv.type || cv.type.transparent || cv.type.isGlass || !!cv.type.emissive || cv.type.isLamp;
+            if (!noMicro) this.microVoxels.subdivideAndCarve(cv, hitPoint, ironR);
             removedCount++;
           }
         }
@@ -1342,7 +1346,8 @@ export class VoxelWorld {
           if (candidates[i].boxDistSq > (holeR + 0.06) ** 2 && i > 0) break;
           const cv = candidates[i].v;
           if (this._removeVoxel(cv, dummy, affectedGunMeshes)) {
-            this.microVoxels.subdivideAndCarve(cv, hitPoint, holeR);
+            const noMicro = !cv.type || cv.type.transparent || cv.type.isGlass || !!cv.type.emissive || cv.type.isLamp;
+            if (!noMicro) this.microVoxels.subdivideAndCarve(cv, hitPoint, holeR);
             removedCount++;
           }
         }
@@ -1437,7 +1442,8 @@ export class VoxelWorld {
           const maxDistSq = dxMax * dxMax + dyMax * dyMax + dzMax * dzMax;
           if (this._removeVoxel(v, dummy, affectedMeshes, silent)) {
             removed++;
-            if (this.microVoxels && maxDistSq > r2 * 0.65 && partialSubCount < partialCap) {
+            const noMicro = !v.type || v.type.transparent || v.type.isGlass || !!v.type.emissive || v.type.isLamp;
+            if (this.microVoxels && !noMicro && maxDistSq > r2 * 0.65 && partialSubCount < partialCap) {
               this.microVoxels.subdivideAndCarve(v, point, radius);
               partialSubCount++;
             }

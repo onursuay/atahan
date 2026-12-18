@@ -34,10 +34,10 @@ const SEAFLOOR_Y = -3.35;    // batık saat ve su altı dalış tabanı
 // Kullanıcı İsteği: "Çok fazla havaya gidemeyelim. Sanki şehirde bir tüpün içindeymiş gibi, çok fazla yukarı çıktığımızda bir yerden sonra çıkamayalım."
 export const WORLD_BOUNDS = {
   minX: -760,
-  maxX: 560,
+  maxX: 820,
   minZ: -680,
   maxZ: 500,
-  maxY: 130
+  maxY: 220
 };
 const WATER_ENTER_DEPTH = 1.25;  // sığ sularda ayak yere basarken yürünür, göğüs hizasını geçip taban desteği kesilince yüzülür
 const FLOAT_DEPTH = 1.2;     // yüzerken ayak tabanının yüzeyin altında kalacağı derinlik (su göğüs hizasında)
@@ -523,7 +523,7 @@ export class Character {
 
     // ─── ATEŞ ELEMENTİ SÜPERSONİK UÇUŞ MODU (Space ile açılır/kapanır) ───
     if (this.elementalFlight) {
-      const FLIGHT_SPEED = 185; // 185 m/s süper hızlı süpersonik uçuş
+      const targetSpeed = inputState.sprint ? 95 : 52;
 
       const cosP = Math.cos(cameraPitch);
       const sinP = Math.sin(cameraPitch);
@@ -546,37 +546,14 @@ export class Character {
       if (inputState.left)     moveVec.add(new THREE.Vector3(-strafeX, 0, -strafeZ));
 
       if (moveVec.lengthSq() > 0.001) {
-        moveVec.normalize().multiplyScalar(FLIGHT_SPEED);
-        // Gökyüzü tüp tavan sınırı: Çok fazla havaya çıkmayı engelle, tavan sınırında yatay akıcı kalsın
+        moveVec.normalize().multiplyScalar(targetSpeed);
         if (this.body.position.y >= WORLD_BOUNDS.maxY - 1.0 && moveVec.y > 0) {
           moveVec.y = 0;
         }
-        this.vel.copy(moveVec);
+        this.vel.lerp(moveVec, Math.min(1, dt * 8));
         this.mesh.rotation.y = lerpAngle(this.mesh.rotation.y, cameraEulerY + Math.PI, 14 * dt);
-
-        // ─── BİNALARI DELİP GEÇME (Breaching Ram / Drill) ───
-        // "çok fazla hızlanıp bir binaya ya da bir şeye çarparsak böyle orayı delip geçip uçmaya devam edelim"
-        if (this.voxelWorld && this.vel.length() > 25) {
-          const dir = this.vel.clone().normalize();
-          for (const d of [2.2, 4.4]) {
-            const checkPt = this.body.position.clone().addScaledVector(dir, d);
-            const ix = Math.floor(checkPt.x / VOXEL_SIZE);
-            const iy = Math.floor(checkPt.y / VOXEL_SIZE);
-            const iz = Math.floor(checkPt.z / VOXEL_SIZE);
-            const mat = this.voxelWorld.getVoxel ? this.voxelWorld.getVoxel(ix, iy, iz) : null;
-            if (mat !== undefined && mat !== null && mat !== 0) {
-              this.voxelWorld.explode(checkPt, 3.8, 380);
-              this.voxelWorld.sweepCut(checkPt, 4.2, null);
-              if (this.particleSystem) this.particleSystem.createExplosion(checkPt, 5, 0xff5500);
-              sound.playExplosion(0.7);
-              if (sound.playIronHit) sound.playIronHit();
-              if (this.onShake) this.onShake(0.35);
-              break;
-            }
-          }
-        }
       } else {
-        // "Uçtuğumda durduğumda karakter de yerinde dursun, sabit dursun" - sürtünme yerine tam havada asılı kalma
+        // Uçuşta tuşlar bırakılınca karakter havada sabit asılı kalır
         this.vel.set(0, 0, 0);
         this.knock.set(0, 0, 0);
       }
@@ -588,9 +565,8 @@ export class Character {
         this._wasDiving = false;
       }
 
-      // ─── YUKARIDAN AŞAĞIYA HIZLI DALIP YERE ÇARPMA (METEOR / DEPREM ŞOKU) ───
-      // "Tam zemine temas ettiğimiz zaman zemin kırılsın. W tuşunu bırakmayı beklemeden anında kırılsın."
-      const isDiving = this.vel.y < -18 || this._wasDiving;
+      // ─── YUKARIDAN AŞAĞIYA HIZLI DALIP YERE ÇARPMA (DEPREM ŞOKU) ───
+      const isDiving = this.vel.y < -28 && this._wasDiving;
       const nearGround = this.isGrounded || this._overlaps(this.body.position.x, this.body.position.y - FOOT_OFFSET_Y - 0.6, this.body.position.z);
       if (isDiving && nearGround) {
         this.triggerGroundSlam(this.body.position, Math.abs(this.vel.y));
@@ -605,7 +581,7 @@ export class Character {
     // Mistik Büyücü sakin havada asılı kalma ve 3B süzülme uçuşu (Space / Y)
     if (this.sorcererFlight) {
       const lookX = -Math.sin(cameraEulerY) * Math.cos(cameraPitch);
-      const lookY = Math.sin(cameraPitch);
+      const lookY = -Math.sin(cameraPitch);
       const lookZ = -Math.cos(cameraEulerY) * Math.cos(cameraPitch);
       const strafeX = Math.cos(cameraEulerY);
       const strafeZ = -Math.sin(cameraEulerY);
@@ -1204,32 +1180,22 @@ export class Character {
       if (this.elementalFlight && this.voxelWorld && !this.blockedWorldWall) {
         const vw = this.voxelWorld;
         const spd3 = Math.hypot(this.vel.x, this.vel.y, this.vel.z);
-        if (this.blockedHoriz || spd3 >= 7.5) {
-          const fDir = spd3 > 0.2 ? new THREE.Vector3(this.vel.x / spd3, this.vel.y / spd3, this.vel.z / spd3) : new THREE.Vector3(0, 0, -1);
-          const ramPt = this.body.position.clone().addScaledVector(fDir, 1.25);
-          if (vw.props) vw.props.hitSphere(ramPt, 2.1);
-          if (vw.doors) vw.doors.hitSphere(ramPt, 2.3, 25, 'plasma');
-          if (vw.cars) vw.cars.bladeHit(ramPt, 2.2);
-          if (vw.npcs) vw.npcs.hitSphere(ramPt, 2.3);
-          if (vw.homeTV) vw.homeTV.hitSphere(ramPt, 2.2);
-          if (vw.smartTVs) for (let ti = 0; ti < vw.smartTVs.length; ti++) vw.smartTVs[ti].hitSphere(ramPt, 2.2);
-
-          const mvHit = vw.microVoxels?.raycast?.(this.body.position, fDir, 2.1);
-          const hitIx = Math.round(ramPt.x / VOXEL_SIZE), hitIy = Math.round((ramPt.y - VOXEL_SIZE / 2) / VOXEL_SIZE), hitIz = Math.round(ramPt.z / VOXEL_SIZE);
-          const solidHit = this.blockedHoriz || !!mvHit || vw.isSolidAtGrid?.(hitIx, hitIy, hitIz);
-          if (solidHit) {
-            const cutPt = mvHit ? mvHit.point : ramPt;
-            vw.explode(cutPt, 1.9, 260);
-            vw.sweepCut(cutPt, 2.4, fDir, { allowVault: false });
-            if (vw.microVoxels) vw.microVoxels.carveExistingInSphere(cutPt, 2.5, false, true);
-            const nowT = performance.now();
-            if (!this._lastRamFxT || nowT - this._lastRamFxT > 130) {
-              this._lastRamFxT = nowT;
-              this.particleSystem?.createExplosion?.(cutPt, 2.0, 0xff5500);
-              sound.playExplosion?.(0.5);
-            }
-            this.blockedHoriz = false;
-          }
+        const nowT = performance.now();
+        if (this.blockedHoriz && spd3 >= 28 && nowT - (this._lastBreachT || 0) >= 240) {
+          this._lastBreachT = nowT;
+          const fDir = new THREE.Vector3(this.vel.x / spd3, this.vel.y / spd3, this.vel.z / spd3);
+          const cutPt = this.body.position.clone().addScaledVector(fDir, 1.35);
+          vw.sweepCut(cutPt, 2.2, fDir, { allowVault: false });
+          if (vw.props) vw.props.hitSphere(cutPt, 1.8);
+          if (vw.doors) vw.doors.hitSphere(cutPt, 2.0, 25, 'plasma');
+          if (vw.cars) vw.cars.bladeHit(cutPt, 2.0);
+          if (vw.npcs) vw.npcs.hitSphere(cutPt, 2.0);
+          if (vw.homeTV) vw.homeTV.hitSphere(cutPt, 2.0);
+          if (vw.smartTVs) for (let ti = 0; ti < vw.smartTVs.length; ti++) vw.smartTVs[ti].hitSphere(cutPt, 2.0);
+          const fxPt = cutPt.clone();
+          fxPt.y -= 0.75;
+          this.particleSystem?.createDust?.(fxPt);
+          this.blockedHoriz = false;
         }
       }
       this.blockedWorldWall = false;
@@ -1253,9 +1219,8 @@ export class Character {
           feet = hi;
           this.isGrounded = true;
 
-          // ATEŞ ELEMENTİ UÇUŞUNDA YERE TEMAS ETTİĞİMİZ AN ANINDA ZEMİNİ KIR!
-          // W tuşunu bırakmayı beklemeden, tam zemine çarptığı anda zemin patlasın ve kırılsın!
-          if (this.elementalFlight && (this.vel.y < -8 || this._wasDiving)) {
+          // ATEŞ ELEMENTİ UÇUŞUNDA YERE SERT DALIŞTA ZEMİN KIRILMASI
+          if (this.elementalFlight && this.vel.y < -28 && this._wasDiving) {
             const hitPos = new THREE.Vector3(pos.x, feet, pos.z);
             this.triggerGroundSlam(hitPos, Math.abs(this.vel.y));
           }
@@ -1297,7 +1262,7 @@ export class Character {
   triggerGroundSlam(hitPos, impactSpeed = 40) {
     if (!this.elementalFlight) return;
     const now = performance.now();
-    if (this._lastSlamTime && now - this._lastSlamTime < 320) return;
+    if (this._lastSlamTime && now - this._lastSlamTime < 1400) return;
     this._lastSlamTime = now;
     this._wasDiving = false;
 
@@ -1305,29 +1270,24 @@ export class Character {
     slamPos.y = Math.max(0.3, slamPos.y);
 
     if (this.voxelWorld) {
-      const radius = 12.0;
-      this.voxelWorld.explode(slamPos, radius, 800);
-      this.voxelWorld.sweepCut(slamPos, radius + 1.2, null);
+      const radius = 5.8;
+      this.voxelWorld.explode(slamPos, radius, 520);
+      this.voxelWorld.sweepCut(slamPos, radius + 0.8, null);
       if (this.voxelWorld.breakGround) {
-        this.voxelWorld.breakGround(slamPos, 4.2, 450);
-        this.voxelWorld.breakGround(slamPos.clone().add(new THREE.Vector3(2.5, 0, 0)), 3.2, 250);
-        this.voxelWorld.breakGround(slamPos.clone().add(new THREE.Vector3(-2.5, 0, 0)), 3.2, 250);
-        this.voxelWorld.breakGround(slamPos.clone().add(new THREE.Vector3(0, 0, 2.5)), 3.2, 250);
-        this.voxelWorld.breakGround(slamPos.clone().add(new THREE.Vector3(0, 0, -2.5)), 3.2, 250);
+        this.voxelWorld.breakGround(slamPos, 3.4, 320);
       }
-      if (this.voxelWorld.doors) this.voxelWorld.doors.hitSphere(slamPos, 14.0, 10);
-      if (this.voxelWorld.bridge) this.voxelWorld.bridge.hitSphere(slamPos, 14.0);
-      if (this.voxelWorld.cars) this.voxelWorld.cars.bladeHit(slamPos, 16.0);
-      if (this.voxelWorld.npcs) this.voxelWorld.npcs.hitSphere(slamPos, 18.0);
+      if (this.voxelWorld.doors) this.voxelWorld.doors.hitSphere(slamPos, 8.0, 10);
+      if (this.voxelWorld.bridge) this.voxelWorld.bridge.hitSphere(slamPos, 8.0);
+      if (this.voxelWorld.cars) this.voxelWorld.cars.bladeHit(slamPos, 9.0);
+      if (this.voxelWorld.npcs) this.voxelWorld.npcs.hitSphere(slamPos, 10.0);
     }
 
     if (this.particleSystem) {
-      this.particleSystem.createExplosion(slamPos, 12, 0xff3b00);
-      this.particleSystem.createExplosion(slamPos.clone().add(new THREE.Vector3(0, 2.5, 0)), 10, 0xffea00);
+      this.particleSystem.createExplosion(slamPos, 6, 0xff3b00);
     }
 
-    if (this.onShake) this.onShake(1.5);
-    sound.playExplosion(2.5);
+    if (this.onShake) this.onShake(0.95);
+    sound.playExplosion(1.8);
     if (sound.playTNTExplosion) sound.playTNTExplosion();
     if (sound.playImplosion) sound.playImplosion();
 
@@ -1335,8 +1295,8 @@ export class Character {
       this.elemental.spawnSeismicShockwave(slamPos);
     }
 
-    // Karakteri hafifçe yukarı zıplat (yere gömülüp kalmasın, W basılı olsa bile anında tepki versin)
-    this.vel.set(0, 18, 0);
+    // Karakteri hafifçe yukarı zıplat (yere gömülüp kalmasın)
+    this.vel.set(0, 14, 0);
   }
 
   // Patlama dalgası oyuncuyu iter (Uçuş modundayken oyuncu sarsılmaz/hasar almaz)

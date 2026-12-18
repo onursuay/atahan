@@ -314,13 +314,16 @@ export class DiningManager {
     const menu = DINING_MENUS[this.session.venue.type] || DINING_MENUS.et_doner;
     el.innerHTML = `
       <div class="do-head">👨‍🍳 ${this.session.venue.name} — Garson</div>
-      <div class="do-sub">"Hoş geldiniz! Hangisinden arzu edersiniz?" (Seçmek için tıkla)</div>
+      <div class="do-sub">"Hoş geldiniz! Hangisinden arzu edersiniz?" (Masada yiyebilir veya Envantere Paket yaptırabilirsin)</div>
       <div class="do-list">
         ${menu.map((d, i) => `
-          <button class="do-item" data-idx="${i}">
-            <span>${d.label}</span>
-            <span class="do-price">${d.price} BR</span>
-          </button>
+          <div style="display:flex;gap:6px;align-items:stretch;">
+            <button class="do-item" data-idx="${i}" style="flex:1;">
+              <span>${d.label}</span>
+              <span class="do-price">${d.price} BR</span>
+            </button>
+            <button type="button" class="do-pack" data-idx="${i}" title="Pakete & Envantere Koy" style="background:#0369a1;color:#fff;border:1px solid #38bdf8;border-radius:8px;padding:0 10px;font-weight:800;font-size:11.5px;cursor:pointer;white-space:nowrap;">🛍️ Paket Al</button>
+          </div>
         `).join('')}
       </div>
       <button class="do-stand" id="do-stand-btn">Masadan Kalk ([E])</button>
@@ -329,6 +332,12 @@ export class DiningManager {
       btn.onclick = () => {
         const d = menu[Number(btn.dataset.idx)];
         this._pickDish(d);
+      };
+    });
+    el.querySelectorAll('.do-pack').forEach(btn => {
+      btn.onclick = () => {
+        const d = menu[Number(btn.dataset.idx)];
+        this._orderDishToInventory(d);
       };
     });
     const stBtn = el.querySelector('#do-stand-btn');
@@ -354,6 +363,50 @@ export class DiningManager {
     this._closeOrderUI();
     this._setStatus(`🗣️ Garson ustaya siparişi iletiyor: ${dish.label}...`);
     if (this.ctx.lockPointer) this.ctx.lockPointer();
+  }
+
+  _orderDishToInventory(dish) {
+    if (!this.session || !dish) return;
+    const bal = this.ctx.getMoney ? this.ctx.getMoney() : 0;
+    if (bal < dish.price || (this.ctx.spendMoney && !this.ctx.spendMoney(dish.price))) {
+      this.ctx.notify?.(`❌ Yetersiz Börü! (${dish.price} BR gerekli)`);
+      return;
+    }
+    if (sound.playMoneySpend) sound.playMoneySpend();
+    if (sound.playPaperRustle) sound.playPaperRustle();
+    const tw = this.ctx.getTakeawayManager ? this.ctx.getTakeawayManager() : this.ctx.takeawayManager;
+    if (tw) {
+      tw.bags.push({
+        id: dish.propKind || 'dining_food',
+        name: dish.label.replace(/^[^\wğüşıöçĞÜŞİÖÇ]+/, '').trim(),
+        icon: dish.label.split(' ')[0] || '🍽️',
+        type: 'food',
+        heal: dish.heal || 28,
+        bites: 4,
+        maxBites: 4,
+        bitesLeft: 4,
+        wrapped: true,
+        colors: [0xd97706, 0xfef3c7, 0xe11d48]
+      });
+      const drinkName = dish.extraProp === 'ayran' ? 'Köpüklü Ayran' : (dish.extraProp ? `${dish.extraProp}` : 'Buzlu İçecek');
+      const vis = tw._inferDrinkVisuals ? tw._inferDrinkVisuals(drinkName) : { cupColor: 0x00704a, liqColor: 0x451a03, icon: '🥤', sips: 4 };
+      tw.coffees.push({
+        id: `dining_${dish.extraProp || 'drink'}`,
+        name: drinkName,
+        icon: vis.icon,
+        type: 'coffee',
+        heal: 12,
+        sips: vis.sips,
+        maxSips: vis.sips,
+        sipsLeft: vis.sips,
+        cupColor: vis.cupColor,
+        liqColor: vis.liqColor
+      });
+      tw._syncHUD?.();
+    }
+    this._closeOrderUI();
+    this.standUp();
+    this.ctx.notify?.(`🛍️ ${dish.label} + İçecek paketlenip envantere kondu! [I] Envanter > Paket & Kahve'den eline alabilirsin.`);
   }
 
   _walkActorTo(actor, tx, tz, dt, speed = 3.1) {

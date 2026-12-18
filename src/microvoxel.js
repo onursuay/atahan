@@ -110,6 +110,22 @@ export class MicroVoxelSystem {
 
   subdivideAndCarve(v, hitPoint, carveRadius) {
     if (!v || !v.type) return 0;
+    // Cam, buzlu cam, şeffaf/yarı şeffaf bloklar ve parlayan lambalar ASLA opak masmavi mikro-küpe dönüştürülmez
+    if (v.type.transparent || (v.type.opacity !== undefined && v.type.opacity < 1) || v.type.isGlass || !!v.type.emissive || v.type.isLamp) {
+      return 0;
+    }
+    // Küçük veya tekil eşya/dekor vokselleri parçalanınca şekil/görsel değiştirip opak küme olmasın; sadece büyük duvar/yapı bloklarında mikro-oyma yap
+    if (this.vw?.voxels && v.ix !== undefined) {
+      let neighbors = 0;
+      const vox = this.vw.voxels;
+      if (vox.get(`${v.ix + 1},${v.iy},${v.iz}`)?.active) neighbors++;
+      if (vox.get(`${v.ix - 1},${v.iy},${v.iz}`)?.active) neighbors++;
+      if (vox.get(`${v.ix},${v.iy + 1},${v.iz}`)?.active) neighbors++;
+      if (vox.get(`${v.ix},${v.iy - 1},${v.iz}`)?.active) neighbors++;
+      if (vox.get(`${v.ix},${v.iy},${v.iz + 1}`)?.active) neighbors++;
+      if (vox.get(`${v.ix},${v.iy},${v.iz - 1}`)?.active) neighbors++;
+      if (neighbors < 2) return 0;
+    }
     const key = `${v.ix},${v.iy},${v.iz}`;
     let cell = this.cells.get(key);
     let isNew = false;

@@ -111,15 +111,16 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
   const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
 
   // ══════════════════════════════════════════════════════════════════════════
-  // DEV 5x ATAŞEHİR MEGA AVM (Alt P1 Otopark + 4 Kat + 24 m Silindir Çeşme)
+  // DEV 3x ANKARA KEÇİÖREN AVM (Alt P1 Otopark + 4 Kat + 30 m Silindir Çeşme + Karşılıklı Mağazalar + Giriş Güvenliği)
   // ══════════════════════════════════════════════════════════════════════════
   if ((x2 - x1) >= 70 || (z2 - z1) >= 70) {
     const SLAB_ROWS = [11, 23, 35, 47];
     const WALK_ROWS = [12, 24, 36, 48]; // Exact walk surface y = [6.0, 12.0, 18.0, 24.0] m
     const X0v = bX(x1) + 1, X1v = bX(x2 + 1) - 2;
     const Z0v = bZ(z1) + 1, Z1v = bZ(z2 + 1) - 2;
-    const ATRIUM_R = 24; // 24 voxel = 12.0 m yarıçap (24 m çapında dev silindir atrium & çeşme!)
+    const ATRIUM_R = 30; // 30 voxel = 15.0 m yarıçap (30 m çapında Keçiören AVM günışığı galerisi & dev çeşme!)
     const cxM = cxV * 0.5, czM = czV * 0.5;
+    world.trashBins = world.trashBins || [];
 
     // 1. ÜST KAT DÖŞEMELERİNDE GERÇEK SİLİNDİRİK ATRIUM DELİĞİ + CAM KORKULUK
     for (let k = 1; k < 4; k++) {
@@ -180,11 +181,11 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
         }
       }
 
-      // 12 adet vurularak kırılabilen fıskiye başlığı (halka halinde)
+      // 12 adet vurularak kırılabilen fıskiye başlığı (30m atrium havuzunda halka halinde)
       const jets = [];
       for (let ji = 0; ji < 12; ji++) {
         const ang = (ji / 12) * Math.PI * 2;
-        const rad = ji % 2 === 0 ? 18.0 : 10.5;
+        const rad = ji % 2 === 0 ? 22.0 : 12.5;
         const jx = Math.round(cxV + Math.cos(ang) * rad);
         const jz = Math.round(czV + Math.sin(ang) * rad);
         kit.put(jx, 10, jz, jx, 11, jz, P.SLATE);
@@ -201,8 +202,8 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
         });
       }
 
-      // Kristal berrak turkuaz su yüzeyi & taban kostik parıltısı
-      const waterGeo = new THREE.CircleGeometry(11.82, 48);
+      // Kristal berrak turkuaz su yüzeyi & taban kostik parıltısı (14.8m yarıçap = ~30m gölet)
+      const waterGeo = new THREE.CircleGeometry(14.8, 48);
       waterGeo.rotateX(-Math.PI / 2);
       const baseWaterY = new Float32Array(waterGeo.attributes.position.count);
       const wPosAttr = waterGeo.attributes.position;
@@ -228,7 +229,7 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
         opacity: 0.28,
         depthWrite: false
       });
-      const causticMesh = new THREE.Mesh(new THREE.CircleGeometry(11.75, 40), causticMat);
+      const causticMesh = new THREE.Mesh(new THREE.CircleGeometry(14.7, 40), causticMat);
       causticMesh.rotation.x = -Math.PI / 2;
       causticMesh.position.set(cxM, POOL_FLOOR_Y + 0.025, czM);
       world.scene.add(causticMesh);
@@ -279,7 +280,7 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
         // Yürünebilir giriş basamaklarını kapatma
         if (Math.abs(wz) < 0.18) continue;
         const rowFrac = (i % 5) / 4;
-        const rPos = 11.48 - rowFrac * 0.35;
+        const rPos = 14.4 - rowFrac * 0.35;
         const yPos = POOL_FLOOR_Y + 0.12 + rowFrac * 0.92;
         dummy.position.set(cxM + wx * rPos, yPos, czM + wz * rPos);
         dummy.rotation.set(Math.random() * 0.6, ang, Math.random() * 0.6);
@@ -293,7 +294,7 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
       // 2) Havuz tabanını tamamen kaplayan renkli taş halısı
       while (si < stoneCount) {
         const u = Math.random();
-        const rad = 2.9 + Math.sqrt(u) * 8.45;
+        const rad = 3.2 + Math.sqrt(u) * 10.9;
         const ang = Math.random() * Math.PI * 2;
         dummy.position.set(cxM + Math.cos(ang) * rad, POOL_FLOOR_Y + 0.08 + Math.random() * 0.07, czM + Math.sin(ang) * rad);
         dummy.rotation.set(Math.random() * 0.4, Math.random() * Math.PI * 2, Math.random() * 0.4);
@@ -319,7 +320,7 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
       const leaves = [];
       for (let li = 0; li < leafCount; li++) {
         const ang = Math.random() * Math.PI * 2;
-        const rad = 2.8 + Math.random() * 8.4;
+        const rad = 3.0 + Math.random() * 10.8;
         const lObj = { ang, rad, spd: (0.08 + Math.random() * 0.14) * (li % 2 ? 1 : -1), phase: Math.random() * 6.28 };
         leaves.push(lObj);
         sCol.setHex(leafPalette[li % leafPalette.length]);
@@ -335,7 +336,7 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
         color: 0x38bdf8, transparent: true, opacity: 0.52, roughness: 0.08, metalness: 0.1, depthWrite: false
       });
       const fountainObj = {
-        cx: cxM, cz: czM, radius: 11.82,
+        cx: cxM, cz: czM, radius: 14.8,
         floorY: POOL_FLOOR_Y,
         waterLevel: INITIAL_WATER_Y,
         waterfallDead: false,
@@ -495,12 +496,40 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
         }
       };
       world.mallFountains.push(fountainObj);
-      world.mallPools.push({ cx: cxM, cz: czM, radius: 11.7, floorY: POOL_FLOOR_Y, waterY: INITIAL_WATER_Y, fountainRef: fountainObj });
+      world.mallPools.push({ cx: cxM, cz: czM, radius: 14.6, floorY: POOL_FLOOR_Y, waterY: INITIAL_WATER_Y, fountainRef: fountainObj });
 
-      // Zemin kat havuz çevresinde oturulabilir dinlenme bankları & saksılar
-      for (const [bx, bz] of [[cxV - 34, czV], [cxV + 34, czV], [cxV, czV - 30], [cxV, czV + 30]]) {
+      // Zemin kat havuz çevresinde saksılar & Keçiören AVM iç çöp kutuları
+      for (const [bx, bz] of [[cxV - 40, czV], [cxV + 40, czV], [cxV, czV - 36], [cxV, czV + 36]]) {
         kit.prop('plant', 0.5 * (bx - 2), 6.0, 0.5 * bz);
         kit.prop('plant', 0.5 * (bx + 2), 6.0, 0.5 * bz);
+      }
+      for (const fk of WALK_ROWS) {
+        const fyM = 0.5 * fk;
+        for (const [tbx, tbz] of [
+          [cxV - 44, czV - 38], [cxV + 44, czV - 38],
+          [cxV - 44, czV + 38], [cxV + 44, czV + 38]
+        ]) {
+          kit.put(tbx, fk, tbz, tbx + 1, fk + 1, tbz + 1, P.SLATE);
+          kit.put(tbx, fk + 2, tbz, tbx + 1, fk + 2, tbz + 1, P.GOLD);
+          world.trashBins.push({ x: 0.5 * (tbx + 0.5), y: fyM, z: 0.5 * (tbz + 0.5) });
+        }
+      }
+
+      // GİRİŞ GÜVENLİK KONTROL NOKTASI (Güney Giriş Holü: X-Ray Cihazları & Metal Dedektör Sensörleri + Hiçbir İşe Yaramayan Güvenlikler)
+      {
+        const secZ = Z1v - 14;
+        const F0 = WALK_ROWS[0];
+        for (const gx of [cxV - 18, cxV - 8, cxV + 8, cxV + 18]) {
+          // Yürünebilir geniş güvenlik sensör kemeri
+          kit.put(gx - 2, F0, secZ, gx - 2, F0 + 4, secZ, P.BLACK);
+          kit.put(gx + 2, F0, secZ, gx + 2, F0 + 4, secZ, P.BLACK);
+          kit.put(gx - 2, F0 + 5, secZ, gx + 2, F0 + 5, secZ, P.SLATE);
+          kit.put(gx, F0 + 5, secZ, gx, F0 + 5, secZ, P.LAMP_BLUE);
+          // Yan X-Ray bagaj tüneli
+          kit.put(gx + 4, F0, secZ - 2, gx + 5, F0 + 1, secZ + 2, P.SLATE);
+          kit.put(gx + 4, F0 + 2, secZ - 1, gx + 5, F0 + 2, secZ + 1, P.IRON);
+          kit.put(gx + 4, F0 + 2, secZ, gx + 5, F0 + 2, secZ, P.LAMP_GREEN);
+        }
       }
     }
 
@@ -517,8 +546,8 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
       const R = F1 - F0;
       const runV = 22; // 11.0 m yatay uzunluk (~28° gerçekçi yürüyen merdiven eğimi)
       const ends = [
-        { xStartV: cxV - 58, dirSign: 1 },
-        { xStartV: cxV + 58, dirSign: -1 }
+        { xStartV: cxV - 66, dirSign: 1 },
+        { xStartV: cxV + 66, dirSign: -1 }
       ];
       ends.forEach(({ xStartV, dirSign }) => {
         [
@@ -716,7 +745,7 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
         const sx = txM + dx, sz = tzM + dz;
         const yawFaceTable = Math.atan2(-dx, -dz);
         kit.prop('chair_napkin', sx, baseY, sz, {
-          yaw: yawFaceTable + Math.PI,
+          yaw: yawFaceTable,
           color: i % 2 === 0 ? (tableColor || 0x1e293b) : 0xf3f4f6
         });
         seats.push({ x: sx, y: baseY, z: sz, yaw: yawFaceTable });
@@ -1096,6 +1125,53 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
       placeWingRow(k, 's', MEGA_SOUTH[k]);
     }
 
+    // GİRİŞ SOKAĞI KARŞILIKLI DÜKKANLAR (Zemin Kat Güney Giriş Caddesinde Sol ve Sağ Birbirine Bakan Gerçekçi Mağazalar!)
+    {
+      const F0 = WALK_ROWS[0];
+      const baseY0 = 0.5 * F0;
+      const buildAvenueShop = (xi0, xi1, zi0, zi1, faceDir, type, title) => {
+        const info = [title, SHOPS[type][1], SHOPS[type][2]];
+        const midZ = Math.floor((zi0 + zi1) / 2);
+        const frontX = faceDir === 'e' ? xi1 : xi0;
+        const backX = faceDir === 'e' ? xi0 : xi1;
+        kit.put(backX, F0, zi0, backX, F0 + 8, zi1, P.WHITE);
+        kit.put(xi0, F0, zi0, xi1, F0 + 8, zi0, P.WHITE);
+        kit.put(xi0, F0, zi1, xi1, F0 + 8, zi1, P.WHITE);
+        kit.put(frontX, F0, zi0, frontX, F0 + 6, zi1, P.GLASS);
+        kit.clr(frontX, F0, midZ - 3, frontX, F0 + 6, midZ + 3);
+        kit.put(frontX, F0 + 7, zi0, frontX, F0 + 8, zi1, P.SLATE);
+        kit.put(backX, F0 + 8, zi0 + 1, backX, F0 + 8, zi1 - 1, P.LAMP);
+        const midX = Math.floor((xi0 + xi1) / 2);
+        kit.sign(info[0], { neon: true, color: info[1], fg: info[2], w: 9.0, h: 1.1 },
+          0.5 * frontX + (faceDir === 'e' ? 0.3 : -0.3), 0.5 * (F0 + 7) + 0.35, 0.5 * midZ, faceDir === 'e' ? Math.PI / 2 : -Math.PI / 2);
+        const cX = 0.5 * (backX + (faceDir === 'e' ? 4 : -4));
+        kit.put(Math.round(cX * 2) - 1, F0, midZ - 2, Math.round(cX * 2) + 1, F0 + 1, midZ + 2, P.WHITE);
+        kit.prop('cash_register', cX, baseY0 + 1.0, 0.5 * midZ, { yaw: faceDir === 'e' ? -Math.PI / 2 : Math.PI / 2 });
+        const prodList = PRODUCTS[type] || [['gift', 4]];
+        for (let pi = 0; pi < 6; pi++) {
+          kit.prop(prodList[pi % prodList.length][0], 0.5 * (midX + (pi % 2 ? 2 : -2)), baseY0 + 0.5, 0.5 * (zi0 + 3 + pi * 3));
+        }
+        const clerk = {
+          x: 0.5 * (frontX + (faceDir === 'e' ? -5 : 5)), y: baseY0, z: 0.5 * midZ,
+          yaw: faceDir === 'e' ? Math.PI / 2 : -Math.PI / 2,
+          pose: 'stand', style: 'shop', shirt: info[1], buildingId: 'AVM', cycle: Math.random() * 6
+        };
+        world.workers.push(clerk);
+        world.robberyZones.push({
+          kind: 'shop', shopType: type, name: title, workerRef: clerk, rich: true,
+          bounds: { minX: 0.5 * xi0, maxX: 0.5 * xi1, minZ: 0.5 * zi0, maxZ: 0.5 * zi1, minY: baseY0 - 0.5, maxY: baseY0 + 5.2 },
+          counterPos: { x: 0.5 * (frontX + (faceDir === 'e' ? -4 : 4)), y: baseY0 + 0.9, z: 0.5 * midZ },
+          dropPos: { x: 0.5 * (frontX + (faceDir === 'e' ? -2 : 2)), y: baseY0 + 0.9, z: 0.5 * midZ },
+          reward: 750, robbed: false, cooldown: 0, timer: 0
+        });
+      };
+      // Güney giriş caddesinde sola ve sağa doğrudan BİRBİRİNE BAKAN 4 mağaza!
+      buildAvenueShop(cxV - 44, cxV - 24, Z1v - 54, Z1v - 38, 'e', 'kozmetik', 'GÜZELLİK & PARFÜM');
+      buildAvenueShop(cxV + 24, cxV + 44, Z1v - 54, Z1v - 38, 'w', 'elektronik', 'AKILLI TEKNO');
+      buildAvenueShop(cxV - 44, cxV - 24, Z1v - 35, Z1v - 23, 'e', 'ayakkabi', 'KEÇİÖREN AYAKKABI');
+      buildAvenueShop(cxV + 24, cxV + 44, Z1v - 35, Z1v - 23, 'w', 'mucevher', 'KRİSTAL SAAT & TAKI');
+    }
+
     // 5. YEMEK KATINDA HER DÜKKÂNA AİT PEÇETELİ SANDALYELER & DİNİNG MASALARI (Kat 3: y = 24.0 m)
     {
       const F3 = WALK_ROWS[3];
@@ -1178,8 +1254,8 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
       });
     }
 
-    // 6. TAKILMAYAN ÇOK KALABALIK AVM MÜŞTERİLERİ (4 Kat • Güvenli Koridor Şeritleri • 90+ Kişi)
-    const walkersPerFloor = IS_MOBILE ? 7 : 15;
+    // 6. TAKILMAYAN ÇOK KALABALIK KEÇİÖREN AVM MÜŞTERİLERİ (5x ARTIRILDI: ~450+ KİŞİ)
+    const walkersPerFloor = IS_MOBILE ? 22 : 75;
     const bagColors = [0xdc2626, 0x2563eb, 0xf59e0b, 0x16a34a, 0xec4899, 0x7c3aed, 0xfacc15];
     for (let k = 0; k < 4; k++) {
       const F = WALK_ROWS[k];
@@ -1207,12 +1283,14 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
       }
     }
 
-    // 7. AVM GÜVENLİK GÖREVLİLERİ (doğru kat yüksekliğinde)
+    // 7. AVM GÜVENLİK GÖREVLİLERİ (Giriş X-Ray sensörlerinde & katlarda — hiçbir işe yaramayan devriye/nöbet)
     const guardSpots = [
-      [cxV - 14, WALK_ROWS[0], Z1v - 8], [cxV + 14, WALK_ROWS[0], Z1v - 8],
-      [cxV - 30, WALK_ROWS[0], czV],     [cxV + 30, WALK_ROWS[0], czV],
-      [cxV - 32, WALK_ROWS[1], czV - 28],[cxV + 32, WALK_ROWS[1], czV + 28],
-      [cxV - 32, WALK_ROWS[2], czV + 28],[cxV + 32, WALK_ROWS[3], czV - 28]
+      [cxV - 22, WALK_ROWS[0], Z1v - 12], [cxV - 10, WALK_ROWS[0], Z1v - 12],
+      [cxV + 10, WALK_ROWS[0], Z1v - 12], [cxV + 22, WALK_ROWS[0], Z1v - 12],
+      [cxV - 14, WALK_ROWS[0], Z1v - 5],  [cxV + 14, WALK_ROWS[0], Z1v - 5],
+      [cxV - 36, WALK_ROWS[0], czV],      [cxV + 36, WALK_ROWS[0], czV],
+      [cxV - 38, WALK_ROWS[1], czV - 32], [cxV + 38, WALK_ROWS[1], czV + 32],
+      [cxV - 38, WALK_ROWS[2], czV + 32], [cxV + 38, WALK_ROWS[3], czV - 32]
     ];
     for (const [gxV, gyR, gzV] of guardSpots) {
       world.workers.push({
@@ -1342,7 +1420,7 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
     kit.put(ix, F, iz, ix, F + 1, iz, P.IRON); kit.put(ix - 1, F + 2, iz - 1, ix + 1, F + 2, iz + 1, P.WHITE);
     [[-1.1, 0], [1.1, 0], [0, -1.1], [0, 1.1]].forEach(([dx, dz], i) => {
       const yaw = Math.atan2(-dx, -dz);
-      kit.prop('chair_napkin', cx + dx, 0.5 * F, cz + dz, { yaw: yaw + Math.PI, color: i % 2 ? 0x111827 : 0xf3f4f6 });
+      kit.prop('chair_napkin', cx + dx, 0.5 * F, cz + dz, { yaw, color: i % 2 ? 0x111827 : 0xf3f4f6 });
       if (Math.random() < (full ? 0.85 : 0.5)) {
         const kid = Math.random() < 0.3;
         world.workers.push({ x: cx + dx, y: 0.5 * F, z: cz + dz, yaw, pose: 'sit', style: 'diner', eat: true, k: kid ? 0.65 : 1 });

@@ -142,6 +142,12 @@ export class RealEstateManager {
       return true;
     }
     if (it.category === 'food' || it.heal > 0) {
+      const tw = this.ctx.takeawayManager;
+      if (tw && tw.startOnFootMealFromInventoryItem && tw.startOnFootMealFromInventoryItem(it)) {
+        this.removeInventoryItem(id, 1);
+        this.toggleInventory(false);
+        return true;
+      }
       this.ctx.healPlayer?.(it.heal || 25);
       sound.playHeal?.();
       this.ctx.notify?.(`${it.icon} ${it.name} tüketildi (+${it.heal || 25} Can)`);
@@ -789,6 +795,9 @@ export class RealEstateManager {
       const bags = tw ? tw.bags : [];
       const cofs = tw ? tw.coffees : [];
       bodyEl.innerHTML = `
+        <div style="margin-bottom:12px;">
+          <button id="inv-pull-both" type="button" style="width:100%;background:linear-gradient(135deg,#0f766e,#b45309);color:#fff;border:1px solid #38bdf8;border-radius:10px;padding:10px 14px;font-weight:900;font-size:13px;cursor:pointer;">🍽️ Bu Yemeği & İçeceği Ele Al (Ye / İç • Silahlar Kilitlenir)</button>
+        </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
           <div style="background:#1e293b;padding:12px;border-radius:10px;">
             <div style="font-weight:800;color:#fbbf24;margin-bottom:8px;">🛍️ Tatlı & Yemek Paketleri (${bags.length})</div>
@@ -802,6 +811,7 @@ export class RealEstateManager {
           </div>
         </div>
       `;
+      bodyEl.querySelector('#inv-pull-both').onclick = () => { this.toggleInventory(false); tw?.startOnFootMeal({ pullBoth: true }); };
       bodyEl.querySelector('#inv-pull-bag').onclick = () => { this.toggleInventory(false); tw?.onBagIconClick(); };
       bodyEl.querySelector('#inv-pull-cof').onclick = () => { this.toggleInventory(false); tw?.onCoffeeIconClick(); };
     } else if (this.invTab === 'weapons') {
@@ -813,7 +823,14 @@ export class RealEstateManager {
         `).join('')}
       </div>`;
       bodyEl.querySelectorAll('button[data-w]').forEach(b => {
-        b.onclick = () => { this.ctx.selectWeapon?.(Number(b.dataset.w)); this.toggleInventory(false); };
+        b.onclick = () => {
+          if (this.ctx.takeawayManager?.isWeaponsLocked()) {
+            this.ctx.notify?.('🍽️ Elindeki yemek/içeceği [E] ile kapatmadan silah açamazsın!');
+            return;
+          }
+          this.ctx.selectWeapon?.(Number(b.dataset.w));
+          this.toggleInventory(false);
+        };
       });
     } else if (this.invTab === 'deeds') {
       if (!this.deeds.length) {

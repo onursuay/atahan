@@ -23,6 +23,20 @@ const parts = (list) => mergeGeometries(list.map(([w, h, d, x, y, z, c]) => {
   return g;
 }), false);
 
+const pizzaShardGeo = (pts, c = 0xf8fafc) => {
+  const shape = new THREE.Shape();
+  shape.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
+  shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, { depth: 0.022, bevelEnabled: false });
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, -0.011, 0);
+  const col = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return g;
+};
+
 // Eşya türleri: yarı boyutlar (çarpışma kutusu), model parçaları (merkeze göre [w,h,d,x,y,z,renk]); tint: örnek rengiyle boyanır (taban beyaz)
 const KINDS = {
   shirt: { half: [0.32, 0.34, 0.07], tint: true, mass: 0.6, geo: () => parts([
@@ -369,6 +383,12 @@ const KINDS = {
     [0.035, 0.022, 0.24, -0.12, 0.006, 0, 0xf8fafc],
     [0.035, 0.022, 0.24, 0.12, 0.006, 0, 0xf8fafc]
   ]) },
+  plate_shard_a: { half: [0.09, 0.018, 0.09], tint: false, mass: 0.07, shatterColor: 0xf8fafc, geo: () => pizzaShardGeo([[0, 0], [0.13, 0.03], [0.11, 0.10], [0.03, 0.12]], 0xf8fafc) },
+  plate_shard_b: { half: [0.09, 0.018, 0.09], tint: false, mass: 0.07, shatterColor: 0xe2e8f0, geo: () => pizzaShardGeo([[0, 0], [0.14, -0.02], [0.10, 0.08], [0.01, 0.09]], 0xe2e8f0) },
+  plate_shard_c: { half: [0.08, 0.018, 0.08], tint: false, mass: 0.06, shatterColor: 0xf8fafc, geo: () => pizzaShardGeo([[-0.01, 0], [0.11, -0.04], [0.13, 0.05], [0.04, 0.11]], 0xf1f5f9) },
+  chair_leg: { half: [0.055, 0.32, 0.055], tint: false, mass: 0.7, shatterColor: 0x3a3f47, geo: () => parts([[0.09, 0.64, 0.09, 0, 0, 0, 0x3a3f47]]) },
+  chair_seat: { half: [0.34, 0.055, 0.34], tint: true, mass: 1.6, shatterColor: 0x94a3b8, geo: () => parts([[0.68, 0.10, 0.68, 0, 0, 0, 0xffffff]]) },
+  chair_back: { half: [0.34, 0.34, 0.05], tint: true, mass: 1.4, shatterColor: 0x94a3b8, geo: () => parts([[0.68, 0.68, 0.09, 0, 0, 0, 0xffffff]]) },
   spoon: { half: [0.035, 0.018, 0.11], tint: false, mass: 0.12, shatterColor: 0xcbd5e1, geo: () => parts([
     [0.022, 0.014, 0.14, 0, 0, 0.035, 0x94a3b8],
     [0.062, 0.018, 0.075, 0, -0.003, -0.065, 0xe2e8f0],
@@ -1232,6 +1252,14 @@ export class PropManager {
 
   breakProp(p, hitOrigin = null) {
     if (!p || p.broken) return;
+    // Çatal ve kaşık asla kırılmaz!
+    if (p.kind === 'fork' || p.kind === 'spoon') return;
+    const origKind = p.kind;
+    const origPos = p.pos.clone();
+    const origYaw = p.yaw || 0;
+    const origColor = p.color;
+    const origVel = p.vel.clone();
+
     p.broken = true;
     if (this.held === p) this.held = null;
     this._gridRemove(p);
@@ -1254,8 +1282,63 @@ export class PropManager {
     }
 
     const vw = this.vw;
+    // Sandalye kırılınca 4 bacak + oturak + sırtlık ayrılır (hepsi tutulup yeniden kırılabilir!)
+    if (origKind === 'chair' || origKind === 'chair_napkin') {
+      const cs = Math.cos(origYaw), sn = Math.sin(origYaw);
+      const spawnPiece = (kind, lx, ly, lz, opts = {}) => {
+        const wx = origPos.x + lx * cs + lz * sn;
+        const wy = origPos.y + ly;
+        const wz = origPos.z - lx * sn + lz * cs;
+        const np = this.add(kind, wx, wy, wz, { yaw: origYaw + (Math.random() - 0.5) * 0.6, color: opts.color, awake: true, solo: true });
+        if (np) {
+          np.vel.set(
+            origVel.x * 0.35 + (lx * 3.8) + (Math.random() - 0.5) * 2.2,
+            1.4 + Math.random() * 2.2,
+            origVel.z * 0.35 + (lz * 3.8) + (Math.random() - 0.5) * 2.2
+          );
+          np.spin = (Math.random() - 0.5) * 9;
+          np.wx = (Math.random() - 0.5) * 8;
+          np.wz = (Math.random() - 0.5) * 8;
+          this.awakeProps.add(np);
+        }
+      };
+      for (const [lx, lz] of [[-0.28, -0.28], [0.28, -0.28], [-0.28, 0.28], [0.28, 0.28]]) {
+        spawnPiece('chair_leg', lx, -0.30, lz);
+      }
+      spawnPiece('chair_seat', 0, 0.04, 0, { color: origColor });
+      spawnPiece('chair_back', 0, 0.34, -0.28, { color: origColor });
+      if (vw.particleSystem?.createDust) vw.particleSystem.createDust(origPos);
+      if (sound.playWoodHit) sound.playWoodHit();
+      return;
+    }
+
+    // Tabak kırılınca ortadan düzensiz pizza dilimleri gibi porselen parçalara ayrılır!
+    if (origKind === 'plate') {
+      const shardKinds = ['plate_shard_a', 'plate_shard_b', 'plate_shard_c', 'plate_shard_a', 'plate_shard_b'];
+      for (let i = 0; i < shardKinds.length; i++) {
+        const ang = origYaw + (i / shardKinds.length) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+        const dist = 0.05 + Math.random() * 0.05;
+        const sx = origPos.x + Math.cos(ang) * dist;
+        const sz = origPos.z + Math.sin(ang) * dist;
+        const np = this.add(shardKinds[i], sx, origPos.y + 0.03, sz, { yaw: ang, awake: true, solo: true });
+        if (np) {
+          np.vel.set(
+            origVel.x * 0.28 + Math.cos(ang) * (1.5 + Math.random() * 1.4),
+            0.9 + Math.random() * 1.3,
+            origVel.z * 0.28 + Math.sin(ang) * (1.5 + Math.random() * 1.4)
+          );
+          np.spin = (Math.random() - 0.5) * 7;
+          this.awakeProps.add(np);
+        }
+      }
+      if (vw.particleSystem?.createSpark) vw.particleSystem.createSpark(origPos);
+      if (sound.playGlassShatter) sound.playGlassShatter();
+      else if (sound.playWoodHit) sound.playWoodHit();
+      return;
+    }
+
     const col = p.color || p.k.shatterColor || 0xd6b98a;
-    const altCol = p.kind === 'plate' || p.kind === 'flour' || p.kind === 'water_bottle' ? 0xf8fafc : 0x94a3b8;
+    const altCol = p.kind === 'plate_shard_a' || p.kind === 'plate_shard_b' || p.kind === 'plate_shard_c' || p.kind === 'flour' || p.kind === 'water_bottle' ? 0xf8fafc : 0x94a3b8;
     const pieces = Math.min(8, Math.max(4, Math.round((p.baseHalf.x + p.baseHalf.y + p.baseHalf.z) * 14)));
     const center = hitOrigin || pos.clone().add(new THREE.Vector3(0, -0.1, 0));
     for (let i = 0; i < pieces && vw.dynamicDebris.length < vw.maxDynamicDebris; i++) {
@@ -1290,6 +1373,7 @@ export class PropManager {
 
   canBreakWithHammer(p) {
     if (!p || p.broken) return false;
+    if (p.kind === 'fork' || p.kind === 'spoon') return false;
     if ((p.k?.mass ?? 1) > 3.5) return false;
     const hardKinds = new Set([
       'safe', 'fridge', 'atm', 'cash_register', 'vending', 'desktop_pc', 'tv', 'tv_box',
@@ -1996,8 +2080,10 @@ export class PropManager {
       p.half.y = bh.y * (1 - tiltAmt) + sideH * tiltAmt;
     }
     const hit = this._move(p, dt, true);
-    // Fırlatılan veya yüksek hızla çarpan eşya parçalanarak kırılır!
-    if ((p.thrown && hit > 4.8) || hit > 10.5) {
+    // Hafifçe yere bırakılan eşyalar hemen kırılmaz; hızlıca fırlatılan eşya kırılır!
+    const isFragile = p.kind === 'plate' || p.kind === 'mug' || p.kind === 'plate_shard_a' || p.kind === 'plate_shard_b' || p.kind === 'plate_shard_c' || p.kind === 'wine_bottle' || p.kind === 'glass';
+    const throwBreakThresh = isFragile ? 4.0 : 5.2;
+    if ((p.thrown && hit > throwBreakThresh) || hit > 16.5) {
       this.breakProp(p);
       return;
     }
