@@ -2239,16 +2239,19 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
           addLocal(new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.10, 8), seedMat), midWX + ox, 0.54, midWZ);
         }
 
-        // TV Ünitesi + Canlı Haber/Spor/Sinema/Mutfak/Hava Durumu Piksel TV
-        addLocal(new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.56, 0.52), fMat.woodLight), tvWX, 0.28, tvWZ, lookToSofa);
+        // TV Ünitesi + İnce Çerçeveli Lüks Akıllı OLED TV (Kumanda & Hava Faresi Destekli)
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.56, 0.52), fMat.woodLight), tvWX, 0.28, tvWZ, lookToSofa);
         const smartTV = createSmartTV({
           vw,
-          pos: { x: tvWX, y: baseY + 1.38, z: tvWZ },
+          pos: { x: tvWX, y: baseY + 1.48, z: tvWZ },
           yaw: lookToSofa,
-          width: 2.75,
-          height: 1.54,
+          width: 3.1,
+          height: 1.74,
           autoSwitch: aptState !== 'vacation',
-          withLight: false
+          withLight: false,
+          premium: true,
+          label: `${name} • Daire ${ap.num} Akıllı OLED TV`,
+          roomDoorPos: { x: hingeX + (ap.sideSgn < 0 ? -1.4 : 1.4), y: baseY + 0.15, z: hingeZ }
         });
         if (aptState === 'vacation') smartTV.broken = false;
         registerSmartTV(vw, smartTV);

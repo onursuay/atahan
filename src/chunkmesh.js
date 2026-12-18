@@ -32,7 +32,7 @@ const _zeroScale = new THREE.Matrix4().makeScale(0, 0, 0);
 function exposedFace(vw, v, dx, dy, dz, glassId) {
   const n = vw.voxels.get(`${v.ix + dx},${v.iy + dy},${v.iz + dz}`);
   if (!n || !n.active) return true;
-  if (n.type.id === glassId) return v.type.id !== glassId;
+  if (n.type.id === glassId || n.type.isGlass) return !(v.type.id === glassId || v.type.isGlass);
   return false;
 }
 
@@ -137,7 +137,12 @@ export function buildGreedyGeometry(list, vw, S, glassId) {
           u0 * UV_SCALE, (w0 + ht) * UV_SCALE
         );
         const ft = FACE_TINT[d];
+        const isGlassMat = !!(list[0]?.type?.id === glassId || list[0]?.type?.isGlass);
         for (const pt of [c0, c1, c2, c3]) {
+          if (isGlassMat) {
+            col.push(1.0, 1.0, 1.0);
+            continue;
+          }
           const gAO = pt[1] < 1.6 ? (0.87 + 0.13 * Math.max(0, (pt[1] - 0.5) / 1.1)) : 1.0;
           const tone = 1.0 + 0.012 * Math.sin(pt[0] * 0.19 + pt[2] * 0.17) * Math.cos(pt[1] * 0.23 + pt[0] * 0.11);
           col.push(

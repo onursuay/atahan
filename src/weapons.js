@@ -175,6 +175,16 @@ export class WeaponSystem {
             hit = true;
           }
         }
+        if (!hit && this.voxelWorld.microVoxels?.raycast && dist > 1e-4) {
+          const rFrom = new THREE.Vector3(from.x, from.y, from.z);
+          const rDir = new THREE.Vector3(to.x - from.x, to.y - from.y, to.z - from.z).divideScalar(dist);
+          const mh = this.voxelWorld.microVoxels.raycast(rFrom, rDir, dist);
+          if (mh) {
+            p.mesh.position.copy(mh.point);
+            this.explode(p);
+            hit = true;
+          }
+        }
         if (hit) continue;
 
         // Roket kapıya çarptı mı?

@@ -162,6 +162,26 @@ export class CollapseSystem {
 
     if (grounded) { for (const k of visited.keys()) ok.add(k); return; }
     const list = Array.from(visited.values());
+    if (list.length < 48) {
+      const vw = this.vw;
+      for (let i = 0; i < list.length; i++) {
+        const v = list[i];
+        const vk = key(v.ix, v.iy, v.iz);
+        if (vw.cityTiler) vw.cityTiler.recordCoreCollapse(vk, v);
+        vw.voxels.delete(vk);
+        vw._hideVoxel(v);
+        vw.notifySupportLost(v.x, v.y, v.z, 1.4);
+        vw.destroyedVoxels++;
+        if (vw.microVoxels && i < 12 && !v.type.isVaultIron) {
+          vw.microVoxels.subdivideAndCarve(v, new THREE.Vector3(v.x + 0.16, v.y + 0.12, v.z + 0.16), 0.28);
+        }
+        if (i % 3 === 0 && vw.particleSystem?.createVoxelImpact) {
+          vw.particleSystem.createVoxelImpact(new THREE.Vector3(v.x, v.y, v.z), null, v.type, 5);
+        }
+      }
+      if (vw.microVoxels) vw.microVoxels.flush();
+      return;
+    }
     const asymDir = this._computeAsymmetricCutDir(list);
     this.spawnChunk(list, {
       asymDir,
@@ -744,6 +764,9 @@ export class CollapseSystem {
           if (dx * dx + dy * dy + dz * dz > r2) continue;
           vw._kill(v);
           vw._hideVoxel(v);
+          if (vw.microVoxels && broken < 12 && !v.type.isVaultIron) {
+            vw.microVoxels.subdivideAndCarve(v, pt, 0.34);
+          }
           broken++;
           if (broken <= 14 && vw.dynamicDebris.length < vw.maxDynamicDebris && Math.random() < 0.28) {
             vw.spawnLooseVoxel(v.x, v.y, v.z, v.type, pt, 0.35, r, 12 + speed * 1.2, pushDir);

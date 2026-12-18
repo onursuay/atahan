@@ -67,19 +67,172 @@ export const TAKEAWAY_CATALOG = {
       { id: 'cold_coffee_can', name: 'Soğuk Latte Bardak', type: 'coffee', price: 60, heal: 12, sips: 3, icon: '🧊', desc: 'Pipetli soğuk kahve', cupColor: 0x1e293b, liqColor: 0xb48458 },
       { id: 'fruit_juice', name: 'Şeftali Meyve Suyu', type: 'coffee', price: 40, heal: 10, sips: 3, icon: '🍑', desc: 'Soğuk paket içecek', cupColor: 0xf97316, liqColor: 0xfdba74 }
     ]
+  },
+  baklava: {
+    title: '🍯 GAZİANTEP BAKLAVACISI & TATLILAR',
+    accent: '#eab308',
+    isBaklava: true,
+    items: [
+      { id: 'fistikli_baklava', name: 'Fıstıklı Baklava', type: 'food', price: 35, isBaklavaSlice: true, defaultSlices: 4, icon: '🍯', desc: '40 kat ince yufka & bol Antep fıstığı (Dilim seç)', colors: [0xd97706, 0x22c55e, 0xfbbf24] },
+      { id: 'sobiyet', name: 'Kaymaklı Şöbiyet', type: 'food', price: 40, isBaklavaSlice: true, defaultSlices: 4, icon: '🥧', desc: 'Taze manda kaymağı & fıstık dolgulu (Dilim seç)', colors: [0xf59e0b, 0xfef3c7, 0x16a34a] },
+      { id: 'soguk_baklava', name: 'Sütlü Soğuk Baklava', type: 'food', price: 42, isBaklavaSlice: true, defaultSlices: 4, icon: '🥛', desc: 'Çikolata tozlu hafif sütlü baklava (Dilim seç)', colors: [0x78350f, 0xf8fafc, 0x22c55e] },
+      { id: 'havuc_dilimi', name: 'Havuç Dilimi Baklava', type: 'food', price: 55, isBaklavaSlice: true, defaultSlices: 2, icon: '🔺', desc: 'Çıtır büyük boy Antep havuç dilimi (Dilim seç)', colors: [0xd97706, 0x15803d, 0xfde047] },
+      { id: 'cay_baklava', name: 'Demli Rize Çayı', type: 'coffee', price: 25, heal: 10, sips: 4, icon: '🍵', desc: 'Sıcak ince belli lezzet eşlikçisi', cupColor: 0xb91c1c, liqColor: 0x7f1d1d },
+      { id: 'turk_kahvesi_b', name: 'Köpüklü Türk Kahvesi', type: 'coffee', price: 45, heal: 14, sips: 3, icon: '☕', desc: 'Baklava yanına bol köpüklü sade/orta', cupColor: 0x78350f, liqColor: 0x2c1608 }
+    ]
+  },
+  ayakkabi: {
+    title: '👟 AYAKKABI & SNEAKER MAĞAZASI',
+    accent: '#0284c7',
+    items: [
+      { id: 'sneaker_run', name: 'Koşu Sneaker Pro', type: 'retail', retailKind: 'shoe', price: 420, heal: 0, bites: 1, icon: '👟', desc: 'Hava tabanlı hafif koşu ayakkabısı', colors: [0x0284c7, 0xf8fafc, 0x38bdf8] },
+      { id: 'leather_boot', name: 'Deri Kışlık Bot', type: 'retail', retailKind: 'shoe', price: 580, heal: 0, bites: 1, icon: '🥾', desc: 'Su geçirmez hakiki nubuk deri bot', colors: [0x78350f, 0x451a03, 0x92400e] },
+      { id: 'daily_sport', name: 'Günlük Spor Ayakkabı', type: 'retail', retailKind: 'shoe', price: 360, heal: 0, bites: 1, icon: '👟', desc: 'Beyaz tabanlı şık şehir sneakerı', colors: [0xe2e8f0, 0x0f172a, 0x94a3b8] },
+      { id: 'basket_shoe', name: 'Basketbol Ayakkabısı', type: 'retail', retailKind: 'shoe', price: 510, heal: 0, bites: 1, icon: '🏀', desc: 'Yüksek bilek destekli salon ayakkabısı', colors: [0xdc2626, 0x0f172a, 0xfacc15] },
+      { id: 'classic_loafer', name: 'Klasik Süet Loafer', type: 'retail', retailKind: 'shoe', price: 460, heal: 0, bites: 1, icon: '👞', desc: 'Resmi davetler için İtalyan kesim', colors: [0x1e293b, 0x713f12, 0x0f172a] }
+    ]
+  },
+  oyuncak: {
+    title: '🧸 RENKLİ OYUNCAKÇI',
+    accent: '#ec4899',
+    items: [
+      { id: 'plush_bear', name: 'Peluş Ayıcık XL', type: 'retail', retailKind: 'toy', price: 140, heal: 0, bites: 1, icon: '🧸', desc: 'Yumuşacık fiyonklu oyuncak ayı', colors: [0xd97706, 0xec4899, 0xfef3c7] },
+      { id: 'rc_car', name: 'Uzaktan Kumandalı Araba', type: 'retail', retailKind: 'toy', price: 320, heal: 0, bites: 1, icon: '🏎️', desc: 'Yüksek hızlı şarjlı drift aracı', colors: [0xef4444, 0xfacc15, 0x0f172a] },
+      { id: 'block_set', name: 'Yapı Blokları Seti (240 Parça)', type: 'retail', retailKind: 'toy', price: 260, heal: 0, bites: 1, icon: '🧱', desc: 'Renkli şehir kurma küp blokları', colors: [0x3b82f6, 0xef4444, 0x22c55e, 0xfacc15] },
+      { id: 'hero_fig', name: 'Süper Kahraman Figür', type: 'retail', retailKind: 'toy', price: 190, heal: 0, bites: 1, icon: '🦸', desc: 'Eklem hareketli koleksiyon figürü', colors: [0x2563eb, 0xdc2626, 0xfbbf24] },
+      { id: 'board_game', name: 'Renkli Aile Masa Oyunu', type: 'retail', retailKind: 'toy', price: 220, heal: 0, bites: 1, icon: '🎲', desc: 'Strateji ve zeka kutu oyunu', colors: [0xa855f7, 0x06b6d4, 0xfacc15] }
+    ]
+  },
+  giyim: {
+    title: '👕 MODA & GİYİM BUTİĞİ',
+    accent: '#7c3aed',
+    items: [
+      { id: 'oversize_hoodie', name: 'Oversize Hoodie', type: 'retail', retailKind: 'clothes', price: 290, heal: 0, bites: 1, icon: '🧥', desc: 'Kalın 3 iplik pamuk kapüşonlu', colors: [0x7c3aed, 0xf8fafc, 0x1e293b] },
+      { id: 'denim_jacket', name: 'Vintage Kot Ceket', type: 'retail', retailKind: 'clothes', price: 440, heal: 0, bites: 1, icon: '👕', desc: 'Yıkanmış indigo denim ceket', colors: [0x1d4ed8, 0x60a5fa, 0xf59e0b] },
+      { id: 'cotton_tee', name: 'Pamuklu Tasarım Tişört', type: 'retail', retailKind: 'clothes', price: 160, heal: 0, bites: 1, icon: '👚', desc: 'Nefes alan %100 organik pamuk', colors: [0xf8fafc, 0x0f172a, 0x94a3b8] },
+      { id: 'track_suit', name: 'Spor Eşofman Takımı', type: 'retail', retailKind: 'clothes', price: 310, heal: 0, bites: 1, icon: '👖', desc: 'Esnek antrenman & günlük takım', colors: [0x0f172a, 0x22c55e, 0xe2e8f0] }
+    ]
+  },
+  elektronik: {
+    title: '💻 TEKNOLOJİ & ELEKTRONİK',
+    accent: '#2563eb',
+    items: [
+      { id: 'wireless_hp', name: 'Kablosuz ANC Kulaklık', type: 'retail', retailKind: 'tech', price: 480, heal: 0, bites: 1, icon: '🎧', desc: 'Aktif gürültü engelleme & 40 saat pil', colors: [0x1e293b, 0x38bdf8, 0x94a3b8] },
+      { id: 'smart_watch', name: 'Akıllı Titanyum Saat', type: 'retail', retailKind: 'tech', price: 650, heal: 0, bites: 1, icon: '⌚', desc: 'OLED ekranlı GPS spor saati', colors: [0x0f172a, 0x3b82f6, 0x22c55e] },
+      { id: 'mech_kb', name: 'RGB Mekanik Klavye', type: 'retail', retailKind: 'tech', price: 520, heal: 0, bites: 1, icon: '⌨️', desc: 'Red switch alüminyum kasa klavye', colors: [0x1e1b4b, 0xec4899, 0x38bdf8] },
+      { id: 'powerbank_20k', name: 'Powerbank 20.000mAh', type: 'retail', retailKind: 'tech', price: 240, heal: 0, bites: 1, icon: '🔋', desc: 'Hızlı şarj USB-C taşınabilir pil', colors: [0x334155, 0x22c55e, 0xf8fafc] }
+    ]
+  },
+  kitap: {
+    title: '📚 KİTABEVİ & KIRTASİYE',
+    accent: '#0f766e',
+    items: [
+      { id: 'scifi_novel', name: 'Bilim Kurgu Romanı', type: 'retail', retailKind: 'book', price: 95, heal: 0, bites: 1, icon: '📖', desc: 'Çok satan uzay operası özel baskı', colors: [0x0f766e, 0xfef3c7, 0x38bdf8] },
+      { id: 'comic_vol', name: 'Çizgi Roman Koleksiyon Cildi', type: 'retail', retailKind: 'book', price: 110, heal: 0, bites: 1, icon: '📓', desc: 'Renkli kuşe kağıt sert kapak', colors: [0xe11d48, 0xfacc15, 0x1e293b] },
+      { id: 'sketch_pad', name: 'Tasarım Eskiz Defteri', type: 'retail', retailKind: 'book', price: 80, heal: 0, bites: 1, icon: '📒', desc: '160g asitsiz çizim sayfaları', colors: [0xd97706, 0xf8fafc, 0x451a03] },
+      { id: 'fountain_pen', name: 'Dolma Kalem Hediye Seti', type: 'retail', retailKind: 'book', price: 150, heal: 0, bites: 1, icon: '✒️', desc: 'Altın uçlu kutulu imza kalemi', colors: [0x0f172a, 0xeab308, 0xf8fafc] }
+    ]
+  },
+  mucevher_shop: {
+    title: '💎 MÜCEVHER & SAAT BUTİĞİ',
+    accent: '#ca8a04',
+    items: [
+      { id: 'gold_necklace', name: '18 Ayar Altın Kolye', type: 'retail', retailKind: 'jewelry', price: 1250, heal: 0, bites: 1, icon: '📿', desc: 'Sertifikalı kadife kutulu zarif kolye', colors: [0xfacc15, 0x78350f, 0xfef08a] },
+      { id: 'silver_ring', name: 'Safir Taşlı Gümüş Yüzük', type: 'retail', retailKind: 'jewelry', price: 480, heal: 0, bites: 1, icon: '💍', desc: '925 ayar el işçiliği yüzük', colors: [0xe2e8f0, 0x2563eb, 0x94a3b8] },
+      { id: 'lux_watch', name: 'Kronograf Lüks Kol Saati', type: 'retail', retailKind: 'jewelry', price: 1850, heal: 0, bites: 1, icon: '⌚', desc: 'Safir cam otomatik mekanizma', colors: [0xca8a04, 0x0f172a, 0xf8fafc] }
+    ]
+  },
+  kozmetik: {
+    title: '💄 KOZMETİK & PARFÜMERİ',
+    accent: '#db2777',
+    items: [
+      { id: 'wood_perfume', name: 'Odunsu & Amber Parfüm', type: 'retail', retailKind: 'cosmetic', price: 390, heal: 0, bites: 1, icon: '🧴', desc: '100ml kalıcı niş parfüm şişesi', colors: [0xdb2777, 0xfde68a, 0x1e293b] },
+      { id: 'hydra_set', name: 'Nemlendirici Bakım Seti', type: 'retail', retailKind: 'cosmetic', price: 260, heal: 0, bites: 1, icon: '✨', desc: 'Gece serumu ve yüz kremi kutusu', colors: [0xf472b6, 0xf8fafc, 0x38bdf8] },
+      { id: 'soap_box', name: 'Doğal Sabun Paketi', type: 'retail', retailKind: 'cosmetic', price: 120, heal: 0, bites: 1, icon: '🧼', desc: 'Lavanta ve zeytinyağlı el yapımı', colors: [0xa855f7, 0x22c55e, 0xfef3c7] }
+    ]
+  },
+  eczane: {
+    title: '💊 ECZANE & SAĞLIK',
+    accent: '#dc2626',
+    items: [
+      { id: 'vit_pack', name: 'Multivitamin Takviyesi', type: 'food', price: 85, heal: 35, bites: 2, icon: '💊', desc: 'C + D3 bağışıklık ve enerji desteği', colors: [0xf97316, 0xf8fafc, 0xdc2626] },
+      { id: 'first_aid', name: 'İlk Yardım Sağlık Kiti', type: 'food', price: 150, heal: 65, bites: 1, icon: '🩹', desc: 'Tam donanımlı acil can yenileme seti', colors: [0xdc2626, 0xf8fafc, 0xef4444] },
+      { id: 'herbal_drop', name: 'Okaliptüs Bitki Pastili', type: 'food', price: 55, heal: 20, bites: 3, icon: '🌿', desc: 'Ferahlatıcı boğaz & nefes pastili', colors: [0x16a34a, 0x86efac, 0xf8fafc] }
+    ]
+  },
+  mobilya: {
+    title: '🛋️ EV DEKOR & MOBİLYA',
+    accent: '#92400e',
+    items: [
+      { id: 'desk_lamp', name: 'Tasarım Masa Lambası', type: 'retail', retailKind: 'home', price: 280, heal: 0, bites: 1, icon: '🛋️', desc: 'Sıcak LED pirinç ayaklı abajur', colors: [0xfbbf24, 0x78350f, 0xf8fafc] },
+      { id: 'decor_vase', name: 'Seramik Sanat Vazosu', type: 'retail', retailKind: 'home', price: 190, heal: 0, bites: 1, icon: '🏺', desc: 'El sırlı minimalist salon vazosu', colors: [0x0f766e, 0xe2e8f0, 0xd97706] },
+      { id: 'velvet_pillow', name: 'Kadife Kırlent Seti (2li)', type: 'retail', retailKind: 'home', price: 210, heal: 0, bites: 1, icon: '🛏️', desc: 'Yumuşak dokulu koltuk yastıkları', colors: [0x92400e, 0xf59e0b, 0xfef3c7] }
+    ]
+  },
+  dondurma: {
+    title: '🍦 DONDURMA & GELATO',
+    accent: '#06b6d4',
+    items: [
+      { id: 'maras_cup', name: '3 Top Maraş Dondurma', type: 'food', price: 75, heal: 20, bites: 3, icon: '🍨', desc: 'Keçi sütlü klasik dövme dondurma', colors: [0xfef3c7, 0xf43f5e, 0x78350f] },
+      { id: 'antep_gelato', name: 'Antep Fıstıklı Gelato', type: 'food', price: 85, heal: 22, bites: 3, icon: '🍦', desc: 'Kavrulmuş fıstık parçacıklı gelato', colors: [0x22c55e, 0x16a34a, 0xfef3c7] },
+      { id: 'choco_cone', name: 'Çikolata Soslu Külah', type: 'food', price: 65, heal: 18, bites: 3, icon: '🍫', desc: 'Kıtır kornet & Belçika çikolatası', colors: [0x451a03, 0xd97706, 0xfef3c7] }
+    ]
+  },
+  pastane: {
+    title: '🧁 PASTANE & FIRIN',
+    accent: '#f43f5e',
+    items: [
+      { id: 'cilek_tart', name: 'Çilekli Taze Tart', type: 'food', price: 95, heal: 24, bites: 3, icon: '🍓', desc: 'Pastacı kremalı çıtır tart', colors: [0xf43f5e, 0xfef3c7, 0xd97706] },
+      { id: 'simit_pogaca', name: 'Sıcak Simit & Kaşarlı Poğaça', type: 'food', price: 50, heal: 16, bites: 3, icon: '🥨', desc: 'Fırından yeni çıkmış susamlı set', colors: [0xd97706, 0xfbbf24, 0x78350f] },
+      { id: 'ekler_box', name: 'Çikolatalı Ekler Kutusu', type: 'food', price: 120, heal: 28, bites: 4, icon: '🍩', desc: '6 adet kremalı mini ekler', colors: [0x451a03, 0xfef3c7, 0x92400e] },
+      { id: 'pastane_kahve', name: 'Taze Filtre Kahve', type: 'coffee', price: 55, heal: 12, sips: 4, icon: '☕', desc: 'Orta kavrum yumuşak içim', cupColor: 0xbe123c, liqColor: 0x2c1608 }
+    ]
   }
 };
 
-function _mapCategory(rawKind = '', name = '') {
+export function _mapCategory(rawKind = '', name = '', shopType = '') {
+  const s = String(shopType || '').toLowerCase();
+  if (s) {
+    if (s.includes('baklava')) return 'baklava';
+    if (s.includes('ayakkabi') || s.includes('shoe')) return 'ayakkabi';
+    if (s.includes('oyuncak') || s.includes('toy')) return 'oyuncak';
+    if (s.includes('giyim') || s.includes('moda') || s.includes('butik')) return 'giyim';
+    if (s.includes('elektronik') || s.includes('teknoloji')) return 'elektronik';
+    if (s.includes('kitap')) return 'kitap';
+    if (s.includes('mucevher') || s.includes('kuyumcu')) return 'mucevher_shop';
+    if (s.includes('kozmetik') || s.includes('parfum')) return 'kozmetik';
+    if (s.includes('eczane')) return 'eczane';
+    if (s.includes('mobilya') || s.includes('dekor')) return 'mobilya';
+    if (s.includes('dondurma')) return 'dondurma';
+    if (s.includes('pastane') || s.includes('firin')) return 'pastane';
+    if (s.includes('kahve') || s.includes('waffle') || s.includes('cafe')) return 'cafe';
+    if (s.includes('doner') || s.includes('kebap') || s.includes('steak')) return 'doner';
+    if (s.includes('burger') || s.includes('pizza') || s.includes('sushi') || s.includes('taco') || s.includes('donat')) return 'fastfood';
+    if (s.includes('corba')) return 'soup';
+    if (s.includes('market') || s.includes('bakkal') || s.includes('manav')) return 'market';
+  }
   const k = String(rawKind).toLowerCase();
   const n = String(name).toLowerCase();
+  if (k.includes('baklava') || n.includes('baklava') || n.includes('şöbiyet') || n.includes('künefe')) return 'baklava';
+  if (k.includes('ayakkab') || n.includes('ayakkab') || n.includes('sneaker') || n.includes('bot')) return 'ayakkabi';
+  if (k.includes('oyuncak') || n.includes('oyuncak') || n.includes('peluş')) return 'oyuncak';
+  if (k.includes('giyim') || n.includes('giyim') || n.includes('moda') || n.includes('butik')) return 'giyim';
+  if (k.includes('elektronik') || k.includes('teknoloji') || n.includes('elektronik') || n.includes('teknoloji')) return 'elektronik';
+  if (k.includes('kitap') || n.includes('kitap') || n.includes('kırtasiye')) return 'kitap';
+  if (k.includes('mucevher') || n.includes('mücevher') || n.includes('kuyumcu') || n.includes('saat')) return 'mucevher_shop';
+  if (k.includes('kozmetik') || n.includes('kozmetik') || n.includes('parfüm')) return 'kozmetik';
+  if (k.includes('eczane') || n.includes('eczane')) return 'eczane';
+  if (k.includes('mobilya') || n.includes('mobilya') || n.includes('dekor')) return 'mobilya';
+  if (k.includes('dondurma') || n.includes('dondurma') || n.includes('gelato')) return 'dondurma';
+  if (k.includes('pastane') || n.includes('pastane') || n.includes('fırın')) return 'pastane';
   if (k.includes('kahve') || k.includes('waffle') || n.includes('starbeans') || n.includes('waffle')) return 'cafe';
   if (k.includes('corba') || n.includes('çorba')) return 'soup';
   if (k.includes('doner') || k.includes('kebap') || n.includes('döner') || n.includes('kebap')) return 'doner';
-  if (k.includes('burger') || k.includes('pizza') || k.includes('donat') || n.includes('donut')) return 'fastfood';
+  if (k.includes('burger') || k.includes('pizza') || k.includes('donat') || n.includes('donut') || n.includes('burger') || n.includes('pizza')) return 'fastfood';
   if (k.includes('market') || k.includes('bakkal') || k.includes('chips') || n.includes('bakkal')) return 'market';
   return 'cafe';
 }
+export const mapTakeawayCategory = _mapCategory;
 
 export class TakeawayManager {
   constructor(ctx) {
@@ -217,11 +370,11 @@ export class TakeawayManager {
     const vw = this.ctx.voxelWorld;
     let best = null, bd = 5.6;
 
-    const test = (x, y, z, name, catKey, hasOrderE = false) => {
+    const test = (x, y, z, name, catKey, hasOrderE = false, extra = null) => {
       const d = Math.hypot(playerPos.x - x, playerPos.z - z);
       if (d < bd && Math.abs(playerPos.y - (y ?? 0.5)) < 4.5) {
         bd = d;
-        best = { x, y: y ?? 0.5, z, name, catKey, hasOrderE };
+        best = { x, y: y ?? 0.5, z, name, catKey, hasOrderE, ...(extra || {}) };
       }
     };
 
@@ -230,7 +383,7 @@ export class TakeawayManager {
     }
     for (const v of vw.diningVenues || []) {
       const cp = v.counterPos || { x: v.x, y: 0.5, z: v.z };
-      test(cp.x, cp.y, cp.z, v.name || 'RESTORAN', _mapCategory(v.type, v.name), false);
+      test(cp.x, cp.y, cp.z, v.name || 'RESTORAN', _mapCategory(v.type, v.name, v.shopType), false, { shopType: v.shopType || '' });
     }
     if (vw.bazaarManager?.interactables) {
       for (const it of vw.bazaarManager.interactables) {
@@ -240,7 +393,7 @@ export class TakeawayManager {
     for (const rz of vw.robberyZones || []) {
       if (rz.kind === 'bank') continue;
       const cp = rz.counterPos || rz.dropPos;
-      if (cp) test(cp.x, cp.y ?? 0.5, cp.z, rz.name || 'MARKET', _mapCategory(rz.kind, rz.name), false);
+      if (cp) test(cp.x, cp.y ?? 0.5, cp.z, rz.name || 'MARKET', _mapCategory(rz.kind, rz.name, rz.shopType), false, { shopType: rz.shopType || '', workerRef: rz.workerRef || null });
     }
     return best;
   }
@@ -304,6 +457,13 @@ export class TakeawayManager {
         .slice(0, 4)
         .map(col => `<span style="width:12px;height:12px;border-radius:3px;background:#${col.toString(16).padStart(6, '0')};display:inline-block;border:1px solid rgba(255,255,255,0.2)"></span>`)
         .join('');
+      const sliceChoices = item.isBaklavaSlice ? [2, 4, 6, 8, 12] : null;
+      let selectedSlices = item.isBaklavaSlice ? (item.defaultSlices || 4) : 1;
+      const sliceRowHtml = sliceChoices ? `
+        <div class="tw-slice-row" style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap;align-items:center;">
+          <span style="font-size:10px;color:#fcd34d;font-weight:700;">Dilim:</span>
+          ${sliceChoices.map(n => `<button type="button" class="tw-slc" data-n="${n}" style="padding:2px 6px;border-radius:5px;border:1px solid ${n === selectedSlices ? '#eab308' : '#475569'};background:${n === selectedSlices ? '#eab308' : '#0f172a'};color:${n === selectedSlices ? '#0f172a' : '#e2e8f0'};font-size:10.5px;font-weight:800;cursor:pointer;">${n}</button>`).join('')}
+        </div>` : '';
       card.innerHTML = `
         <div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
@@ -312,24 +472,51 @@ export class TakeawayManager {
           </div>
           <div style="font-weight:800;font-size:13px;color:#f8fafc;">${item.name}</div>
           <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${item.desc}</div>
+          ${sliceRowHtml}
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
-          <span style="font-weight:800;color:#4ade80;font-size:13px;">${item.price} BR</span>
+          <span class="tw-price" style="font-weight:800;color:#4ade80;font-size:13px;">${item.price * selectedSlices} BR</span>
           <button type="button" class="tw-add" style="background:${cat.accent};color:#fff;border:none;border-radius:7px;padding:5px 10px;font-weight:700;cursor:pointer;font-size:11.5px;">+ Ekle</button>
         </div>
       `;
+      if (sliceChoices) {
+        const priceEl = card.querySelector('.tw-price');
+        card.querySelectorAll('.tw-slc').forEach(btn => {
+          btn.addEventListener('click', () => {
+            selectedSlices = Number(btn.dataset.n) || 4;
+            priceEl.textContent = `${item.price * selectedSlices} BR`;
+            card.querySelectorAll('.tw-slc').forEach(b => {
+              const act = Number(b.dataset.n) === selectedSlices;
+              b.style.background = act ? '#eab308' : '#0f172a';
+              b.style.color = act ? '#0f172a' : '#e2e8f0';
+              b.style.borderColor = act ? '#eab308' : '#475569';
+            });
+          });
+        });
+      }
       card.querySelector('.tw-add').addEventListener('click', () => {
-        const curFood = this.cart.filter(x => x.type === 'food').length + this.bags.length;
+        const curFood = this.cart.filter(x => x.type === 'food' || x.type === 'retail').length + this.bags.length;
         const curCof = this.cart.filter(x => x.type === 'coffee').length + this.coffees.length;
-        if (item.type === 'food' && curFood >= 6) {
-          this.ctx.notify?.('⚠️ En fazla 6 paket yiyecek taşıyabilirsin!');
+        if ((item.type === 'food' || item.type === 'retail') && curFood >= 6) {
+          this.ctx.notify?.('⚠️ En fazla 6 paket/ürün taşıyabilirsin!');
           return;
         }
         if (item.type === 'coffee' && curCof >= 4) {
-          this.ctx.notify?.('⚠️ En fazla 4 kahve taşıyabilirsin!');
+          this.ctx.notify?.('⚠️ En fazla 4 kahve/içecek taşıyabilirsin!');
           return;
         }
-        this.cart.push({ ...item });
+        if (item.isBaklavaSlice) {
+          this.cart.push({
+            ...item,
+            slices: selectedSlices,
+            price: item.price * selectedSlices,
+            name: `${item.name} (${selectedSlices} Dilim)`,
+            bites: Math.min(8, Math.max(2, Math.ceil(selectedSlices / 2))),
+            heal: Math.min(60, selectedSlices * 6)
+          });
+        } else {
+          this.cart.push({ ...item });
+        }
         this._renderCart();
       });
       grid.appendChild(card);
@@ -345,12 +532,12 @@ export class TakeawayManager {
   _renderCart() {
     if (!this._menuEl) return;
     const total = this.cart.reduce((s, it) => s + it.price, 0);
-    const foods = this.cart.filter(x => x.type === 'food').length;
+    const bagsCount = this.cart.filter(x => x.type === 'food' || x.type === 'retail').length;
     const cofs = this.cart.filter(x => x.type === 'coffee').length;
     const info = this._menuEl.querySelector('#tw-cart-info');
     info.innerHTML = this.cart.length
-      ? `<strong>${foods} Tatlı/Yemek</strong>, <strong>${cofs} İçecek</strong> • Toplam: <span style="color:#4ade80;font-weight:800">${total} BR</span>`
-      : 'Sepet boş (Tatlı veya kahve ekle)';
+      ? `<strong>${bagsCount} Paket/Ürün</strong>, <strong>${cofs} İçecek</strong> • Toplam: <span style="color:#4ade80;font-weight:800">${total} BR</span>`
+      : 'Sepet boş (Ürün veya içecek ekle)';
   }
 
   closeMenu() {
@@ -377,27 +564,48 @@ export class TakeawayManager {
     if (sound.playMoneySpend) sound.playMoneySpend();
     if (sound.playPaperRustle) sound.playPaperRustle();
 
-    const bags = this.cart.filter(x => x.type === 'food').map(x => ({ ...x, wrapped: true, bitesLeft: x.bites || 3, maxBites: x.bites || 3 }));
+    const bags = this.cart.filter(x => x.type === 'food' || x.type === 'retail').map(x => ({ ...x, wrapped: true, bitesLeft: x.bites || 3, maxBites: x.bites || 3 }));
     const coffees = this.cart.filter(x => x.type === 'coffee').map(x => ({ ...x, sipsLeft: x.sips || 4, maxSips: x.sips || 4 }));
     const pos = new THREE.Vector3(this._menuVenue.x, (this._menuVenue.y ?? 0.5) + 0.95, this._menuVenue.z);
 
-    // Tezgahta 3D paket torbası & bardak oluştur
+    const baklavaItems = bags.filter(x => x.isBaklavaSlice);
+    const retailItems = bags.filter(x => x.type === 'retail');
+    const totalBaklavaSlices = baklavaItems.reduce((s, x) => s + (x.slices || 4), 0);
+    if (baklavaItems.length > 0 && this._menuVenue.workerRef) {
+      this._menuVenue.workerRef.cutAnimT = 1.85;
+    }
+
+    // Tezgahta 3D paket torbası / şeffaf baklava kutusu / mağaza kutusu & bardak oluştur
     const grp = new THREE.Group();
     grp.position.copy(pos);
-    if (bags.length > 0) {
+    if (baklavaItems.length > 0) {
+      const boxMesh = this._buildClearBaklavaBoxMesh(totalBaklavaSlices, baklavaItems[0].colors);
+      boxMesh.position.set(coffees.length ? -0.13 : 0, 0.04, 0);
+      grp.add(boxMesh);
+    } else if (retailItems.length > 0) {
+      const retMesh = this._buildRetailBoxMesh(retailItems[0].colors);
+      retMesh.position.set(coffees.length ? -0.12 : 0, 0.11, 0);
+      grp.add(retMesh);
+    } else if (bags.length > 0) {
       const bagMesh = this._buildPaperBagMesh(false);
       bagMesh.position.set(coffees.length ? -0.11 : 0, 0.14, 0);
       grp.add(bagMesh);
     }
     if (coffees.length > 0) {
       const cup = this._buildCoffeeCupMesh(coffees[0]);
-      cup.position.set(bags.length ? 0.11 : 0, 0.11, 0);
+      cup.position.set(bags.length ? 0.13 : 0, 0.11, 0);
       grp.add(cup);
     }
     this.ctx.scene.add(grp);
     this.counterOrders.push({ pos, group: grp, bags, coffees, life: 120 });
 
-    this.ctx.notify?.('🛍️ Paket servisin tezgâha kondu! [E] ile teslim al.');
+    if (baklavaItems.length > 0) {
+      this.ctx.notify?.(`🍯 Usta ${totalBaklavaSlices} dilim baklavayı kesip şeffaf plastik kutuya koydu! [E] ile al.`);
+    } else if (retailItems.length > 0) {
+      this.ctx.notify?.('🛍️ Siparişin şık kutuya paketlendi! [E] ile teslim al.');
+    } else {
+      this.ctx.notify?.('🛍️ Paket servisin tezgâha kondu! [E] ile teslim al.');
+    }
     this.closeMenu();
   }
 
@@ -442,6 +650,74 @@ export class TakeawayManager {
     rim.position.set(0.025, 0.146, 0);
     lid.add(rim);
     g.add(body, sleeve, liquid, lid);
+    return g;
+  }
+
+  _buildClearBaklavaBoxMesh(sliceCount = 4, colors = [0xd97706, 0x22c55e, 0xfbbf24]) {
+    const g = new THREE.Group();
+    const count = Math.max(1, Math.min(12, Math.round(sliceCount)));
+    const cols = count <= 2 ? count : count <= 6 ? 3 : 4;
+    const rows = Math.ceil(count / cols);
+    const boxW = Math.max(0.18, cols * 0.068 + 0.04);
+    const boxD = Math.max(0.14, rows * 0.064 + 0.04);
+    const boxH = 0.065;
+
+    // İçi dışarıdan net görünen şeffaf plastik kap & kapak
+    const clearPlastic = new THREE.MeshPhongMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.24,
+      shininess: 95,
+      specular: 0xffffff,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const baseTray = new THREE.Mesh(new THREE.BoxGeometry(boxW, 0.01, boxD), clearPlastic);
+    baseTray.position.y = 0.005;
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(boxW, boxH, boxD), clearPlastic);
+    shell.position.y = boxH * 0.5 + 0.005;
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(boxW + 0.01, 0.012, boxD + 0.01), clearPlastic);
+    lid.position.y = boxH + 0.01;
+    const rim = new THREE.Mesh(
+      new THREE.BoxGeometry(boxW + 0.012, 0.006, boxD + 0.012),
+      new THREE.MeshLambertMaterial({ color: 0xeab308, transparent: true, opacity: 0.55 })
+    );
+    rim.position.y = boxH + 0.002;
+    g.add(baseTray, shell, lid, rim);
+
+    const filoMat = new THREE.MeshLambertMaterial({ color: colors[0] || 0xd97706 });
+    const syrupMat = new THREE.MeshLambertMaterial({ color: colors[2] || 0xfbbf24 });
+    const pistachioMat = new THREE.MeshLambertMaterial({ color: colors[1] || 0x22c55e });
+    for (let i = 0; i < count; i++) {
+      const c = i % cols;
+      const r = Math.floor(i / cols);
+      const sx = (c - (cols - 1) * 0.5) * 0.062;
+      const sz = (r - (rows - 1) * 0.5) * 0.058;
+      const slice = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.030, 0.048), filoMat);
+      slice.position.set(sx, 0.025, sz);
+      const topGlaze = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.006, 0.046), syrupMat);
+      topGlaze.position.set(sx, 0.042, sz);
+      const nut = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.006, 0.022), pistachioMat);
+      nut.position.set(sx, 0.047, sz);
+      g.add(slice, topGlaze, nut);
+    }
+    g.userData = { isClearBaklavaBox: true, sliceCount: count };
+    return g;
+  }
+
+  _buildRetailBoxMesh(colors = [0x0284c7, 0xf8fafc]) {
+    const g = new THREE.Group();
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.12, 0.13),
+      new THREE.MeshLambertMaterial({ color: colors[0] || 0x0284c7 })
+    );
+    box.position.y = 0.06;
+    const ribbon = new THREE.Mesh(
+      new THREE.BoxGeometry(0.186, 0.025, 0.136),
+      new THREE.MeshLambertMaterial({ color: colors[1] || 0xf8fafc })
+    );
+    ribbon.position.y = 0.11;
+    g.add(box, ribbon);
     return g;
   }
 

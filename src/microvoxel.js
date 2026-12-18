@@ -5,8 +5,8 @@ export const MICRO_N = 6; // Ana küpün her eksende 6'da 1'i boyut (0.5 / 6 = 0
 export const MICRO_SIZE = VOXEL_SIZE / MICRO_N;
 
 const TOTAL_PER_CELL = MICRO_N * MICRO_N * MICRO_N; // 216
-const MAX_ACTIVE_CELLS = 360;
-const MAX_INSTANCES = 14000;
+const MAX_ACTIVE_CELLS = 720;
+const MAX_INSTANCES = 28000;
 
 export class MicroVoxelSystem {
   constructor(scene) {
@@ -82,6 +82,7 @@ export class MicroVoxelSystem {
         colorHex: v.type.color ?? 0x9e9b93,
         isIron: !!v.type.isIron,
         isVaultIron: !!v.type.isVaultIron,
+        hardHammer: v.type.canBreakWithHammer === false,
         grid: new Uint8Array(TOTAL_PER_CELL)
       };
       cell.grid.fill(1);
@@ -128,17 +129,30 @@ export class MicroVoxelSystem {
     return carved;
   }
 
-  carveExistingInSphere(hitPoint, carveRadius, allowVault = false, autoFlush = false) {
+  carveExistingInSphere(hitPoint, carveRadius, allowVault = false, autoFlush = false, skipHardHammer = false) {
     if (!this.cells.size) return 0;
     const pad = carveRadius + VOXEL_SIZE * 0.6;
     let totalCarved = 0;
     for (const cell of Array.from(this.cells.values())) {
       if (cell.isVaultIron && !allowVault) continue;
+      if (skipHardHammer && cell.hardHammer) continue;
       if (Math.abs(cell.cx - hitPoint.x) > pad || Math.abs(cell.cy - hitPoint.y) > pad || Math.abs(cell.cz - hitPoint.z) > pad) continue;
       totalCarved += this.subdivideAndCarve({ ix: cell.ix, iy: cell.iy, iz: cell.iz, x: cell.cx, y: cell.cy, z: cell.cz, type: { color: cell.colorHex } }, hitPoint, carveRadius);
     }
     if (autoFlush && totalCarved > 0) this.flush();
     return totalCarved;
+  }
+
+  hasHardCellInSphere(hitPoint, radius) {
+    if (!this.cells.size) return false;
+    const pad = radius + VOXEL_SIZE * 0.5;
+    for (const cell of this.cells.values()) {
+      if (!cell.hardHammer) continue;
+      if (Math.abs(cell.cx - hitPoint.x) <= pad && Math.abs(cell.cy - hitPoint.y) <= pad && Math.abs(cell.cz - hitPoint.z) <= pad) {
+        return true;
+      }
+    }
+    return false;
   }
 
   raycast(origin, dir, maxDist = 45) {

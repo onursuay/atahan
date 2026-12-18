@@ -730,6 +730,13 @@ export class CarManager {
     car.g.position.copy(car.pos);
     car.g.rotation.y = yaw - (car === this.driven ? (car.driftSlip || 0) * 0.72 : 0);
     car.g.rotation.z = car.pitch + (car.tilt || 0);
+    if (car.T?.isMoto) {
+      const targetLean = ((car === this.driven ? (car._steerAngle || 0) : (car.turn ? Math.sign(car.turn.rot) * 0.4 : 0)) * Math.min(1, Math.abs(car.speed || 0) / 14)) * 0.55;
+      car.lean = (car.lean || 0) + (targetLean - (car.lean || 0)) * Math.min(1, (dt || 0.016) * 10);
+      car.g.rotation.x = car.lean;
+    } else {
+      car.g.rotation.x = 0;
+    }
     const ud = car.g.userData;
     if (ud && car === this.driven) {
       if (ud.interior && !ud.interior.visible) ud.interior.visible = true;

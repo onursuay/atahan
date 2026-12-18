@@ -762,6 +762,19 @@ export class NPCManager {
       briefcase.visible = false;
       rArm.add(briefcase);
     }
+    let baklavaCutter = null, cutterWheel = null;
+    if (o.tool === 'baklava_cutter') {
+      baklavaCutter = new THREE.Group();
+      const handle = new THREE.Mesh(boxGeo(0.045, 0.045, 0.19), mat(0x78350f));
+      const fork = new THREE.Mesh(boxGeo(0.032, 0.032, 0.10), mat(0xcbd5e1));
+      fork.position.z = 0.13;
+      cutterWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.016, 12), mat(0xe2e8f0));
+      cutterWheel.rotation.z = Math.PI / 2;
+      cutterWheel.position.z = 0.19;
+      baklavaCutter.add(handle, fork, cutterWheel);
+      baklavaCutter.position.set(0.02, -0.58, 0.10);
+      rArm.add(baklavaCutter);
+    }
     // Performans optimizasyonu: 8-12 minik parça yerine sadece gövde ve kafa gölge düşürür (aynı silüet, %85 daha az shadow draw call)
     torso.castShadow = true;
     head.castShadow = true;
@@ -771,6 +784,7 @@ export class NPCManager {
       lArmMesh, rArmMesh, lLegMesh, rLegMesh,
       headExtras, bodyExtras, style,
       briefcase, tablet, shears, shearsBladeL, shearsBladeR, isFemale,
+      baklavaCutter, cutterWheel,
       colors: [shirt, pants, skin, hair]
     };
   }
@@ -791,6 +805,8 @@ export class NPCManager {
       sit, drop, k, eat: !!spec.eat, cook: !!spec.cook, watchTV: !!spec.watchTV, cycleOff: Math.random() * 6,
       buildingId: spec.buildingId || null,
       doorPos: spec.doorPos || null,
+      tool: spec.tool || null,
+      cutAnimT: 0,
       exitPath: spec.exitPath ? spec.exitPath.map(p => ({ ...p })) : null,
       homeDesk: { x: spec.x, y: spec.y, z: spec.z, yaw: spec.yaw, sit, drop },
       evacPhase: null, evacMode: null,
@@ -3078,6 +3094,17 @@ export class NPCManager {
         n.rArm.rotation.z = 0.06 + Math.cos(c * 0.8) * 0.05;
         n.head.rotation.y = Math.sin(c * 0.18) * 0.09;
         n.head.rotation.x = -0.04 + Math.sin(c * 0.32) * 0.03;
+      }
+      else if (n.tool === 'baklava_cutter') {
+        if (n.cutAnimT && n.cutAnimT > 0) {
+          n.cutAnimT = Math.max(0, n.cutAnimT - dt);
+          n.lArm.rotation.x = -0.65;
+          n.rArm.rotation.x = -1.18 - Math.sin(n.cutAnimT * 20) * 0.34;
+          if (n.cutterWheel) n.cutterWheel.rotation.x += dt * 16;
+        } else {
+          n.lArm.rotation.x = -0.35 + Math.sin(n.cycle * 0.5) * 0.05;
+          n.rArm.rotation.x = -0.92 + Math.sin(n.cycle * 0.7) * 0.08;
+        }
       }
       else { n.lArm.rotation.x = Math.sin(n.cycle) * 0.10; n.rArm.rotation.x = -Math.sin(n.cycle) * 0.10; }
       return;

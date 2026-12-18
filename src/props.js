@@ -1255,11 +1255,24 @@ export class PropManager {
     return best;
   }
 
+  canBreakWithHammer(p) {
+    if (!p || p.broken) return false;
+    if ((p.k?.mass ?? 1) > 3.5) return false;
+    const hardKinds = new Set([
+      'safe', 'fridge', 'atm', 'cash_register', 'vending', 'desktop_pc', 'tv', 'tv_box',
+      'dumbbell', 'shopping_cart', 'fire_extinguisher', 'barrel', 'trash_bin', 'mailbox',
+      'bench', 'hydrant', 'coffee_machine', 'microwave', 'washing_machine', 'printer', 'grill'
+    ]);
+    return !hardKinds.has(p.kind);
+  }
+
   // Çekiç / patlama / topaç küresi içindeki eşyaları kırar
-  hitSphere(center, radius) {
+  hitSphere(center, radius, opts = {}) {
     let count = 0;
+    const fromHammer = opts && opts.source === 'hammer';
     for (const p of this.props) {
       if (p.broken) continue;
+      if (fromHammer && !this.canBreakWithHammer(p)) continue;
       const r = radius + Math.max(p.half.x, p.half.y, p.half.z);
       if (p.pos.distanceToSquared(center) <= r * r) {
         this.breakProp(p, center);
@@ -1565,11 +1578,12 @@ export class PropManager {
       p.spin = (Math.random() - 0.5) * 8;
       this._assignFallRestAngles(p, true);
     } else {
-      // Normal bırakma (veya market arabası): döndürmeden/ters çevirmeden dik bırak
+      // Normal bırakma (veya market arabası): yavaşça çevrilen açıyı koru ya da dik bırak
       p.vel.set(0, 0, 0);
       p.wx = 0; p.wz = 0; p.spin = 0;
-      p.pitch = 0; p.roll = 0;
-      p.restPitch = 0; p.restRoll = 0;
+      const keepPitch = (p.inspectPitch && Math.abs(p.inspectPitch) > 0.08) ? p.inspectPitch : 0;
+      p.pitch = keepPitch; p.roll = 0;
+      p.restPitch = keepPitch; p.restRoll = 0;
       p.tipped = false; p.thrown = false;
       p.steadyDrop = true;
     }
@@ -1668,6 +1682,16 @@ export class PropManager {
     if (!p) return false;
     p.inspectYaw = (p.inspectYaw ?? p.yaw) + dx * 0.008;
     p.inspectPitch = THREE.MathUtils.clamp((p.inspectPitch ?? p.pitch ?? 0) + dy * 0.008, -Math.PI, Math.PI);
+    this.wakeProp(p);
+    return true;
+  }
+
+  rotateHeldStep(yawDir, pitchDir, dt) {
+    const p = this.held;
+    if (!p || (!yawDir && !pitchDir)) return false;
+    const rate = 1.65;
+    p.inspectYaw = (p.inspectYaw ?? p.yaw ?? 0) + yawDir * rate * dt;
+    p.inspectPitch = THREE.MathUtils.clamp((p.inspectPitch ?? p.pitch ?? 0) + pitchDir * rate * dt, -Math.PI, Math.PI);
     this.wakeProp(p);
     return true;
   }

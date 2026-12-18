@@ -244,59 +244,82 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
 
     const buildMegaBay = (k, wing, u0, u1, spec) => {
       const F = M_ROWS[Math.min(k, 3)];
-      const Xi0 = bX(u0), Xi1 = bX(u1) - 1;
+      const Xi0 = Math.max(X0v + 1, bX(u0));
+      const Xi1 = Math.min(X1v - 1, bX(u1) - 1);
+      if (Xi1 - Xi0 < 4) return;
       const isNorth = wing === 'n';
-      const Zi0 = isNorth ? Z0v : (Z1v - 20);
-      const Zi1 = isNorth ? (Z0v + 20) : Z1v;
+      const Zi0 = isNorth ? (Z0v + 1) : Math.max(Z0v + 1, Z1v - 20);
+      const Zi1 = isNorth ? Math.min(Z1v - 1, Z0v + 20) : (Z1v - 1);
       const frontZ = isNorth ? Zi1 : Zi0;
       const backZ = isNorth ? Zi0 : Zi1;
       const type = spec.type, title = spec.name || SHOPS[type][0];
       const info = [title, SHOPS[type][1], SHOPS[type][2]];
       const isBlackSport = type === 'spor_siyah' || type === 'kort_spor' || type === 'spor';
-      const shellMat = isBlackSport ? P.BLACK : P.WHITE;
+      const isToy = type === 'oyuncak';
+      const isBaklava = type === 'baklava';
+      const shellMat = isBlackSport ? P.BLACK : (isToy ? P.CREAM : P.WHITE);
 
-      // Arka ve yan bölme duvarları + siyah spor dükkanı siyah tabanı
+      // Arka ve yan bölme duvarları (Baklavacıda vitrin ve yan duvarlar tamamen şeffaf sergi camı!)
       kit.put(Xi0, F, backZ, Xi1, F + 8, backZ, shellMat);
-      kit.put(Xi0, F, Zi0, Xi0, F + 8, Zi1, shellMat);
-      kit.put(Xi1, F, Zi0, Xi1, F + 8, Zi1, shellMat);
+      if (isBaklava) {
+        kit.put(Xi0, F, Zi0, Xi0, F + 7, Zi1, P.GLASS);
+        kit.put(Xi1, F, Zi0, Xi1, F + 7, Zi1, P.GLASS);
+        kit.put(Xi0, F + 8, Zi0, Xi0, F + 8, Zi1, P.GOLD);
+        kit.put(Xi1, F + 8, Zi0, Xi1, F + 8, Zi1, P.GOLD);
+      } else {
+        kit.put(Xi0, F, Zi0, Xi0, F + 8, Zi1, shellMat);
+        kit.put(Xi1, F, Zi0, Xi1, F + 8, Zi1, shellMat);
+      }
       if (isBlackSport) {
         kit.put(Xi0 + 1, F - 1, Zi0 + 1, Xi1 - 1, F - 1, Zi1 - 1, P.BLACK);
         kit.put(Xi0 + 1, F + 8, Zi0 + 1, Xi1 - 1, F + 8, Zi1 - 1, P.BLACK);
+      } else if (isToy) {
+        kit.put(Xi0 + 1, F + 8, Zi0 + 2, Xi1 - 1, F + 8, Zi1 - 2, P.LAMP_PINK);
+        for (let lx = Xi0 + 3; lx <= Xi1 - 3; lx += 6) {
+          kit.put(lx, F + 8, backZ + (isNorth ? 3 : -3), lx, F + 8, backZ + (isNorth ? 3 : -3), P.LAMP_BLUE);
+          kit.put(lx + 2, F + 8, backZ + (isNorth ? 8 : -8), lx + 2, F + 8, backZ + (isNorth ? 8 : -8), P.LAMP_ORANGE);
+        }
       }
 
       // Vitrin camı & geniş kapı açıklığı
       kit.put(Xi0, F, frontZ, Xi1, F + 6, frontZ, P.GLASS);
       const midX = Math.floor((Xi0 + Xi1) / 2);
-      const doorHalf = spec.uSpan >= 40 ? 5 : 3;
+      const doorHalf = spec.uSpan >= 34 ? 4 : 3;
       kit.clr(midX - doorHalf, F, frontZ, midX + doorHalf, F + 6, frontZ);
-      kit.put(Xi0, F + 7, frontZ, Xi1, F + 8, frontZ, isBlackSport ? P.BLACK : P.SLATE);
-      kit.put(Xi0 + 2, F + 8, backZ, Xi1 - 2, F + 8, backZ, isBlackSport ? P.LAMP_ORANGE : P.LAMP);
+      kit.put(Xi0, F + 7, frontZ, Xi1, F + 8, frontZ, isBlackSport ? P.BLACK : (isBaklava ? P.GOLD : (isToy ? P.LAMP_BLUE : P.SLATE)));
+      kit.put(Xi0 + 2, F + 8, backZ, Xi1 - 2, F + 8, backZ, isBlackSport ? P.LAMP_ORANGE : (isToy ? P.LAMP_GREEN : P.LAMP));
 
       // Neon dükkan tabelası
       const sYaw = isNorth ? 0 : Math.PI;
-      kit.sign(info[0], { neon: true, color: info[1], fg: info[2], w: Math.min(12.0, (Xi1 - Xi0) * 0.42), h: 1.15 },
+      kit.sign(info[0], { neon: true, color: info[1], fg: info[2], w: Math.min(11.0, (Xi1 - Xi0) * 0.42), h: 1.1 },
         0.5 * midX, 0.5 * (F + 7) + 0.35, 0.5 * frontZ + (isNorth ? 0.3 : -0.3), sYaw);
 
       const zIn = (offset) => isNorth ? (Zi0 + offset) : (Zi1 - offset);
       const zInRange = (a, b) => [Math.min(zIn(a), zIn(b)), Math.max(zIn(a), zIn(b))];
+      const baseY = 0.5 * F;
+
+      // Standart mağaza/restoran kasa & tezgâh konumu (çalışan hemen arkasında durur!)
+      let staffX = 0.5 * midX, staffZ = 0.5 * zIn(11);
+      let dropX = 0.5 * midX, dropZ = 0.5 * zIn(13);
 
       if (isBlackSport) {
-        // Siyah spor malzemeleri mağazası: basketbol potası, basketbol/futbol topları, tenis raket duvarı & dambıl
         const [rzA, rzB] = zInRange(1, 2);
         kit.put(Xi0 + 2, F, rzA, Xi1 - 2, F + 6, rzB, P.BLACK);
         for (let vx = Xi0 + 3; vx <= Xi1 - 3; vx += 3) {
           kit.put(vx, F + 2, rzA, vx + 1, F + 4, rzB, vx % 2 === 0 ? P.LAMP_ORANGE : P.LAMP_BLUE);
         }
-        const midZBall = 0.5 * zIn(10);
+        const midZBall = 0.5 * zIn(9);
         for (let bx = Xi0 + 4; bx <= Xi1 - 4; bx += 4) {
           kit.prop('ball', 0.5 * bx, 0.5 * F + 0.65, midZBall, { color: bx % 2 === 0 ? 0xea580c : 0xf8fafc });
           kit.prop('dumbbell', 0.5 * (bx + 1), 0.5 * F + 0.65, midZBall + (isNorth ? 1.0 : -1.0));
           kit.prop('shoe', 0.5 * (bx + 2), 0.5 * F + 0.65, 0.5 * zIn(6), { color: 0xf97316 });
         }
+        const [czA, czB] = zInRange(12, 13);
+        kit.put(midX - 4, F, czA, midX + 4, F + 1, czB, P.BLACK);
+        kit.prop('cash_register', 0.5 * (midX - 2), baseY + 1.0, 0.5 * zIn(12.5), { yaw: isNorth ? 0 : Math.PI });
       } else if (type === 'anadolu_moda') {
-        // DEV 12x ANADOLU MODA: Çok koridorlu giyim askıları, mankenler, denim duvarı & 4 kasa
         for (let row = 0; row < 3; row++) {
-          const [rzA, rzB] = zInRange(3 + row * 5, 3 + row * 5);
+          const [rzA, rzB] = zInRange(3 + row * 4, 3 + row * 4);
           for (let rx = Xi0 + 5; rx <= Xi1 - 12; rx += 9) {
             kit.put(rx, F, rzA, rx, F + 3, rzB, P.IRON);
             kit.put(rx + 6, F, rzA, rx + 6, F + 3, rzB, P.IRON);
@@ -308,50 +331,166 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
         for (let mx = Xi0 + 8; mx <= Xi1 - 8; mx += 12) {
           kit.prop('shoe', 0.5 * mx, 0.5 * (F + 1), 0.5 * zIn(16), { color: 0x38bdf8 });
         }
+        const [czA, czB] = zInRange(14, 15);
+        kit.put(Xi1 - 10, F, czA, Xi1 - 3, F + 1, czB, P.WHITE);
+        kit.prop('cash_register', 0.5 * (Xi1 - 6), baseY + 1.0, 0.5 * zIn(14.5), { yaw: isNorth ? 0 : Math.PI });
+        staffX = 0.5 * (Xi1 - 6); staffZ = 0.5 * zIn(12); dropX = staffX; dropZ = 0.5 * zIn(16);
       } else if (type === 'market3x') {
         for (let ax = Xi0 + 4; ax <= Xi1 - 10; ax += 6) {
-          const [rzA, rzB] = zInRange(3, 14);
+          const [rzA, rzB] = zInRange(3, 13);
           kit.put(ax, F, rzA, ax + 1, F + 3, rzB, P.IRON);
           kit.put(ax, F + 3, rzA, ax + 1, F + 4, rzB, ax % 2 === 0 ? P.LAMP_GREEN : P.GOLD);
           for (let vz = Math.min(rzA, rzB) + 2; vz < Math.max(rzA, rzB); vz += 3) {
             kit.prop(vz % 2 === 0 ? 'can' : 'bottle', 0.5 * (ax + 0.5), 0.5 * (F + 4.5), 0.5 * vz);
           }
         }
+        const [czA, czB] = zInRange(14, 15);
+        kit.put(Xi1 - 9, F, czA, Xi1 - 3, F + 1, czB, P.WHITE);
+        kit.prop('cash_register', 0.5 * (Xi1 - 6), baseY + 1.0, 0.5 * zIn(14.5), { yaw: isNorth ? 0 : Math.PI });
+        staffX = 0.5 * (Xi1 - 6); staffZ = 0.5 * zIn(12); dropX = staffX; dropZ = 0.5 * zIn(16);
+      } else if (isToy) {
+        // RENKLİ AYDINLIK OYUNCAKÇI: 3 katlı renkli raflar, orta oyuncak adası & şato, peluş/araba/top & ön kasa
+        const toyMats = [P.LAMP_PINK, P.LAMP_BLUE, P.LAMP_ORANGE, P.LAMP_GREEN, P.GOLD, P.LAMP_PURPLE];
+        const [bwA, bwB] = zInRange(1, 2);
+        for (const rOff of [1, 3, 5]) {
+          kit.put(Xi0 + 2, F + rOff, bwA, Xi1 - 2, F + rOff, bwB, P.WHITE);
+          for (let vx = Xi0 + 2; vx <= Xi1 - 2; vx += 2) {
+            kit.put(vx, F + rOff + 1, bwA, vx, F + rOff + 1, bwA, toyMats[(vx + rOff) % toyMats.length]);
+            if (rOff === 3) kit.prop(vx % 4 === 0 ? 'toycar' : 'teddy', 0.5 * vx, 0.5 * (F + 4.2), 0.5 * bwB);
+          }
+        }
+        // Sol ve sağ duvar renkli raf üniteleri + ışık şeridi
+        const [swA, swB] = zInRange(4, 13);
+        for (const rx of [Xi0 + 2, Xi1 - 2]) {
+          for (const rOff of [1, 3, 5]) {
+            kit.put(rx, F + rOff, swA, rx, F + rOff, swB, P.GOLD);
+            kit.put(rx, F + rOff + 1, swA, rx, F + rOff + 1, swB, toyMats[(rx + rOff) % toyMats.length]);
+          }
+        }
+        // Orta renkli oyuncak adası + şato kulesi
+        const [ia, ib] = zInRange(6, 9);
+        kit.put(midX - 3, F, ia, midX + 3, F + 1, ib, P.WHITE);
+        kit.put(midX - 1, F + 2, ia + 1, midX + 1, F + 4, ib - 1, P.LAMP_BLUE);
+        kit.put(midX, F + 5, ia + 1, midX, F + 5, ia + 1, P.GOLD);
+        for (let tx = Xi0 + 4; tx <= Xi1 - 4; tx += 3) {
+          kit.prop(tx % 2 === 0 ? 'toycar' : 'ball', 0.5 * tx, baseY + 1.05, 0.5 * zIn(7.5), { color: toyMats[tx % 4].color });
+          kit.prop('teddy', 0.5 * tx, baseY + 0.55, 0.5 * zIn(11));
+        }
+        kit.prop('gift', 0.5 * (Xi0 + 4), baseY + 0.55, 0.5 * zIn(5));
+        kit.prop('gift', 0.5 * (Xi1 - 4), baseY + 0.55, 0.5 * zIn(5));
+        // Ön kasa tezgâhı ve yazar kasa
+        const [czA, czB] = zInRange(13, 14);
+        kit.put(Xi1 - 8, F, czA, Xi1 - 3, F + 1, czB, P.LAMP_BLUE);
+        kit.prop('cash_register', 0.5 * (Xi1 - 5.5), baseY + 1.0, 0.5 * zIn(13.5), { yaw: isNorth ? 0 : Math.PI });
+        staffX = 0.5 * (Xi1 - 5.5); staffZ = 0.5 * zIn(11); dropX = staffX; dropZ = 0.5 * zIn(15.5);
+      } else if (isBaklava) {
+        // ŞEFFAF CAM SERGİ VİTRİNLİ BAKLAVACI: Boydan boya cam vitrin tezgâh + altın baklava tepsileri + semaver + yazar kasa
+        const [kbA, kbB] = zInRange(1, 2);
+        kit.put(Xi0 + 2, F, kbA, Xi1 - 2, F + 2, kbB, P.WHITE);
+        kit.put(Xi0 + 2, F + 2, kbA, Xi1 - 2, F + 2, kbB, P.GOLD);
+        for (let bx = Xi0 + 3; bx <= Xi1 - 3; bx += 2) {
+          kit.put(bx, F + 4, kbA, bx, F + 5, kbA, P.GOLD); // arka altın baklava kutu rafı
+          kit.prop('sweet', 0.5 * bx, 0.5 * (F + 3.2), 0.5 * kbB);
+        }
+        kit.put(Xi0 + 3, F, kbB + (isNorth ? 1 : -1), Xi0 + 4, F + 3, kbB + (isNorth ? 2 : -2), P.GOLD); // bakır çay semaveri
+        kit.put(Xi0 + 3, F + 4, kbB + (isNorth ? 1 : -1), Xi0 + 3, F + 4, kbB + (isNorth ? 1 : -1), P.LAMP_ORANGE);
+        // Ön şeffaf cam baklava vitrin tezgâhı (ustanın önünde boydan boya)
+        const [vcA, vcB] = zInRange(10, 12);
+        kit.put(Xi0 + 2, F, vcA, Xi1 - 2, F + 1, vcB, P.ROOF);
+        kit.put(Xi0 + 2, F + 2, vcA, Xi1 - 2, F + 3, vcB, P.GLASS);
+        kit.put(Xi0 + 2, F + 2, vcA, Xi1 - 2, F + 2, vcB, P.GOLD);
+        for (let tx = Xi0 + 3; tx <= Xi1 - 4; tx += 2) {
+          kit.prop('sweet', 0.5 * tx, baseY + 1.55, 0.5 * zIn(11));
+        }
+        kit.prop('cash_register', 0.5 * (Xi1 - 4), baseY + 1.95, 0.5 * zIn(11.5), { yaw: isNorth ? 0 : Math.PI });
+        staffX = 0.5 * midX; staffZ = 0.5 * zIn(7.5);
+        dropX = 0.5 * midX; dropZ = 0.5 * zIn(13.5);
+      } else if (FOOD.has(type)) {
+        // TÜM YEMEK KATI RESTORANLARI: Dolu mutfak ekipmanı + ön servis tezgâhı + yazar kasa + müşteri masaları
+        const [kbA, kbB] = zInRange(1, 3);
+        kit.put(Xi0 + 2, F, kbA, Xi1 - 2, F + 2, kbB, P.IRON);
+        kit.put(Xi0 + 2, F + 2, kbA, Xi1 - 2, F + 2, kbB, P.WHITE);
+        kit.put(Xi0 + 3, F + 4, kbA, Xi1 - 3, F + 6, kbA, P.BLACK); // menü panosu
+        for (let vx = Xi0 + 4; vx < Xi1 - 3; vx += 2) {
+          kit.put(vx, F + 5, kbA, vx, F + 5, kbA, [P.GOLD, P.LAMP_ORANGE, P.LAMP_GREEN][vx % 3]);
+        }
+        kit.put(midX - 1, F + 2, kbB, midX + 1, F + 4, kbB, P.LAMP_ORANGE); // ocak / ızgara / fırın
+        // Ön tam boy servis tezgâhı + yazar kasa
+        const [scA, scB] = zInRange(9, 10);
+        kit.put(Xi0 + 2, F, scA, Xi1 - 2, F + 1, scB, P.BRICK);
+        kit.put(Xi0 + 2, F + 2, scA, Xi1 - 2, F + 2, scB, P.WHITE);
+        kit.put(Xi0 + 3, F + 3, scA, Xi1 - 7, F + 3, scA, P.GLASS);
+        kit.prop('cash_register', 0.5 * (Xi1 - 4), baseY + 1.45, 0.5 * zIn(9.5), { yaw: isNorth ? 0 : Math.PI });
+        const prodList = PRODUCTS[type] || [['tray', 3]];
+        for (let pi = 0; pi < 5; pi++) {
+          kit.prop(prodList[pi % prodList.length][0], 0.5 * (Xi0 + 4 + pi * 3), baseY + 1.45, 0.5 * zIn(9.5));
+        }
+        // Dükkan içinde oturan müşteri masası
+        for (const tOff of [-4, 4]) {
+          const txV = midX + tOff, tzV = zIn(15);
+          if (txV > Xi0 + 2 && txV < Xi1 - 2) {
+            kit.put(txV, F, tzV, txV, F + 1, tzV, P.IRON);
+            kit.put(txV - 1, F + 2, tzV - 1, txV + 1, F + 2, tzV + 1, P.WHITE);
+            kit.prop('chair', 0.5 * txV - 0.85, baseY, 0.5 * tzV, { yaw: Math.PI / 2 });
+            kit.prop('chair', 0.5 * txV + 0.85, baseY, 0.5 * tzV, { yaw: -Math.PI / 2 });
+          }
+        }
+        staffX = 0.5 * midX; staffZ = 0.5 * zIn(6.8);
+        dropX = 0.5 * midX; dropZ = 0.5 * zIn(11.5);
       } else {
-        const [rzA, rzB] = zInRange(2, 3);
-        kit.put(Xi0 + 3, F, rzA, Xi1 - 3, F + 3, rzB, FOOD.has(type) ? P.BRICK : P.IRON);
-        kit.put(Xi0 + 3, F + 4, rzA, Xi1 - 3, F + 5, rzB, P.GOLD);
+        // AYAKKABI / GİYİM / ELEKTRONİK / KİTABEVİ / KUYUMCU / KOZMETİK / ECZANE / MOBİLYA: Duvar rafları, orta sergileme ve kasa
+        const [rzA, rzB] = zInRange(1, 2);
+        kit.put(Xi0 + 2, F, rzA, Xi1 - 2, F + 5, rzB, P.WHITE);
+        for (const rOff of [1, 3, 5]) {
+          kit.put(Xi0 + 2, F + rOff, rzA, Xi1 - 2, F + rOff, rzB, P.IRON);
+        }
+        const [swA, swB] = zInRange(4, 11);
+        for (const sxV of [Xi0 + 2, Xi1 - 2]) {
+          kit.put(sxV, F + 1, swA, sxV, F + 1, swB, P.IRON);
+          kit.put(sxV, F + 3, swA, sxV, F + 3, swB, P.GOLD);
+        }
+        // Orta sergi masası & mağaza ürünleri
+        const [ia, ib] = zInRange(6, 8);
+        kit.put(midX - 4, F, ia, midX + 4, F + 1, ib, type === 'mucevher' ? P.GLASS : P.WHITE);
         const prodList = PRODUCTS[type] || [['gift', 4]];
-        for (let pi = 0; pi < Math.min(8, prodList.length * 2); pi++) {
+        for (let pi = 0; pi < Math.min(10, Math.max(6, prodList.length * 3)); pi++) {
           const kName = prodList[pi % prodList.length][0];
           const px = 0.5 * (Xi0 + 4 + ((pi * 3) % Math.max(4, Xi1 - Xi0 - 8)));
-          kit.prop(kName, px, 0.5 * (F + 4.2), 0.5 * zIn(8));
+          const pyOff = (pi % 2 === 0) ? 0.5 * (F + 2.2) : 0.5 * (F + 4.2);
+          kit.prop(kName, px, pyOff, 0.5 * zIn(pi % 2 === 0 ? 7 : 2.2));
         }
+        // Ön kasa ve yazar kasa
+        const [czA, czB] = zInRange(13, 14);
+        kit.put(Xi1 - 8, F, czA, Xi1 - 3, F + 1, czB, P.BLACK);
+        kit.put(Xi1 - 8, F + 2, czA, Xi1 - 3, F + 2, czB, P.WHITE);
+        kit.prop('cash_register', 0.5 * (Xi1 - 5.5), baseY + 1.45, 0.5 * zIn(13.5), { yaw: isNorth ? 0 : Math.PI });
+        staffX = 0.5 * (Xi1 - 5.5); staffZ = 0.5 * zIn(11);
+        dropX = staffX; dropZ = 0.5 * zIn(15.5);
       }
 
-      const cX = Xi1 - 5;
-      const [czA, czB] = zInRange(13, 16);
-      kit.put(cX - 2, F, czA, cX + 2, F + 1, czB, isBlackSport ? P.BLACK : P.WHITE);
-      const staffX = 0.5 * cX, staffZ = 0.5 * zIn(11);
-      const dropX = 0.5 * cX, dropZ = 0.5 * zIn(17);
-      const baseY = 0.5 * F;
-      world.workers.push({
+      const wObj = {
         x: staffX, y: baseY, z: staffZ,
         yaw: isNorth ? 0 : Math.PI,
         pose: 'stand', style: 'shop', shirt: info[1],
+        hat: isBaklava ? 'chef' : (KITCHEN_HAT.has(type) ? 'chef' : 'cap'),
+        hatColor: isBaklava ? 0xf8fafc : info[1],
+        tool: isBaklava ? 'baklava_cutter' : null,
         buildingId: 'AVM',
         cycle: Math.random() * 6, cycleOff: Math.random() * 6
-      });
+      };
+      world.workers.push(wObj);
       world.robberyZones.push({
         kind: 'shop',
+        shopType: type,
         name: title,
+        workerRef: wObj,
         rich: spec.uSpan >= 30 || type === 'mucevher' || isBlackSport,
         bounds: {
           minX: 0.5 * Xi0, maxX: 0.5 * Xi1,
           minZ: 0.5 * Zi0, maxZ: 0.5 * Zi1,
           minY: baseY - 0.5, maxY: baseY + 5.2
         },
-        counterPos: { x: staffX, y: baseY + 0.9, z: dropZ },
+        counterPos: { x: dropX, y: baseY + 0.9, z: dropZ },
         dropPos: { x: dropX, y: baseY + 0.9, z: dropZ },
         reward: spec.uSpan >= 60 ? 2200 : (spec.uSpan >= 30 ? 950 : 450),
         robbed: false,
@@ -360,17 +499,25 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
       });
     };
 
-    for (let k = 0; k < Math.min(floors.length, 4); k++) {
+    const availU = (x2 - 4) - (x1 + 4);
+    const placeWingRow = (k, wing, specs) => {
+      const gap = 2;
+      const totalGaps = gap * Math.max(0, specs.length - 1);
+      const rawSum = specs.reduce((s, sp) => s + sp.uSpan, 0);
+      const scale = rawSum + totalGaps > availU ? (availU - totalGaps) / Math.max(1, rawSum) : 1;
       let curU = x1 + 4;
-      for (const spec of MEGA_NORTH[k]) {
-        buildMegaBay(k, 'n', curU, curU + spec.uSpan, spec);
-        curU += spec.uSpan + 2;
+      for (let idx = 0; idx < specs.length; idx++) {
+        const sp = specs[idx];
+        const span = Math.max(8, Math.floor(sp.uSpan * scale));
+        const endU = (idx === specs.length - 1) ? Math.min(x2 - 4, curU + span) : Math.min(x2 - 4, curU + span);
+        buildMegaBay(k, wing, curU, endU, sp);
+        curU = endU + gap;
       }
-      curU = x1 + 4;
-      for (const spec of MEGA_SOUTH[k]) {
-        buildMegaBay(k, 's', curU, curU + spec.uSpan, spec);
-        curU += spec.uSpan + 2;
-      }
+    };
+
+    for (let k = 0; k < Math.min(floors.length, 4); k++) {
+      placeWingRow(k, 'n', MEGA_NORTH[k]);
+      placeWingRow(k, 's', MEGA_SOUTH[k]);
       const F = M_ROWS[Math.min(k, 3)];
       for (let wIdx = 0; wIdx < 4; wIdx++) {
         const kid = Math.random() < 0.25;
@@ -438,26 +585,35 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
     const backX0 = side === 'w' ? bX(xa) : Xi1 + 1, backX1 = side === 'w' ? Xi0 - 1 : bX(xb + 1) - 1;
     const frontX0 = side === 'w' ? Xi1 + 1 : bX(xf), frontX1 = side === 'w' ? bX(xf + 1) - 1 : Xi0 - 1;
     const wallTop = F + 8;
-    kit.put(backX0, F, Zi0, backX1, wallTop, Zi1, P.WHITE);                                         // arka duvar
-    kit.put(Math.min(backX0, frontX1), F, bZ(zs), Math.max(backX1, frontX1), wallTop, Zi0 - 1, P.WHITE);   // yan bölme (güney ucu)
-    if (!hasNext) kit.put(Math.min(backX0, frontX1), F, Zi1 + 1, Math.max(backX1, frontX1), wallTop, bZ(zs + pitch) - 1, P.WHITE);
-    kit.put(frontX0, F, Zi0, frontX1, F + 6, Zi1, P.GLASS);                                          // cam vitrin
-    for (let v = 0; v < W; v += 4) kit.put(frontX0, F, Zi0 + v, frontX1, F + 6, Zi0 + v, P.BLACK);   // çıtalar
-    kit.put(frontX0, F + 6, Zi0, frontX1, F + 6, Zi1, P.BLACK);
+    kit.put(backX0, F, Zi0, backX1, wallTop, Zi1, type === 'oyuncak' ? P.CREAM : P.WHITE);                                         // arka duvar
+    if (type === 'baklava') {
+      kit.put(Math.min(backX0, frontX1), F, bZ(zs), Math.max(backX1, frontX1), wallTop - 1, Zi0 - 1, P.GLASS);
+      kit.put(Math.min(backX0, frontX1), wallTop, bZ(zs), Math.max(backX1, frontX1), wallTop, Zi0 - 1, P.GOLD);
+      if (!hasNext) kit.put(Math.min(backX0, frontX1), F, Zi1 + 1, Math.max(backX1, frontX1), wallTop - 1, bZ(zs + pitch) - 1, P.GLASS);
+    } else {
+      kit.put(Math.min(backX0, frontX1), F, bZ(zs), Math.max(backX1, frontX1), wallTop, Zi0 - 1, P.WHITE);   // yan bölme (güney ucu)
+      if (!hasNext) kit.put(Math.min(backX0, frontX1), F, Zi1 + 1, Math.max(backX1, frontX1), wallTop, bZ(zs + pitch) - 1, P.WHITE);
+    }
+    kit.put(frontX0, F, Zi0, frontX1, F + 6, Zi1, P.GLASS);                                          // şeffaf çizgisiz cam vitrin
+    kit.put(frontX0, F + 6, Zi0, frontX1, F + 6, Zi1, type === 'baklava' ? P.GOLD : P.BLACK);
     kit.clr(frontX0, F, Zi0 + Math.floor(W / 2) - 2, frontX1, F + 5, Zi0 + Math.floor(W / 2) + 1);   // kapı boşluğu (2 m)
-    kit.put(frontX0, F + 8, Zi0, frontX1, F + 8, Zi1, P.BLACK);                                      // üst ince kiriş (tabelanın asıldığı şık kiriş)
+    kit.put(frontX0, F + 8, Zi0, frontX1, F + 8, Zi1, type === 'baklava' ? P.GOLD : P.BLACK);                                      // üst ince kiriş (tabelanın asıldığı şık kiriş)
     // Tabela: arka plansız, ışıl ışıl parıldayan oyun içi neon tabela
     const sx = side === 'w' ? 0.5 * frontX1 + 0.28 : 0.5 * frontX0 - 0.28;
     kit.sign(info[0], { neon: true, color: info[1], fg: info[2], w: Math.min(6.4, W * 0.5 - 0.4), h: 1.05 }, sx, 0.5 * (F + 7) + 0.35, 0.25 * (Zi0 + Zi1), side === 'w' ? Math.PI / 2 : -Math.PI / 2);
-    // Aydınlatma: arka duvar üstünde ışık şeridi ve iki sarkan lamba
-    kit.put(backX0, wallTop, Zi0, backX1, wallTop, Zi1, P.LAMP);
-    [[5, 3], [5, W - 4], [10, 3], [10, W - 4]].forEach(([d, v]) => { if (v > 0 && v < W) s.b(d, d, v, v, 8, 8, P.LAMP); });
+    // Aydınlatma: arka duvar üstünde ışık şeridi ve renkli/parlak tavan lambaları
+    kit.put(backX0, wallTop, Zi0, backX1, wallTop, Zi1, type === 'oyuncak' ? P.LAMP_PINK : P.LAMP);
+    [[5, 3], [5, W - 4], [10, 3], [10, W - 4]].forEach(([d, v], li) => {
+      if (v > 0 && v < W) s.b(d, d, v, v, 8, 8, type === 'oyuncak' ? [P.LAMP_BLUE, P.LAMP_PINK, P.LAMP_ORANGE, P.LAMP_GREEN][li % 4] : P.LAMP);
+    });
     SHOP[type](s);
     sprinkle(s, PRODUCTS[type] || []);
     const sRes = staff(s, info, type, cafe);
     world.robberyZones.push({
       kind: 'shop',
+      shopType: type,
       name: info[0],
+      workerRef: sRes,
       rich: !cafe,
       bounds: {
         minX: 0.5 * Xi0, maxX: 0.5 * Xi1,
@@ -511,7 +667,7 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
     const c = cands.find(([d, v]) => free(d, v));
     if (!c) return;
     const hat = cafe ? 'cap' : Math.random() < 0.55 ? (KITCHEN_HAT.has(type) ? 'chef' : 'cap') : null;
-    const wObj = { x: s.wx(c[0]), y: 0.5 * s.F, z: s.wz(c[1]), yaw: s.side === 'w' ? Math.PI / 2 : -Math.PI / 2, pose: 'stand', style: 'shop', shirt: info[1], hat, hatColor: info[1], cycle: Math.random() * 6, cycleOff: Math.random() * 6 };
+    const wObj = { x: s.wx(c[0]), y: 0.5 * s.F, z: s.wz(c[1]), yaw: s.side === 'w' ? Math.PI / 2 : -Math.PI / 2, pose: 'stand', style: 'shop', shirt: info[1], hat: type === 'baklava' ? 'chef' : hat, hatColor: type === 'baklava' ? 0xf8fafc : info[1], tool: type === 'baklava' ? 'baklava_cutter' : null, cycle: Math.random() * 6, cycleOff: Math.random() * 6 };
     world.workers.push(wObj);
     return wObj;
   }
@@ -658,11 +814,13 @@ const SHOP = {
     counter(s, 13, 14, 2, s.W - 3, P.BLACK, P.IRON, 1); s.b(13, 13, 2, s.W - 3, 2, 2, P.LAMP_GREEN); s.prop('box', 12, 3, 0, {}); s.prop('box', 12, 7, 0, {});
   },
   oyuncak(s) {
-    for (let v = 1; v <= s.W - 3; v += 2) for (let r = 0; r < 3; r++) s.b(0, 1, v, v, r * 2, r * 2 + 1, COL[(v + r * 3) % COL.length]);        // renkli oyuncak yığınları
+    shelfWall(s, 0, 1, s.W - 2, [1, 3, 5], [P.LAMP_PINK, P.LAMP_BLUE, P.LAMP_ORANGE, P.LAMP_GREEN, P.GOLD]);
+    for (let v = 1; v <= s.W - 3; v += 2) for (let r = 0; r < 3; r++) s.b(1, 2, v, v, r * 2, r * 2 + 1, COL[(v + r * 3) % COL.length]);        // renkli oyuncak rafları
     s.b(5, 9, 3, 6, 0, 3, P.LAMP_BLUE); s.b(6, 8, 4, 5, 4, 6, P.LAMP_PINK); s.b(7, 7, 4, 5, 7, 7, P.GOLD);   // oyuncak kale
     for (const [d, v] of [[4, 8], [6, 9], [9, 8], [11, 3], [12, 6]]) s.prop('teddy', d, v, 0, { yaw: Math.random() * 6 });
+    s.prop('toycar', 4, 4, 0, { color: 0xef4444 }); s.prop('ball', 8, 3, 0, { color: 0xfacc15 });
     s.prop('box', 3, 3, 0, {});
-    counter(s, 1, 3, s.W - 4, s.W - 2); register(s, 2, s.W - 3);
+    counter(s, 1, 3, s.W - 4, s.W - 2, P.WHITE, P.LAMP_BLUE, 1); s.prop('cash_register', 2, s.W - 3, 1, { yaw: 0 });
   },
   kitap(s) {
     for (let v = 1; v <= s.W - 3; v += 3) { s.b(0, 1, v, v + 1, 0, 6, P.IRON); for (let r = 0; r <= 6; r++) for (let vv = v; vv <= v + 1; vv++) s.b(0, 0, vv, vv, r, r, COL[(vv * 2 + r) % 8]); }   // kitaplık (renkli sırtlar)
@@ -767,7 +925,12 @@ const SHOP = {
   baklava(s) {
     kitchenBack(s); menu(s, 2, s.W - 3, P.ROOF);
     counter(s, 6, 8, 1, s.W - 2, P.GLASS, P.ROOF, 1);
-    for (let v = 2; v < s.W - 2; v += 2) { s.b(6, 7, v, v, 1, 1, P.GOLD); s.b(6, 7, v, v, 2, 2, v % 4 ? P.GOLD : P.ROOF); }   // baklava tepsileri (altın/koyu)
+    s.b(6, 8, 1, s.W - 2, 2, 3, P.GLASS);
+    for (let v = 2; v < s.W - 2; v += 2) {
+      s.b(6, 7, v, v, 1, 1, P.GOLD);
+      s.prop('sweet', 7, v, 2.2);
+    }
+    s.prop('cash_register', 7, s.W - 2.5, 2.2, { yaw: 0 });
     s.b(3, 3, 2, 3, 0, 3, P.IRON); s.b(3, 3, 2, 3, 4, 4, P.LAMP_ORANGE);                      // semaver/ocak
     s.b(3, 4, s.W - 4, s.W - 3, 0, 1, P.GOLD);                                                // bakır tepsi
   },

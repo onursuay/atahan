@@ -709,21 +709,10 @@ export class CityTiler {
     const streamD = this.vw.streamDist || 170;
     const tilePad = streamD + 140;
 
-    // 1. Aktif karoyu güncelle (dekor ve kapılar bu karoya taşınır)
-    const active = this.nearestTile(camX, camZ);
-    if (active && active !== this.activeTile) {
-      this.activeTile = active;
-      this.activeTileOffset.x = active.ox;
-      this.activeTileOffset.z = active.oz;
-      if (this.decorRoot) {
-        this.decorRoot.position.set(active.ox, 0, active.oz);
-        this.decorRoot.updateMatrix();
-        this.decorRoot.updateMatrixWorld(true);
-      }
-      if (this.vw.doors && this.vw.doors.setTileOffset) {
-        this.vw.doors.setTileOffset(active.ox, active.oz);
-      }
-    }
+    // 1. Çekirdek şehir dekoru, kapılar ve harita simgeleri ASLA başka karoya ışınlanmasın (oyuncu çıktığı şehirde geri dönünce yerinde kalır)
+    this.activeTile = this.tileMap.get('0,0') || this.tiles[0];
+    this.activeTileOffset.x = 0;
+    this.activeTileOffset.z = 0;
 
     // 2. Çekirdek dışı karoları kameraya yaklaşınca aç, uzaklaşınca kapat
     const cb = this.coreBounds;

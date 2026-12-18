@@ -47,6 +47,7 @@ import { SupermarketManager } from './supermarket.js';
 import { OfficeJobManager } from './officejob.js';
 import { BasketballCourtManager } from './basketball.js';
 import { JewelerManager } from './jeweler.js';
+import { SmartTVSystem } from './smarttv.js';
 import { AccountManager, showAccountGate } from './accounts.js';
 import { LANGUAGES, getLang, setLang, translateText, installAutoTranslator } from './i18n.js';
 
@@ -57,7 +58,7 @@ let settingsManager = null, dragLookActive = false, lightPool = null, snapCamera
 let cars, hp = 100, lastHitT = 0, invulnUntil = 0;
 let waterMesh = null, fakeOceanMesh = null;
 let planes, bombs, npcs, handWeapons, character, weaponSystem, levelManager, particleSystem, voxelWorld;
-let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, gunShopManager = null, takeawayManager = null, realEstateManager = null, painterCrewManager = null, furnitureManager = null, forexManager = null, gangMission = null, carRadio = null, dealershipManager = null, gasStationManager = null, consulateManager = null, airportManager = null, courierManager = null, supermarketManager = null, officeJobManager = null, basketballManager = null, jewelerManager = null, _lastFootStepIdx = 0;
+let props, mapSystem, seaLife, storyManager, busManager = null, phoneSystem = null, diningManager = null, gunShopManager = null, takeawayManager = null, realEstateManager = null, painterCrewManager = null, furnitureManager = null, forexManager = null, gangMission = null, carRadio = null, dealershipManager = null, gasStationManager = null, consulateManager = null, airportManager = null, courierManager = null, supermarketManager = null, officeJobManager = null, basketballManager = null, jewelerManager = null, smartTVSystem = null, _lastFootStepIdx = 0;
 
 let currentScore = 0;
 let currentMoney = 0;
@@ -92,6 +93,8 @@ let introFadeEl = null, remoteModel = null, introMenuEl = null;
 let mouseSens = 1;                            // ayarlar menüsünden: fare hassasiyeti çarpanı
 let leafSpawnTimer = 0;                       // dökülen yaprak partikülü sayacı
 const smoothstep01 = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+
+const propRotKeys = { fwd: false, back: false, left: false, right: false };
 
 const inputState = {
   forward: false,
@@ -490,6 +493,15 @@ function init() {
   });
   voxelWorld.jewelerManager = jewelerManager;
   if (realEstateManager?.ctx) realEstateManager.ctx.jewelerManager = jewelerManager;
+  smartTVSystem = new SmartTVSystem({
+    scene,
+    voxelWorld,
+    props,
+    spendMoney,
+    notify: showNotice,
+    lockPointer: () => { try { renderer?.domElement?.requestPointerLock?.(); } catch (e) {} },
+    getPlayerPos: () => character?.mesh?.position || null
+  });
   if (typeof document !== 'undefined' && !document.getElementById('fp-armor-hud')) {
     const hud = document.createElement('div');
     hud.id = 'fp-armor-hud';
@@ -865,6 +877,11 @@ function updateGame(dt) {
     sunLight.position.set(sx + sd.x * 118, sd.y * 118, sz + sd.z * 118);
   }
   props.update(dt, camera ? camera.position : null);
+  if (props && props.held && (propRotKeys.fwd || propRotKeys.back || propRotKeys.left || propRotKeys.right)) {
+    const yawDir = (propRotKeys.right ? 1 : 0) - (propRotKeys.left ? 1 : 0);
+    const pitchDir = (propRotKeys.fwd ? 1 : 0) - (propRotKeys.back ? 1 : 0);
+    props.rotateHeldStep?.(yawDir, pitchDir, dt);
+  }
   if (voxelWorld.traffic) voxelWorld.traffic.update(dt);
   if (dayNight) {
     dayNight.update(dt, camera.position, inCar ? cars.driven : null);
@@ -1143,6 +1160,7 @@ function updateGame(dt) {
   if (courierManager) courierManager.update(dt, character.mesh.position);
   if (supermarketManager) supermarketManager.update(dt);
   if (officeJobManager) officeJobManager.update(dt, character.mesh.position);
+  if (smartTVSystem) smartTVSystem.update(dt);
   if (basketballManager) {
     basketballManager.update(dt, character.mesh.position, camera);
     if (!inCar && !handsFree && handWeapons && handWeapons.fireHeld && [1, 7, 9, 17, 23, 24, 25].includes(weaponSystem.currentWeapon)) {
@@ -2310,18 +2328,23 @@ function updateCrosshair() {
   if (!inCar && voxelWorld && character) {
     const pPos = character.mesh.position;
     if (voxelWorld.homeTV && !voxelWorld.homeTV.broken && voxelWorld.homeTV.pos && pPos.distanceTo(voxelWorld.homeTV.pos) < 5.0) {
-      tvTxt = `[E] 📺 Kanal Değiştir (${voxelWorld.homeTV.getChannelLabel()})`;
+      tvTxt = voxelWorld.homeTV.isPremium
+        ? '[E] 📺 Akıllı Kumandayı Al (Smart TV)'
+        : `[E] 📺 Kanal Değiştir (${voxelWorld.homeTV.getChannelLabel()})`;
     } else if (voxelWorld.smartTVs && voxelWorld.smartTVs.length) {
       for (let i = 0; i < voxelWorld.smartTVs.length; i++) {
         const stv = voxelWorld.smartTVs[i];
-        if (!stv.broken && stv.pos && pPos.distanceTo(stv.pos) < 4.5) {
-          tvTxt = `[E] 📺 Kanal Değiştir (${stv.getChannelLabel()})`;
+        if (!stv.broken && stv.pos && pPos.distanceTo(stv.pos) < 5.2 && Math.abs(pPos.y - stv.pos.y) < 3.6) {
+          tvTxt = stv.isPremium
+            ? '[E] 📺 Akıllı Kumandayı Al (Smart TV)'
+            : `[E] 📺 Kanal Değiştir (${stv.getChannelLabel()})`;
           break;
         }
       }
     }
   }
-  const promptTxt = (inCar ? (dealerTxt || gasTxt || officeTxt || takeawayTxt) : '') || jewelerTxt || bballTxt || officeTxt || airportTxt || consulateTxt || courierTxt || supermarketTxt || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (corpseLoot ? corpseLoot.text : '') || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || tvTxt;
+  const holdHint = (!inCar && props && props.held) ? '✋ Eşya Tutuluyor • [U/I: Öne, J: Arkaya, H: Sola, K/L: Sağa] • [Sol Tık] Fırlat' : '';
+  const promptTxt = (inCar ? (dealerTxt || gasTxt || officeTxt || takeawayTxt) : '') || jewelerTxt || bballTxt || officeTxt || airportTxt || consulateTxt || courierTxt || supermarketTxt || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (corpseLoot ? corpseLoot.text : '') || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || tvTxt || holdHint;
   promptEl.style.display = promptTxt ? 'block' : 'none';
   if (promptTxt) promptEl.innerText = promptTxt;
 
@@ -2478,8 +2501,17 @@ function useHammer() {
   }
   if (props) {
     const ph = props.rayHit(camera.position, dir, HAMMER_REACH);
-    if (ph) { props.breakProp(ph.prop, camera.position); screenShake = 0.08; }
-    props.hitSphere(charPos.clone().addScaledVector(dir, 1.5), 0.75);
+    if (ph) {
+      if (props.canBreakWithHammer && !props.canBreakWithHammer(ph.prop)) {
+        sound.playIronHit();
+        if (particleSystem.createMetalSparks) particleSystem.createMetalSparks(ph.point, null, 10);
+        showNotice('🔨 Çekiç bu sağlam eşyayı kıramaz!');
+      } else {
+        props.breakProp(ph.prop, camera.position);
+        screenShake = 0.08;
+      }
+    }
+    props.hitSphere(charPos.clone().addScaledVector(dir, 1.5), 0.75, { source: 'hammer' });
   }
   if (voxelWorld.siteManager?.rayHitElevator) {
     const eh = voxelWorld.siteManager.rayHitElevator(camera.position, dir, HAMMER_REACH);
@@ -2491,9 +2523,14 @@ function useHammer() {
   }
   const dh = voxelWorld.doors.rayHit(camera.position, dir, HAMMER_REACH);
   if (dh) {
-    const broke = voxelWorld.doors.damage(dh.door, 5, 'hammer', dh.point, dir.clone().negate());
-    screenShake = 0.08;
-    if (broke && dh.door.kind !== 'vault') sound.playWoodHit();
+    if (dh.door.kind === 'vault' || dh.door.metal) {
+      sound.playIronHit();
+      if (particleSystem.createMetalSparks) particleSystem.createMetalSparks(dh.point, null, 10);
+    } else {
+      const broke = voxelWorld.doors.damage(dh.door, 5, 'hammer', dh.point, dir.clone().negate());
+      screenShake = 0.08;
+      if (broke && dh.door.kind !== 'vault') sound.playWoodHit();
+    }
   }
   if (voxelWorld.collapse?.rayHitChunk) {
     const ch = voxelWorld.collapse.rayHitChunk(camera.position, dir, HAMMER_REACH);
@@ -2563,6 +2600,12 @@ function setupEventListeners() {
       if (e.code === 'KeyO' && !e.repeat) { settingsManager.toggle(); return; }
       if (e.code === 'Escape' && settingsManager.isOpen) { settingsManager.close(false); return; }
     }
+    if (smartTVSystem && smartTVSystem.isOpen()) {
+      if (e.code === 'Escape') {
+        smartTVSystem.close();
+      }
+      return;
+    }
     if (e.code === 'Escape' && takeawayManager && takeawayManager.isMenuOpen()) {
       takeawayManager.closeMenu();
       return;
@@ -2611,6 +2654,12 @@ function setupEventListeners() {
         showNotice('⚠️ Üstün kapalı — burada doğrulamazsın.');
       }
       return;
+    }
+    if (!inCar && props && (props.held || props.heldDebris)) {
+      if (e.code === 'KeyU' || e.code === 'KeyI') { propRotKeys.fwd = true; e.preventDefault(); return; }
+      if (e.code === 'KeyJ') { propRotKeys.back = true; e.preventDefault(); return; }
+      if (e.code === 'KeyH') { propRotKeys.left = true; e.preventDefault(); return; }
+      if (e.code === 'KeyK' || e.code === 'KeyL') { propRotKeys.right = true; e.preventDefault(); return; }
     }
     if (e.code === 'KeyI' && !e.repeat && realEstateManager) {
       realEstateManager.toggleInventory();
@@ -2720,6 +2769,7 @@ function setupEventListeners() {
       if (!inCar && jewelerManager && jewelerManager.tryInteract(character.mesh.position, 'E', props?.held, inCar)) return;
       if (voxelWorld.siteManager && voxelWorld.siteManager.tryInteract(character.mesh.position)) return;
       if (voxelWorld.coffeeManager && voxelWorld.coffeeManager.tryInteract(character.mesh.position, cameraYaw)) return;
+      if (smartTVSystem && smartTVSystem.tryInteract(character.mesh.position)) return;
       if (voxelWorld.homeTV && !voxelWorld.homeTV.broken && voxelWorld.homeTV.pos && character.mesh.position.distanceTo(voxelWorld.homeTV.pos) < 5.0) {
         const ch = voxelWorld.homeTV.nextChannel();
         if (ch) showNotice(`📺 ${ch.short}`);
@@ -2917,6 +2967,10 @@ function setupEventListeners() {
     if (key === 'd' || e.code === 'KeyD') inputState.right = false;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') inputState.sprint = false;
     if (e.code === 'Space') inputState.jump = false;
+    if (e.code === 'KeyU' || e.code === 'KeyI') propRotKeys.fwd = false;
+    if (e.code === 'KeyJ') propRotKeys.back = false;
+    if (e.code === 'KeyH') propRotKeys.left = false;
+    if (e.code === 'KeyK' || e.code === 'KeyL') propRotKeys.right = false;
   });
 
   let leftDragProp = { down: false, dragged: false, dist: 0, mode: null };
@@ -2978,6 +3032,7 @@ function setupEventListeners() {
   canvasContainer.addEventListener('mousedown', (e) => {
     if (introActive) { endIntro(); return; }
     if ((diningManager && diningManager.isOrderMenuOpen()) ||
+        (smartTVSystem && smartTVSystem.isOpen()) ||
         (takeawayManager && takeawayManager.isMenuOpen()) ||
         (gunShopManager && gunShopManager.isOpen()) ||
         (realEstateManager && realEstateManager.isOpen()) ||

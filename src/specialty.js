@@ -447,7 +447,7 @@ function tower(f, theme) {
   }
   for (const [du, dd] of wall) {
     const [px, pz] = f.map(uc + du, dc + dd);
-    const ci = Math.floor((Math.atan2(dd, du) + Math.PI) / (2 * Math.PI) * 64), mull = ci % 4 === 0;
+    const ci = Math.floor((Math.atan2(dd, du) + Math.PI) / (2 * Math.PI) * 64), mull = ci % 16 === 0;
     for (let k = 0; k < F; k++) for (let r = 1; r <= 7; r++) kit.put(px, 8 * k + r, pz, px, 8 * k + r, pz, mull ? T.frame : T.glass);
     for (let k = 1; k <= F; k++) kit.put(px, 8 * k, pz, px, 8 * k, pz, k === F ? T.top : T.frame);
     kit.put(px, 8 * F + 1, pz, px, 8 * F + 1, pz, P.BLACK);
@@ -458,7 +458,7 @@ function tower(f, theme) {
   f.b(uc - 8, uc + 8, lobbyD0, lobbyD1, 1, 8, P.WHITE);
   f.clr(uc - 7, uc + 7, lobbyD0 + 1, lobbyD1, 1, 7);
   f.b(uc - 7, uc + 7, lobbyD0, lobbyD0, 1, 7, T.glass);
-  for (const uu of [uc - 7, uc - 3, uc + 3, uc + 7]) f.b(uu, uu, lobbyD0, lobbyD0, 1, 7, T.frame);
+  for (const uu of [uc - 7, uc + 7]) f.b(uu, uu, lobbyD0, lobbyD0, 1, 7, T.frame);
   f.clr(uc - 5, uc + 5, lobbyD1 - 2, lobbyD1 + 2, 1, 7);
   f.door(uc - 3, uc + 2, 1, 7, lobbyD0);
   f.sign(T.name, { neon: true, color: T.sign[1], fg: T.sign[1], w: 12.0, h: 1.8 }, uc, 9.4);

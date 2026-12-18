@@ -26,14 +26,16 @@ export const TYPES = {
   ambulance: { len: 6.15, wid: 2.34, h: 2.78, speed: [19, 26], mass: 2.50, zhp: 30, wr: 0.48, seatX: 2.05,  seatY: 1.99, drift: 0.14 },
   taxi_sedan:{ len: 5.07, wid: 2.10, h: 1.60, speed: [20, 26], mass: 1.38, zhp: 20, wr: 0.38, seatX: -0.12, seatY: 1.45, drift: 0.42 },
   taxi_suv:  { len: 5.42, wid: 2.23, h: 2.14, speed: [19, 25], mass: 1.85, zhp: 26, wr: 0.48, seatX: 0.12,  seatY: 1.71, drift: 0.14 },
-  taxi_van:  { len: 5.70, wid: 2.28, h: 2.36, speed: [17, 23], mass: 2.10, zhp: 29, wr: 0.43, seatX: 1.60,  seatY: 1.94, drift: 0.12 }
+  taxi_van:  { len: 5.70, wid: 2.28, h: 2.36, speed: [17, 23], mass: 2.10, zhp: 29, wr: 0.43, seatX: 1.60,  seatY: 1.94, drift: 0.12 },
+  moto:      { len: 2.28, wid: 0.78, h: 1.18, speed: [26, 38], mass: 0.44, zhp: 10, wr: 0.34, seatX: -0.18, seatY: 1.02, drift: 0.65, isMoto: true },
+  scooter:   { len: 1.98, wid: 0.72, h: 1.14, speed: [17, 24], mass: 0.34, zhp: 9,  wr: 0.27, seatX: -0.20, seatY: 0.96, drift: 0.35, isMoto: true }
 };
 
 // Trafikte görülme olasılığı (toplam 1)
 export const SPAWN_WEIGHTS = [
-  ['bvm', 0.11], ['merzedes', 0.11], ['sport', 0.09], ['hyper', 0.04], ['drift_jdm', 0.05], ['muscle', 0.05],
-  ['mini', 0.08], ['sedan', 0.11], ['suv', 0.105], ['pickup', 0.07], ['van', 0.05], ['truck', 0.045],
-  ['police', 0.015], ['ambulance', 0.04], ['taxi_sedan', 0.035]
+  ['bvm', 0.095], ['merzedes', 0.095], ['sport', 0.08], ['hyper', 0.035], ['drift_jdm', 0.045], ['muscle', 0.045],
+  ['mini', 0.07], ['sedan', 0.095], ['suv', 0.095], ['pickup', 0.06], ['van', 0.045], ['truck', 0.04],
+  ['police', 0.015], ['ambulance', 0.03], ['taxi_sedan', 0.03], ['moto', 0.07], ['scooter', 0.055]
 ];
 
 export const ZONE_NAMES = ['front', 'rear', 'left', 'right'];
@@ -520,12 +522,59 @@ const BODY = {
       add(box(0.18, 0.10, 0.11), chrome, -T.len / 2 + 0.01, 0.35, sz * 0.58);
       add(box(0.08, 0.14, 0.42), tailMat, -T.len / 2 + 0.02, 0.76, sz * 0.66);
     }
+  },
+  moto(add, T, body) {
+    const frameMat = darkMat, chrome = chromePbr, carbon = lam(0x0f172a);
+    // Ana şasi + güçlü V-motor bloğu + ikiz krom egzoz
+    add(box(1.15, 0.24, 0.26), frameMat, -0.04, 0.54, 0);
+    add(box(0.46, 0.34, 0.34), lam(0x334155), 0.04, 0.46, 0);
+    add(box(0.32, 0.20, 0.36), chrome, 0.04, 0.52, 0);
+    for (const sz of [-1, 1]) {
+      add(box(0.76, 0.08, 0.08), chrome, -0.52, 0.38, sz * 0.20);
+      add(box(0.32, 0.11, 0.11), carbon, -0.82, 0.42, sz * 0.21);
+    }
+    // Yakıt deposu + agresif yan grenajlar
+    add(box(0.62, 0.24, 0.36), body, 0.24, 0.80, 0);
+    add(box(0.56, 0.34, 0.38), body, 0.52, 0.76, 0);
+    add(box(0.52, 0.05, 0.22), carbon, 0.64, 0.96, 0);
+    // Spor sele + arka kuyruk grenajı
+    add(box(0.68, 0.11, 0.28), lam(0x111827), -0.32, 0.74, 0);
+    add(box(0.56, 0.16, 0.28), body, -0.78, 0.80, 0);
+    // Ön süspansiyon çatalı + ön çamurluk + spor ön cam
+    const forkL = add(box(0.08, 0.66, 0.07), chrome, 0.70, 0.64, -0.11); forkL.rotation.z = -0.32;
+    const forkR = add(box(0.08, 0.66, 0.07), chrome, 0.70, 0.64, 0.11); forkR.rotation.z = -0.32;
+    add(box(0.46, 0.08, 0.22), body, 0.82, 0.64, 0);
+    const wind = add(box(0.34, 0.26, 0.30), glassMat, 0.62, 1.04, 0); wind.rotation.z = 0.55;
+    // Gidon + tutma kolları + yan aynalar + dijital gösterge
+    add(box(0.07, 0.06, 0.74), frameMat, 0.46, 0.94, 0);
+    for (const sz of [-1, 1]) {
+      add(box(0.06, 0.06, 0.16), carbon, 0.46, 0.94, sz * 0.34);
+      add(box(0.04, 0.12, 0.04), frameMat, 0.54, 1.04, sz * 0.28);
+      add(box(0.08, 0.06, 0.12), carbon, 0.56, 1.11, sz * 0.31);
+    }
+    add(box(0.08, 0.09, 0.18), bas(0x38bdf8), 0.52, 0.98, 0);
+  },
+  scooter(add, T, body) {
+    const trim = darkMat, chrome = chromePbr;
+    // Alçak düz ayak tabanı + ön rüzgar siperi
+    add(box(0.95, 0.10, 0.40), trim, -0.02, 0.34, 0);
+    add(box(0.32, 0.64, 0.42), body, 0.56, 0.66, 0);
+    add(box(0.28, 0.10, 0.36), body, -0.38, 0.80, 0);
+    add(box(0.70, 0.28, 0.40), body, -0.46, 0.58, 0);
+    add(box(0.68, 0.12, 0.32), lam(0x1f2937), -0.34, 0.74, 0);
+    add(box(0.56, 0.06, 0.08), chrome, -0.44, 0.34, 0.22);
+    const stem = add(box(0.08, 0.54, 0.09), trim, 0.52, 0.74, 0); stem.rotation.z = -0.20;
+    add(box(0.26, 0.24, 0.30), glassMat, 0.52, 1.06, 0);
+    add(box(0.07, 0.06, 0.68), body, 0.44, 0.96, 0);
+    for (const sz of [-1, 1]) add(box(0.06, 0.06, 0.14), trim, 0.44, 0.96, sz * 0.30);
+    add(box(0.06, 0.08, 0.14), bas(0x38bdf8), 0.48, 1.00, 0);
   }
 };
 
 // Gövde renginden farklı, ona yakışan şerit renkleri (rastgele seçilir): kırmızıya mavi/beyaz, maviye beyaz/sarı vb.
 const STRIPES = [0xffffff, 0x111827, 0x2563eb, 0x16a34a, 0xfacc15, 0xdc2626, 0x06b6d4, 0xf97316];
 export function randomLivery(kind, color) {
+  if (TYPES[kind]?.isMoto) return null;
   const sport = kind === 'sport' || kind === 'bvm' || kind === 'hyper' || kind === 'drift_jdm' || kind === 'muscle';
   if (!(sport ? Math.random() < 0.72 : ['mini', 'sedan', 'suv', 'pickup', 'merzedes'].includes(kind) && Math.random() < 0.3)) return null;
   const c = new THREE.Color(color);
@@ -535,25 +584,40 @@ export function randomLivery(kind, color) {
   return { color: main, color2: Math.random() < 0.4 ? second : main, style };
 }
 
-// Gövde üstüne ince şerit panelleri (bölgeye atanır, panelle birlikte kopar). Yalnız spor araçta merkez şeritler; diğerlerinde yan bant.
-function addLivery(add, kind, T, lv) {
+// Gövde DIŞ yüzeyine tam oturan şeritler (kaput kapağıyla birlikte hareket eder, kabin içine/havaya taşmaz!)
+const LIVERY_ROOF_TRUNK = {
+  sport:     { rx: -0.15, ry: 1.412, rLen: 0.96, tx: -1.35, ty: 0.868, tLen: 0.92 },
+  hyper:     { rx: -0.18, ry: 1.428, rLen: 1.06, tx: -1.52, ty: 0.908, tLen: 0.96 },
+  drift_jdm: { rx: -0.16, ry: 1.472, rLen: 1.38, tx: -1.55, ty: 0.888, tLen: 0.98 },
+  muscle:    { rx: -0.24, ry: 1.532, rLen: 1.48, tx: -1.58, ty: 0.938, tLen: 1.04 },
+  bvm:       { rx: -0.18, ry: 1.408, rLen: 1.66, tx: -1.55, ty: 0.888, tLen: 0.90 }
+};
+
+function addLivery(add, kind, T, lv, hoodPivot = null, hoodLen = 0) {
   const m1 = lam(lv.color), m2 = lam(lv.color2);
   const isSport = kind === 'sport' || kind === 'bvm' || kind === 'hyper' || kind === 'drift_jdm' || kind === 'muscle';
   const side = lv.style.includes('side') || !isSport;
-  if (isSport && lv.style.startsWith('center')) {
-    const ws = 0.36;
-    [[1.6, 1.035, 1.0], [0.4, 0.78, 2.2], [1.0, 1.38, -0.2], [1.2, 0.80, -1.6]].forEach(([len, y, x]) => add(box(len, 0.02, ws), m1, x, y, 0));
-  } else if (isSport && lv.style.startsWith('double')) {
-    for (const sz of [-1, 1]) [[1.6, 1.035, 1.0], [0.4, 0.78, 2.2], [1.0, 1.38, -0.2], [1.2, 0.80, -1.6]].forEach(([len, y, x]) => add(box(len, 0.02, 0.14), sz < 0 ? m1 : m2, x, y, sz * 0.16));
+  const spec = LIVERY_ROOF_TRUNK[kind];
+  if (isSport && spec && (lv.style.startsWith('center') || lv.style.startsWith('double'))) {
+    const isDouble = lv.style.startsWith('double');
+    const strips = isDouble ? [[-0.14, m1], [0.14, m2]] : [[0, m1]];
+    const w = isDouble ? 0.12 : 0.30;
+    for (const [sz, mat] of strips) {
+      if (hoodPivot && hoodLen > 0) {
+        const hs = new THREE.Mesh(box(hoodLen * 0.92, 0.014, w), mat);
+        hs.position.set(hoodLen * 0.5, 0.036, sz);
+        hoodPivot.add(hs);
+      }
+      add(box(spec.rLen, 0.014, w), mat, spec.rx, spec.ry, sz);
+      if (kind !== 'sport') add(box(spec.tLen, 0.014, w), mat, spec.tx, spec.ty, sz);
+    }
   }
   if (side) {
-    const y = isSport ? 0.62 : kind === 'merzedes' ? 0.66 : kind === 'suv' ? 1.02 : kind === 'pickup' ? 0.88 : 0.70;
-    for (const sz of [-1, 1]) add(box(T.len * 0.88, 0.09, 0.024), m2, 0, y, sz * (T.wid / 2 + 0.012));
+    const y = isSport ? 0.52 : kind === 'merzedes' ? 0.56 : kind === 'suv' ? 0.90 : kind === 'pickup' ? 0.78 : 0.58;
+    for (const sz of [-1, 1]) add(box(T.len * 0.42, 0.075, 0.014), m2, 0, y, sz * (T.wid / 2 + 0.008));
   }
 }
 
-// Araç modeli. Dönen grubun userData.zones: bölge başına { parts, iron, hp, max, ironHp, ironMax, state, ironBroken }
-// livery: null ya da { color, color2, style } (bkz. randomLivery)
 export function buildCar(kind, color, livery = null) {
   const T = TYPES[kind], g = new THREE.Group();
   g.rotation.order = 'YZX';   // önce yönelim (y), sonra aracın kendi ekseninde eğim (z: rampada burun kalkar)
@@ -570,7 +634,76 @@ export function buildCar(kind, color, livery = null) {
   };
   const extra = {};
   BODY[kind](add, T, body, color, extra);
-  if (livery) addLivery(add, kind, T, livery);
+
+  if (T.isMoto) {
+    const tireW = 0.16;
+    const tireGeo = new THREE.CylinderGeometry(T.wr, T.wr, tireW, 12); tireGeo.rotateX(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(T.wr * 0.62, T.wr * 0.62, tireW + 0.015, 10); rimGeo.rotateX(Math.PI / 2);
+    const wheelPivots = [], frontSteerPivots = [];
+    const wx = T.len * 0.36;
+    for (const sx of [-1, 1]) {
+      const steerP = new THREE.Group();
+      steerP.position.set(sx * wx, T.wr, 0);
+      g.add(steerP);
+      if (sx > 0) frontSteerPivots.push(steerP);
+      const spinP = new THREE.Group();
+      steerP.add(spinP);
+      wheelPivots.push(spinP);
+      spinP.add(new THREE.Mesh(tireGeo, tireRubberMat));
+      spinP.add(new THREE.Mesh(rimGeo, chromePbr));
+    }
+    const brakeLightMat = new THREE.MeshStandardMaterial({ color: 0xff1e1e, emissive: 0xff1111, emissiveIntensity: 0.45, roughness: 0.2 });
+    const reverseLightMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xffffff, emissiveIntensity: 0.0, roughness: 0.2 });
+    const hl = add(box(0.08, 0.14, 0.18), lightMat, T.len * 0.5 - 0.14, kind === 'scooter' ? 0.78 : 0.84, 0);
+    add(box(0.07, 0.10, 0.18), brakeLightMat, -T.len * 0.5 + 0.06, 0.78, 0);
+    const plateMat = getPlateMat(PLATE_CODES[Math.floor(Math.random() * PLATE_CODES.length)]);
+    add(box(0.02, 0.11, 0.18), plateMat, -T.len * 0.5 + 0.02, 0.62, 0, true);
+
+    // Kasklı motosiklet sürücüsü (direksiyonu kavrar ve ayakları pedallarda oturur)
+    const riderG = new THREE.Group();
+    riderG.userData.person = true;
+    const jacketMat = lam(pick([0x111827, 0xb91c1c, 0x1d4ed8, 0x334155]));
+    const helmMat = lam(pick([0xf8fafc, 0xef4444, 0xfacc15, 0x0f172a, 0x38bdf8]));
+    const jeansMat = lam(0x1e293b);
+    const mkR = (geo, m, x, y, z) => { const ms = new THREE.Mesh(geo, m); ms.position.set(x, y, z); ms.userData.person = true; riderG.add(ms); return ms; };
+    mkR(box(0.26, 0.44, 0.34), jacketMat, 0, 0.24, 0);
+    mkR(new THREE.SphereGeometry(0.145, 10, 8), helmMat, 0.04, 0.58, 0);
+    mkR(box(0.10, 0.10, 0.22), darkMat, 0.14, 0.57, 0); // vizör
+    for (const sz of [-1, 1]) {
+      const arm = mkR(box(0.38, 0.10, 0.10), jacketMat, 0.22, 0.36, sz * 0.21); arm.rotation.z = -0.25;
+      const thigh = mkR(box(0.34, 0.12, 0.12), jeansMat, 0.12, 0.02, sz * 0.19); thigh.rotation.z = -0.22;
+      mkR(box(0.12, 0.32, 0.12), jeansMat, 0.18, -0.18, sz * 0.20);
+    }
+    riderG.position.set(T.seatX, T.seatY - 0.14, 0);
+    g.add(riderG);
+
+    const zones = {};
+    for (const n of ZONE_NAMES) zones[n] = { name: n, parts: [], iron: [], hp: T.zhp, max: T.zhp, ironHp: T.zhp * 1.2, ironMax: T.zhp * 1.2, state: 'ok', ironBroken: false };
+    let alt = 0;
+    for (const m of panels) {
+      const centered = Math.abs(m.position.z) < 0.06;
+      const name = centered ? (m.position.x >= 0 ? 'front' : 'rear') : zoneOfLocal(T, m.position.x, m.position.z);
+      zones[name].parts.push(m);
+      m.userData.zone = name;
+    }
+    const steel = lam(0x3b4350);
+    const ironM = (w, h, d, x, y, z) => { const m = add(box(w, h, d), steel, x, y, z, true); m.visible = false; m.userData.iron = true; zones[zoneOfLocal(T, x, z)].iron.push(m); };
+    ironM(1.3, 0.16, 0.22, 0, 0.48, 0);
+
+    const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(T.len / 2 - 0.1, 0.72, 0); beam.userData.beam = true; beam.frustumCulled = false; beam.visible = false; g.add(beam);
+    g.userData.zones = zones;
+    g.userData.beamMesh = beam;
+    g.userData.personGroups = [riderG];
+    g.userData.wheelPivots = wheelPivots;
+    g.userData.frontSteerPivots = frontSteerPivots;
+    g.userData.brakeLightMat = brakeLightMat;
+    g.userData.reverseLightMat = reverseLightMat;
+    g.userData.wr = T.wr;
+    g.userData.frontHeadlights = [hl];
+    g.userData.isMoto = true;
+    g.userData.cabin = { seatX: T.seatX + 0.14, seatZ: 0, eyeY: T.seatY + 0.46, roofY: 2.0, floorY: 0.3, cabW: 0.6 };
+    return g;
+  }
 
   // Menteşeli/hasarlanabilir Ön Kaput & Detaylı Motor Bölmesi (hızlı çarpışmada kaput açılır ve içindeki detaylı motor görünür)
   const noHood = kind === 'van' || kind === 'truck' || kind === 'ambulance' || kind === 'taxi_van';
@@ -642,6 +775,9 @@ export function buildCar(kind, color, livery = null) {
     }
     hoodPivot.add(hoodOuter, hoodCrumple);
     g.add(hoodPivot);
+    if (livery) addLivery(add, kind, T, livery, hoodPivot, hoodLen);
+  } else if (livery) {
+    addLivery(add, kind, T, livery, null, 0);
   }
 
   // Yan etekler: her aracın sol ve sağ bölgesinde kopabilecek en az bir panel olsun

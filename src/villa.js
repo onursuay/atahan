@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE } from './teardown.js';
+import { createSmartTV, registerSmartTV } from './tv.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ZENGİN ADAMIN VİLLASI (doğu adanın doğusu)
@@ -149,9 +150,9 @@ export function buildVilla(world) {
     const [ua, ub] = rng(u0, u1), [wa, wb] = rng(w0, w1);
     for (let u = ua; u <= ub; u++) for (let r = lo(r0, r1); r <= hi(r0, r1); r++) for (let w = wa; w <= wb; w++) world.voxels.delete(`${vx(u)},${YB + r},${vz(w)}`);
   };
-  // Cam cephe (x ekseni boyunca, sabit w) ve (z ekseni boyunca, sabit u): siyah çıtalı (3 katmanlı sandviç duvarı temizler)
-  const glassW = (u0, u1, w, r0, r1) => { clr(u0, r0, w - 1, u1, r1, w + 1); put(u0, r0, w, u1, r1, w, GLASS); for (let u = u0; u <= u1; u += 7) put(u, r0, w, u, r1, w, BLACK); put(u1, r0, w, u1, r1, w, BLACK); put(u0, r1, w, u1, r1, w, BLACK); };
-  const glassU = (u, w0, w1, r0, r1) => { clr(u - 1, r0, w0, u + 1, r1, w1); put(u, r0, w0, u, r1, w1, GLASS); for (let w = w0; w <= w1; w += 7) put(u, r0, w, u, r1, w, BLACK); put(u, r0, w1, u, r1, w1, BLACK); put(u, r1, w0, u, r1, w1, BLACK); };
+  // Cam cephe (x ekseni boyunca, sabit w) ve (z ekseni boyunca, sabit u): çizgisiz şeffaf panoramik cam
+  const glassW = (u0, u1, w, r0, r1) => { clr(u0, r0, w - 1, u1, r1, w + 1); put(u0, r0, w, u1, r1, w, GLASS); put(u0, r0, w, u0, r1, w, BLACK); put(u1, r0, w, u1, r1, w, BLACK); put(u0, r1, w, u1, r1, w, BLACK); };
+  const glassU = (u, w0, w1, r0, r1) => { clr(u - 1, r0, w0, u + 1, r1, w1); put(u, r0, w0, u, r1, w1, GLASS); put(u, r0, w0, u, r1, w0, BLACK); put(u, r0, w1, u, r1, w1, BLACK); put(u, r1, w0, u, r1, w1, BLACK); };
   const ring = (u0, w0, u1, w1, r0, r1, mat) => { put(u0, r0, w0, u1, r1, w0, mat); put(u0, r0, w1, u1, r1, w1, mat); put(u0, r0, w0, u0, r1, w1, mat); put(u1, r0, w0, u1, r1, w1, mat); };
 
   // Kapılar: 3 katmanlı sandviç duvarlarda tüm katmanlar açılır
@@ -429,8 +430,21 @@ export function buildVilla(world) {
     const grp = new THREE.Group(); grp.add(frame); m.position.z = 0.04; grp.add(m);
     grp.position.set(x, y, z); grp.rotation.y = rotY; g.add(grp);
   };
-  // Salon: batı duvarında büyük TV + iki yan ekran (duvarın iç yüzü x≈244.25, +x'e bakar)
-  screen(Xe(4) + 0.07, Yb(1) + 2.5, Zc(54), 6.0, 2.0, Math.PI / 2, 'tv');
+  // Salon: batı duvarında ince çerçeveli dev 8K Akıllı OLED TV + iki yan ekran
+  const villaSmartTV = createSmartTV({
+    vw: world,
+    scene: world.scene,
+    pos: { x: Xe(4) + 0.14, y: Yb(1) + 2.65, z: Zc(54) },
+    yaw: Math.PI / 2,
+    width: 5.4,
+    height: 3.04,
+    autoSwitch: true,
+    withLight: true,
+    premium: true,
+    label: 'Zengin Abi 8K OLED TV',
+    roomDoorPos: { x: Xc(40), y: Yb(1) + 0.55, z: Zc(77) }
+  });
+  registerSmartTV(world, villaSmartTV);
   screen(Xe(4) + 0.07, Yb(1) + 2.5, Zc(54) - 5.3, 3.0, 1.6, Math.PI / 2, 'reactor');
   screen(Xe(4) + 0.07, Yb(1) + 2.5, Zc(54) + 5.3, 3.0, 1.6, Math.PI / 2, 'chart');
   // Laboratuvar: kuzey duvarında dört ekran (iç yüz z≈-95.75, +z'ye bakar)

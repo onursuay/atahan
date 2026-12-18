@@ -17,7 +17,7 @@ import { buildGunShops } from './gunshop.js';
 import { buildCoffeehouses } from './coffeehouse.js';
 import { buildSunkenBridgeSite, KUYUMCU_SPEC } from './jeweler.js';
 import { buildResidentialSite } from './site.js';
-import { createSmartTV } from './tv.js';
+import { createSmartTV, registerSmartTV } from './tv.js';
 import { MegaHighwaySystem } from './megahighway.js';
 import { buildDeedOfficesAndEmptyHomes } from './realestate.js';
 import { spawnSupermarketFurniture } from './furniture.js';
@@ -4389,8 +4389,8 @@ export class LevelManager {
     vput(wv + 2, upIy - 1, zr0 - 1, wv + 8, upIy - 1, zr1 + 1, PALETTE.WOOD);
     // Sehpa
     vput(wv + 9, upIy, zr0 + 2, wv + 10, upIy, zr1 - 2, PALETTE.WOOD);
-    // TV ünitesi (doğu duvarının önünde)
-    vput(ev - 1, upIy, zr0 - 1, ev - 1, upIy, zr1 + 1, PALETTE.IRON);
+    // TV ünitesi (doğu katmanlı duvarından öne alınmış — duvarla çakışmaz)
+    vput(ev - 2, upIy, zr0 - 1, ev - 2, upIy, zr1 + 1, PALETTE.IRON);
 
     // Üst kat Teardown Tarzı Gerçekçi Yatak (Masif ahşap baza, kalın konforlu şilte, krem döşeme başlık, açılı yastıklar, canlı mavi yorgan ve altın ayak şalı)
     const bz0 = zv1 + 3, bz1 = zv1 + 9;
@@ -4438,7 +4438,7 @@ export class LevelManager {
     const seatZ = 0.5 * (zr0 + 1 + zr1 - 1) / 2;
     const seatTopY = 5.5;                                                    // 2. kat döşeme üst yüzü (5.5 m)
     const standTopY = 6.0;
-    const tvX = 0.5 * (ev - 1) + 0.05;
+    const tvX = 0.5 * (ev - 2) - 0.14;
     const tvW = 4.0, tvH = 2.2, tvY = standTopY + tvH / 2 + 0.05;
 
     const grp = new THREE.Group();
@@ -6198,6 +6198,21 @@ export class LevelManager {
   buildLuxuryVilla(x1, y1, z1, x2, y2, z2, palette = PALETTE.BEIGE) {
     const h = Math.max(y2, y1 + 18);
     this.buildBalconyResidence(x1, y1, z1, x2, h, z2, palette, 'x1');
+    // Lüks villa salon duvarına ince çerçeveli Premium Akıllı OLED TV
+    const cz = Math.round((z1 + z2) / 2);
+    const villaTV = createSmartTV({
+      vw: this.world,
+      pos: { x: 0.5 * (x2 - 2) - 0.16, y: 0.5 * y1 + 1.85, z: 0.5 * cz },
+      yaw: -Math.PI / 2,
+      width: 3.6,
+      height: 2.02,
+      autoSwitch: true,
+      withLight: true,
+      premium: true,
+      label: 'Lüks Villa 8K OLED TV',
+      roomDoorPos: { x: 0.5 * (x1 - 2), y: 0.5 * y1 + 0.6, z: 0.5 * cz }
+    });
+    registerSmartTV(this.world, villaTV);
   }
 
   // BİNA 7: 2. LÜKS REZİDANS APARTMANI (malikane yerine çok katlı balkonlu & odalı apartman)

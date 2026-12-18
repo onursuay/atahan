@@ -1130,10 +1130,36 @@ export class Character {
       feet = this._moveAxis('x', (this.vel.x + this.knock.x) * h, pos, feet);
       feet = this._moveAxis('z', (this.vel.z + this.knock.z) * h, pos, feet);
       this.lastBlocked = this.blockedHoriz;
-      if (this.elementalFlight && this.blockedHoriz && !this.blockedWorldWall && this.voxelWorld) {
-        this.voxelWorld.explode(this.body.position, 3.6, 320);
-        this.voxelWorld.sweepCut(this.body.position, 4.0, null);
-        this.blockedHoriz = false;
+      if (this.elementalFlight && this.voxelWorld && !this.blockedWorldWall) {
+        const vw = this.voxelWorld;
+        const spd3 = Math.hypot(this.vel.x, this.vel.y, this.vel.z);
+        if (this.blockedHoriz || spd3 >= 7.5) {
+          const fDir = spd3 > 0.2 ? new THREE.Vector3(this.vel.x / spd3, this.vel.y / spd3, this.vel.z / spd3) : new THREE.Vector3(0, 0, -1);
+          const ramPt = this.body.position.clone().addScaledVector(fDir, 1.25);
+          if (vw.props) vw.props.hitSphere(ramPt, 2.1);
+          if (vw.doors) vw.doors.hitSphere(ramPt, 2.3, 25, 'plasma');
+          if (vw.cars) vw.cars.bladeHit(ramPt, 2.2);
+          if (vw.npcs) vw.npcs.hitSphere(ramPt, 2.3);
+          if (vw.homeTV) vw.homeTV.hitSphere(ramPt, 2.2);
+          if (vw.smartTVs) for (let ti = 0; ti < vw.smartTVs.length; ti++) vw.smartTVs[ti].hitSphere(ramPt, 2.2);
+
+          const mvHit = vw.microVoxels?.raycast?.(this.body.position, fDir, 2.1);
+          const hitIx = Math.round(ramPt.x / VOXEL_SIZE), hitIy = Math.round((ramPt.y - VOXEL_SIZE / 2) / VOXEL_SIZE), hitIz = Math.round(ramPt.z / VOXEL_SIZE);
+          const solidHit = this.blockedHoriz || !!mvHit || vw.isSolidAtGrid?.(hitIx, hitIy, hitIz);
+          if (solidHit) {
+            const cutPt = mvHit ? mvHit.point : ramPt;
+            vw.explode(cutPt, 1.9, 260);
+            vw.sweepCut(cutPt, 2.4, fDir, { allowVault: false });
+            if (vw.microVoxels) vw.microVoxels.carveExistingInSphere(cutPt, 2.5, false, true);
+            const nowT = performance.now();
+            if (!this._lastRamFxT || nowT - this._lastRamFxT > 130) {
+              this._lastRamFxT = nowT;
+              this.particleSystem?.createExplosion?.(cutPt, 2.0, 0xff5500);
+              sound.playExplosion?.(0.5);
+            }
+            this.blockedHoriz = false;
+          }
+        }
       }
       this.blockedWorldWall = false;
 

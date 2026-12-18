@@ -307,7 +307,10 @@ export function createSmartTV({
   height = 1.5,
   autoSwitch = false,
   withLight = false,
-  withStand = false
+  withStand = false,
+  premium = false,
+  roomDoorPos = null,
+  label = ''
 } = {}) {
   const targetScene = scene || vw?.scene || null;
   const cx = pos.x ?? 0, cy = pos.y ?? 1.5, cz = pos.z ?? 0;
@@ -320,21 +323,46 @@ export function createSmartTV({
   group.position.set(cx, cy, cz);
   group.rotation.y = yaw;
 
-  const frameMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(width + 0.16, height + 0.16, 0.10),
-    new THREE.MeshLambertMaterial({ color: 0x0b0d12 })
-  );
-  group.add(frameMesh);
+  const bezelPad = premium ? 0.045 : 0.16;
+  const bodyDepth = premium ? 0.032 : 0.10;
+  const screenZ = bodyDepth * 0.5 + 0.006;
+
+  if (premium) {
+    // İnce fırçalanmış titanyum OLED gövde + arka Ambilight LED halesi
+    const haloMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(width + 0.18, height + 0.18),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+    );
+    haloMesh.position.set(0, 0, -bodyDepth * 0.45);
+    group.add(haloMesh);
+
+    const frameMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(width + bezelPad, height + bezelPad, bodyDepth),
+      new THREE.MeshLambertMaterial({ color: 0x181c24 })
+    );
+    const chromeTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(width + bezelPad + 0.012, height + bezelPad + 0.012, bodyDepth * 0.55),
+      new THREE.MeshLambertMaterial({ color: 0x64748b })
+    );
+    chromeTrim.position.set(0, 0, -0.004);
+    group.add(chromeTrim, frameMesh);
+  } else {
+    const frameMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(width + bezelPad, height + bezelPad, bodyDepth),
+      new THREE.MeshLambertMaterial({ color: 0x0b0d12 })
+    );
+    group.add(frameMesh);
+  }
 
   if (withStand) {
     const neck = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 0.28, 0.10),
-      new THREE.MeshLambertMaterial({ color: 0x1e293b })
+      new THREE.BoxGeometry(premium ? 0.12 : 0.18, 0.28, premium ? 0.05 : 0.10),
+      new THREE.MeshLambertMaterial({ color: premium ? 0x475569 : 0x1e293b })
     );
     neck.position.set(0, -height * 0.5 - 0.18, -0.01);
     const foot = new THREE.Mesh(
-      new THREE.BoxGeometry(width * 0.45, 0.05, 0.36),
-      new THREE.MeshLambertMaterial({ color: 0x0f172a })
+      new THREE.BoxGeometry(width * 0.45, 0.04, 0.34),
+      new THREE.MeshLambertMaterial({ color: premium ? 0x334155 : 0x0f172a })
     );
     foot.position.set(0, -height * 0.5 - 0.32, 0.04);
     group.add(neck, foot);
@@ -343,14 +371,14 @@ export function createSmartTV({
   let canvas = null, ctx = null, tex = null, mat = null;
   if (typeof document !== 'undefined') {
     canvas = document.createElement('canvas');
-    canvas.width = TV_W;
-    canvas.height = TV_H;
+    canvas.width = premium ? 640 : TV_W;
+    canvas.height = premium ? 360 : TV_H;
     ctx = canvas.getContext('2d');
-    if (ctx) ctx.imageSmoothingEnabled = false;
+    if (ctx) ctx.imageSmoothingEnabled = !!premium;
     tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.magFilter = THREE.NearestFilter;
-    tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = premium ? THREE.LinearFilter : THREE.NearestFilter;
+    tex.minFilter = premium ? THREE.LinearFilter : THREE.NearestFilter;
     tex.generateMipmaps = false;
     mat = new THREE.MeshBasicMaterial({ map: tex });
   } else {
@@ -358,12 +386,12 @@ export function createSmartTV({
   }
 
   const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat);
-  screenMesh.position.set(0, 0, 0.056);
+  screenMesh.position.set(0, 0, screenZ);
   group.add(screenMesh);
 
-  const ledMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
-  const ledMesh = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.02), ledMat);
-  ledMesh.position.set(width * 0.38, -height * 0.5 - 0.04, 0.055);
+  const ledMat = new THREE.MeshBasicMaterial({ color: premium ? 0x38bdf8 : 0x22c55e });
+  const ledMesh = new THREE.Mesh(new THREE.BoxGeometry(premium ? 0.05 : 0.08, premium ? 0.018 : 0.03, 0.015), ledMat);
+  ledMesh.position.set(premium ? 0 : width * 0.38, -height * 0.5 - (premium ? 0.018 : 0.04), screenZ);
   group.add(ledMesh);
 
   let light = null;
@@ -378,7 +406,7 @@ export function createSmartTV({
     if (vw && vw.decor) vw.decor.push(group);
   }
 
-  const screenCenter = new THREE.Vector3(cx, cy, cz).addScaledVector(normal, 0.056);
+  const screenCenter = new THREE.Vector3(cx, cy, cz).addScaledVector(normal, screenZ);
 
   const tv = {
     group,
@@ -389,6 +417,10 @@ export function createSmartTV({
     yaw,
     width,
     height,
+    isPremium: !!premium,
+    roomDoorPos: roomDoorPos ? { ...roomDoorPos } : null,
+    label: label || (premium ? 'Akıllı 8K OLED TV' : 'TV'),
+    customRenderer: null,
     channel: 0,
     hits: 0,
     broken: false,
@@ -398,17 +430,30 @@ export function createSmartTV({
     autoSwitchTimer: 8 + Math.random() * 8,
     autoSwitch: !!autoSwitch,
 
+    setCustomRenderer(fn) {
+      this.customRenderer = typeof fn === 'function' ? fn : null;
+      this.redraw();
+    },
+
     redraw() {
       if (!ctx || !tex) return;
-      const tr = (s) => translateText(s);
-      if (!this.broken) {
-        if (this.channel === 0) drawNewsChannel(ctx, this.animT, tr);
-        else if (this.channel === 1) drawSportsChannel(ctx, this.animT, tr);
-        else if (this.channel === 2) drawActionChannel(ctx, this.animT, tr);
-        else if (this.channel === 3) drawCookingChannel(ctx, this.animT, tr);
-        else drawWeatherChannel(ctx, this.animT, tr);
+      const cw = canvas.width, ch = canvas.height;
+      if (!this.broken && this.customRenderer) {
+        this.customRenderer(ctx, cw, ch, this.animT);
+      } else {
+        ctx.save();
+        if (cw !== TV_W || ch !== TV_H) ctx.scale(cw / TV_W, ch / TV_H);
+        const tr = (s) => translateText(s);
+        if (!this.broken) {
+          if (this.channel === 0) drawNewsChannel(ctx, this.animT, tr);
+          else if (this.channel === 1) drawSportsChannel(ctx, this.animT, tr);
+          else if (this.channel === 2) drawActionChannel(ctx, this.animT, tr);
+          else if (this.channel === 3) drawCookingChannel(ctx, this.animT, tr);
+          else drawWeatherChannel(ctx, this.animT, tr);
+        }
+        drawCrackOverlay(ctx, this.cracks, this.broken, this.animT);
+        ctx.restore();
       }
-      drawCrackOverlay(ctx, this.cracks, this.broken, this.animT);
       tex.needsUpdate = true;
     },
 

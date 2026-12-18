@@ -74,8 +74,7 @@ function makeCubeTexture(def, colorOverride = null) {
         let m = 0, warm = 0;
         let cr = br, cg = bg, cb = bb;
         if (isGlass) {
-          const sheen = Math.sin(((x + y) / N) * Math.PI * 2) * 0.04;
-          m = sheen + (isFrosted ? vnoise(x / 6, y / 6, 21, 21, seed) * 0.09 : vnoise(x / 16, y / 16, 8, 8, seed) * 0.03);
+          m = isFrosted ? (vnoise(x / 8, y / 8, 16, 16, seed) * 0.04) : 0;
         } else if (isTanTile) {
           // 4'lü kare kare ten rengi banyo betonu (2x2 büyük kare + belirgin çizgiler)
           const gx = x % 64, gy = y % 64;
@@ -178,20 +177,20 @@ const CHUNK_STREAM_DIST = 170; // metre: Optimize çank görüş mesafesi (GPU y
 
 // Gerçek Dünya Mimari & Doğal Mikro-Voxel Renk Paleti (doygun plastik yerine doğal gerçekçi tonlar)
 export const PALETTE = {
-  CONCRETE: { id: 0, color: 0x9e9b93, name: 'Beton', canBreakWithHammer: true },
-  BRICK:    { id: 1, color: 0x934234, name: 'Tuğla', canBreakWithHammer: true },
+  CONCRETE: { id: 0, color: 0x9e9b93, name: 'Beton', canBreakWithHammer: false },
+  BRICK:    { id: 1, color: 0x934234, name: 'Tuğla', canBreakWithHammer: false },
   WOOD:     { id: 2, color: 0x8b623c, name: 'Tahta', canBreakWithHammer: true, isWood: true },
   IRON:     { id: 3, color: 0x525c68, name: 'Demir', canBreakWithHammer: false, isIron: true },
-  GLASS:    { id: 4, color: 0x5c9ec4, name: 'Cam', canBreakWithHammer: true },
+  GLASS:    { id: 4, color: 0x5c9ec4, name: 'Cam', canBreakWithHammer: true, isGlass: true },
   ROOF:     { id: 5, color: 0x7d3b26, name: 'Çatı', canBreakWithHammer: true },
   TNT:      { id: 6, color: 0xc93b3b, name: 'TNT', isTNT: true, canBreakWithHammer: true },
-  GOLD:     { id: 7, color: 0xd9ab36, name: 'Altın', canBreakWithHammer: true },
+  GOLD:     { id: 7, color: 0xd9ab36, name: 'Altın', canBreakWithHammer: false },
   SAND:     { id: 8, color: 0xdac79c, name: 'Kum (Sahil)', canBreakWithHammer: true },
-  ASPHALT:  { id: 9, color: 0x2e3136, name: 'Asfalt (Yol)', canBreakWithHammer: true },
+  ASPHALT:  { id: 9, color: 0x2e3136, name: 'Asfalt (Yol)', canBreakWithHammer: false },
   WHITE:    { id: 11, color: 0xece8df, name: 'Beyaz Duvar', canBreakWithHammer: true },
   GRASS:    { id: 10, color: 0x5a7f42, name: 'Çim (Tepe)', canBreakWithHammer: true, isGrass: true },
   LAMP:     { id: 12, color: 0xfff0a8, name: 'Lamba (Işık)', canBreakWithHammer: true, isLamp: true },   // lambalar ve iç aydınlatma: parlar (Altın'dan ayrı malzeme)
-  BLACK:    { id: 13, color: 0x1d2025, name: 'Siyah', canBreakWithHammer: true },
+  BLACK:    { id: 13, color: 0x1d2025, name: 'Siyah', canBreakWithHammer: false },
   LAMP_BLUE:   { id: 14, color: 0x38bdf8, name: 'Mavi Işık', canBreakWithHammer: true, isLamp: true, emissive: 0x38bdf8 },
   LAMP_PINK:   { id: 15, color: 0xf472b6, name: 'Pembe Işık', canBreakWithHammer: true, isLamp: true, emissive: 0xf472b6 },
   LAMP_GREEN:  { id: 16, color: 0x4ade80, name: 'Yeşil Işık', canBreakWithHammer: true, isLamp: true, emissive: 0x4ade80 },
@@ -210,16 +209,16 @@ export const PALETTE = {
   // Gerçek dünya mimari ve bina cephesi renkleri (Ten rengi, bej, krem, doğal taş, terakota, antrasit)
   BEIGE:         { id: 28, color: 0xcfb898, name: 'Ten Rengi / Bej Cephe', canBreakWithHammer: true },
   CREAM:         { id: 29, color: 0xede5d3, name: 'Krem / Fildişi Cephe', canBreakWithHammer: true },
-  STONE:         { id: 30, color: 0xb4a48d, name: 'Doğal Taş / Traverten', canBreakWithHammer: true },
-  TERRACOTTA:    { id: 31, color: 0x9b503b, name: 'Terakota / Kiremit', canBreakWithHammer: true },
-  SLATE:         { id: 32, color: 0x45505e, name: 'Antrasit Panel', canBreakWithHammer: true },
-  WARM_GRAY:     { id: 33, color: 0x9c968e, name: 'Sıcak Mimari Gri', canBreakWithHammer: true },
+  STONE:         { id: 30, color: 0xb4a48d, name: 'Doğal Taş / Traverten', canBreakWithHammer: false },
+  TERRACOTTA:    { id: 31, color: 0x9b503b, name: 'Terakota / Kiremit', canBreakWithHammer: false },
+  SLATE:         { id: 32, color: 0x45505e, name: 'Antrasit Panel', canBreakWithHammer: false },
+  WARM_GRAY:     { id: 33, color: 0x9c968e, name: 'Sıcak Mimari Gri', canBreakWithHammer: false },
   PEACH:         { id: 34, color: 0xd99e84, name: 'Sıcak Somon / Pastel Ten', canBreakWithHammer: true },
   FROSTED_GLASS: { id: 35, color: 0xb6d6eb, name: 'Buzlu Gökdelen Camı', canBreakWithHammer: true, isGlass: true, frosted: true },
   VAULT_IRON:    { id: 36, color: 0xb4becb, name: 'Kasa Çeliği', canBreakWithHammer: false, isIron: true, isVaultIron: true },
-  TAN_TILE:      { id: 37, color: 0xd9b89c, name: 'Ten Rengi Banyo Betonu', canBreakWithHammer: true, isTanTile: true },
+  TAN_TILE:      { id: 37, color: 0xd9b89c, name: 'Ten Rengi Banyo Betonu', canBreakWithHammer: false, isTanTile: true },
   RICH_WOOD:     { id: 38, color: 0x734a28, name: 'Lüks Çift Ton Parke', canBreakWithHammer: true, isWood: true, isRichWood: true },
-  SKELETON:      { id: 39, color: 0x6b7280, name: 'İskelet Destek', canBreakWithHammer: true, isSkeleton: true },
+  SKELETON:      { id: 39, color: 0x6b7280, name: 'İskelet Destek', canBreakWithHammer: false, isSkeleton: true },
   ADHESIVE:      { id: 40, color: 0xe2d4b7, name: 'Yapışkan Harç', canBreakWithHammer: true, isAdhesive: true }
 };
 PALETTE.STEEL = PALETTE.IRON; // Geriye dönük uyumluluk (Çelik = Demir)
@@ -359,6 +358,7 @@ export class VoxelWorld {
         metalness,
         envMapIntensity,
         isGlass,
+        isFrosted,
         isMetallic: isIron || isGold,
         isVaultIron,
         isLamp: !!matDef.isLamp,
@@ -373,11 +373,11 @@ export class VoxelWorld {
         color: 0xffffff,
         map: tex,
         vertexColors: !matDef.isLamp,
-        roughness: isFrosted ? 0.94 : (isVaultIron ? 0.22 : (isGlass ? 0.25 : 0.88)),
-        metalness: isVaultIron ? 0.78 : ((isIron || isGold) ? 0.22 : 0.0),
+        roughness: isFrosted ? 0.55 : (isVaultIron ? 0.22 : (isGlass ? 0.05 : 0.88)),
+        metalness: isVaultIron ? 0.78 : (isGlass ? 0.14 : ((isIron || isGold) ? 0.22 : 0.0)),
         transparent: isGlass,
-        depthWrite: !(isGlass && !isFrosted),
-        opacity: isFrosted ? 0.94 : (isGlass ? 0.58 : 1.0),
+        depthWrite: !isGlass,
+        opacity: isFrosted ? 0.56 : (isGlass ? 0.24 : 1.0),
         ...(matDef.isLamp ? { emissive: new THREE.Color(matDef.emissive || 0xffe4a0), emissiveIntensity: 0.9, roughness: 0.5 } : {})
       });
     });
@@ -401,13 +401,13 @@ export class VoxelWorld {
           mat.envMapIntensity = prof.envMapIntensity * tierScale;
         }
         mat.metalness = prof.metalness;
-        if (prof.isGlass) mat.opacity = 0.68;
+        if (prof.isGlass) mat.opacity = prof.isFrosted ? 0.56 : 0.26;
         if (prof.isLamp) { mat.roughness = 0.14; mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 1.4); }
       } else {
-        mat.roughness = prof.isGlass ? 0.35 : (prof.isVaultIron ? 0.22 : 0.94);
-        mat.metalness = prof.isVaultIron ? 0.78 : ((id === PALETTE.IRON.id || id === PALETTE.GOLD.id) ? 0.12 : 0.0);
+        mat.roughness = prof.isGlass ? (prof.isFrosted ? 0.55 : 0.05) : (prof.isVaultIron ? 0.22 : 0.94);
+        mat.metalness = prof.isVaultIron ? 0.78 : (prof.isGlass ? 0.14 : ((id === PALETTE.IRON.id || id === PALETTE.GOLD.id) ? 0.12 : 0.0));
         mat.envMapIntensity = prof.isVaultIron ? 0.75 : 0.15;
-        if (prof.isGlass) mat.opacity = 0.62;
+        if (prof.isGlass) mat.opacity = prof.isFrosted ? 0.56 : 0.24;
         if (prof.isLamp) mat.roughness = 0.5;
       }
       mat.needsUpdate = true;
@@ -953,18 +953,21 @@ export class VoxelWorld {
       m.instanceMatrix.needsUpdate = true;
     }
     if (this.microVoxels) {
-      this.microVoxels.carveExistingInSphere(blastPos, blastRadius);
-      const rimR2Max = (blastRadius + 0.38) * (blastRadius + 0.38);
+      const allowVault = blastRadius >= 3.2;
+      this.microVoxels.carveExistingInSphere(blastPos, blastRadius + 0.14, allowVault, false);
+      const rimPad = blastRadius <= 2.4 ? 0.52 : 0.42;
+      const rimR2Max = (blastRadius + rimPad) * (blastRadius + rimPad);
+      const rimCap = blastRadius <= 2.4 ? 120 : 96;
       let rimCount = 0;
-      for (let ix = minIx - 1; ix <= maxIx + 1 && rimCount < 32; ix++) {
-        for (let iy = minIy; iy <= maxIy && rimCount < 32; iy++) {
-          for (let iz = minIz - 1; iz <= maxIz + 1 && rimCount < 32; iz++) {
+      for (let ix = minIx - 1; ix <= maxIx + 1 && rimCount < rimCap; ix++) {
+        for (let iy = minIy - 1; iy <= maxIy + 1 && rimCount < rimCap; iy++) {
+          for (let iz = minIz - 1; iz <= maxIz + 1 && rimCount < rimCap; iz++) {
             const v = this.getVoxel(ix, iy, iz);
-            if (!v || !v.active || v.type.isVaultIron) continue;
+            if (!v || !v.active || (v.type.isVaultIron && !allowVault)) continue;
             const d2 = (v.x - blastPos.x) ** 2 + (v.y - blastPos.y) ** 2 + (v.z - blastPos.z) ** 2;
             if (d2 > r2 && d2 <= rimR2Max) {
               if (this._removeVoxel(v, dummy, affectedMeshes)) {
-                this.microVoxels.subdivideAndCarve(v, blastPos, blastRadius + 0.14);
+                this.microVoxels.subdivideAndCarve(v, blastPos, blastRadius + 0.16);
                 rimCount++;
               }
             }
@@ -1062,11 +1065,16 @@ export class VoxelWorld {
 
     if (candidates.length === 0) {
       if (this.microVoxels) {
-        const mc = this.microVoxels.carveExistingInSphere(hitPoint, 0.36 * hammerPower, false);
+        const mc = this.microVoxels.carveExistingInSphere(hitPoint, 0.36 * hammerPower, false, false, true);
         if (mc > 0) {
           this.microVoxels.flush();
           sound.playHammerHit();
           return { success: true, removedCount: 1, material: PALETTE.WOOD };
+        }
+        if (this.microVoxels.hasHardCellInSphere(hitPoint, 0.42)) {
+          sound.playIronHit();
+          if (this.particleSystem?.createMetalSparks) this.particleSystem.createMetalSparks(hitPoint, null, 10);
+          return { success: false, broken: false, reason: 'hard' };
         }
       }
       return null;
@@ -1077,7 +1085,7 @@ export class VoxelWorld {
 
     const hitMaterial = candidates[0].v.type;
 
-    // 2. MADDE: DEMİR - Çekiçle kırılamaz, biri kırmaya çalışırsa sadece demir sesi çıksın!
+    // 2. MADDE: DEMİR / BETON / TAŞ - Çekiçle kırılamaz, kıvılcım ve sert metal/taş sesi çıksın!
     if (hitMaterial.isIron || hitMaterial.canBreakWithHammer === false) {
       sound.playIronHit();
       if (this.particleSystem?.createMetalSparks) {
@@ -1099,9 +1107,10 @@ export class VoxelWorld {
     const maxBreak = Math.max(1, Math.round((5 * hammerPower * VOLUME_RATIO) / hardness));
     const affectedHammerMeshes = new Set();
     if (this.microVoxels) {
-      const mCarved = this.microVoxels.carveExistingInSphere(hitPoint, 0.36 * hammerPower);
+      const mCarved = this.microVoxels.carveExistingInSphere(hitPoint, 0.36 * hammerPower, false, false, true);
       for (let i = 0; i < Math.min(candidates.length, 4); i++) {
         const cv = candidates[i].v;
+        if (cv.type.isIron || cv.type.canBreakWithHammer === false) continue;
         if (this._removeVoxel(cv, dummy, affectedHammerMeshes)) {
           this.microVoxels.subdivideAndCarve(cv, hitPoint, 0.36 * hammerPower);
           removedCount++;

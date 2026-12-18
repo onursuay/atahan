@@ -881,7 +881,7 @@ export class OctopusSystem {
     this.heldChunk = null;
     this.mouseSlideDist = 0;
 
-    // A) Işın boyunca bina küpü (voxel) ara
+    // A) Işın boyunca bina küpü (voxel + mikro-voxel) ara
     const step = VOXEL_SIZE * 0.45;
     const p = new THREE.Vector3();
     let hit = null, hitVoxel = null, voxelDist = MAX_TENTACLE_RANGE;
@@ -901,6 +901,13 @@ export class OctopusSystem {
       if (p.y <= gy && this.vw.terrain.topIntactAt(p.x, p.z)) {
         voxelDist = d;
         break;
+      }
+    }
+    if (this.vw.microVoxels?.raycast) {
+      const mh = this.vw.microVoxels.raycast(cam.position, dir, Math.min(MAX_TENTACLE_RANGE, voxelDist));
+      if (mh) {
+        hit = mh.point.clone();
+        voxelDist = mh.dist;
       }
     }
 
