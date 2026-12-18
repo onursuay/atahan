@@ -44,9 +44,10 @@ export class WeaponSystem {
       { id: 23, type: 'autoshotgun', name: 'Otomatik Pompalı', ammo: Infinity, desc: 'Tambur şarjörlü AA-12 otomatik pompalı — basılı tut, yakın mesafe seri saçma fırtınası' },
       { id: 24, type: 'smg', name: 'Hafif Makineli (SMG)', ammo: Infinity, desc: 'MP5 taktik hafif makineli — yüksek atış hızı ve çevik kontrol' },
       { id: 25, type: 'silentlaser', name: 'Sessiz Lazer Kesici', ammo: Infinity, desc: 'Basılı tut: panelleri açılıp dönen sessiz lazer — duvarları yüzeysel keser, kasa kapısını ikiye böler, kimseyi uyarmaz' },
-      { id: 26, type: 'grapple', name: 'Kanca Silahı', ammo: Infinity, desc: 'Sol Tık: Kanca fırlat — tutunursa seni hızla çeker, tutamazsa düşüp sallanarak geri gelir' },
+      { id: 26, type: 'grapple', name: 'Kanca Silahı', ammo: Infinity, desc: 'Sol Tık: Uzun menzil kanca fırlat — tutunursa Spider-Man gibi sallanıp hızla çekilirsin (A/D: yön ver)' },
       { id: 27, type: 'lasercube', name: 'Sessiz Lazer Küpü', ammo: Infinity, desc: 'Sol Tık: Çatıya/duvara koy — iki yanı uzar, lazer çubukları dönerek sessizce giriş deliği ve banka kasasını keser' },
-      { id: 28, type: 'sorcerer', name: 'Mistik Büyücü', ammo: Infinity, desc: 'Sol Tık: Bina/eşya kaldırıp fırlat veya mini küp büyüsü at • Sağ Tık: Duvar/çatıyı konserve açar gibi ikiye katlayıp aç • Space/Y: Havada süzül • V: Büyücü kostümü' }
+      { id: 28, type: 'sorcerer', name: 'Mistik Büyücü', ammo: Infinity, desc: 'Z/R: 6 Büyü Modu (Telekinezi, Meteor, Portal, Hortum, Zaman Taşı, Kalkan/Köprü) • Sol/Sağ Tık: Büyü • Space/Y: Süzül' },
+      { id: 29, type: 'spraygun', name: 'Sprey Silahı', ammo: Infinity, desc: 'Sol Tık: Duvara/zemine boya sık (parçalarda kalır) • B: Renk değiştir (25 renk!) • Sağ Tık: Fırça boyutu' }
     ];
 
     this.cooldown = 0;

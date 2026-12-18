@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sound } from './audio.js';
-import { VOXEL_SIZE } from './teardown.js';
+import { VOXEL_SIZE, IS_MOBILE } from './config.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TUTULABİLİR EŞYALAR (Teardown'daki gibi el mekaniği): askıdaki kıyafetler, sandalyeler, kutular, şişeler, minderler, saksılar...
@@ -13,7 +13,7 @@ import { VOXEL_SIZE } from './teardown.js';
 const S = VOXEL_SIZE;
 const GRAV = 22;
 const EPS = 1e-4;
-const CAP = 4500;                 // tür başına en çok eşya
+const CAP = IS_MOBILE ? 360 : 1800; // tür başına en çok eşya (mobil bellek korumalı)
 
 const parts = (list) => mergeGeometries(list.map(([w, h, d, x, y, z, c]) => {
   const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z);
@@ -905,14 +905,20 @@ export class PropManager {
       'ration_pack', 'ammo_box', 'bayonet', 'cash_register', 'phone', 'laptop', 'donut',
       'egg_carton', 'cheese_pack', 'soda_can', 'sauce_jar', 'apple', 'orange', 'tomato'
     ]);
+    this._propMat = mat;
+    this._smallNoShadow = SMALL_NO_SHADOW;
     for (const [name, k] of Object.entries(KINDS)) {
-      const mesh = new THREE.InstancedMesh(k.geo(), mat, CAP);
-      const castSh = !SMALL_NO_SHADOW.has(name);
-      mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false; mesh.castShadow = castSh; mesh.receiveShadow = true;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3).fill(1), 3);
-      this.group.add(mesh);
-      this.kinds[name] = { mesh, half: new THREE.Vector3(...k.half), tint: k.tint, mass: k.mass, shatterColor: k.shatterColor || 0xd6b98a };
+      this.kinds[name] = {
+        name,
+        mesh: null,
+        spec: k,
+        half: new THREE.Vector3(...k.half),
+        tint: k.tint,
+        mass: k.mass,
+        shatterColor: k.shatterColor || 0xd6b98a,
+        _totalCount: 0,
+        _n: 0
+      };
     }
     this.props = [];
     this.awakeProps = new Set();
@@ -1027,7 +1033,10 @@ export class PropManager {
       if (c.line) { this.cableGroup.remove(c.line); c.line.geometry.dispose(); }
     }
     this.cables = [];
-    for (const k of Object.values(this.kinds)) { k.mesh.count = 0; k.mesh.visible = false; }
+    for (const k of Object.values(this.kinds)) {
+      k._totalCount = 0;
+      if (k.mesh) { k.mesh.count = 0; k.mesh.visible = false; }
+    }
     for (const s of this.floorStains || []) { if (s.mesh && this._stainGroup) this._stainGroup.remove(s.mesh); }
     this.floorStains = [];
     if (this.vw) this.vw.coffeeStains = this.floorStains;
@@ -1115,6 +1124,20 @@ export class PropManager {
     c.posAttr.needsUpdate = true;
   }
 
+  _ensureKindMesh(kind) {
+    const k = this.kinds[kind];
+    if (!k) return null;
+    if (k.mesh) return k.mesh;
+    const mesh = new THREE.InstancedMesh(k.spec.geo(), this._propMat, CAP);
+    const castSh = !IS_MOBILE && !this._smallNoShadow.has(kind);
+    mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false; mesh.castShadow = castSh; mesh.receiveShadow = true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3).fill(1), 3);
+    this.group.add(mesh);
+    k.mesh = mesh;
+    return mesh;
+  }
+
   // opts: { yaw, color, hung (askıda sabit), awake (havadan düşecek), solo (bağlı kasa/fare ekleme) }
   add(kind, x, y, z, opts = {}) {
     if (kind === 'donut') {
@@ -1123,6 +1146,9 @@ export class PropManager {
     }
     const k = this.kinds[kind];
     if (!k) return null;
+    if (IS_MOBILE && k._totalCount >= CAP) return null;
+    this._ensureKindMesh(kind);
+    k._totalCount++;
     if (this.vw && this.vw.terrain && !opts.hung) {
       const gy = this.vw.terrain.heightAt(x, z);
       if (isFinite(gy) && y < gy + k.half.y + 0.01 && y > gy - 0.9) {
@@ -1170,7 +1196,7 @@ export class PropManager {
   _upload(p) {
     this._composeMat(p);
     if (!p.broken) this._gridMove(p);
-    if (p.idx >= 0 && p._visStamp === this._visStamp) {
+    if (p.idx >= 0 && p._visStamp === this._visStamp && p.k.mesh) {
       p.k.mesh.setMatrixAt(p.idx, p.mat);
       p.k.mesh.instanceMatrix.needsUpdate = true;
     } else if (!p.broken) {
@@ -1215,7 +1241,7 @@ export class PropManager {
     p.held = false;
     p.vel.set(0, 0, 0);
     this._composeMat(p);
-    if (p.idx >= 0 && p._visStamp === this._visStamp) {
+    if (p.idx >= 0 && p._visStamp === this._visStamp && p.k.mesh) {
       p.k.mesh.setMatrixAt(p.idx, p.mat);
       p.k.mesh.instanceMatrix.needsUpdate = true;
     }
@@ -1729,7 +1755,7 @@ export class PropManager {
     const pack = (p) => {
       if (!p || p.broken || p._visStamp === stamp) return;
       const k = p.k;
-      if (k._n >= CAP) return;
+      if (!k.mesh || k._n >= CAP) return;
       p._visStamp = stamp;
       const slot = k._n++;
       p.idx = slot;
@@ -1756,6 +1782,7 @@ export class PropManager {
 
     for (let i = 0; i < allKinds.length; i++) {
       const k = allKinds[i];
+      if (!k.mesh) continue;
       const n = k._n;
       k.mesh.count = n;
       k.mesh.visible = n > 0;

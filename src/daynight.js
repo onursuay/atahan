@@ -413,7 +413,11 @@ export class DayNight {
         this.assignT = 0.5;
         const lcamX = camPos.x - tox, lcamZ = camPos.z - toz;
         const lamps = this.vw.lamps || [], best = [];
-        for (const l of lamps) { const dd = (l.x - lcamX) ** 2 + (l.z - lcamZ) ** 2 + (l.y - camPos.y) ** 2; if (dd < 2500) best.push([dd, l]); }
+        for (const l of lamps) {
+          if (l.dead) continue;
+          const dd = (l.x - lcamX) ** 2 + (l.z - lcamZ) ** 2 + (l.y - camPos.y) ** 2;
+          if (dd < 2500) best.push([dd, l]);
+        }
         best.sort((a, b) => a[0] - b[0]);
         this.lampLights.forEach((li, i) => { if (best[i]) li.position.set(best[i][1].x + tox, best[i][1].y - 0.3, best[i][1].z + toz); else li.position.set(0, -50, 0); });
       }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { VOXEL_SIZE } from './config.js';
+import { VOXEL_SIZE, IS_MOBILE } from './config.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ZEMİN = İKİ AYRI KATMAN
@@ -314,7 +314,7 @@ export class Terrain {
     maxX = Math.ceil(maxX) + 1;          maxZ = Math.ceil(maxZ) + 1;
     const rawCols = Math.ceil((maxX - minX) / VOXEL_SIZE);
     const rawRows = Math.ceil((maxZ - minZ) / VOXEL_SIZE);
-    if (rawCols * rawRows > 7500000 || rawCols > 4096 || rawRows > 4096) {
+    if (IS_MOBILE || rawCols * rawRows > 7500000 || rawCols > 4096 || rawRows > 4096) {
       this.cell = 1.0;
       this.pxPerM = 1.0;
     } else {

@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { LANGUAGES, getLang, setLang } from './i18n.js';
+import { IS_MOBILE } from './config.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CAR PARKING MULTIPLAYER TARZI CANLI AYARLAR & GRAFİK / HAVA DURUMU SİSTEMİ
@@ -325,6 +326,28 @@ export class GraphicsSettings {
   }
 
   _defaultState() {
+    if (IS_MOBILE) {
+      return {
+        preset: 'normal',
+        ...PRESETS.normal,
+        resolution: 0.62,
+        drawDistance: 58,
+        shadowLevel: 'off',
+        dynamicLights: 'off',
+        clouds: false,
+        waves: false,
+        fpsLimit: 30,
+        showFps: false,
+        brightness: 1.0,
+        timeMode: 'day',
+        autoCycle: false,
+        season: 'summer',
+        weather: 'clear',
+        fov: 70,
+        npcCount: 4,
+        carCount: 3
+      };
+    }
     return {
       preset: 'normal',
       ...PRESETS.normal,

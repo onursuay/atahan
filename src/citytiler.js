@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VOXEL_SIZE } from './config.js';
+import { VOXEL_SIZE, IS_MOBILE } from './config.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 3 ANA ADA DÜNYASI (CityTiler):
@@ -204,6 +204,9 @@ export class CityTiler {
     const bldInstances = facadeColors.map(() => []);
     const glassInstances = [];
     const roofInstances = [];
+    const lampPoleInstances = [];
+    const lampBulbInstances = [];
+    const binInstances = [];
     const zones = [
       { z0: -1480, z1: -620, midZ: -1070 },
       { z0: -470,  z1: 450,  midZ: -20 },
@@ -219,6 +222,15 @@ export class CityTiler {
       pad.matrixAutoUpdate = false;
       pad.updateMatrix();
       cg.add(pad);
+
+      for (let z = zn.z0 + 20; z <= zn.z1 - 20; z += 36) {
+        if (Math.abs(z - zn.midZ) < 24 || (z >= 482 && z <= 558)) continue;
+        for (const lx of [2182, 2483]) {
+          lampPoleInstances.push({ x: lx, y: 2.9, z, w: 0.18, h: 4.8, d: 0.18 });
+          lampBulbInstances.push({ x: lx, y: 5.3, z, w: 0.42, h: 0.24, d: 0.42 });
+          binInstances.push({ x: lx + (lx < 2300 ? 1.5 : -1.5), y: 0.9, z: z + 2.4, w: 0.55, h: 0.85, d: 0.55 });
+        }
+      }
 
       for (let x = 2200; x <= 2468; x += 38) {
         for (let z = zn.z0 + 24; z <= zn.z1 - 24; z += 40) {
@@ -272,6 +284,9 @@ export class CityTiler {
     }
     emitBatch(roofInstances, new THREE.MeshLambertMaterial({ color: 0x334155 }));
     emitBatch(glassInstances, new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
+    emitBatch(lampPoleInstances, new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+    emitBatch(lampBulbInstances, new THREE.MeshBasicMaterial({ color: 0xffd27a }));
+    emitBatch(binInstances, new THREE.MeshLambertMaterial({ color: 0x475569 }));
 
     cg.updateMatrix();
     cg.updateMatrixWorld(true);
@@ -717,12 +732,24 @@ export class CityTiler {
     // 2. Çekirdek dışı karoları kameraya yaklaşınca aç, uzaklaşınca kapat
     const cb = this.coreBounds;
     const chunkMaxSq = streamD * streamD;
+    let closestNonCoreKey = null;
+    if (IS_MOBILE) {
+      let bestD = Infinity;
+      for (let ti = 0; ti < this.tiles.length; ti++) {
+        const t = this.tiles[ti];
+        if (t.isCore) continue;
+        const dx = Math.max(0, (t.ox + cb.minX) - camX, camX - (t.ox + cb.maxX));
+        const dz = Math.max(0, (t.oz + cb.minZ) - camZ, camZ - (t.oz + cb.maxZ));
+        const d = dx * dx + dz * dz;
+        if (dx <= tilePad && dz <= tilePad && d < bestD) { bestD = d; closestNonCoreKey = t.key; }
+      }
+    }
     for (let ti = 0; ti < this.tiles.length; ti++) {
       const t = this.tiles[ti];
       if (t.isCore) continue;
       const dx = Math.max(0, (t.ox + cb.minX) - camX, camX - (t.ox + cb.maxX));
       const dz = Math.max(0, (t.oz + cb.minZ) - camZ, camZ - (t.oz + cb.maxZ));
-      const inRange = (dx <= tilePad && dz <= tilePad);
+      const inRange = (dx <= tilePad && dz <= tilePad) && (!IS_MOBILE || t.key === closestNonCoreKey);
       const mounted = this.mountedTiles.get(t.key);
 
       if (!inRange) {

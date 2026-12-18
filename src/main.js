@@ -6,6 +6,7 @@ import { WeaponSystem } from './weapons.js';
 import { LevelManager } from './levels.js';
 import { ParticleSystem } from './particles.js';
 import { VoxelWorld, VOXEL_SIZE, PALETTE } from './teardown.js';
+import { IS_MOBILE } from './config.js';
 import { GROUND_Y } from './terrain.js';
 import { HandWeapons } from './handweapons.js';
 import { NPCManager } from './npc.js';
@@ -177,9 +178,9 @@ function init() {
   camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.35, 560);
 
   // 3. Renderer (Oyun her açılışta Düşük modda başlar — ayarlardan Ultra'ya çıkarılabilir)
-  renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: IS_MOBILE ? 'default' : 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(0.8);
+  renderer.setPixelRatio(IS_MOBILE ? Math.min(1, (window.devicePixelRatio || 1) * 0.62) : 0.8);
   renderer.autoClear = false; // silah modeli ikinci geçişte çizilir
   renderer.shadowMap.enabled = false;
   renderer.shadowMap.autoUpdate = false;
@@ -273,12 +274,14 @@ function init() {
   voxelWorld.collapse.onShake = (v) => { screenShake = Math.max(screenShake, v); };
   cars = new CarManager(scene, voxelWorld, particleSystem, (points, text) => addScore(points, text), (dx, dz, speed) => {
     if (character && character.elementalFlight) return;
+  if (character && character.sorcererShield) amount *= 0.25;
     character.applyKnock(dx * Math.min(14, 4 + speed * 0.6), 4, dz * Math.min(14, 4 + speed * 0.6));
     damagePlayer(8 + speed * 1.2);
   });
   voxelWorld.cars = cars;
   cars.onCrash = (impact) => {
     if (character && character.elementalFlight) return;
+  if (character && character.sorcererShield) amount *= 0.25;
     damagePlayer(Math.min(35, impact * 1.1));
     screenShake = Math.max(screenShake, 0.5);
   };
@@ -289,6 +292,7 @@ function init() {
   handWeapons.planes = planes;
   voxelWorld.onBlast = (pos, radius, force) => {
     if (character && character.elementalFlight) return;
+  if (character && character.sorcererShield) amount *= 0.25;
     const p = character.mesh.position;
     const dx = p.x - pos.x, dy = p.y + 1 - pos.y, dz = p.z - pos.z;
     const d = Math.hypot(dx, dy, dz), reach = radius * 1.8;
@@ -734,6 +738,7 @@ function createWorldArena() {
 function damagePlayer(amount, isBlast = false) {
   // "Uçtuğumuz zaman binalara çarptığımızda hasar almayalım. Kaç kere çarparsak çarpalım hasar almayalım."
   if (character && character.elementalFlight) return;
+  if (character && character.sorcererShield) amount *= 0.25;
   if (performance.now() < invulnUntil || amount <= 0) return;
   if (gunShopManager) {
     let mult = 1.0;
@@ -1110,6 +1115,9 @@ function updateGame(dt) {
     walkCycle: character.walkCycle,
     character,
     cars,
+    npcs,
+    inputState,
+    cameraYaw,
     onYawDelta: (d) => { cameraYaw -= d; },
     onScreenShake: (s) => { screenShake = Math.max(screenShake, s); }
   });
@@ -1711,6 +1719,7 @@ function loadLevel(index) {
   _syncCarCameraClip();
   if (cars && cars.driven) cars.driven = null;
   try { handWeapons?.sorcerer?.cancel(character); } catch(e){}
+  try { handWeapons?.sprayGun?.cancel(); } catch(e){}
   try { weaponSystem.clear(); } catch(e){}
   try { bombs.clear(); } catch(e){}
   try { planes.clear(); } catch(e){}
@@ -2161,6 +2170,7 @@ function enterCar(car) {
   handWeapons.fireHeld = false;
   if (handWeapons.grapple) handWeapons.grapple.cancel();
   if (handWeapons.sorcerer) handWeapons.sorcerer.cancel(character);
+  if (handWeapons.sprayGun) handWeapons.sprayGun.cancel();
   cameraYaw = -Math.PI / 2 - car.heading;
   if (firstPerson) cameraPitch = 0.08;
   _syncCarOccupantVis();
@@ -2419,11 +2429,18 @@ function fireWeapon() {
   sound.init();
   if (basketballManager) basketballManager.onPlayerFired(camera.position);
   const cur = weaponSystem.currentWeapon;
-  if (airportManager && cur !== 25 && cur !== 26 && cur !== 27 && cur !== 28) airportManager.notifyPlayerShotNear(character.mesh.position);
+  if (airportManager && cur !== 25 && cur !== 26 && cur !== 27 && cur !== 28 && cur !== 29) airportManager.notifyPlayerShotNear(character.mesh.position);
 
   if (cur === 26) { handWeapons.fireGrapple(); return; }    // Kanca Silahı
   if (cur === 27) { handWeapons.placeLaserCube(showNotice); return; } // Sessiz Lazer Küpü
-  if (cur === 28) { handWeapons.sorcerer.onLeftClick(props, showNotice); return; } // Mistik Büyücü
+  if (cur === 28) {
+    handWeapons.sorcerer.onLeftClick(props, showNotice, {
+      character, cars, npcs,
+      onShake: (s) => { screenShake = Math.max(screenShake, s); }
+    });
+    return;
+  } // Mistik Büyücü
+  if (cur === 29) { handWeapons.fireHeld = true; return; } // Sprey Silahı (basılı tutunca boya sıkar)
   if (cur === 2) { handWeapons.startSpin(); return; }    // Işın kılıcı: sol tık = çift bıçağı döndür
   if (cur === 1 || cur === 9) { handWeapons.fireHeld = true; return; } // Minigun / çift minigun: basılı tutunca ateş
   if (cur === 7 || cur === 23 || cur === 24) { handWeapons.fireHeld = true; return; } // AK-47 / Oto Pompalı / SMG: otomatik
@@ -2953,8 +2970,19 @@ function setupEventListeners() {
     // X: sniper nişangâhı
     if (key === 'x' || e.code === 'KeyX') toggleScope();
 
-    // Z: testere diskinin yönünü değiştir (yatay kat keser / dikey dilim keser)
-    if ((key === 'z' || e.code === 'KeyZ') && !inCar && weaponSystem.currentWeapon === 15) handWeapons.arsenal.toggleSawMode();
+    // Z: testere diskinin yönünü değiştir VEYA Mistik Büyücü büyüsünü değiştir
+    if ((key === 'z' || e.code === 'KeyZ') && !e.repeat && !inCar) {
+      if (weaponSystem.currentWeapon === 15) handWeapons.arsenal.toggleSawMode();
+      else if (weaponSystem.currentWeapon === 28 && !handsFree && handWeapons?.sorcerer) {
+        handWeapons.sorcerer.cycleSpell(e.shiftKey ? -1 : 1, showNotice);
+      }
+    }
+
+    // B: Sprey Silahı renk değiştir (25 renk!)
+    if ((key === 'b' || e.code === 'KeyB') && !e.repeat && !inCar && !handsFree && weaponSystem.currentWeapon === 29 && handWeapons?.sprayGun) {
+      handWeapons.sprayGun.cycleColor(e.shiftKey ? -1 : 1, showNotice);
+      return;
+    }
 
     // G: Silahçıdan alınan El Bombasını fırlat
     if ((key === 'g' || e.code === 'KeyG') && !e.repeat && !inCar && bombs) {
@@ -3006,6 +3034,8 @@ function setupEventListeners() {
       if (weaponSystem.currentWeapon === 16) {
         if (seated) seated = false;
         handWeapons.octopus.startDualGrapple(character, (s) => { screenShake = Math.max(screenShake, s); });
+      } else if (weaponSystem.currentWeapon === 28 && !handsFree && handWeapons?.sorcerer) {
+        handWeapons.sorcerer.cycleSpell(1, showNotice);
       } else {
         handWeapons.reload();
       }
@@ -3112,7 +3142,7 @@ function setupEventListeners() {
       return;
     }
     if (furnitureManager && furnitureManager.isModalOpen()) return;
-    if (e.target.closest && e.target.closest('.weapon-selector, #game-phone-shell, #game-phone-btn, #dining-order-ui, #gunshop-ui, #coffee-order-ui, #site-intercom-ui, #site-elev-ui, #takeaway-hud, #takeaway-menu-ui, #inventory-hud-btn, #ev-dizayn-hud-btn, #deed-office-ui, #inventory-ui, #market-checkout-ui, #office-pc-ui, #office-dialog-ui, #home-design-panel, #forex-bureau-ui, #gang-mission-ui, #jeweler-choice-ui')) return;
+    if (e.target.closest && e.target.closest('.weapon-selector, #spray-hud, #sorcerer-hud, #mobile-controls, #game-phone-shell, #game-phone-btn, #dining-order-ui, #gunshop-ui, #coffee-order-ui, #site-intercom-ui, #site-elev-ui, #takeaway-hud, #takeaway-menu-ui, #inventory-hud-btn, #ev-dizayn-hud-btn, #deed-office-ui, #inventory-ui, #market-checkout-ui, #office-pc-ui, #office-dialog-ui, #home-design-panel, #forex-bureau-ui, #gang-mission-ui, #jeweler-choice-ui')) return;
     // Canlı ayarlar menüsü açıkken ateş etme — arka planda sürükleyerek kamerayı çevirip gölgeleri/havayı incele!
     if (settingsManager && settingsManager.isOpen) {
       if (e.button === 0 || e.button === 2) dragLookActive = true;
@@ -3162,7 +3192,12 @@ function setupEventListeners() {
       } else if (weaponSystem.currentWeapon === 20 && !handsFree && handWeapons && handWeapons.elemental && handWeapons.elemental.currentElement === 'fire') {
         handWeapons.elemental.setDragonBreath(true);
       } else if (weaponSystem.currentWeapon === 28 && !inCar && !handsFree && handWeapons && handWeapons.sorcerer) {
-        handWeapons.sorcerer.onRightClick(showNotice);
+        handWeapons.sorcerer.onRightClick(showNotice, null, {
+          character, cars, npcs,
+          onShake: (s) => { screenShake = Math.max(screenShake, s); }
+        });
+      } else if (weaponSystem.currentWeapon === 29 && !inCar && !handsFree && handWeapons && handWeapons.sprayGun) {
+        handWeapons.sprayGun.cycleBrushSize(showNotice);
       } else {
         if (!grabDoor() && !inCar && !handsFree) {
           setAds(true);
@@ -3348,6 +3383,105 @@ function setupEventListeners() {
     if (settingsManager) settingsManager.onResize();
     else renderer.setSize(window.innerWidth, window.innerHeight);
   });
+
+  // Mobil Dokunmatik Kontroller (#mobile-controls)
+  const mobCtrl = document.getElementById('mobile-controls');
+  const isTouchDevice = IS_MOBILE || (typeof window !== 'undefined' && 'ontouchstart' in window && (navigator.maxTouchPoints || 0) > 0 && window.innerWidth <= 1024);
+  if (mobCtrl && isTouchDevice) {
+    mobCtrl.style.display = 'block';
+    const joy = document.getElementById('mob-joy');
+    const knob = document.getElementById('mob-knob');
+    let joyTouchId = null;
+    const resetJoy = () => {
+      joyTouchId = null;
+      inputState.forward = inputState.backward = inputState.left = inputState.right = inputState.sprint = false;
+      if (knob) knob.style.transform = 'translate(0px, 0px)';
+    };
+    if (joy) {
+      joy.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (joyTouchId === null && e.changedTouches[0]) joyTouchId = e.changedTouches[0].identifier;
+      }, { passive: false });
+      joy.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for (const t of e.changedTouches) {
+          if (t.identifier !== joyTouchId) continue;
+          const r = joy.getBoundingClientRect();
+          const cx = r.left + r.width * 0.5, cy = r.top + r.height * 0.5;
+          let dx = t.clientX - cx, dy = t.clientY - cy;
+          const maxR = r.width * 0.42;
+          const d = Math.hypot(dx, dy);
+          if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+          if (knob) knob.style.transform = `translate(${dx}px, ${dy}px)`;
+          inputState.forward = dy < -12;
+          inputState.backward = dy > 14;
+          inputState.left = dx < -12;
+          inputState.right = dx > 12;
+          inputState.sprint = d > maxR * 0.85;
+        }
+      }, { passive: false });
+      joy.addEventListener('touchend', resetJoy);
+      joy.addEventListener('touchcancel', resetJoy);
+    }
+
+    let lookTouchId = null, lastLX = 0, lastLY = 0;
+    canvasContainer.addEventListener('touchstart', (e) => {
+      if (introActive || (settingsManager && settingsManager.isOpen)) return;
+      for (const t of e.changedTouches) {
+        if (lookTouchId === null && t.clientX > window.innerWidth * 0.35) {
+          lookTouchId = t.identifier;
+          lastLX = t.clientX; lastLY = t.clientY;
+        }
+      }
+    }, { passive: true });
+    canvasContainer.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier !== lookTouchId) continue;
+        const dx = t.clientX - lastLX, dy = t.clientY - lastLY;
+        lastLX = t.clientX; lastLY = t.clientY;
+        const sens = 0.0055 * mouseSens;
+        cameraYaw -= dx * sens;
+        cameraPitch += dy * sens;
+        cameraPitch = firstPerson ? Math.max(-1.3, Math.min(1.40, cameraPitch)) : Math.max(-0.2, Math.min(0.9, cameraPitch));
+      }
+    }, { passive: true });
+    const endLook = (e) => {
+      for (const t of e.changedTouches) if (t.identifier === lookTouchId) lookTouchId = null;
+    };
+    canvasContainer.addEventListener('touchend', endLook);
+    canvasContainer.addEventListener('touchcancel', endLook);
+
+    const bindBtn = (id, onDown, onUp = null) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); onDown(); }, { passive: false });
+      if (onUp) {
+        el.addEventListener('touchend', (e) => { e.preventDefault(); e.stopPropagation(); onUp(); }, { passive: false });
+        el.addEventListener('touchcancel', (e) => { e.preventDefault(); e.stopPropagation(); onUp(); }, { passive: false });
+      }
+    };
+    bindBtn('mob-fire', () => fireWeapon(), () => { if (handWeapons) handWeapons.fireHeld = false; });
+    bindBtn('mob-jump', () => {
+      inputState.jump = true;
+      if (handWeapons?.grapple?.isLatched()) handWeapons.grapple.detach(character);
+      else if (weaponSystem?.currentWeapon === 28 && !handsFree && handWeapons?.sorcerer) handWeapons.sorcerer.toggleFlight(character);
+    }, () => { inputState.jump = false; });
+    bindBtn('mob-alt', () => {
+      if (weaponSystem.currentWeapon === 28 && !handsFree && handWeapons?.sorcerer) {
+        handWeapons.sorcerer.onRightClick(showNotice, null, { character, cars, npcs, onShake: (s) => { screenShake = Math.max(screenShake, s); } });
+      } else if (weaponSystem.currentWeapon === 29 && !handsFree && handWeapons?.sprayGun) {
+        handWeapons.sprayGun.cycleBrushSize(showNotice);
+      } else {
+        grabDoor();
+      }
+    });
+    bindBtn('mob-wep', () => cycleNextWeapon());
+    bindBtn('mob-mode', () => {
+      if (weaponSystem.currentWeapon === 29 && handWeapons?.sprayGun) handWeapons.sprayGun.cycleColor(1, showNotice);
+      else if (weaponSystem.currentWeapon === 28 && handWeapons?.sorcerer) handWeapons.sorcerer.cycleSpell(1, showNotice);
+      else cycleNextWeapon();
+    });
+  }
 }
 
 function buildLevelSelectButtons() {

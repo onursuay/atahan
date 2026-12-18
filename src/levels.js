@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE, VOXEL_SIZE } from './teardown.js';
+import { IS_MOBILE } from './config.js';
 import { Kit, P } from './kit.js';
 import { ROADS, ROUNDABOUT, ROUNDABOUTS, paintSegments, onRoadFast, roadRects } from './cityplan.js';
 import { buildVilla, paintVillaRoad, villaHeight, villaRoadProfile } from './villa.js';
@@ -27,6 +28,7 @@ import { buildDealership } from './dealership.js';
 import { buildGasStations } from './gasstation.js';
 import { buildConsulates } from './consulate.js';
 import { CityTiler, TILED_WORLD_BOUNDS } from './citytiler.js';
+import { StreetDetailsSystem } from './streetdetails.js';
 import {
   createLuxuryBedMesh,
   createArtPaintingMesh,
@@ -57,6 +59,7 @@ class ScaledBuilder {
     this.world = world;
     this.shell = null; // son kurulan bina kabuğu (eski birim cinsinden)
     this.footprints = []; // tüm binaların ayak izi: yol lambası/ağaç gibi donatı bina içine konmasın
+    this.simpleWalls = IS_MOBILE;
   }
 
   blocked(x, z, m = 1) { return this.footprints.some(r => x >= r.minX - m && x <= r.maxX + m && z >= r.minZ - m && z <= r.maxZ + m); }
@@ -163,7 +166,8 @@ class ScaledBuilder {
     const qx0 = qLo(X0), qx1 = qHi(X1);
     const qy0 = qY(Y0), qy1 = qY(Y1);
     const qz0 = qLo(Z0), qz1 = qHi(Z1);
-    const canLayer = (qx1 - qx0) >= 8 && (qz1 - qz0) >= 8 && (qy1 - qy0) >= 4 &&
+    const canLayer = !this.simpleWalls && !IS_MOBILE &&
+      (qx1 - qx0) >= 8 && (qz1 - qz0) >= 8 && (qy1 - qy0) >= 4 &&
       wallMat !== PALETTE.IRON && wallMat !== PALETTE.VAULT_IRON && wallMat !== PALETTE.GLASS;
 
     if (canLayer) {
@@ -445,6 +449,7 @@ export class LevelManager {
     this.world.frostedBuildings = [];
     this.world.glassWindows = [];
     this.world.lamps = [];       // sokak lambası kafaları (gece ışık havuzları ve gerçek ışık için)
+    this.world.streetDetails = new StreetDetailsSystem(this.world.scene, this.world);
     const ISL = 346; // zengin bölgenin x kayması (köprü 3x uzadığı için doğuya alındı)
 
     // ==========================================
@@ -499,8 +504,8 @@ export class LevelManager {
     this.buildTower(-42, 1, -30, -32, 26, -8, { ...CC, side: 'x1' });
     this.buildElectronicsStore(-42, 1, 32, -32, 12, 54);
     this.buildTower(-42, 1, -52, -32, 26, -34, { ...TR, side: 'x1' });
-    this.buildTower(-22, 1, 8, -14, 30, 30, { ...GR, side: 'x1' });
-    this.buildTower(-22, 1, -30, -14, 20, -8, { ...CC, side: 'x1' });
+    this.buildTower(-22, 1, 12, -14, 30, 34, { ...GR, side: 'x1' });
+    this.buildTower(-22, 1, -34, -14, 20, -12, { ...CC, side: 'x1' });
     this.buildOutdoorFashionStore(-22, 1, 34, -14, 12, 52);
     this.buildTower(-22, 1, -52, -14, 12, -34, { ...BR, side: 'x1' });
 
@@ -539,7 +544,7 @@ export class LevelManager {
     // ── KUZEY & GÜNEY ŞEHİR BLOKLARI (Dönel kavşak ve yollardan tamamen arındırılmış parseller!) ──
     this.buildGrandLuxuryHotel(-80, 1, 142, -34, 30, 176);
     this.buildSeasidePromenadePark(-20, 1, 142, 4, 8, 188);
-    this.buildBeachResortVillas();
+    if (!IS_MOBILE) this.buildBeachResortVillas();
     this.buildCityCourthouse(-121, 1, 142, -93, 22, 176);
     this.buildCulturalArtCenter(-204, 1, 156, -176, 20, 190);
     this.buildGrandCineplex(-80, 1, -176, -34, 22, -144);
@@ -552,7 +557,7 @@ export class LevelManager {
     buildTraffic(this);
     buildVilla(this.world);
     buildCentralPark(this);
-    this.buildPineForest();
+    if (!IS_MOBILE) this.buildPineForest();
     // Küçük şehir içi yeşil cep parkı (eski küçük site yerine; asıl devasa site KRİSTAL VADİ aşağıda kurulur)
     this.buildPocketParkPlaza(-81, -124, -53, -74);
 
@@ -583,10 +588,12 @@ export class LevelManager {
     this.buildTower(398, 1, -108, 416, 18, -80, { ...BR, side: 'x1' });
 
     // Doğu Ada Lüks Yaşam Alanları
-    this.buildLuxuryVilla(374, 1, -240, 414, 13, -196, PALETTE.WHITE, 'Villa Akdeniz');
-    this.buildLuxuryVilla(374, 1, -320, 414, 13, -276, PALETTE.BEIGE, 'Villa Bella Vista');
-    this.buildLuxuryVilla(374, 1, 280, 414, 13, 324, PALETTE.CREAM, 'Villa Panorama');
-    this.buildLuxuryVilla(374, 1, 212, 414, 13, 256, PALETTE.TERRACOTTA, 'Villa Zümrüt');
+    if (!IS_MOBILE) {
+      this.buildLuxuryVilla(374, 1, -240, 414, 13, -196, PALETTE.WHITE, 'Villa Akdeniz');
+      this.buildLuxuryVilla(374, 1, -320, 414, 13, -276, PALETTE.BEIGE, 'Villa Bella Vista');
+      this.buildLuxuryVilla(374, 1, 280, 414, 13, 324, PALETTE.CREAM, 'Villa Panorama');
+      this.buildLuxuryVilla(374, 1, 212, 414, 13, 256, PALETTE.TERRACOTTA, 'Villa Zümrüt');
+    }
     this.buildTower(324, 1, -330, 358, 34, -265, { wall: PALETTE.WHITE, floor: PALETTE.WOOD, side: 'z1', sign: true, interior: 'hotel' });
     this.buildCityBank(324, 1, -243, 356, 24, -195);
     this.buildCityApartment(270, 1, -330, 288, 22, -270, PALETTE.BEIGE, 'z1');
@@ -595,7 +602,7 @@ export class LevelManager {
     this.buildTower(324, 1, 328, 358, 18, 344, { wall: PALETTE.BRICK, floor: PALETTE.WOOD, side: 'z2' });
     this.buildTower(270, 1, 325, 288, 14, 344, { wall: PALETTE.TERRACOTTA, floor: PALETTE.WOOD, side: 'z1' });
     this.buildOutdoorFashionStore(270, 1, 277, 288, 12, 315);
-    this.buildTower(244, 1, 8, 258, 10, 38, { wall: PALETTE.WHITE, floor: PALETTE.WOOD, side: 'x2' });
+    this.buildTower(244, 1, 12, 258, 10, 42, { wall: PALETTE.WHITE, floor: PALETTE.WOOD, side: 'x2' });
     this.buildOutdoorTeknoMarket(270, 1, 8, 288, 12, 38);
 
     // Zengin Bölge (doğu adanın doğusu) — prosedürel binalardan önce yerleştirilir ki çakışmasın
@@ -622,13 +629,14 @@ export class LevelManager {
     buildDealership(this);
     buildGasStations(this);
     buildConsulates(this);
-    this.buildGecekonduDistrict();
-    // Çeşitli apartman ve konutların yanına bağlı özel garajlar (yollardan arındırılmış güvenli parseller)
-    this.buildAttachedGarage(-120, 1, 46, -104, 8, 59, 'x1', 'suv');
-    this.buildAttachedGarage(-120, 1, -58, -104, 8, -44, 'x1', 'sedan');
-    this.buildAttachedGarage(-202, 1, 44, -184, 8, 58, 'x2', 'bvm');
-    this.buildAttachedGarage(270, 1, -242, 288, 8, -228, 'z1', 'merzedes');
-    this.buildTwoCityLandmarksAndCoasts();
+    if (!IS_MOBILE) {
+      this.buildGecekonduDistrict();
+      this.buildAttachedGarage(-120, 1, 46, -104, 8, 59, 'x1', 'suv');
+      this.buildAttachedGarage(-120, 1, -58, -104, 8, -44, 'x1', 'sedan');
+      this.buildAttachedGarage(-202, 1, 44, -184, 8, 58, 'x2', 'bvm');
+      this.buildAttachedGarage(270, 1, -242, 288, 8, -228, 'z1', 'merzedes');
+      this.buildTwoCityLandmarksAndCoasts();
+    }
 
     // Prosedürel mahalleler en son doldurulur (hiçbir özel bina / yol / site ile çakışmaz!)
     this.buildNewDistricts();
@@ -658,20 +666,45 @@ export class LevelManager {
     });
 
     // ==========================================
-    // 6. SOKAK DONATIMI: Lambalar, ağaçlar, çöp kutuları, banklar, çiçeklikler, otobüs durakları
+    // 6. SOKAK DONATIMI: İçi boş kafesli lambalar, içi boş çöp kutuları, hidrantlar, banklar, posta kutuları, çiçeklikler
     // ==========================================
-    for (const zc of [-450, -380, -320, -266, -200, -134, -66, 0, 66, 134, 200, 266, 320, 380, 450]) {
-      for (let x = -340; x <= -30; x += 22) {
-        this.lamp(x, zc + 6.5, 0, -1); this.trashBin(x + 4, zc + 7);
-        this.lamp(x + 11, zc - 6.5, 0, 1); this.trashBin(x + 15, zc - 7);
+    const stepX = IS_MOBILE ? 34 : 22;
+    for (const zc of [-480, -420, -380, -320, -266, -200, -134, -66, 0, 66, 134, 200, 266, 320, 380, 480, 540, 600]) {
+      const isOuterZ = Math.abs(zc) > 266;
+      if (IS_MOBILE && isOuterZ && (Math.abs(zc) % 120 !== 0)) continue;
+      for (let x = -740; x <= -32; x += stepX) {
+        if (x < -520 && zc < -140) continue; // havalimanı pisti içi boş kalır
+        this.lamp(x, zc + 6.5, 0, -1);
+        this.trashBin(x + 4, zc + 7.1);
+        this.lamp(x + 11, zc - 6.5, 0, 1);
+        this.trashBin(x + 15, zc - 7.1);
+
+        if ((Math.abs(x) % 44) < stepX) {
+          this.bench(x + 7, zc + 7.4, 'z');
+          this.streetPlanter(x + 19, zc - 7.4);
+          this.streetAccent('hydrant', x + 2, zc - 6.7, 0);
+        }
+        if ((Math.abs(x) % 66) < stepX) {
+          this.streetAccent('mailbox', x + 9, zc + 7.2, Math.PI);
+          this.streetAccent('bollard', x - 2, zc + 6.2, 0);
+          this.streetAccent('util_box', x + 13, zc - 7.4, 0);
+        }
       }
-      for (let x = -336; x <= -32; x += 36) {
-        this.tree(x, zc + 6.5, 6); this.tree(x + 18, zc - 6.5, 6);
+      for (let x = -520; x <= -32; x += (IS_MOBILE ? 52 : 36)) {
+        this.tree(x, zc + 6.5, 6);
+        this.tree(x + 18, zc - 6.5, 6);
       }
-      if (Math.abs(zc) <= 134) {
-        for (let x = -195; x <= -38; x += 48) {
-          this.bench(x + 6, zc + 7.2, 'z');
-          this.streetPlanter(x + 26, zc - 7.2);
+    }
+    // Kuzey-Güney ana bulvarların ara kesimlerine ek sokak donatımı (batı ve yeni eklenen mahalleler)
+    for (const xc of [-750, -650, -530, -450, -410, -360, -310, -260, -210, -170, -127, -87, -27]) {
+      if (IS_MOBILE && xc < -450) continue;
+      for (let z = -460; z <= 580; z += (IS_MOBILE ? 48 : 32)) {
+        if (xc <= -530 && z < -134) continue;
+        this.lamp(xc + 6.5, z, -1, 0);
+        this.trashBin(xc + 7.1, z + 4);
+        if ((Math.abs(z) % 64) < 32) {
+          this.streetAccent('hydrant', xc - 6.5, z + 3, Math.PI / 2);
+          this.streetAccent('cone', xc + 6.1, z - 4, 0);
         }
       }
     }
@@ -681,13 +714,41 @@ export class LevelManager {
     this.busShelter(-108, -7.5, 'z');
     this.busShelter(265, 58.5, 'z');
 
-    for (let x = 270; x <= 352; x += 16) {
-      [-350, -250, -180, -134, -44, 44, 134, 180, 250, 350].forEach(zz => {
+    // Doğu Adası ve Kuzeydoğu Yeni Şehir Bölgeleri (tüm boş caddeler donatılır)
+    for (let x = 266; x <= 574; x += (IS_MOBILE ? 28 : 18)) {
+      [-520, -430, -350, -250, -180, -134, -44, 44, 134, 180, 250, 350].forEach(zz => {
+        if (x > 368 && zz > -340 && zz < 260) return; // Villa tepesi & Merkez park korunur
         if (Math.abs(x - 305) > 20 && !(Math.abs(zz) === 88 && x > 286)) {
           this.lamp(x, zz + 6.5, 0, -1);
-          this.lamp(x + 8, zz - 6.5, 0, 1);
+          this.lamp(x + 9, zz - 6.5, 0, 1);
+          this.trashBin(x + 4, zz + 7.0);
+          if ((x % 36) < 18) {
+            this.bench(x + 12, zz - 7.3, 'z');
+            this.streetPlanter(x + 6, zz - 7.3);
+            this.streetAccent('hydrant', x + 2, zz + 6.5, 0);
+          }
+          if ((x % 54) < 18) {
+            this.streetAccent('mailbox', x + 14, zz + 7.1, Math.PI);
+            this.streetAccent('bollard', x - 1, zz - 6.2, 0);
+          }
         }
       });
+    }
+    for (const xc of [264, 366, 428, 580]) {
+      const zMin = xc >= 428 ? -512 : -512;
+      const zMax = xc >= 428 ? -356 : 344;
+      for (let z = zMin; z <= zMax; z += (IS_MOBILE ? 44 : 28)) {
+        this.lamp(xc + 6.5, z, -1, 0);
+        this.trashBin(xc + 7.0, z + 4);
+        if ((Math.abs(z) % 56) < 28) {
+          this.streetPlanter(xc - 6.8, z + 6);
+          this.streetAccent('util_box', xc - 7.0, z - 5, Math.PI / 2);
+        }
+      }
+    }
+
+    if (this.world.streetDetails) {
+      this.world.streetDetails.finalize();
     }
 
     [-370, 140].forEach(uz => {
@@ -714,117 +775,148 @@ export class LevelManager {
     w.raw(K * 289 - 1, 16, -ZD, K * 322 + 1, 17, ZD, PALETTE.CONCRETE);                 // alt kiriş
   }
 
-  // ── GERÇEKÇİ ÇELİK ASMA KÖPRÜ: Masif beton pilon temelleri, X-bracing çapraz çelik kafes kuleler, tepe flaşörleri, yaya kaldırımları ve taşıyıcı kafes kirişler ──
+  // ── BROOKLYN / NYC TARZI 2× GENİŞ & YÜKSEK ASMA KÖPRÜ: Rampa çıkışları, açık gri yol & beyaz şeritler, çapraz gergin halatlar, ayak altı minik merdivenler ──
   buildSuspensionBridge() {
     const w = this.b;
-    const DY = -1;                                   // 0.5m yukarı çekilmiş köprü tabliyesi (DECK_TOP=1 -> 1.0 m)
-    const X0 = -K * 12, X1 = K * 258;                // tabliye uçları
-    const T1 = K * 54, T2 = K * 192;                 // iki kulenin x konumu
-    const ZD = 14, ZL = 18;                          // tabliye yarı genişliği, kule bacaklarının z konumu
-    const DECK_TOP = 2 + DY;                         // 1
-    const TOP = 104;
-    const Y = (v) => v + DY;
+    const RX0 = -K * 12;                             // -36 ince = -9.0 m (Batı rampası başlangıcı)
+    const X0 = K * 10;                               // 30 ince = 7.5 m (Asılı tabliye batı ucu)
+    const X1 = K * 236;                              // 708 ince = 177.0 m (Asılı tabliye doğu ucu)
+    const RX1 = K * 258;                             // 774 ince = 193.5 m (Doğu rampası bitişi)
+    const T1 = K * 66;                               // 198 ince = 49.5 m (Batı kule)
+    const T2 = K * 184;                              // 552 ince = 138.0 m (Doğu kule)
+    const ZD = 28;                                   // 2× geniş tabliye yarı genişliği (28 ince = 7.0 m -> 14.5 m toplam genişlik!)
+    const ZL = 32;                                   // kule bacakları ve ana kablo yarı açıklığı (8.0 m)
+    const DECK_TOP = 11;                             // 3.0 m yükseltilmiş tabliye üst yüzeyi (iy = 5)
+    const TOP = 128;                                 // 32.0 m dev ikonik NYC köprü kuleleri
 
-    // 1. Kıyı Ankraj Blokları (sadece yolun DIŞ yanlarında yükselir; yol şeridini ASLA kapatmaz)
-    for (const ax of [X0 - 8, X1 - 4]) {
-      w.raw(ax, -6, -ZD - 4, ax + 12, DECK_TOP - 2, ZD + 4, PALETTE.CONCRETE);
-      w.raw(ax, DECK_TOP - 1, -ZD - 4, ax + 12, DECK_TOP + 4, -ZD - 1, PALETTE.CONCRETE);
-      w.raw(ax, DECK_TOP - 1, ZD + 1, ax + 12, DECK_TOP + 4, ZD + 4, PALETTE.CONCRETE);
+    // 1. Kıyı ve Ara Ayak Beton İskeleleri (merdiven başlangıç platformları dahil)
+    const pierXs = [X0 + 14, T1, T2, X1 - 14];
+    for (const px of pierXs) {
+      w.raw(px - 5, -14, -ZL - 4, px + 5, 1, ZL + 4, PALETTE.CONCRETE);
     }
-    // İki yakada yoldan köprüye pürüzsüz giriş eğimi (0.5m -> 1.0m)
-    w.raw(X0 - 6, 0, -ZD + 2, X0 - 1, 0, ZD - 2, PALETTE.ASPHALT);
-    w.raw(X1 + 1, 0, -ZD + 2, X1 + 6, 0, ZD - 2, PALETTE.ASPHALT);
-
-    // 2. Tabliye Altı Taşıyıcı Çelik Kafes Kirişler (Stiffening Truss Structure)
-    w.raw(X0, Y(-2), -ZD, X1, Y(-1), -ZD + 1, PALETTE.IRON);
-    w.raw(X0, Y(-2), ZD - 1, X1, Y(-1), ZD, PALETTE.IRON);
-    w.raw(X0, Y(-3), -ZD, X1, Y(-3), ZD, PALETTE.CONCRETE); // alt taban kirişi
-    for (let x = X0; x <= X1; x += 6) {
-      w.raw(x, Y(-3), -ZD, x, Y(0), -ZD, PALETTE.IRON);
-      w.raw(x, Y(-3), ZD, x, Y(0), ZD, PALETTE.IRON);
-      w.raw(x, Y(-3), -ZD, x, Y(-3), ZD, PALETTE.IRON); // enine alt kirişler
+    // Kıyı ankraj blokları (yalnız yol dışında kalır)
+    for (const ax of [RX0 + 2, RX1 - 12]) {
+      w.raw(ax, -6, -ZD - 4, ax + 10, 1, -ZD - 1, PALETTE.STONE);
+      w.raw(ax, -6, ZD + 1, ax + 10, 1, ZD + 4, PALETTE.STONE);
     }
 
-    // 3. Tabliye Asfaltı ve Gerçekçi Yol Şeritleri
-    w.raw(X0, 0, -ZD + 2, X1, DECK_TOP, ZD - 2, PALETTE.ASPHALT);
-    // Yaya kaldırımları (sağ ve sol kenarlarda yükseltilmiş beton tretuvar)
-    w.raw(X0, DECK_TOP + 1, -ZD, X1, DECK_TOP + 1, -ZD + 2, PALETTE.CONCRETE);
-    w.raw(X0, DECK_TOP + 1, ZD - 2, X1, DECK_TOP + 1, ZD, PALETTE.CONCRETE);
-    // Çelik güvenlik korkulukları
+    // 2. İki Yakada Arabaların Rahatça Çıkacağı Pürüzsüz Yükselen Rampalar (0.5 m -> 3.0 m, 5 kademeli)
+    const buildRamp = (xStart, xEnd, rising) => {
+      const steps = 5;
+      const span = Math.abs(xEnd - xStart);
+      for (let s = 0; s < steps; s++) {
+        const a = Math.round(xStart + (span * s) / steps);
+        const b = Math.round(xStart + (span * (s + 1)) / steps);
+        const topF = rising ? (3 + s * 2) : (DECK_TOP - 2 - s * 2); // 3,5,7,9,11 veya 9,7,5,3,1
+        const botF = Math.max(2, topF - 3);
+        w.raw(a, 0, -ZD, b, botF - 1, ZD, PALETTE.CONCRETE);
+        w.raw(a, botF, -ZD + 4, b, topF, ZD - 4, PALETTE.BRIDGE_ROAD);
+        w.raw(a, topF + 1, -ZD, b, topF + 1, -ZD + 3, PALETTE.CONCRETE);
+        w.raw(a, topF + 1, ZD - 3, b, topF + 1, ZD, PALETTE.CONCRETE);
+        w.raw(a, topF + 2, -ZD, b, topF + 3, -ZD, PALETTE.IRON);
+        w.raw(a, topF + 2, ZD, b, topF + 3, ZD, PALETTE.IRON);
+        // Rampa beyaz şerit çizgileri
+        w.rawReplace(a + 2, topF, -1, b - 2, topF, 0, PALETTE.WHITE);
+        w.rawReplace(a + 2, topF, -12, b - 2, topF, -12, PALETTE.WHITE);
+        w.rawReplace(a + 2, topF, 12, b - 2, topF, 12, PALETTE.WHITE);
+      }
+    };
+    buildRamp(RX0, X0 - 1, true);
+    buildRamp(X1 + 1, RX1, false);
+
+    // 3. Yükseltilmiş 2× Geniş Tabliye Altı Çelik Kafes Kirişler (iy = 3..4)
+    w.raw(X0, DECK_TOP - 4, -ZD, X1, DECK_TOP - 2, -ZD + 1, PALETTE.IRON);
+    w.raw(X0, DECK_TOP - 4, ZD - 1, X1, DECK_TOP - 2, ZD, PALETTE.IRON);
+    w.raw(X0, DECK_TOP - 5, -ZD, X1, DECK_TOP - 4, ZD, PALETTE.SLATE);
+    for (let x = X0; x <= X1; x += 10) {
+      w.raw(x, DECK_TOP - 5, -ZD, x, DECK_TOP - 1, -ZD, PALETTE.IRON);
+      w.raw(x, DECK_TOP - 5, ZD, x, DECK_TOP - 1, ZD, PALETTE.IRON);
+      w.raw(x, DECK_TOP - 5, -ZD, x, DECK_TOP - 5, ZD, PALETTE.IRON);
+    }
+
+    // 4. Açık Gri Köprü Yolu (PALETTE.BRIDGE_ROAD) + Beyaz Şerit Çizgileri + Kaldırımlar
+    w.raw(X0, DECK_TOP - 1, -ZD + 4, X1, DECK_TOP, ZD - 4, PALETTE.BRIDGE_ROAD);
+    // Geniş beton yaya kaldırımları
+    w.raw(X0, DECK_TOP + 1, -ZD, X1, DECK_TOP + 1, -ZD + 3, PALETTE.CONCRETE);
+    w.raw(X0, DECK_TOP + 1, ZD - 3, X1, DECK_TOP + 1, ZD, PALETTE.CONCRETE);
+    // Dış çelik korkuluklar ve yol kenarı bariyerleri
     w.raw(X0, DECK_TOP + 2, -ZD, X1, DECK_TOP + 3, -ZD, PALETTE.IRON);
     w.raw(X0, DECK_TOP + 2, ZD, X1, DECK_TOP + 3, ZD, PALETTE.IRON);
-    w.raw(X0, DECK_TOP + 2, -ZD + 2, X1, DECK_TOP + 2, -ZD + 2, PALETTE.IRON); // yol kenarı bariyeri
-    w.raw(X0, DECK_TOP + 2, ZD - 2, X1, DECK_TOP + 2, ZD - 2, PALETTE.IRON);
+    w.raw(X0, DECK_TOP + 2, -ZD + 4, X1, DECK_TOP + 2, -ZD + 4, PALETTE.IRON);
+    w.raw(X0, DECK_TOP + 2, ZD - 4, X1, DECK_TOP + 2, ZD - 4, PALETTE.IRON);
 
-    // Gerçekçi yol çizgileri: Çift sarı orta çizgi ve kesik beyaz şerit çizgileri
-    for (let x = X0 + 6; x < X1 - 6; x += 12) {
-      w.rawReplace(x, DECK_TOP, -1, x + 7, DECK_TOP, 0, PALETTE.GOLD); // çift sarı orta refüj
-      w.rawReplace(x, DECK_TOP, -5, x + 5, DECK_TOP, -5, PALETTE.WHITE); // batı yönü şerit çizgisi
-      w.rawReplace(x, DECK_TOP, 5, x + 5, DECK_TOP, 5, PALETTE.WHITE);   // doğu yönü şerit çizgisi
+    // Beyaz yol çizgileri: kesik orta beyaz çizgi, iki şerit arası beyaz kesik çizgiler ve kenar beyaz çizgiler
+    w.rawReplace(X0, DECK_TOP, -ZD + 5, X1, DECK_TOP, -ZD + 5, PALETTE.WHITE);
+    w.rawReplace(X0, DECK_TOP, ZD - 5, X1, DECK_TOP, ZD - 5, PALETTE.WHITE);
+    for (let x = X0 + 4; x < X1 - 4; x += 12) {
+      w.rawReplace(x, DECK_TOP, -1, x + 7, DECK_TOP, 0, PALETTE.WHITE);
+      w.rawReplace(x, DECK_TOP, -12, x + 5, DECK_TOP, -12, PALETTE.WHITE);
+      w.rawReplace(x, DECK_TOP, 12, x + 5, DECK_TOP, 12, PALETTE.WHITE);
     }
 
-    // 4. Masif Beton Pilon Kaideleri (yol şeridinin tamamen ALTINDA ve DIŞINDA!) ve Çelik Kuleler
+    // 5. İkonik NYC / Brooklyn Tarzı Çift Kemerli Taş & Çelik Kuleler
     for (const tx of [T1, T2]) {
-      // Su altı taşıyıcı temel tabliyenin altında kalır (DECK_TOP - 2 = -1); asla yola taşmaz
-      w.raw(tx - 6, -14, -ZL - 6, tx + 6, DECK_TOP - 2, ZL + 6, PALETTE.CONCRETE);
-      // Yalnız dış kule ayaklarının yan kaideleri yükselir (yol -14..+14 tamamen açık!)
-      w.raw(tx - 6, DECK_TOP - 1, -ZL - 6, tx + 6, 3, -ZD - 1, PALETTE.CONCRETE);
-      w.raw(tx - 6, DECK_TOP - 1, ZD + 1, tx + 6, 3, ZL + 6, PALETTE.CONCRETE);
+      // Su altı & dış ayak beton/taş kaideleri (yol -24..+24 tamamen açık!)
+      w.raw(tx - 6, -14, -ZL - 5, tx + 6, DECK_TOP - 2, ZL + 5, PALETTE.CONCRETE);
+      w.raw(tx - 6, DECK_TOP - 1, -ZL - 5, tx + 6, DECK_TOP + 6, -ZD - 1, PALETTE.STONE);
+      w.raw(tx - 6, DECK_TOP - 1, ZD + 1, tx + 6, DECK_TOP + 6, ZL + 5, PALETTE.STONE);
 
-      // Kule bacakları: daralan çelik strüktür (koyu kırmızı çelik)
       for (const sz of [-ZL, ZL]) {
-        w.raw(tx - 3, 2, sz - 3, tx + 3, 44, sz + 3, PALETTE.BRICK);
-        w.raw(tx - 2, 45, sz - 2, tx + 2, 76, sz + 2, PALETTE.BRICK);
-        w.raw(tx - 2, 77, sz - 2, tx + 2, TOP, sz + 2, PALETTE.BRICK);
-        // Kule içi çelik kuşaklar
-        w.raw(tx - 4, 44, sz - 4, tx + 4, 45, sz + 4, PALETTE.IRON);
-        w.raw(tx - 3, 76, sz - 3, tx + 3, 77, sz + 3, PALETTE.IRON);
-        // Kule tepesi çelik kablo semeri (cable saddle)
-        w.raw(tx - 2, TOP, sz - 2, tx + 2, TOP + 2, sz + 2, PALETTE.IRON);
-        // Havacılık ikaz flaşör lambası (uçaklar için tepe kırmızı flaşör)
-        w.raw(tx, TOP + 3, sz, tx, TOP + 4, sz, PALETTE.LAMP);
+        w.raw(tx - 4, DECK_TOP + 4, sz - 3, tx + 4, 56, sz + 3, PALETTE.STONE);
+        w.raw(tx - 3, 57, sz - 3, tx + 3, 96, sz + 3, PALETTE.BRICK);
+        w.raw(tx - 3, 97, sz - 2, tx + 3, TOP, sz + 2, PALETTE.BRICK);
+        // Taş korniş kuşakları ve kablo semerleri
+        w.raw(tx - 4, 56, sz - 4, tx + 4, 58, sz + 4, PALETTE.IRON);
+        w.raw(tx - 4, 96, sz - 4, tx + 4, 98, sz + 4, PALETTE.IRON);
+        w.raw(tx - 3, TOP, sz - 3, tx + 3, TOP + 2, sz + 3, PALETTE.IRON);
+        w.raw(tx, TOP + 3, sz, tx, TOP + 5, sz, PALETTE.LAMP_RED);
       }
 
-      // Kule bacakları arası yatay kirişler ve X-şeklinde çapraz çelik kafesler (X-Bracing)
-      for (const by of [44, 76, TOP - 3]) {
-        w.raw(tx - 2, by, -ZL + 3, tx + 2, by + 3, ZL - 3, PALETTE.BRICK);
+      // Yol üstü yüksek kemer kirişleri ve X-çapraz kafesler
+      for (const by of [54, 94, TOP - 4]) {
+        w.raw(tx - 3, by, -ZL + 3, tx + 3, by + 4, ZL - 3, PALETTE.STONE);
       }
-      // Alt ve üst X-kafes kirişler
-      for (let step = 0; step < 14; step++) {
-        const t = step / 14;
-        const zMid1 = -ZL + 3 + (2 * ZL - 6) * t;
-        const y1 = 48 + 24 * t, y2 = 72 - 24 * t;
-        w.raw(tx - 1, Math.round(y1), Math.round(zMid1), tx + 1, Math.round(y1) + 1, Math.round(zMid1) + 1, PALETTE.IRON);
-        w.raw(tx - 1, Math.round(y2), Math.round(zMid1), tx + 1, Math.round(y2) + 1, Math.round(zMid1) + 1, PALETTE.IRON);
-      }
-      for (let step = 0; step < 12; step++) {
-        const t = step / 12;
-        const zMid2 = -ZL + 3 + (2 * ZL - 6) * t;
-        const y3 = 80 + 18 * t, y4 = 98 - 18 * t;
-        w.raw(tx - 1, Math.round(y3), Math.round(zMid2), tx + 1, Math.round(y3) + 1, Math.round(zMid2) + 1, PALETTE.IRON);
-        w.raw(tx - 1, Math.round(y4), Math.round(zMid2), tx + 1, Math.round(y4) + 1, Math.round(zMid2) + 1, PALETTE.IRON);
+      for (let step = 0; step < 16; step++) {
+        const t = step / 16;
+        const zMid = -ZL + 4 + (2 * ZL - 8) * t;
+        const y1 = 60 + 30 * t, y2 = 90 - 30 * t;
+        w.raw(tx - 1, Math.round(y1), Math.round(zMid), tx + 1, Math.round(y1) + 1, Math.round(zMid) + 1, PALETTE.IRON);
+        w.raw(tx - 1, Math.round(y2), Math.round(zMid), tx + 1, Math.round(y2) + 1, Math.round(zMid) + 1, PALETTE.IRON);
       }
     }
 
-    // 5. Ana Taşıyıcı Kablolar (Doğal katenar asma eğrisi)
+    // 6. Ana Taşıyıcı Katenar Kabloları
     const endY = DECK_TOP + 4;
     const yAt = (x) => {
-      if (x <= T1) { const t = (x - X0) / (T1 - X0); return endY + (TOP - endY) * t - 22 * t * (1 - t); }
-      if (x >= T2) { const t = (x - T2) / (X1 - T2); return TOP + (endY - TOP) * t - 22 * t * (1 - t); }
-      const t = (x - T1) / (T2 - T1); return TOP - 4 * (TOP - endY - 8) * t * (1 - t);
+      if (x <= T1) { const t = (x - X0) / (T1 - X0); return endY + (TOP - endY) * t - 26 * t * (1 - t); }
+      if (x >= T2) { const t = (x - T2) / (X1 - T2); return TOP + (endY - TOP) * t - 26 * t * (1 - t); }
+      const t = (x - T1) / (T2 - T1); return TOP - 4 * (TOP - endY - 12) * t * (1 - t);
     };
     for (let x = X0; x <= X1; x++) {
       const y = Math.round(yAt(x));
       for (const sz of [-ZL, ZL]) {
-        w.raw(x, y, sz - 1, x, y + 1, sz + 1, PALETTE.BRICK); // kalın sağlam ana kablo
+        w.raw(x, y, sz - 1, x, y + 1, sz + 1, PALETTE.BRICK);
       }
     }
 
-    // 6. Dikey Askı Halatları ve Aydınlatma
-    this.world.bridge = new Bridge(this.world, { X0, X1, T1, T2, ZD, ZL, DECK_TOP, yAt });
-    for (let x = X0 + 20; x < X1 - 18; x += 26) {
-      this.lampSub(x, ZD - 2, DECK_TOP + 1, 0, -1);
-      this.lampSub(x + 13, -ZD + 2, DECK_TOP + 1, 0, 1);
+    // 7. Gergin Dikey + Çapraz Halatlar, Ayak Altı Minik Merdivenler & Köprü Aydınlatması
+    this.world.bridge = new Bridge(this.world, { X0, X1, RX0, RX1, T1, T2, ZD, ZL, DECK_TOP, TOP, yAt, pierXs });
+    const bridgeLampY = (DECK_TOP + 1) * 0.25;
+    for (let x = X0 + 20; x < X1 - 18; x += 28) {
+      if (this.world.streetDetails) {
+        const lx1 = x * 0.25, lz1 = (ZD - 2) * 0.25;
+        const idx1 = this.world.lamps.length;
+        this.world.lamps.push({ x: lx1, y: bridgeLampY + 4.75, z: lz1 - 1.45, gy: bridgeLampY, color: 0xffa840 });
+        this.world.streetDetails.add('street_lamp', lx1, bridgeLampY, lz1, Math.PI, idx1);
+
+        const lx2 = (x + 14) * 0.25, lz2 = (-ZD + 2) * 0.25;
+        const idx2 = this.world.lamps.length;
+        this.world.lamps.push({ x: lx2, y: bridgeLampY + 4.75, z: lz2 + 1.45, gy: bridgeLampY, color: 0xffa840 });
+        this.world.streetDetails.add('street_lamp', lx2, bridgeLampY, lz2, 0, idx2);
+      } else {
+        this.lampSub(x, ZD - 2, DECK_TOP + 1, 0, -1);
+        this.lampSub(x + 13, -ZD + 2, DECK_TOP + 1, 0, 1);
+      }
     }
     buildSunkenBridgeSite(this.world.scene, this.world);
   }
@@ -863,6 +955,9 @@ export class LevelManager {
   // Sütunlar (x) ve bantlar (z) caddelerin arasında kalan bloklardır; hiçbir yol veya bina çakışmaz.
   // Göbeğin, Parkların, Villanın ve Havalimanının içine bina konmaz; bina içine bina asla eklenmez.
   buildNewDistricts() {
+    const prevSimpleWalls = this.b.simpleWalls;
+    this.b.simpleWalls = true;
+    try {
     let seed = 20241014;
     const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
     // Gerçekçi dünya mimari tonları: ten rengi / bej, krem, doğal taş, sıcak gri, terakota, antrasit, şeftali
@@ -1062,6 +1157,7 @@ export class LevelManager {
         if (bD < 10) continue;
 
         if (inAirport(bx0, bx1, bz0, bz1)) continue;
+        if (IS_MOBILE && (rx0 < -260 || rz0 < -200 || rz1 > 200)) continue;
         const isOuter = rx0 < -260 || rz0 < -266 || rz1 > 266;
         // Önceden ağaç konulan dış mahallelere artık gerçek apartman/bina konur; nadiren iç cephedeki birkaç küçük parsele ağaçlı cep parkı konur
         if (!isOuter && rx0 < -210 && ((i + j) % 7 === 0) && canPlaceCustom(bx0, bx1, bz0, bz1)) {
@@ -1072,8 +1168,8 @@ export class LevelManager {
         }
 
         // Geniş dış mahallelerde 2×2'ye kadar parsel doldur (dev boş beton blok kalmaz); bellek için her bina sınırı korunur
-        const cols = isOuter ? (bW >= 54 ? 2 : 1) : (bW >= 34 ? 2 : 1);
-        const rows = isOuter ? (bD >= 50 ? 2 : 1) : (bD >= 34 ? 2 : 1);
+        const cols = IS_MOBILE ? 1 : (isOuter ? (bW >= 54 ? 2 : 1) : (bW >= 34 ? 2 : 1));
+        const rows = IS_MOBILE ? 1 : (isOuter ? (bD >= 50 ? 2 : 1) : (bD >= 34 ? 2 : 1));
         const colW = Math.floor((bW - (cols - 1) * 4) / cols);
         const rowD = Math.floor((bD - (rows - 1) * 4) / rows);
 
@@ -1111,7 +1207,10 @@ export class LevelManager {
     // 1B. BATI ADA DOĞU SAHİL ŞERİDİ (x: -20 .. +6 arası boş sahil blokları)
     for (let j = 0; j < Z_ROADS.length - 1; j++) {
       const rz0 = Z_ROADS[j], rz1 = Z_ROADS[j + 1];
-      const bz0 = rz0 + 8, bz1 = rz1 - 8;
+      if (IS_MOBILE && (rz0 < -266 || rz1 > 266)) continue;
+      let bz0 = rz0 + 8, bz1 = rz1 - 8;
+      if (rz0 === 0) bz0 = Math.max(bz0, 12);
+      if (rz1 === 0) bz1 = Math.min(bz1, -12);
       if (bz1 - bz0 < 12) continue;
       if (!placeBuilding(-20, 6, bz0, bz1, 'x1', true)) {
         const mz = Math.round((bz0 + bz1) / 2);
@@ -1135,10 +1234,12 @@ export class LevelManager {
     const EAST_Z_ROADS = [-520, -430, -350, -250, -180, -134, -88, -44, 0, 44, 88, 134, 270, 350];
 
     for (const [bx0, bx1] of EAST_X_COLS) {
+      if (IS_MOBILE && bx0 >= 370) continue;
       for (let j = 0; j < EAST_Z_ROADS.length - 1; j++) {
         const rz0 = EAST_Z_ROADS[j], rz1 = EAST_Z_ROADS[j + 1];
-        const bz0 = rz0 === 0 ? 9 : rz0 + 7;
-        const bz1 = rz1 === 0 ? -9 : rz1 - 7;
+        if (IS_MOBILE && (rz0 < -180 || rz1 > 180)) continue;
+        const bz0 = rz0 === 0 ? 12 : rz0 + 7;
+        const bz1 = rz1 === 0 ? -12 : rz1 - 7;
         const bD = bz1 - bz0;
         if (bD < 10) continue;
 
@@ -1156,6 +1257,9 @@ export class LevelManager {
           }
         }
       }
+    }
+    } finally {
+      this.b.simpleWalls = prevSimpleWalls;
     }
   }
 
@@ -1190,6 +1294,17 @@ export class LevelManager {
     if (!this._isOnLand(x, z)) return; // Okyanusa lamba konmaz
     if (this.b.blocked(x, z, 1) || (!onRoadOk && onRoadFast(x, z, 1)) || this._nearDoor(x, z, 2.5)) return;   // lamba bina içine ya da yolun üstüne konmaz
     if (!onRoadOk && !this._spotFree(x, z, 1.8)) return;
+    if (this.world.streetDetails) {
+      const wx = x * UNIT_M, wz = z * UNIT_M;
+      const yaw = (dx !== 0 || dz !== 0) ? Math.atan2(dx, dz) : 0;
+      const kind = both ? 'street_lamp_double' : 'street_lamp';
+      const headX = wx + (dx !== 0 ? dx * 1.45 : 0);
+      const headZ = wz + (dz !== 0 ? dz * 1.45 : 0);
+      const lampIdx = this.world.lamps.length;
+      this.world.lamps.push({ x: headX, y: 5.25, z: headZ, gy: 0.5, color: 0xffa840 });
+      this.world.streetDetails.add(kind, wx, 0.5, wz, yaw, lampIdx);
+      return;
+    }
     this.lampSub(Math.round(K * x), Math.round(K * z), GROUND_ROW_SUB, dx, dz, both);
   }
 
@@ -1224,6 +1339,10 @@ export class LevelManager {
     if (!this._isOnLand(x, z)) return; // Okyanusa çöp kutusu konmaz
     if (this.b.blocked(x, z, 1) || onRoadFast(x, z, 1) || this._nearDoor(x, z, 2.5)) return;   // çöp kutusu yolun üstüne konmaz
     if (!this._spotFree(x, z, 1.5)) return;
+    if (this.world.streetDetails) {
+      this.world.streetDetails.add('trash_bin', x * UNIT_M, 0.5, z * UNIT_M, ((Math.abs(Math.round(x + z)) % 4) * Math.PI) / 2);
+      return;
+    }
     const w = this.b, sx = Math.round(K * x), sz = Math.round(K * z);
     w.raw(sx, GROUND_ROW_SUB, sz, sx + 1, GROUND_ROW_SUB + 3, sz + 1, PALETTE.SLATE);
     w.raw(sx, GROUND_ROW_SUB + 4, sz, sx + 1, GROUND_ROW_SUB + 4, sz + 1, PALETTE.WOOD);
@@ -1234,6 +1353,10 @@ export class LevelManager {
     if (!this._isOnLand(x, z)) return;
     if (this.b.blocked(x, z, 1.5) || onRoadFast(x, z, 1.5) || this._nearDoor(x, z, 3)) return;
     if (!this._spotFree(x, z, 2.4)) return;
+    if (this.world.streetDetails) {
+      this.world.streetDetails.add('bench', x * UNIT_M, 0.5, z * UNIT_M, dir === 'z' ? 0 : Math.PI / 2);
+      return;
+    }
     const w = this.b, sx = Math.round(K * x), sz = Math.round(K * z), B = GROUND_ROW_SUB;
     if (dir === 'z') {
       w.raw(sx - 2, B, sz, sx + 2, B + 1, sz + 1, PALETTE.WOOD);
@@ -1251,10 +1374,22 @@ export class LevelManager {
     if (!this._isOnLand(x, z)) return;
     if (this.b.blocked(x, z, 1.5) || onRoadFast(x, z, 1.5) || this._nearDoor(x, z, 3)) return;
     if (!this._spotFree(x, z, 2.2)) return;
+    if (this.world.streetDetails) {
+      this.world.streetDetails.add('planter', x * UNIT_M, 0.5, z * UNIT_M, 0);
+      return;
+    }
     const w = this.b, sx = Math.round(K * x), sz = Math.round(K * z), B = GROUND_ROW_SUB;
     w.raw(sx - 2, B, sz - 1, sx + 2, B + 1, sz + 1, PALETTE.STONE);
     w.raw(sx - 1, B + 2, sz, sx + 1, B + 3, sz, PALETTE.DGREEN);
     w.raw(sx, B + 4, sz, sx, B + 4, sz, PALETTE.LAMP_ORANGE);
+  }
+
+  // Ekstra NYC sokak eşyaları: yangın hidrantı, posta kutusu, baba, trafik konisi, elektrik panosu
+  streetAccent(kind, x, z, yaw = 0) {
+    if (!this.world.streetDetails || !this._isOnLand(x, z)) return;
+    if (this.b.blocked(x, z, 1.0) || onRoadFast(x, z, 0.6) || this._nearDoor(x, z, 2.4)) return;
+    if (!this._spotFree(x, z, 1.3)) return;
+    this.world.streetDetails.add(kind, x * UNIT_M, 0.5, z * UNIT_M, yaw);
   }
 
   // Camlı otobüs durağı (oturma bankı + tabela direği)

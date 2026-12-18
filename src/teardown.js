@@ -6,7 +6,7 @@ import { Terrain, GROUND_Y, BEDROCK_Y } from './terrain.js';
 import { CollapseSystem } from './collapse.js';
 import { buildGreedyGeometry, ChunkGroup } from './chunkmesh.js';
 
-import { VOXEL_SIZE, FINE } from './config.js';
+import { VOXEL_SIZE, FINE, IS_MOBILE } from './config.js';
 import { MicroVoxelSystem } from './microvoxel.js';
 export { VOXEL_SIZE };
 
@@ -60,7 +60,7 @@ function makeCubeTexture(def, colorOverride = null) {
     const isIron = !!def.isIron || def.id === 3 || def.id === 7 || def.id === 36;
     const isGlass = !!def.isGlass || def.id === 4 || def.id === 35;
     const isFrosted = !!def.frosted || def.id === 35;
-    const isAsphalt = def.id === 9;
+    const isAsphalt = def.id === 9 || def.id === 41;
     const isGrass = !!def.isGrass || def.id === 10 || def.id === 22 || def.id === 25;
     const isSand = def.id === 8;
     const isStone = def.id === 30 || def.id === 32;
@@ -172,8 +172,8 @@ function makeCubeTexture(def, colorOverride = null) {
 
 // Eski 0.5 m'lik küp için ayarlanmış sayılar (kırılan küp adedi, puan) yeni boyuta oranlanır
 const VOLUME_RATIO = Math.pow(0.5 / VOXEL_SIZE, 3); // 0.5 m küpte 1; küçüldükçe daha çok küp gerekir
-const CHUNK_SIZE = 36; // metre: Daha büyük çank boyutu draw call sayısını 2.25 kat düşürür, binalar silinmez
-const CHUNK_STREAM_DIST = 170; // metre: Optimize çank görüş mesafesi (GPU yükünü yarıya indirir, kasmayı önler)
+const CHUNK_SIZE = IS_MOBILE ? 48 : 36; // metre: Daha büyük çank boyutu draw call sayısını düşürür
+const CHUNK_STREAM_DIST = IS_MOBILE ? 95 : 170; // metre: Optimize çank görüş mesafesi
 
 // Gerçek Dünya Mimari & Doğal Mikro-Voxel Renk Paleti (doygun plastik yerine doğal gerçekçi tonlar)
 export const PALETTE = {
@@ -219,7 +219,8 @@ export const PALETTE = {
   TAN_TILE:      { id: 37, color: 0xd9b89c, name: 'Ten Rengi Banyo Betonu', canBreakWithHammer: false, isTanTile: true },
   RICH_WOOD:     { id: 38, color: 0x734a28, name: 'Lüks Çift Ton Parke', canBreakWithHammer: true, isWood: true, isRichWood: true },
   SKELETON:      { id: 39, color: 0x6b7280, name: 'İskelet Destek', canBreakWithHammer: false, isSkeleton: true },
-  ADHESIVE:      { id: 40, color: 0xe2d4b7, name: 'Yapışkan Harç', canBreakWithHammer: true, isAdhesive: true }
+  ADHESIVE:      { id: 40, color: 0xe2d4b7, name: 'Yapışkan Harç', canBreakWithHammer: true, isAdhesive: true },
+  BRIDGE_ROAD:   { id: 41, color: 0x767d87, name: 'Köprü Asfaltı', canBreakWithHammer: false }
 };
 PALETTE.STEEL = PALETTE.IRON; // Geriye dönük uyumluluk (Çelik = Demir)
 
@@ -248,7 +249,8 @@ export const MATERIAL_HARDNESS = {
   [37]: 1.4,
   [38]: 0.6,
   [39]: 0.9,
-  [40]: 0.7
+  [40]: 0.7,
+  [41]: 1.6
 };
 
 export class VoxelWorld {
@@ -277,8 +279,10 @@ export class VoxelWorld {
     this.rimMeshes = {};     // çukur kenarı küpleri için (zemin malzemesi başına dinamik)
     this.paintedMesh = null;
     this._paintedCount = 0;
+    this._paintFreeSlots = [];
     this._paintedMat = new THREE.Matrix4();
     this._paintedCol = new THREE.Color();
+    this.streetDetails = null;
     this.terrain = new Terrain(scene, physicsWorld);
     this.doors = new DoorSystem(scene, this);   // bina kapıları (menteşeli) ve AVM otomatik kapıları
     this.decor = [];                            // voxel olmayan süs nesneleri (ör. köprü kabloları); seviye silinince kaldırılır
@@ -335,7 +339,7 @@ export class VoxelWorld {
       const isGold = matDef.id === PALETTE.GOLD.id;
       const isWood = matDef.isWood || matDef.id === PALETTE.WOOD.id;
       const isRoof = matDef.id === PALETTE.ROOF.id;
-      const isAsphalt = matDef.id === PALETTE.ASPHALT.id;
+      const isAsphalt = matDef.id === PALETTE.ASPHALT.id || matDef.id === PALETTE.BRIDGE_ROAD.id;
       const isBrick = matDef.id === PALETTE.BRICK.id;
       const isStone = matDef.id === PALETTE.STONE.id || matDef.id === PALETTE.SLATE?.id;
 
@@ -484,6 +488,13 @@ export class VoxelWorld {
       return true;
     }
     this._kill(v, silent);
+    if (v._paintSlot != null && this.paintedMesh) {
+      this.paintedMesh.setMatrixAt(v._paintSlot, dummy.matrix);
+      this._paintFreeSlots.push(v._paintSlot);
+      v._paintSlot = null;
+      if (affectedMeshes) affectedMeshes.add(this.paintedMesh);
+      else this.paintedMesh.instanceMatrix.needsUpdate = true;
+    }
     if (affectedMeshes) {
       if (v.instanceIdx !== -1) {
         const mesh = v.mesh;
@@ -589,55 +600,102 @@ export class VoxelWorld {
   }
 
   // Seviye oluşturulduğunda GPU InstancedMesh'leri hazırlar.
-  // Voxeller 16 m'lik bölgelere ve malzemeye göre gruplanır: kamera dışındaki bölgeler çizilmez.
+  // Voxeller 36 m'lik bölgelere ve malzemeye göre gruplanır: kamera dışındaki bölgeler çizilmez.
   buildMeshBuffers() {
     this._disposeChunkMeshes();
 
-    const groups = new Map(); // `${typeId}|${cx}|${cz}` -> voxel listesi
+    const spatialChunks = new Map(); // `${cx}|${cz}` -> { cx, cz, all: [], byType: Map<typeId, Array>, minIx, maxIx, minIy, maxIy, minIz, maxIz }
     for (const v of this.voxels.values()) {
       if (!v || !v.type || v.type.id === undefined) continue;
       const cx = Math.floor(v.x / CHUNK_SIZE);
       const cz = Math.floor(v.z / CHUNK_SIZE);
-      const gk = `${v.type.id}|${cx}|${cz}`;
-      let list = groups.get(gk);
-      if (!list) { list = []; groups.set(gk, list); }
-      list.push(v);
+      const sk = `${cx}|${cz}`;
+      let sc = spatialChunks.get(sk);
+      if (!sc) {
+        sc = {
+          cx, cz,
+          all: [],
+          byType: new Map(),
+          minIx: v.ix, maxIx: v.ix,
+          minIy: v.iy, maxIy: v.iy,
+          minIz: v.iz, maxIz: v.iz
+        };
+        spatialChunks.set(sk, sc);
+      } else {
+        if (v.ix < sc.minIx) sc.minIx = v.ix; if (v.ix > sc.maxIx) sc.maxIx = v.ix;
+        if (v.iy < sc.minIy) sc.minIy = v.iy; if (v.iy > sc.maxIy) sc.maxIy = v.iy;
+        if (v.iz < sc.minIz) sc.minIz = v.iz; if (v.iz > sc.maxIz) sc.maxIz = v.iz;
+      }
+      sc.all.push(v);
+      let tlist = sc.byType.get(v.type.id);
+      if (!tlist) { tlist = []; sc.byType.set(v.type.id, tlist); }
+      tlist.push(v);
     }
 
-    const dummy = new THREE.Object3D();
     let quadTotal = 0;
-    for (const [gk, list] of groups.entries()) {
-      const parts = gk.split('|');
-      const typeId = Number(parts[0]);
-      const cx = Number(parts[1]);
-      const cz = Number(parts[2]);
-      const isGround = typeId === PALETTE.ASPHALT.id || typeId === PALETTE.SAND.id;
-      const isFoliage = typeId === PALETTE.GRASS.id || typeId === PALETTE.DGREEN.id || typeId === PALETTE.CACTUS_GREEN.id;
-      // Doğu tepesindeki Zengin Villası nirengi noktasıdır; uzaktan daima görünür
-      const isLandmark = (cx >= 7 && cx <= 10 && cz >= -4 && cz <= 0);
-      const userData = {
-        cx, cz,
-        center: new THREE.Vector3((cx + 0.5) * CHUNK_SIZE, 15, (cz + 0.5) * CHUNK_SIZE),
-        isGround,
-        isFoliage,
-        isLandmark
+    const glassId = PALETTE.GLASS.id;
+    const neighborOffsets = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+    for (const sc of spatialChunks.values()) {
+      const { cx, cz } = sc;
+      const x0 = sc.minIx - 1, x1 = sc.maxIx + 1;
+      const y0 = sc.minIy - 1, y1 = sc.maxIy + 1;
+      const z0 = sc.minIz - 1, z1 = sc.maxIz + 1;
+      const W = x1 - x0 + 1;
+      const D = z1 - z0 + 1;
+      const H = y1 - y0 + 1;
+      const WD = W * D;
+      const occ = new Uint8Array(WD * H);
+
+      const stamp = (v) => {
+        if (v.ix < x0 || v.ix > x1 || v.iy < y0 || v.iy > y1 || v.iz < z0 || v.iz > z1) return;
+        const val = (v.type.id === glassId || v.type.isGlass) ? 2 : 1;
+        occ[(v.iy - y0) * WD + (v.iz - z0) * W + (v.ix - x0)] = val;
       };
-      // PERFORMANS: yalnız görünen yüzlerden oluşan, birleştirilmiş tek geometri (ilk hasarda eski sisteme döner)
-      const geo = buildGreedyGeometry(list, this, VOXEL_SIZE, PALETTE.GLASS.id);
-      if (geo) quadTotal += geo.userData.quads;
-      const mesh = new ChunkGroup(this, list, this.materials[typeId], this.cubeGeo, geo, userData);
-      mesh.castShadow = false; // update() içinde kameraya yakınlığa göre dinamik belirlenir (0 lag)
-      mesh.receiveShadow = true;
-      mesh.matrixAutoUpdate = false;
-      mesh.updateMatrix();
-      for (let i = 0; i < list.length; i++) {
-        const v = list[i];
-        v.instanceIdx = i;
-        v.mesh = mesh;
+
+      const scAll = sc.all;
+      for (let i = 0; i < scAll.length; i++) stamp(scAll[i]);
+      for (let ni = 0; ni < neighborOffsets.length; ni++) {
+        const nb = spatialChunks.get(`${cx + neighborOffsets[ni][0]}|${cz + neighborOffsets[ni][1]}`);
+        if (!nb) continue;
+        if (nb.maxIx < x0 || nb.minIx > x1 || nb.maxIz < z0 || nb.minIz > z1 || nb.maxIy < y0 || nb.minIy > y1) continue;
+        const nbAll = nb.all;
+        for (let i = 0; i < nbAll.length; i++) stamp(nbAll[i]);
       }
-      this.scene.add(mesh);
-      this.chunkMeshes.push(mesh);
+
+      const occChecker = (nx, ny, nz, vIsGlass) => {
+        if (nx < x0 || nx > x1 || ny < y0 || ny > y1 || nz < z0 || nz > z1) return true;
+        const val = occ[(ny - y0) * WD + (nz - z0) * W + (nx - x0)];
+        if (val === 0) return true;
+        if (val === 2) return !vIsGlass;
+        return false;
+      };
+
+      const isLandmark = (cx >= 7 && cx <= 10 && cz >= -4 && cz <= 0);
+      const center = new THREE.Vector3((cx + 0.5) * CHUNK_SIZE, 15, (cz + 0.5) * CHUNK_SIZE);
+
+      for (const [typeId, list] of sc.byType.entries()) {
+        const isGround = typeId === PALETTE.ASPHALT.id || typeId === PALETTE.SAND.id || typeId === PALETTE.BRIDGE_ROAD.id;
+        const isFoliage = typeId === PALETTE.GRASS.id || typeId === PALETTE.DGREEN.id || typeId === PALETTE.CACTUS_GREEN.id;
+        const userData = { cx, cz, center, isGround, isFoliage, isLandmark };
+        const geo = buildGreedyGeometry(list, this, VOXEL_SIZE, glassId, occChecker);
+        if (geo) quadTotal += geo.userData.quads;
+        const mesh = new ChunkGroup(this, list, this.materials[typeId], this.cubeGeo, geo, userData);
+        mesh.castShadow = false; // update() içinde kameraya yakınlığa göre dinamik belirlenir (0 lag)
+        mesh.receiveShadow = true;
+        mesh.matrixAutoUpdate = false;
+        mesh.updateMatrix();
+        for (let i = 0; i < list.length; i++) {
+          const v = list[i];
+          v.instanceIdx = i;
+          v.mesh = mesh;
+        }
+        this.scene.add(mesh);
+        this.chunkMeshes.push(mesh);
+      }
+      sc.byType.clear();
     }
+    spatialChunks.clear();
     this.renderStats = { voxels: this.voxels.size, groups: this.chunkMeshes.length, triangles: quadTotal * 2, legacyTriangles: this.voxels.size * 12 };
 
     this.terrain.build();
@@ -659,23 +717,27 @@ export class VoxelWorld {
 
   // ── ZEMİN ÜST KATMANI KIRILMASI ──────────────────────────────────────────────
 
-  // Çukur kenarındaki sağlam hücreler çizilir (açılış belleği için hafif 4000 kapasite)
+  // Çukur kenarındaki sağlam hücreler tembel (ihtiyaç olduğunda) çizilir: açılışta 0 GPU yükü
   _createRimMeshes() {
-    const cap = 4000;
-    [PALETTE.CONCRETE, PALETTE.SAND, PALETTE.ASPHALT, PALETTE.WOOD, PALETTE.GRASS].forEach(m => {
-      const mesh = new THREE.InstancedMesh(this.cubeGeo, this.materials[m.id], cap);
-      mesh.count = 0;
-      mesh.frustumCulled = false;
-      mesh.castShadow = false; // Gölge hesaplamasını sıfıra indirir
-      mesh.receiveShadow = true;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      this.scene.add(mesh);
-      this.rimMeshes[m.id] = mesh;
-    });
+    this.rimMeshes = {};
+  }
+
+  _ensureRimMesh(typeId) {
+    if (this.rimMeshes[typeId]) return this.rimMeshes[typeId];
+    const cap = IS_MOBILE ? 1200 : 3000;
+    const mesh = new THREE.InstancedMesh(this.cubeGeo, this.materials[typeId], cap);
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.scene.add(mesh);
+    this.rimMeshes[typeId] = mesh;
+    return mesh;
   }
 
   _addRimVoxel(ix, iy, iz, type, cellIdx) {
-    const mesh = this.rimMeshes[type.id];
+    const mesh = this._ensureRimMesh(type.id);
     const key = `${ix},${iy},${iz}`;
     if (!mesh || mesh.count >= mesh.instanceMatrix.count || this.voxels.has(key)) return;
     const dummy = new THREE.Object3D();
@@ -718,7 +780,7 @@ export class VoxelWorld {
 
   _ensurePaintedMesh() {
     if (this.paintedMesh) return this.paintedMesh;
-    const CAP = 12000;
+    const CAP = IS_MOBILE ? 5000 : 20000;
     const tex = makeCubeTexture({ color: 0xffffff, id: 999 });
     const mat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -738,6 +800,7 @@ export class VoxelWorld {
     this.scene.add(im);
     this.paintedMesh = im;
     this._paintedCount = 0;
+    this._paintFreeSlots = [];
     return im;
   }
 
@@ -747,11 +810,16 @@ export class VoxelWorld {
     const CAP = im.instanceMatrix.count;
     let slot = v._paintSlot;
     if (slot == null) {
-      if (this._paintedCount >= CAP) return false;
+      if (this._paintFreeSlots && this._paintFreeSlots.length > 0) {
+        slot = this._paintFreeSlots.pop();
+      } else {
+        if (this._paintedCount >= CAP) return false;
+        slot = this._paintedCount++;
+      }
       this._hideVoxel(v);
-      slot = this._paintedCount++;
       v._paintSlot = slot;
     }
+    v.paintColor = hexColor;
     this._paintedMat.makeTranslation(v.x, v.y, v.z);
     im.setMatrixAt(slot, this._paintedMat);
     this._paintedCol.set(hexColor);
@@ -774,6 +842,8 @@ export class VoxelWorld {
     if (v._paintSlot != null && this.paintedMesh) {
       this.paintedMesh.setMatrixAt(v._paintSlot, dummy.matrix);
       this.paintedMesh.instanceMatrix.needsUpdate = true;
+      this._paintFreeSlots.push(v._paintSlot);
+      v._paintSlot = null;
     }
   }
 
@@ -824,11 +894,15 @@ export class VoxelWorld {
     this.notifySupportLost(v.x, v.y, v.z, 1.4);
     if (v.groundCell === undefined) {
       this.destroyedVoxels++;
-      // Sandviç duvar/döşeme kırıldığında hem ince tahta kıymıkları hem bembeyaz beton/harç ve iskelet kırıntıları görünsün
+      // Sandviç duvar/döşeme kırıldığında boyalıysa sprey boya renginde, değilse tahta/beton kırıntısı çıksın
       if (!silent && this.particleSystem?.emit && (this.destroyedVoxels % 3 === 0)) {
         const pt = new THREE.Vector3(v.x, v.y, v.z);
-        this.particleSystem.emit(pt, 2, v.type === 39 ? 0x64748b : (v.type === 40 ? 0xe5d3b3 : 0xf8fafc), 3.2);
-        this.particleSystem.emit(pt, 2, 0x9c6638, 2.8);
+        if (v.paintColor != null) {
+          this.particleSystem.emit(pt, 3, v.paintColor, 3.4);
+        } else {
+          this.particleSystem.emit(pt, 2, v.type === 39 ? 0x64748b : (v.type === 40 ? 0xe5d3b3 : 0xf8fafc), 3.2);
+          this.particleSystem.emit(pt, 2, 0x9c6638, 2.8);
+        }
       }
       this.collapse.queue(v); // bağlantısı kopan parçalar düşer
       if (!silent) this.notifyBuildingDamage(v.x, v.z, 1);
@@ -908,6 +982,7 @@ export class VoxelWorld {
     if (this.siteManager?.damageElevator) this.siteManager.damageElevator(blastPos, (force || 100) * 0.35, blastPos);
     if (this.airportManager?.damageAirlinerAt) this.airportManager.damageAirlinerAt(blastPos, blastRadius);
     if (this.traffic?.hitSignsInSphere) this.traffic.hitSignsInSphere(blastPos, blastRadius * 1.15);
+    if (this.streetDetails?.damageInSphere) this.streetDetails.damageInSphere(blastPos, blastRadius);
 
     // Zemin üst katmanını kır (taban kayası etkilenmez)
     const groundBroken = this.breakGround(blastPos, blastRadius, force);
@@ -1026,6 +1101,7 @@ export class VoxelWorld {
     if (this.switches?.damageLampAt) this.switches.damageLampAt(hitPoint, 1.35);
     if (this.siteManager?.damageGateAt) this.siteManager.damageGateAt(hitPoint, 1.35, 35 * hammerPower);
     if (this.basketballCourt?.damageFenceAt) this.basketballCourt.damageFenceAt(hitPoint, 1.5, 40 * hammerPower);
+    if (this.streetDetails?.damageInSphere) this.streetDetails.damageInSphere(hitPoint, 1.1);
     const dummy = new THREE.Object3D();
     dummy.scale.set(0, 0, 0);
     dummy.updateMatrix();
@@ -1156,6 +1232,7 @@ export class VoxelWorld {
     if (this.megaHighway) this.megaHighway.damageAt(hitPoint, radius + 0.5, 45 * gunPower);
     if (this.siteManager?.damageLightAt) this.siteManager.damageLightAt(hitPoint, radius + 0.6);
     if (this.siteManager?.damageElevator) this.siteManager.damageElevator(hitPoint, 18 * gunPower, hitPoint);
+    if (this.streetDetails?.damageInSphere) this.streetDetails.damageInSphere(hitPoint, Math.max(0.55, radius * 0.7));
     const dummy = new THREE.Object3D();
     dummy.scale.set(0, 0, 0);
     dummy.updateMatrix();
@@ -1296,6 +1373,7 @@ export class VoxelWorld {
   sweepCut(point, radius, push = null, stats = null) {
     if (this.bridge) this.bridge.hitSphere(point, radius, push);   // köprü ipleri kesilir
     if (this.megaHighway) this.megaHighway.damageAt(point, radius + 0.6, 80);
+    if (this.streetDetails?.damageInSphere) this.streetDetails.damageInSphere(point, radius + 0.25);
     const r2 = radius * radius;
     const h = VOXEL_SIZE * 0.5;
     const pad = radius + h + 0.16;
@@ -1563,6 +1641,11 @@ export class VoxelWorld {
       this.paintedMesh.dispose();
       this.paintedMesh = null;
       this._paintedCount = 0;
+      this._paintFreeSlots = [];
+    }
+    if (this.streetDetails) {
+      this.streetDetails.dispose();
+      this.streetDetails = null;
     }
     this.terrain.clear();
     if (this.microVoxels) this.microVoxels.clear();

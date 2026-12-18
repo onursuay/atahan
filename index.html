@@ -780,6 +780,7 @@
         <button class="weapon-btn" data-weapon="26" id="w-btn-26"><span class="w-name">🪝 KANCA</span><span class="w-ammo" id="w-ammo-26">∞</span></button>
         <button class="weapon-btn" data-weapon="27" id="w-btn-27"><span class="w-name">🧊 LAZER KÜP</span><span class="w-ammo" id="w-ammo-27">∞</span></button>
         <button class="weapon-btn" data-weapon="28" id="w-btn-28"><span class="w-name">🧙 BÜYÜCÜ</span><span class="w-ammo" id="w-ammo-28">∞</span></button>
+        <button class="weapon-btn" data-weapon="29" id="w-btn-29"><span class="w-name">🎨 SPREY SİLAHI</span><span class="w-ammo" id="w-ammo-29">∞</span></button>
         <div class="w-hint" id="w-hint">TAB: silah menüsü</div>
       </div>
     </div>
@@ -1064,6 +1065,18 @@
     // 2. Maksimum 9.5 saniye Zaman Aşımı Bekçisi (Watchdog)
     setTimeout(rescueLoading, 9500);
   </script>
+  <div id="mobile-controls" style="display:none;position:fixed;inset:0;pointer-events:none;z-index:9050;touch-action:none;">
+    <div id="mob-joy" style="position:absolute;left:22px;bottom:26px;width:118px;height:118px;border-radius:50%;background:rgba(15,23,42,0.45);border:2px solid rgba(255,255,255,0.35);pointer-events:auto;touch-action:none;">
+      <div id="mob-knob" style="position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(255,255,255,0.75);box-shadow:0 2px 10px rgba(0,0,0,0.4);pointer-events:none;"></div>
+    </div>
+    <div style="position:absolute;right:18px;bottom:22px;display:grid;grid-template-columns:repeat(2,64px);gap:10px;pointer-events:auto;">
+      <button id="mob-mode" style="height:44px;border-radius:12px;border:1px solid rgba(255,255,255,0.45);background:rgba(139,92,246,0.75);color:#fff;font-weight:700;font-size:11px;">RENK/BÜYÜ</button>
+      <button id="mob-wep" style="height:44px;border-radius:12px;border:1px solid rgba(255,255,255,0.45);background:rgba(30,41,59,0.8);color:#fff;font-weight:700;font-size:11px;">SİLAH</button>
+      <button id="mob-alt" style="height:54px;border-radius:14px;border:1px solid rgba(255,255,255,0.45);background:rgba(249,115,22,0.82);color:#fff;font-weight:700;font-size:12px;">ALT</button>
+      <button id="mob-jump" style="height:54px;border-radius:14px;border:1px solid rgba(255,255,255,0.45);background:rgba(14,165,233,0.82);color:#fff;font-weight:700;font-size:12px;">ZIPLA</button>
+      <button id="mob-fire" style="grid-column:1 / span 2;height:58px;border-radius:16px;border:2px solid #fff;background:rgba(220,38,38,0.88);color:#fff;font-weight:800;font-size:14px;letter-spacing:1px;">🔥 ATEŞ</button>
+    </div>
+  </div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

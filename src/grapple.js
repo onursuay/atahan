@@ -3,17 +3,18 @@ import { sound } from './audio.js';
 import { VOXEL_SIZE } from './teardown.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// KANCA SİLAHI (GRAPPLING HOOK):
-//  • Sol Tık: Kanca fırlatır.
-//  • Hedefe tutunursa: Oyuncuyu hızlı bir şekilde hedefe doğru çeker.
-//  • Hiçbir şeye tutunamazsa: Yerçekimiyle yere düşer, sağa sola sallanarak geri gelir.
+// KANCA SİLAHI (SPIDER-MAN TARZI SALLANMA + HIZLI ÇEKİŞ):
+//  • Sol Tık: Uzun menzilli kanca fırlatır (118 m).
+//  • Tutunursa: Çatıdan çatıya Spider-Man gibi sarkaç yayıyla sallanır, A/D ile
+//    havada yön verir, hızla hedefe çekilir; Space veya tekrar Sol Tıkla fırlar.
+//  • Boşa giderse: Yerçekimiyle yere düşer ve sağa sola sallanarak geri sarılır.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const ROPE_SEGMENTS = 18;
-const LAUNCH_SPEED = 88;
-const MAX_RANGE = 66;
-const PULL_SPEED = 32;
-const REEL_SPEED = 24;
+const LAUNCH_SPEED = 140;
+const MAX_RANGE = 118;
+const REEL_SPEED = 36;
+const MAX_SWING_SPEED = 56;
 
 export class GrappleHookSystem {
   constructor(scene, camera, voxelWorld, particleSystem = null) {
@@ -26,22 +27,28 @@ export class GrappleHookSystem {
     this.hookPos = new THREE.Vector3();
     this.hookVel = new THREE.Vector3();
     this.anchor = new THREE.Vector3();
+    this.ropeLen = 0;
     this.traveled = 0;
     this.fallTimer = 0;
     this.groundPause = 0;
     this.missedReel = false;
     this.swayT = 0;
+    this._lastChar = null;
 
     this._tmpRight = new THREE.Vector3();
     this._tmpUp = new THREE.Vector3(0, 1, 0);
     this._tmpDir = new THREE.Vector3();
+    this._tmpToAnchor = new THREE.Vector3();
+    this._tmpFromAnchor = new THREE.Vector3();
+    this._tmpSteer = new THREE.Vector3();
+    this._tmpCenter = new THREE.Vector3();
+    this._tmpOrigin = new THREE.Vector3();
 
     this._buildVisuals();
   }
 
   _buildVisuals() {
     if (!this.scene) return;
-    // 3 dişli çelik kanca
     const grp = new THREE.Group();
     const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.25 });
     const tipMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.5, metalness: 0.6, roughness: 0.3 });
@@ -66,7 +73,6 @@ export class GrappleHookSystem {
     this.scene.add(grp);
     this.hookMesh = grp;
 
-    // 18 segmentli esnek çelik halat
     const pts = new Float32Array((ROPE_SEGMENTS + 1) * 3);
     const lineGeo = new THREE.BufferGeometry();
     lineGeo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
@@ -85,21 +91,28 @@ export class GrappleHookSystem {
     return this.state === 'latched';
   }
 
-  cancel() {
+  cancel(character = null) {
+    const ch = character || this._lastChar;
+    if (ch) ch.isGrappling = false;
     this.state = 'idle';
     this.missedReel = false;
     this.traveled = 0;
     this.fallTimer = 0;
     this.groundPause = 0;
+    this.ropeLen = 0;
     if (this.hookMesh) this.hookMesh.visible = false;
     if (this.ropeLine) this.ropeLine.visible = false;
   }
 
   detach(character = null) {
     if (this.state !== 'latched') return false;
-    if (character && character.vel) {
-      character.vel.y = Math.max(character.vel.y, 7.0);
-      character.isGrounded = false;
+    const ch = character || this._lastChar;
+    if (ch) {
+      ch.isGrappling = false;
+      if (ch.vel) {
+        ch.vel.y = Math.max(ch.vel.y + 4.0, 11.0);
+        ch.isGrounded = false;
+      }
     }
     this.state = 'reeling_in';
     this.missedReel = false;
@@ -189,12 +202,12 @@ export class GrappleHookSystem {
     }
 
     const step = VOXEL_SIZE * 0.6;
-    const p = fromPos.clone();
+    const p = this._tmpOrigin;
     const limit = Math.min(segLen, bestDist);
     for (let d = 0.05; d <= limit; d += step) {
       p.copy(fromPos).addScaledVector(dir, d);
       const ix = Math.round(p.x / VOXEL_SIZE);
-      const iy = Math.round((p.y - VOXEL_SIZE / 2) / VOXEL_SIZE);
+      const iy = Math.round((p.y - VOXEL_SIZE * 0.5) / VOXEL_SIZE);
       const iz = Math.round(p.z / VOXEL_SIZE);
       const v = this.vw?.getVoxel?.(ix, iy, iz);
       if (v && v.active) {
@@ -215,7 +228,7 @@ export class GrappleHookSystem {
     const arr = attr.array;
     const toHook = this._tmpDir.subVectors(this.hookPos, muzzlePos);
     const len = toHook.length() || 1;
-    const dir = toHook.clone().divideScalar(len);
+    const dir = toHook.divideScalar(len);
     const right = this._tmpRight.crossVectors(dir, this._tmpUp);
     if (right.lengthSq() < 1e-5) right.set(1, 0, 0);
     else right.normalize();
@@ -235,9 +248,13 @@ export class GrappleHookSystem {
     attr.needsUpdate = true;
   }
 
-  update(dt, character, muzzlePos, { cars = null, doors = null } = {}) {
-    if (this.state === 'idle') return;
-    const origin = muzzlePos ? muzzlePos.clone() : (this.camera ? this.camera.position.clone() : new THREE.Vector3());
+  update(dt, character, muzzlePos, { cars = null, doors = null, input = null, cameraYaw = 0 } = {}) {
+    if (character) this._lastChar = character;
+    if (this.state === 'idle') {
+      if (character && character.isGrappling) character.isGrappling = false;
+      return;
+    }
+    const origin = muzzlePos ? muzzlePos : (this.camera ? this.camera.position : this._tmpOrigin.set(0, 2, 0));
 
     if (this.state === 'flying') {
       const stepDist = this.hookVel.length() * dt;
@@ -247,6 +264,16 @@ export class GrappleHookSystem {
         this.hookPos.copy(hitPt);
         this.anchor.copy(hitPt);
         this.state = 'latched';
+        if (character && character.mesh && character.vel) {
+          this._tmpCenter.set(character.mesh.position.x, character.mesh.position.y + 1.0, character.mesh.position.z);
+          this.ropeLen = Math.max(2.6, this._tmpCenter.distanceTo(this.anchor));
+          character.isGrappling = true;
+          character.isGrounded = false;
+          // Çatıdan veya yerden anında havalanıp sarkaç salınımı başlatan Spider-Man ivmesi
+          this._tmpToAnchor.subVectors(this.anchor, this._tmpCenter).normalize();
+          character.vel.addScaledVector(this._tmpToAnchor, 9.5);
+          if (character.vel.y < 7.5) character.vel.y = 7.5;
+        }
         if (sound.playIronHit) sound.playIronHit();
         if (this.particleSystem?.createMetalSparks) this.particleSystem.createMetalSparks(hitPt, null, 12);
       } else {
@@ -261,23 +288,61 @@ export class GrappleHookSystem {
       }
       if (this.hookMesh) {
         this.hookMesh.position.copy(this.hookPos);
-        this.hookMesh.lookAt(this.hookPos.clone().add(dir));
+        this.hookMesh.lookAt(this.hookPos.x + dir.x, this.hookPos.y + dir.y, this.hookPos.z + dir.z);
       }
     } else if (this.state === 'latched') {
       this.hookPos.copy(this.anchor);
       if (character && character.mesh && character.vel) {
-        const charCenter = new THREE.Vector3(character.mesh.position.x, character.mesh.position.y + 1.0, character.mesh.position.z);
-        const toAnchor = this.anchor.clone().sub(charCenter);
+        character.isGrappling = true;
+        character.isGrounded = false;
+        const charCenter = this._tmpCenter.set(character.mesh.position.x, character.mesh.position.y + 1.0, character.mesh.position.z);
+        const toAnchor = this._tmpToAnchor.subVectors(this.anchor, charCenter);
         const dist = toAnchor.length();
-        if (dist <= 2.4) {
+
+        if (dist <= 2.6) {
           this.detach(character);
         } else {
-          const pullDir = toAnchor.divideScalar(dist);
-          character.isGrounded = false;
-          const desired = pullDir.multiplyScalar(PULL_SPEED);
-          character.vel.lerp(desired, Math.min(1, dt * 11));
-          if (character.vel.y < 1.5 && this.anchor.y >= charCenter.y - 0.5) {
-            character.vel.y += 14 * dt;
+          toAnchor.divideScalar(dist);
+
+          // 1. Sarkaç yerçekimi (gerçek Spider-Man yay hareketi!)
+          character.vel.y -= 21 * dt;
+
+          // 2. Hızlı halat sarma (W/Shift daha hızlı çeker, S daha geniş sallanma bırakır)
+          const winch = input?.backward ? 14 : (input?.forward || input?.sprint ? 46 : 32);
+          this.ropeLen = Math.max(2.2, this.ropeLen - winch * dt);
+
+          // 3. Hedefe doğru güçlü çekiş ivmesi (yüksek noktalara tırmanırken ekstra güçlü)
+          const pullAccel = this.anchor.y > charCenter.y + 1.5 ? 58 : 44;
+          character.vel.addScaledVector(toAnchor, pullAccel * dt);
+
+          // 4. A / D ile havada sarkaç sağa-sola salınım yönlendirmesi
+          const steerSide = (input?.right ? 1 : 0) - (input?.left ? 1 : 0);
+          if (steerSide !== 0) {
+            const steerVec = this._tmpSteer.set(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
+            // Halata dik teğetsel bileşeni al
+            const dotAlong = steerVec.dot(toAnchor);
+            steerVec.addScaledVector(toAnchor, -dotAlong);
+            if (steerVec.lengthSq() > 1e-4) {
+              steerVec.normalize();
+              character.vel.addScaledVector(steerVec, steerSide * 22 * dt);
+            }
+          }
+
+          // 5. Gergin ip sarkaç kısıtı: halat uzunluğunu aşan dışarı kaçışı yay gibi çevirir
+          if (dist > this.ropeLen) {
+            const fromAnchor = this._tmpFromAnchor.copy(toAnchor).negate();
+            const radOut = character.vel.dot(fromAnchor);
+            if (radOut > 0) {
+              character.vel.addScaledVector(fromAnchor, -radOut);
+            }
+            const stretch = dist - this.ropeLen;
+            character.vel.addScaledVector(toAnchor, Math.min(28, stretch * 16) * dt);
+          }
+
+          // Hız sınırı
+          const spdSq = character.vel.lengthSq();
+          if (spdSq > MAX_SWING_SPEED * MAX_SWING_SPEED) {
+            character.vel.multiplyScalar(MAX_SWING_SPEED / Math.sqrt(spdSq));
           }
         }
       }
@@ -321,10 +386,10 @@ export class GrappleHookSystem {
       }
     } else if (this.state === 'reeling_in') {
       this.swayT += dt;
-      const toOrigin = origin.clone().sub(this.hookPos);
+      const toOrigin = this._tmpToAnchor.subVectors(origin, this.hookPos);
       const dist = toOrigin.length();
       if (dist <= 0.85) {
-        this.cancel();
+        this.cancel(character);
         return;
       }
       const dir = toOrigin.divideScalar(dist);
@@ -338,8 +403,7 @@ export class GrappleHookSystem {
         const amp = this.missedReel ? Math.min(0.62, dist * 0.11) : 0.08;
         const swayOffset = Math.sin(this.swayT * 14) * amp;
         const bounceOffset = this.missedReel ? Math.abs(Math.cos(this.swayT * 14)) * 0.16 : 0;
-        this.hookMesh.position.copy(this.hookPos)
-          .addScaledVector(right, swayOffset);
+        this.hookMesh.position.copy(this.hookPos).addScaledVector(right, swayOffset);
         this.hookMesh.position.y += bounceOffset;
         this.hookMesh.rotation.z = swayOffset * 1.4;
         this.hookMesh.rotation.y += 6 * dt;

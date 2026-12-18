@@ -42,7 +42,7 @@ export const WORLD_BOUNDS = {
 const WATER_ENTER_DEPTH = 1.25;  // sığ sularda ayak yere basarken yürünür, göğüs hizasını geçip taban desteği kesilince yüzülür
 const FLOAT_DEPTH = 1.2;     // yüzerken ayak tabanının yüzeyin altında kalacağı derinlik (su göğüs hizasında)
 const FLOAT_DEPTH_UP = 0.45; // Space basılıyken daha yüksekte yüzer
-const STEP_UP_MAX = 0.5;     // otomatik çıkılabilen en yüksek basamak (m)
+const STEP_UP_MAX = 0.56;    // otomatik çıkılabilen en yüksek basamak (m)
 const WATER_SPEED_MUL = 0.70; // Suda rahat ve akıcı yüzme hızı
 const WATER_HOP_SPEED = 11;  // kıyıya çıkarken zıplama hızı
 
@@ -91,6 +91,7 @@ export class Character {
     this.carryingLootBag = false;
     this.watchEquippedSide = null;
     this.sorcererFlight = false;
+    this.isGrappling = false;
 
     // Uzuv Grupları
     this.head = null;
@@ -631,6 +632,19 @@ export class Character {
       return;
     }
 
+    if (this.isGrappling) {
+      // Kanca havada sallanırken yürüme hızı veya zemin sürtünmesi Spider-Man momentumunu bozmasın
+      this.isSprinting = false;
+      this.mesh.rotation.y = lerpAngle(this.mesh.rotation.y, cameraEulerY + Math.PI, 10 * dt);
+      this.leftLeg.rotation.x = THREE.MathUtils.lerp(this.leftLeg.rotation.x, -0.35, 8 * dt);
+      this.rightLeg.rotation.x = THREE.MathUtils.lerp(this.rightLeg.rotation.x, 0.25, 8 * dt);
+      this.airTime = 0;
+      this._stepPhysics(dt, inputState);
+      this.mesh.position.copy(this.body.position);
+      this.mesh.position.y -= FOOT_OFFSET_Y;
+      return;
+    }
+
     let moveX = 0;
     let moveZ = 0;
 
@@ -1008,6 +1022,7 @@ export class Character {
       const t = this.voxelWorld.terrain;
       if (t.solidAt(x, feetY, z, HALF_W)) return true;
       if (this.voxelWorld.cityTiler && this.voxelWorld.cityTiler.bridgeSolidAt(x, feetY, z, HALF_W)) return true;
+      if (this.voxelWorld.bridge && this.voxelWorld.bridge.stairSolidAt && this.voxelWorld.bridge.stairSolidAt(x, feetY, z, HALF_W)) return true;
       if (this.voxelWorld.megaHighway && this.voxelWorld.megaHighway.solidAt(x, feetY, z, HALF_W)) return true;
       if (this.voxelWorld.siteManager && this.voxelWorld.siteManager.solidAt(x, feetY, z, HALF_W)) return true;
       if (this.voxelWorld.doors && this.voxelWorld.doors.blocks(x, feetY, z, HALF_W, bodyH)) return true;   // kapalı/aralık kapı
@@ -1098,7 +1113,7 @@ export class Character {
       const wasInWater = this.inWater;
       const megaGround = !!(this.voxelWorld?.megaHighway && this.voxelWorld.megaHighway.hasGroundAt(pos.x, pos.z));
       const bridgeGround = !!(this.voxelWorld?.cityTiler && this.voxelWorld.cityTiler.bridgeHeightAt(pos.x, pos.z) > -Infinity);
-      const inWaterZone = !this.elementalFlight &&
+      const inWaterZone = !this.elementalFlight && !this.isGrappling &&
         !megaGround &&
         !bridgeGround &&
         (pos.x >= WORLD_BOUNDS.minX && pos.x <= WORLD_BOUNDS.maxX && pos.z >= WORLD_BOUNDS.minZ && pos.z <= WORLD_BOUNDS.maxZ) &&
@@ -1139,8 +1154,8 @@ export class Character {
             this.vel.y += ((depth - target) * 16 - this.vel.y * 3.6) * h;
           }
         }
-      } else if (this.elementalFlight || this.sorcererFlight) {
-        // Uçuş / Büyücü havada asılı kalma modunda yerçekimi düşüşü uygulanmaz
+      } else if (this.elementalFlight || this.sorcererFlight || this.isGrappling) {
+        // Uçuş / Büyücü / Kanca sallanma modunda çift yerçekimi uygulanmaz
       } else {
         this.vel.y = Math.max(-MAX_FALL, this.vel.y - GRAVITY * h);
       }

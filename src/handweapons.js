@@ -8,6 +8,7 @@ import { ElementalSystem } from './elemental.js';
 import { GrappleHookSystem } from './grapple.js';
 import { LaserCubeSystem, buildLaserCubeMesh } from './lasercube.js';
 import { SorcererSystem } from './sorcerer.js';
+import { SprayGunSystem } from './spraygun.js';
 
 // Elde taşınan silahlar: ekranın sağ altında görünen silah modelleri (birinci şahıs),
 // minigun (basılı tutunca otomatik ateş) ve ışın kılıcı (savurma ile yıkım).
@@ -138,6 +139,7 @@ export class HandWeapons {
     this.grapple = new GrappleHookSystem(mainScene, camera, voxelWorld, particleSystem); // Kanca silahı (kimlik 26)
     this.laserCube = new LaserCubeSystem(mainScene, camera, voxelWorld, particleSystem); // Sessiz döner lazer küpü (kimlik 27)
     this.sorcerer = new SorcererSystem(this); // Mistik Büyücü / Doctor Strange (kimlik 28)
+    this.sprayGun = new SprayGunSystem(this); // HVLP Sprey Boya Silahı (kimlik 29)
     this._buildGrappleAndCubeModels();
     this.gunCooldown = 0;
     this.scoped = false;
@@ -406,6 +408,7 @@ export class HandWeapons {
     if (this.grappleGun) this.grappleGun.visible = !h && i === 26;
     if (this.laserCubeModel) this.laserCubeModel.visible = !h && i === 27;
     if (this.sorcerer && this.sorcerer.handGroup) this.sorcerer.handGroup.visible = !h && i === 28;
+    if (this.sprayGun && this.sprayGun.model) this.sprayGun.model.visible = !h && i === 29;
   }
 
   _buildGrappleAndCubeModels() {
@@ -944,6 +947,7 @@ export class HandWeapons {
     if (this.arsenal) this.arsenal.onSwitch(i);
     if (this.elemental) this.elemental.onSwitch(i, this.character);
     if (this.sorcerer) this.sorcerer.onSwitch(i, this.character);
+    if (this.sprayGun) this.sprayGun.onSwitch(i);
     if (i !== 26 && this.grapple) this.grapple.cancel();
     if (i !== 8) this.scoped = false;
     if (i === 2) sound.playSaberOn();
@@ -1083,13 +1087,25 @@ export class HandWeapons {
     }
     if (this.grapple) {
       const gMuzzle = this._handWorld({ x: 0.24, y: -0.18, z: -0.78 });
-      this.grapple.update(dt, ctx.character, gMuzzle, { cars: ctx.cars, doors: this.voxelWorld?.doors });
+      this.grapple.update(dt, ctx.character, gMuzzle, {
+        cars: ctx.cars,
+        doors: this.voxelWorld?.doors,
+        input: ctx.inputState,
+        cameraYaw: ctx.cameraYaw || 0
+      });
     }
     if (this.laserCube) {
       this.laserCube.update(dt);
     }
     if (this.sorcerer) {
-      this.sorcerer.update(dt, ctx.character);
+      this.sorcerer.update(dt, ctx.character, {
+        cars: ctx.cars,
+        npcs: ctx.npcs,
+        onShake: ctx.onScreenShake
+      });
+    }
+    if (this.sprayGun) {
+      this.sprayGun.update(dt, this.current === 29 && this.fireHeld, swayX, swayY, drop);
     }
     this.gunCooldown = Math.max(0, this.gunCooldown - dt);
     if (this.gunModels[this.current]) {

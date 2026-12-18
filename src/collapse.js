@@ -450,6 +450,7 @@ export class CollapseSystem {
     const vw = this.vw;
     const byType = new Map();
     list.forEach(v => {
+      if (!v) return;
       const k = key(v.ix, v.iy, v.iz);
       if (vw.cityTiler) vw.cityTiler.recordCoreCollapse(k, v);
       vw.voxels.delete(k);
@@ -461,11 +462,18 @@ export class CollapseSystem {
 
     const dummy = new THREE.Object3D();
     const meshes = [];
+    const paintedList = [];
     for (const [typeId, vs] of byType.entries()) {
-      const mesh = new THREE.InstancedMesh(vw.cubeGeo, vw.materials[typeId], vs.length);
+      const plainVs = [];
+      for (let i = 0; i < vs.length; i++) {
+        if (vs[i].paintColor != null) paintedList.push(vs[i]);
+        else plainVs.push(vs[i]);
+      }
+      if (!plainVs.length) continue;
+      const mesh = new THREE.InstancedMesh(vw.cubeGeo, vw.materials[typeId], plainVs.length);
       mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      vs.forEach((v, i) => {
+      plainVs.forEach((v, i) => {
         dummy.position.set(v.x, v.y, v.z); dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
         v.mesh = mesh; v.instanceIdx = i;
@@ -473,6 +481,25 @@ export class CollapseSystem {
       mesh.instanceMatrix.needsUpdate = true;
       vw.scene.add(mesh);
       meshes.push(mesh);
+    }
+    let paintedMesh = null;
+    if (paintedList.length > 0) {
+      const basePaintedMat = vw._ensurePaintedMesh ? vw._ensurePaintedMesh().material : vw.materials[0];
+      paintedMesh = new THREE.InstancedMesh(vw.cubeGeo, basePaintedMat, paintedList.length);
+      paintedMesh.castShadow = true; paintedMesh.receiveShadow = true; paintedMesh.frustumCulled = false;
+      paintedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      const col = new THREE.Color();
+      paintedList.forEach((v, i) => {
+        dummy.position.set(v.x, v.y, v.z); dummy.updateMatrix();
+        paintedMesh.setMatrixAt(i, dummy.matrix);
+        col.setHex(v.paintColor);
+        paintedMesh.setColorAt(i, col);
+        v.mesh = paintedMesh; v.instanceIdx = i;
+      });
+      paintedMesh.instanceMatrix.needsUpdate = true;
+      if (paintedMesh.instanceColor) paintedMesh.instanceColor.needsUpdate = true;
+      vw.scene.add(paintedMesh);
+      meshes.push(paintedMesh);
     }
 
     const n = list.length;
@@ -514,7 +541,8 @@ export class CollapseSystem {
       angVel: new THREE.Vector3(),
       wasThrown: false,
       attachedNpcs: [],
-      attachedProps: []
+      attachedProps: [],
+      paintedMesh
     };
 
     if (vw.officeBuildings && vw.officeJobManager?.onBuildingCollapse) {
@@ -668,6 +696,78 @@ export class CollapseSystem {
         this.vw.props._upload(p);
       }
     }
+  }
+
+  chunkLocalToWorld(c, origWorldPos, out = new THREE.Vector3()) {
+    return this._place(c, origWorldPos.x, origWorldPos.y, origWorldPos.z, out);
+  }
+
+  paintChunkAt(center, radius, hexColor) {
+    if (!this.chunks.length || !center) return 0;
+    const loc = new THREE.Vector3();
+    const r = Math.max(0.35, radius);
+    const r2 = r * r;
+    const col = new THREE.Color(hexColor);
+    const zero = this._zeroMat;
+    const m4 = new THREE.Matrix4();
+    let total = 0;
+
+    for (const c of this.chunks) {
+      if (!c || c.settled || c.phase === 'sink' || !c.localMap) continue;
+      this._invPlace(c, center.x, center.y, center.z, loc);
+      const e = c.ext;
+      if (loc.x + r < e.minX - 0.5 || loc.x - r > e.maxX + 0.5 || loc.y + r < e.minY - 0.5 || loc.y - r > e.maxY + 0.5 || loc.z + r < e.minZ - 0.5 || loc.z - r > e.maxZ + 0.5) continue;
+
+      const x0 = Math.floor((loc.x - r) / S), x1 = Math.ceil((loc.x + r) / S);
+      const y0 = Math.floor((loc.y - r) / S), y1 = Math.ceil((loc.y + r) / S);
+      const z0 = Math.floor((loc.z - r) / S), z1 = Math.ceil((loc.z + r) / S);
+      const toPromote = [];
+      const dirtyMeshes = new Set();
+
+      for (let ix = x0; ix <= x1; ix++) {
+        for (let iy = y0; iy <= y1; iy++) {
+          for (let iz = z0; iz <= z1; iz++) {
+            const v = c.localMap.get(key(ix, iy, iz));
+            if (!v || !v.active) continue;
+            const d2 = (v.x - loc.x) ** 2 + (v.y - loc.y) ** 2 + (v.z - loc.z) ** 2;
+            if (d2 > r2) continue;
+            v.paintColor = hexColor;
+            total++;
+            if (c.paintedMesh && v.mesh === c.paintedMesh && v.instanceIdx >= 0) {
+              c.paintedMesh.setColorAt(v.instanceIdx, col);
+              if (c.paintedMesh.instanceColor) c.paintedMesh.instanceColor.needsUpdate = true;
+            } else {
+              if (v.mesh && v.instanceIdx >= 0) {
+                v.mesh.setMatrixAt(v.instanceIdx, zero);
+                dirtyMeshes.add(v.mesh);
+              }
+              toPromote.push(v);
+            }
+          }
+        }
+      }
+      dirtyMeshes.forEach(m => { m.instanceMatrix.needsUpdate = true; });
+      if (toPromote.length > 0) {
+        const mat = this.vw._ensurePaintedMesh ? this.vw._ensurePaintedMesh().material : this.vw.materials[0];
+        const pm = new THREE.InstancedMesh(this.vw.cubeGeo, mat, toPromote.length);
+        pm.castShadow = true; pm.receiveShadow = true; pm.frustumCulled = false;
+        pm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        for (let i = 0; i < toPromote.length; i++) {
+          const v = toPromote[i];
+          m4.makeTranslation(v.x, v.y, v.z);
+          pm.setMatrixAt(i, m4);
+          pm.setColorAt(i, col);
+          v.mesh = pm;
+          v.instanceIdx = i;
+        }
+        pm.instanceMatrix.needsUpdate = true;
+        if (pm.instanceColor) pm.instanceColor.needsUpdate = true;
+        this.vw.scene.add(pm);
+        c.meshes.push(pm);
+        this._pose(c);
+      }
+    }
+    return total;
   }
 
   _place(c, x, y, z, out) {

@@ -4,7 +4,7 @@ import { VOXEL_SIZE } from './config.js';
 import { TYPES, SPAWN_WEIGHTS, ZONE_NAMES, buildCar, glassMat, beamMat, zoneOfLocal, randomLivery } from './carmodels.js';
 import { graphRoads, ringNodes, ROUNDABOUTS } from './cityplan.js';
 import { WORLD_BOUNDS } from './character.js';
-const BRIDGE_Y = 1.0; // yükseltilmiş köprü tabliyesi üst yüzü (1.0 m)
+const BRIDGE_Y = 3.0; // yükseltilmiş 2x geniş köprü tabliyesi üst yüzü (3.0 m)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // NPC ARABALAR: yol ağında (caddeler, sokaklar, otoyol, köprü) sağ şeritte giderler. Kavşaklarda düz devam eder
@@ -638,7 +638,13 @@ export class CarManager {
   _roadY(x, z, refY = null) {
     const loc = this.vw.cityTiler ? this.vw.cityTiler.worldToLocal(x, z) : null;
     const lx = loc ? loc.x : x, lz = loc ? loc.z : z;
-    if (Math.abs(lz) < 4.5 && lx > -9.2 && lx < 193.7) return BRIDGE_Y;
+    if (this.vw.bridge && Math.abs(lz) < 7.2 && lx >= -17.0 && lx <= 194.5) {
+      const by = this.vw.bridge.surfaceYAt(lx, lz);
+      if (by > -Infinity) return by;
+      if (lx > this.vw.bridge.xs + 1.5 && lx < this.vw.bridge.xe - 1.5) return -Infinity;
+    } else if (Math.abs(lz) < 6.4 && lx > -9.2 && lx < 193.7) {
+      return BRIDGE_Y;
+    }
     const ground = this.vw.terrain.heightAt(x, z);   // rampalarda basamaksız (sürekli) yükseklik
     let best = ground;
     if (Math.abs(lz) < 4.9 && lx > 286 * U - 0.5 && lx < 325 * U) {   // tabliye (voxel); ramp ucu zaten 5.0

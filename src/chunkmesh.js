@@ -47,14 +47,18 @@ const FACE_TINT = [
 const _tmpCol = new THREE.Color();
 
 // Yalnız görünen yüzleri içeren, açgözlü birleştirilmiş + tonlamalı BufferGeometry üretir.
-export function buildGreedyGeometry(list, vw, S, glassId) {
+export function buildGreedyGeometry(list, vw, S, glassId, occChecker = null) {
   const planes = new Map(); // key -> [u, v, u, v, ...]
   for (let i = 0; i < list.length; i++) {
     const v = list[i];
     if (!v.active) continue;
+    const vIsGlass = v.type.id === glassId || !!v.type.isGlass;
     for (let d = 0; d < 6; d++) {
       const dir = DIRS[d];
-      if (!exposedFace(vw, v, dir[0], dir[1], dir[2], glassId)) continue;
+      const vis = occChecker
+        ? occChecker(v.ix + dir[0], v.iy + dir[1], v.iz + dir[2], vIsGlass)
+        : exposedFace(vw, v, dir[0], dir[1], dir[2], glassId);
+      if (!vis) continue;
       let plane, u, w;
       if (d < 2) { plane = v.ix; u = v.iz; w = v.iy; }
       else if (d < 4) { plane = v.iy; u = v.ix; w = v.iz; }

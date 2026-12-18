@@ -1,28 +1,27 @@
 import * as THREE from 'three';
-import { VOXEL_SIZE } from './config.js';
+import { VOXEL_SIZE, IS_MOBILE } from './config.js';
 
 export const MICRO_N = 6; // Ana küpün her eksende 6'da 1'i boyut (0.5 / 6 = 0.08333m)
 export const MICRO_SIZE = VOXEL_SIZE / MICRO_N;
 
 const TOTAL_PER_CELL = MICRO_N * MICRO_N * MICRO_N; // 216
-const MAX_ACTIVE_CELLS = 1600;
-const MAX_INSTANCES = 96000;
+const MAX_ACTIVE_CELLS = IS_MOBILE ? 350 : 1200;
+const MAX_INSTANCES = IS_MOBILE ? 14000 : 64000;
 
 export class MicroVoxelSystem {
   constructor(scene) {
     this.scene = scene;
-    this.cells = new Map(); // `${ix},${iy},${iz}` -> { ix, iy, iz, cx, cy, cz, colorHex, isIron, isVaultIron, grid: Uint8Array(216) }
+    this.cells = new Map(); // `${ix},${iy},${iz}` -> { ix, iy, iz, cx, cy, cz, colorHex, paintColors, isIron, isVaultIron, grid: Uint8Array(216) }
     this.order = [];
     this._totalExposed = 0;
     this.mesh = null;
     this._dirty = false;
     this._dummy = new THREE.Object3D();
     this._col = new THREE.Color();
-    this._initMesh();
   }
 
   _initMesh() {
-    if (!this.scene || typeof THREE.InstancedMesh !== 'function') return;
+    if (this.mesh || !this.scene || typeof THREE.InstancedMesh !== 'function') return;
     const geo = new THREE.BoxGeometry(MICRO_SIZE, MICRO_SIZE, MICRO_SIZE);
     const mat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -70,6 +69,7 @@ export class MicroVoxelSystem {
     const baseZ = cell.cz - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
     const g = cell.grid;
     const exp = [];
+    const expIdx = [];
     for (let my = 0; my < MICRO_N; my++) {
       for (let mz = 0; mz < MICRO_N; mz++) {
         for (let mx = 0; mx < MICRO_N; mx++) {
@@ -85,12 +85,14 @@ export class MicroVoxelSystem {
           );
           if (exposed) {
             exp.push(baseX + mx * MICRO_SIZE, baseY + my * MICRO_SIZE, baseZ + mz * MICRO_SIZE);
+            expIdx.push(id);
           }
         }
       }
     }
     const prevN = cell.exposed ? (cell.exposed.length / 3) : 0;
     cell.exposed = exp;
+    cell.exposedIdx = expIdx;
     this._totalExposed += (exp.length / 3) - prevN;
   }
 
@@ -122,12 +124,14 @@ export class MicroVoxelSystem {
         cx: v.x,
         cy: v.y,
         cz: v.z,
-        colorHex: v.type.color ?? 0x9e9b93,
+        colorHex: v.paintColor ?? v.type.color ?? 0x9e9b93,
+        paintColors: null,
         isIron: !!v.type.isIron,
         isVaultIron: !!v.type.isVaultIron,
         hardHammer: v.type.canBreakWithHammer === false,
         grid: new Uint8Array(TOTAL_PER_CELL),
-        exposed: []
+        exposed: [],
+        exposedIdx: []
       };
       cell.grid.fill(1);
       this.cells.set(key, cell);
@@ -247,8 +251,50 @@ export class MicroVoxelSystem {
     return bestPt ? { point: bestPt, dist: bestT, cell: bestCell } : null;
   }
 
+  paintInSphere(hitPoint, radius, hexColor) {
+    if (!this.cells.size) return 0;
+    const pad = radius + VOXEL_SIZE * 0.6;
+    const r2 = radius * radius;
+    let painted = 0;
+    for (const cell of this.cells.values()) {
+      if (Math.abs(cell.cx - hitPoint.x) > pad || Math.abs(cell.cy - hitPoint.y) > pad || Math.abs(cell.cz - hitPoint.z) > pad) continue;
+      const baseX = cell.cx - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+      const baseY = cell.cy - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+      const baseZ = cell.cz - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+      const g = cell.grid;
+      for (let my = 0; my < MICRO_N; my++) {
+        const dy = (baseY + my * MICRO_SIZE) - hitPoint.y;
+        const dy2 = dy * dy;
+        if (dy2 > r2) continue;
+        for (let mz = 0; mz < MICRO_N; mz++) {
+          const dz = (baseZ + mz * MICRO_SIZE) - hitPoint.z;
+          const dyz2 = dy2 + dz * dz;
+          if (dyz2 > r2) continue;
+          for (let mx = 0; mx < MICRO_N; mx++) {
+            const id = this._idx(mx, my, mz);
+            if (!g[id]) continue;
+            const dx = (baseX + mx * MICRO_SIZE) - hitPoint.x;
+            if (dx * dx + dyz2 <= r2) {
+              if (!cell.paintColors) {
+                cell.paintColors = new Uint32Array(TOTAL_PER_CELL);
+                cell.paintColors.fill(cell.colorHex);
+              }
+              cell.paintColors[id] = hexColor;
+              painted++;
+            }
+          }
+        }
+      }
+    }
+    if (painted > 0) this._dirty = true;
+    return painted;
+  }
+
   flush() {
-    if (!this._dirty || !this.mesh) return;
+    if (!this._dirty) return;
+    if (!this.cells.size && !this.mesh) { this._dirty = false; return; }
+    if (!this.mesh) this._initMesh();
+    if (!this.mesh) return;
     this._dirty = false;
     let count = 0;
     const arr = this.mesh.instanceMatrix.array;
@@ -259,9 +305,11 @@ export class MicroVoxelSystem {
       const cell = this.cells.get(this.order[oi]);
       if (!cell) continue;
       const exp = cell.exposed;
+      const expIdx = cell.exposedIdx;
+      const pCols = cell.paintColors;
       if (!exp || !exp.length) continue;
-      col.setHex(cell.colorHex);
-      for (let i = 0; i < exp.length && count < MAX_INSTANCES; i += 3) {
+      if (!pCols) col.setHex(cell.colorHex);
+      for (let i = 0, k = 0; i < exp.length && count < MAX_INSTANCES; i += 3, k++) {
         const base = count * 16;
         arr[base] = 1; arr[base + 1] = 0; arr[base + 2] = 0; arr[base + 3] = 0;
         arr[base + 4] = 0; arr[base + 5] = 1; arr[base + 6] = 0; arr[base + 7] = 0;
@@ -270,6 +318,7 @@ export class MicroVoxelSystem {
         arr[base + 13] = exp[i + 1];
         arr[base + 14] = exp[i + 2];
         arr[base + 15] = 1;
+        if (pCols) col.setHex(pCols[expIdx[k]]);
         this.mesh.setColorAt(count, col);
         count++;
       }
