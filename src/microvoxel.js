@@ -5,8 +5,8 @@ export const MICRO_N = 6; // Ana küpün her eksende 6'da 1'i boyut (0.5 / 6 = 0
 export const MICRO_SIZE = VOXEL_SIZE / MICRO_N;
 
 const TOTAL_PER_CELL = MICRO_N * MICRO_N * MICRO_N; // 216
-const MAX_ACTIVE_CELLS = 720;
-const MAX_INSTANCES = 28000;
+const MAX_ACTIVE_CELLS = 1000;
+const MAX_INSTANCES = 32000;
 
 export class MicroVoxelSystem {
   constructor(scene) {
@@ -62,11 +62,41 @@ export class MicroVoxelSystem {
     return (my * MICRO_N + mz) * MICRO_N + mx;
   }
 
+  _rebuildCellExposed(cell) {
+    const baseX = cell.cx - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+    const baseY = cell.cy - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+    const baseZ = cell.cz - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+    const g = cell.grid;
+    const exp = [];
+    for (let my = 0; my < MICRO_N; my++) {
+      for (let mz = 0; mz < MICRO_N; mz++) {
+        for (let mx = 0; mx < MICRO_N; mx++) {
+          const id = (my * MICRO_N + mz) * MICRO_N + mx;
+          if (!g[id]) continue;
+          const exposed = (
+            mx === 0 || mx === MICRO_N - 1 ||
+            my === 0 || my === MICRO_N - 1 ||
+            mz === 0 || mz === MICRO_N - 1 ||
+            !g[id - 1] || !g[id + 1] ||
+            !g[id - MICRO_N] || !g[id + MICRO_N] ||
+            !g[id - MICRO_N * MICRO_N] || !g[id + MICRO_N * MICRO_N]
+          );
+          if (exposed) {
+            exp.push(baseX + mx * MICRO_SIZE, baseY + my * MICRO_SIZE, baseZ + mz * MICRO_SIZE);
+          }
+        }
+      }
+    }
+    cell.exposed = exp;
+  }
+
   subdivideAndCarve(v, hitPoint, carveRadius) {
     if (!v || !v.type) return 0;
     const key = `${v.ix},${v.iy},${v.iz}`;
     let cell = this.cells.get(key);
+    let isNew = false;
     if (!cell) {
+      isNew = true;
       if (this.order.length >= MAX_ACTIVE_CELLS) {
         const oldKey = this.order.shift();
         this.cells.delete(oldKey);
@@ -83,7 +113,8 @@ export class MicroVoxelSystem {
         isIron: !!v.type.isIron,
         isVaultIron: !!v.type.isVaultIron,
         hardHammer: v.type.canBreakWithHammer === false,
-        grid: new Uint8Array(TOTAL_PER_CELL)
+        grid: new Uint8Array(TOTAL_PER_CELL),
+        exposed: []
       };
       cell.grid.fill(1);
       this.cells.set(key, cell);
@@ -124,8 +155,13 @@ export class MicroVoxelSystem {
       this.cells.delete(key);
       const oi = this.order.indexOf(key);
       if (oi !== -1) this.order.splice(oi, 1);
+      this._dirty = true;
+      return carved;
     }
-    this._dirty = true;
+    if (isNew || carved > 0) {
+      this._rebuildCellExposed(cell);
+      this._dirty = true;
+    }
     return carved;
   }
 
@@ -194,39 +230,25 @@ export class MicroVoxelSystem {
     if (!this._dirty || !this.mesh) return;
     this._dirty = false;
     let count = 0;
-    const dummy = this._dummy;
+    const arr = this.mesh.instanceMatrix.array;
     const col = this._col;
 
     for (const cell of this.cells.values()) {
       if (count >= MAX_INSTANCES) break;
+      const exp = cell.exposed;
+      if (!exp || !exp.length) continue;
       col.setHex(cell.colorHex);
-      const baseX = cell.cx - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
-      const baseY = cell.cy - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
-      const baseZ = cell.cz - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
-      const g = cell.grid;
-
-      for (let my = 0; my < MICRO_N && count < MAX_INSTANCES; my++) {
-        for (let mz = 0; mz < MICRO_N && count < MAX_INSTANCES; mz++) {
-          for (let mx = 0; mx < MICRO_N && count < MAX_INSTANCES; mx++) {
-            const id = this._idx(mx, my, mz);
-            if (!g[id]) continue;
-            const exposed = (
-              mx === 0 || mx === MICRO_N - 1 ||
-              my === 0 || my === MICRO_N - 1 ||
-              mz === 0 || mz === MICRO_N - 1 ||
-              !g[id - 1] || !g[id + 1] ||
-              !g[id - MICRO_N] || !g[id + MICRO_N] ||
-              !g[id - MICRO_N * MICRO_N] || !g[id + MICRO_N * MICRO_N]
-            );
-            if (!exposed) continue;
-            dummy.position.set(baseX + mx * MICRO_SIZE, baseY + my * MICRO_SIZE, baseZ + mz * MICRO_SIZE);
-            dummy.scale.set(1, 1, 1);
-            dummy.updateMatrix();
-            this.mesh.setMatrixAt(count, dummy.matrix);
-            this.mesh.setColorAt(count, col);
-            count++;
-          }
-        }
+      for (let i = 0; i < exp.length && count < MAX_INSTANCES; i += 3) {
+        const base = count * 16;
+        arr[base] = 1; arr[base + 1] = 0; arr[base + 2] = 0; arr[base + 3] = 0;
+        arr[base + 4] = 0; arr[base + 5] = 1; arr[base + 6] = 0; arr[base + 7] = 0;
+        arr[base + 8] = 0; arr[base + 9] = 0; arr[base + 10] = 1; arr[base + 11] = 0;
+        arr[base + 12] = exp[i];
+        arr[base + 13] = exp[i + 1];
+        arr[base + 14] = exp[i + 2];
+        arr[base + 15] = 1;
+        this.mesh.setColorAt(count, col);
+        count++;
       }
     }
 

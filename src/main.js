@@ -64,6 +64,7 @@ let currentScore = 0;
 let currentMoney = 0;
 let isLevelCompleted = false;
 let screenShake = 0;
+let _pctUiTimer = 0;
 let clouds = [];
 
 // Kamera Açıları
@@ -170,7 +171,7 @@ function init() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(0.8);
   renderer.autoClear = false; // silah modeli ikinci geçişte çizilir
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = false;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = THREE.BasicShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -186,7 +187,7 @@ function init() {
 
   sunLight = new THREE.DirectionalLight(0xfff3d8, 1.18);
   sunLight.position.set(60, 95, 45);
-  sunLight.castShadow = true;
+  sunLight.castShadow = false;
   sunLight.shadow.mapSize.width = 512;
   sunLight.shadow.mapSize.height = 512;
   sunLight.shadow.camera.near = 10;
@@ -996,7 +997,8 @@ function updateGame(dt) {
     const camP = camera ? camera.position : null;
     for (let i = 0; i < voxelWorld.smartTVs.length; i++) {
       const tv = voxelWorld.smartTVs[i];
-      if (tv && tv.update) tv.update(dt, camP);
+      if (!tv || !tv.update || !tv.pos || !camP) continue;
+      if (Math.hypot(tv.pos.x - camP.x, tv.pos.z - camP.z) <= 28) tv.update(dt, camP);
     }
   }
   // Birinci kişi: karakter her zaman baktığımız yöne dönük olsun (silah öne baksın)
@@ -1014,13 +1016,17 @@ function updateGame(dt) {
   // Teardown Voxel Dünyası ve Döküntü Fiziği (kamera pozisyonu culling & shadow LOD için iletilir)
   voxelWorld.update(dt, camera ? camera.position : null);
 
-  // Yıkım Oranı
-  const currentPct = voxelWorld.getDestructionPercentage();
-  updateDestructionUI(currentPct);
+  // Yıkım Oranı (0.25 sn aralıkla güncellenir, DOM yükünü azaltır)
+  _pctUiTimer += dt;
+  if (_pctUiTimer >= 0.25) {
+    _pctUiTimer = 0;
+    const currentPct = voxelWorld.getDestructionPercentage();
+    updateDestructionUI(currentPct);
 
-  const cfg = levelManager.levelConfigs[levelManager.currentLevelIndex];
-  if (currentPct >= cfg.targetPercent && !isLevelCompleted) {
-    triggerLevelWin(currentPct);
+    const cfg = levelManager.levelConfigs[levelManager.currentLevelIndex];
+    if (currentPct >= cfg.targetPercent && !isLevelCompleted) {
+      triggerLevelWin(currentPct);
+    }
   }
 
   // Silahlar ve Parçacıklar
@@ -1093,6 +1099,7 @@ function updateGame(dt) {
       (Math.abs(character.vel.x) + Math.abs(character.vel.z)) > 1.5,
     walkCycle: character.walkCycle,
     character,
+    cars,
     onYawDelta: (d) => { cameraYaw -= d; },
     onScreenShake: (s) => { screenShake = Math.max(screenShake, s); }
   });
@@ -1687,6 +1694,8 @@ function loadLevel(index) {
   try { planes.clear(); } catch(e){}
   try { particleSystem.clear(); } catch(e){}
   try { handWeapons.resetAmmo(); } catch(e){}
+  try { handWeapons?.grapple?.cancel(); } catch(e){}
+  try { handWeapons?.laserCube?.clear(); } catch(e){}
   try { props.clear(); } catch(e){}
   try { cars.clear(); } catch(e){}
   try { if (seaLife) seaLife.clear(); } catch(e){}
@@ -2128,6 +2137,7 @@ function enterCar(car) {
   character.mesh.visible = false;
   handWeapons.setFirstPerson(false);   // elde silah görünmez
   handWeapons.fireHeld = false;
+  if (handWeapons.grapple) handWeapons.grapple.cancel();
   cameraYaw = -Math.PI / 2 - car.heading;
   if (firstPerson) cameraPitch = 0.08;
   _syncCarOccupantVis();
@@ -2386,8 +2396,10 @@ function fireWeapon() {
   sound.init();
   if (basketballManager) basketballManager.onPlayerFired(camera.position);
   const cur = weaponSystem.currentWeapon;
-  if (airportManager && cur !== 25) airportManager.notifyPlayerShotNear(character.mesh.position);
+  if (airportManager && cur !== 25 && cur !== 26 && cur !== 27) airportManager.notifyPlayerShotNear(character.mesh.position);
 
+  if (cur === 26) { handWeapons.fireGrapple(); return; }    // Kanca Silahı
+  if (cur === 27) { handWeapons.placeLaserCube(showNotice); return; } // Sessiz Lazer Küpü
   if (cur === 2) { handWeapons.startSpin(); return; }    // Işın kılıcı: sol tık = çift bıçağı döndür
   if (cur === 1 || cur === 9) { handWeapons.fireHeld = true; return; } // Minigun / çift minigun: basılı tutunca ateş
   if (cur === 7 || cur === 23 || cur === 24) { handWeapons.fireHeld = true; return; } // AK-47 / Oto Pompalı / SMG: otomatik
@@ -2717,6 +2729,11 @@ function setupEventListeners() {
       }
       if (diningManager && diningManager.isSeated()) {
         if (!e.repeat) diningManager.standUp();
+        e.preventDefault();
+        return;
+      }
+      if (handWeapons?.grapple?.isLatched() && !e.repeat) {
+        handWeapons.grapple.detach(character);
         e.preventDefault();
         return;
       }

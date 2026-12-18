@@ -439,7 +439,7 @@ export class SiteManager {
   renderElevatorMirror(renderer, scene, mainCamera, character = null) {
     if (!renderer || !scene || !mainCamera || !this.elevators.length) return;
     const camP = mainCamera.position;
-    let targetElev = null, bestD2 = 64; // max 8m
+    let targetElev = null, bestD2 = 49; // max 7m (dışarıdayken ikinci render geçişi hiç çalışmaz)
     for (const elev of this.elevators) {
       if (!elev.mirrorMesh || !elev.mirrorMat) continue;
       const dx = elev.x - camP.x, dz = elev.z - camP.z, dy = (elev.cabinY + 1.4) - camP.y;
@@ -810,9 +810,10 @@ export class SiteManager {
       }
       if (bestCab) {
         const opened = Math.abs(bestCab.angle) > 0.4;
-        bestCab.angle = opened ? 0 : (bestCab.minAngle < -0.5 ? -1.65 : 1.65);
+        bestCab.angle = opened ? 0 : (bestCab.maxAngle > 0.5 ? 1.65 : -1.65);
         bestCab.vel = 0;
-        doorsSys._apply?.(bestCab);
+        doorsSys._pose?.(bestCab);
+        doorsSys.movingHinged?.add(bestCab);
         sound.playDoorOpen?.();
         return true;
       }
@@ -2141,11 +2142,19 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
         const bpA = mapUV(extWallU, bdA), bpB = mapUV(extWallU, bdB);
         const bxV = bpB[0] - bpA[0], bzV = bpB[1] - bpA[1];
         const bLen = Math.hypot(bxV, bzV) || 1;
-        vw.doors.addSingleGlassIronDoor({
-          hx: 0.5 * bpA[0] - (bxV / bLen) * 0.2, hz: 0.5 * bpA[1] - (bzV / bLen) * 0.2,
-          ax: bxV / bLen, az: bzV / bLen,
+        const bAx = bxV / bLen, bAz = bzV / bLen;
+        const balDoor = vw.doors.addSingleGlassIronDoor({
+          hx: 0.5 * bpA[0] - bAx * 0.2, hz: 0.5 * bpA[1] - bAz * 0.2,
+          ax: bAx, az: bAz,
           width: 1.45, height: 2.45, y: baseY, locked: false
         });
+        // Balkon kapısı daire içine doğru açılsın (mutfak/daire merkezine bakan yön)
+        const bMidX = 0.25 * (bpA[0] + bpB[0]), bMidZ = 0.25 * (bpA[1] + bpB[1]);
+        const balInDot = (-bAz) * (rx - bMidX) + bAx * (rz - bMidZ);
+        const balInSign = balInDot >= 0 ? 1 : -1;
+        balDoor.openSign = balInSign;
+        balDoor.minAngle = balInSign > 0 ? -0.10 : -2.05;
+        balDoor.maxAngle = balInSign > 0 ? 2.05 : 0.10;
 
         const balU0 = ap.sideSgn < 0 ? -5 : W;
         const balU1 = ap.sideSgn < 0 ? -1 : (W + 4);
@@ -2259,8 +2268,7 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
         const lampWX = wxL(salCenterSu - 6, 4), lampWZ = wzL(salCenterSu - 6, 4);
         addLocal(new THREE.Mesh(fGeo.lampPole, fMat.pole), lampWX, 0.95, lampWZ);
         const lampShade = addLocal(new THREE.Mesh(fGeo.lampShade, new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde047, emissiveIntensity: aptState === 'vacation' ? 0.04 : 0.9 })), lampWX, 1.95, lampWZ);
-        const roomLight = new THREE.PointLight(0xfef08a, aptState === 'vacation' ? 0 : 1.85, 16);
-        addLocal(roomLight, lampWX, 2.1, lampWZ);
+        const roomLight = { intensity: 0 };
 
         // 2. GENİŞ & TAM ETKİLEŞİMLİ MUTFAK (sağ tık + E ile açılan buzdolabı, dolaplar, ocak, fırın, çeşmeli lavabo)
         const fx = Math.sin(lookToSofa), fz = Math.cos(lookToSofa);
@@ -2280,17 +2288,18 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
         }
         const frgFaceX = frgWX + fx * (fD * 0.5) - rxDir * (fW * 0.46);
         const frgFaceZ = frgWZ + fz * (fD * 0.5) - rzDir * (fW * 0.46);
-        vw.doors.addHinged({ hx: frgFaceX, hz: frgFaceZ, ax: rxDir, az: rzDir, width: fW - 0.08, height: 1.24, y: baseY + 0.06, color: 0xf8fafc, handleColor: 0x94a3b8, cabinet: true, minAngle: -2.15, maxAngle: 0.05 });
-        vw.doors.addHinged({ hx: frgFaceX, hz: frgFaceZ, ax: rxDir, az: rzDir, width: fW - 0.08, height: 0.48, y: baseY + 1.38, color: 0xe2e8f0, handleColor: 0x94a3b8, cabinet: true, minAngle: -2.15, maxAngle: 0.05 });
+        // Kapaklar mutfağa doğru (+angle yönü: +fx, +fz) öne açılsın — dolabın içine girmesin!
+        vw.doors.addHinged({ hx: frgFaceX, hz: frgFaceZ, ax: rxDir, az: rzDir, width: fW - 0.08, height: 1.24, y: baseY + 0.06, color: 0xf8fafc, handleColor: 0x94a3b8, cabinet: true, minAngle: -0.05, maxAngle: 2.10 });
+        vw.doors.addHinged({ hx: frgFaceX, hz: frgFaceZ, ax: rxDir, az: rzDir, width: fW - 0.08, height: 0.48, y: baseY + 1.38, color: 0xe2e8f0, handleColor: 0x94a3b8, cabinet: true, minAngle: -0.05, maxAngle: 2.10 });
 
         // İçi Boş Alt Mutfak Dolabı + Üst Dolap + Etkileşimli Fırın & Ocak
         addLocal(new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.88, 0.62), fMat.whiteCab), cntWX - rxDir * 0.72, 0.44, cntWZ - rzDir * 0.72, lookToSofa);
         const cabDoorHX = (cntWX - rxDir * 0.72) + fx * 0.32 - rxDir * 0.50;
         const cabDoorHZ = (cntWZ - rzDir * 0.72) + fz * 0.32 - rzDir * 0.50;
-        vw.doors.addHinged({ hx: cabDoorHX, hz: cabDoorHZ, ax: rxDir, az: rzDir, width: 0.96, height: 0.78, y: baseY + 0.06, color: 0xe2e8f0, handleColor: 0x64748b, cabinet: true, minAngle: -2.0, maxAngle: 0.05 });
+        vw.doors.addHinged({ hx: cabDoorHX, hz: cabDoorHZ, ax: rxDir, az: rzDir, width: 0.96, height: 0.78, y: baseY + 0.06, color: 0xe2e8f0, handleColor: 0x64748b, cabinet: true, minAngle: -0.05, maxAngle: 2.10 });
         // Üst Mutfak Dolabı + Kapak
         addLocal(new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.66, 0.38), fMat.whiteCab), cntWX - rxDir * 0.72, 1.82, cntWZ - rzDir * 0.72 - fz * 0.10, lookToSofa);
-        vw.doors.addHinged({ hx: cabDoorHX - fx * 0.14, hz: cabDoorHZ - fz * 0.14, ax: rxDir, az: rzDir, width: 0.96, height: 0.60, y: baseY + 1.52, color: 0xf8fafc, handleColor: 0x64748b, cabinet: true, minAngle: -2.0, maxAngle: 0.05 });
+        vw.doors.addHinged({ hx: cabDoorHX - fx * 0.14, hz: cabDoorHZ - fz * 0.14, ax: rxDir, az: rzDir, width: 0.96, height: 0.60, y: baseY + 1.52, color: 0xf8fafc, handleColor: 0x64748b, cabinet: true, minAngle: -0.05, maxAngle: 2.10 });
 
         // Etkileşimli Fırın + Ocak (Sağ yan, cntWX + rxDir * 0.65)
         const ovX = cntWX + rxDir * 0.65, ovZ = cntWZ + rzDir * 0.65;
@@ -2299,8 +2308,7 @@ function buildSiteFloor(bCtx, assets, opts = {}) {
         addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.06, 0.64), fMat.granite), ovX, 0.90, ovZ, lookToSofa);
         const ovCoilMat = new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0xf97316, emissiveIntensity: 0.05 });
         addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.40), ovCoilMat), ovX, 0.68, ovZ, lookToSofa);
-        const ovHeatLight = new THREE.PointLight(0xf97316, 0, 5.5);
-        addLocal(ovHeatLight, ovX, 0.55, ovZ);
+        const ovHeatLight = { intensity: 0 };
         const ovDoorHX = ovX + fx * 0.32 - rxDir * 0.38;
         const ovDoorHZ = ovZ + fz * 0.32 - rzDir * 0.38;
         const ovenDoor = vw.doors.addOvenDoor({

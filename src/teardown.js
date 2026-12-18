@@ -659,9 +659,9 @@ export class VoxelWorld {
 
   // ── ZEMİN ÜST KATMANI KIRILMASI ──────────────────────────────────────────────
 
-  // Çukur kenarındaki sağlam hücreler 2 sıra küp olarak çizilir (çukurun yan duvarı + kırık kenar görünümü)
+  // Çukur kenarındaki sağlam hücreler çizilir (açılış belleği için hafif 4000 kapasite)
   _createRimMeshes() {
-    const cap = 40000;
+    const cap = 4000;
     [PALETTE.CONCRETE, PALETTE.SAND, PALETTE.ASPHALT, PALETTE.WOOD, PALETTE.GRASS].forEach(m => {
       const mesh = new THREE.InstancedMesh(this.cubeGeo, this.materials[m.id], cap);
       mesh.count = 0;
@@ -975,7 +975,6 @@ export class VoxelWorld {
         }
       }
       for (const m of affectedMeshes) m.instanceMatrix.needsUpdate = true;
-      this.microVoxels.flush();
     }
 
 
@@ -1067,7 +1066,6 @@ export class VoxelWorld {
       if (this.microVoxels) {
         const mc = this.microVoxels.carveExistingInSphere(hitPoint, 0.36 * hammerPower, false, false, true);
         if (mc > 0) {
-          this.microVoxels.flush();
           sound.playHammerHit();
           return { success: true, removedCount: 1, material: PALETTE.WOOD };
         }
@@ -1117,7 +1115,6 @@ export class VoxelWorld {
         }
       }
       if (mCarved > 0) removedCount = Math.max(removedCount, 1);
-      this.microVoxels.flush();
     } else {
       for (let i = 0; i < Math.min(candidates.length, maxBreak); i++) {
         if (this._removeVoxel(candidates[i].v, dummy, affectedHammerMeshes)) {
@@ -1154,7 +1151,7 @@ export class VoxelWorld {
     return { success: true, removedCount, material: hitMaterial };
   }
 
-  // TABANCA VURUŞU (1 tuşu) — Tahtayı rahatça kırar, demiri biraz kırar
+  // TABANCA & TÜFEK VURUŞU — Tüm ateşli silahlar 6x küçük mini-voksel delikleri oyar
   gunHit(hitPoint, gunPower = 1.0, radius = 1.25) {
     if (this.megaHighway) this.megaHighway.damageAt(hitPoint, radius + 0.5, 45 * gunPower);
     if (this.siteManager?.damageLightAt) this.siteManager.damageLightAt(hitPoint, radius + 0.6);
@@ -1163,8 +1160,10 @@ export class VoxelWorld {
     dummy.scale.set(0, 0, 0);
     dummy.updateMatrix();
 
-    const hitRadius = radius; // metre
+    const baseHoleR = Math.min(0.34, Math.max(0.15, 0.16 * Math.sqrt(gunPower) + 0.06));
+    const hitRadius = Math.max(radius, baseHoleR + VOXEL_SIZE * 0.65); // metre
     const r2 = hitRadius * hitRadius;
+    const h = VOXEL_SIZE * 0.5;
 
     const candidates = [];
     const minIx = Math.floor((hitPoint.x - hitRadius) / VOXEL_SIZE);
@@ -1179,27 +1178,29 @@ export class VoxelWorld {
         for (let iz = minIz; iz <= maxIz; iz++) {
           const v = this.getVoxel(ix, iy, iz);
           if (!v || !v.active) continue;
-          const dx = v.x - hitPoint.x;
-          const dy = v.y - hitPoint.y;
-          const dz = v.z - hitPoint.z;
-          const distSq = dx * dx + dy * dy + dz * dz;
-          if (distSq <= r2) candidates.push({ v, distSq });
+          const cx = Math.max(v.x - h, Math.min(hitPoint.x, v.x + h));
+          const cy = Math.max(v.y - h, Math.min(hitPoint.y, v.y + h));
+          const cz = Math.max(v.z - h, Math.min(hitPoint.z, v.z + h));
+          const boxDistSq = (cx - hitPoint.x) ** 2 + (cy - hitPoint.y) ** 2 + (cz - hitPoint.z) ** 2;
+          const distSq = (v.x - hitPoint.x) ** 2 + (v.y - hitPoint.y) ** 2 + (v.z - hitPoint.z) ** 2;
+          if (distSq <= r2 || boxDistSq <= (baseHoleR + 0.06) ** 2) {
+            candidates.push({ v, distSq, boxDistSq });
+          }
         }
       }
     }
 
     if (candidates.length === 0) {
       if (this.microVoxels) {
-        const mc = this.microVoxels.carveExistingInSphere(hitPoint, Math.min(0.4, radius * 0.35), false);
+        const mc = this.microVoxels.carveExistingInSphere(hitPoint, baseHoleR, false, false);
         if (mc > 0) {
-          this.microVoxels.flush();
           sound.playHammerHit();
           return { success: true, removedCount: 1, material: PALETTE.CONCRETE };
         }
       }
       return null;
     }
-    candidates.sort((a, b) => a.distSq - b.distSq);
+    candidates.sort((a, b) => (a.boxDistSq - b.boxDistSq) || (a.distSq - b.distSq));
 
     const hitMaterial = candidates[0].v.type;
     let removedCount = 0;
@@ -1222,10 +1223,11 @@ export class VoxelWorld {
       // Demir: mikro-voksel hassasiyetiyle küçük kurşun deliği oyar ve kıvılcım çıkarır
       const affectedGunMeshes = new Set();
       if (this.microVoxels) {
-        const ironR = Math.min(0.32, 0.14 * Math.sqrt(gunPower) + 0.08);
-        const mCarved = this.microVoxels.carveExistingInSphere(hitPoint, ironR, false);
-        const ironLimit = Math.min(candidates.length, Math.max(1, Math.round(gunPower * 1.5)));
+        const ironR = Math.min(0.25, Math.max(0.12, 0.12 * Math.sqrt(gunPower) + 0.05));
+        const mCarved = this.microVoxels.carveExistingInSphere(hitPoint, ironR, false, false);
+        const ironLimit = Math.min(candidates.length, Math.max(2, Math.round(gunPower * 2.5)));
         for (let i = 0; i < ironLimit; i++) {
+          if (candidates[i].boxDistSq > (ironR + 0.05) ** 2 && i > 0) break;
           const cv = candidates[i].v;
           if (this._removeVoxel(cv, dummy, affectedGunMeshes)) {
             this.microVoxels.subdivideAndCarve(cv, hitPoint, ironR);
@@ -1233,7 +1235,6 @@ export class VoxelWorld {
           }
         }
         if (mCarved > 0) removedCount = Math.max(removedCount, 1);
-        this.microVoxels.flush();
       } else {
         const ironBreak = Math.max(1, Math.round(gunPower * 1.5 * VOLUME_RATIO));
         for (let i = 0; i < Math.min(candidates.length, ironBreak); i++) {
@@ -1246,14 +1247,15 @@ export class VoxelWorld {
         this.particleSystem.createMetalSparks(hitPoint, null, 10);
       }
     } else {
-      // Tahta, tuğla ve beton: 6x küçük mikro-küplerle ince hassas kurşun deliği açar (sıfır kasma!)
+      // Tahta, tuğla ve beton: tabanca dahil tüm silahlar 6x küçük mini-küp deliği açar!
       const hardness = MATERIAL_HARDNESS[hitMaterial.id] || 1.0;
-      const holeR = Math.min(0.55, (0.24 * Math.sqrt(gunPower) + 0.12) / Math.max(0.7, Math.sqrt(hardness)));
+      const holeR = Math.min(0.34, Math.max(0.15, (0.16 * Math.sqrt(gunPower) + 0.06) / Math.max(0.75, Math.pow(hardness, 0.25))));
       const affectedGunMeshes = new Set();
       if (this.microVoxels) {
-        const mCarved = this.microVoxels.carveExistingInSphere(hitPoint, holeR);
-        const subLimit = Math.min(candidates.length, Math.max(2, Math.round(4 * gunPower)));
+        const mCarved = this.microVoxels.carveExistingInSphere(hitPoint, holeR, false, false);
+        const subLimit = Math.min(candidates.length, Math.max(4, Math.round(6 * gunPower)));
         for (let i = 0; i < subLimit; i++) {
+          if (candidates[i].boxDistSq > (holeR + 0.06) ** 2 && i > 0) break;
           const cv = candidates[i].v;
           if (this._removeVoxel(cv, dummy, affectedGunMeshes)) {
             this.microVoxels.subdivideAndCarve(cv, hitPoint, holeR);
@@ -1261,7 +1263,6 @@ export class VoxelWorld {
           }
         }
         if (mCarved > 0) removedCount = Math.max(removedCount, 1);
-        this.microVoxels.flush();
       } else {
         const maxBreak = Math.max(2, Math.round((12 * gunPower * VOLUME_RATIO) / hardness));
         for (let i = 0; i < Math.min(candidates.length, maxBreak); i++) {
@@ -1297,7 +1298,7 @@ export class VoxelWorld {
     if (this.megaHighway) this.megaHighway.damageAt(point, radius + 0.6, 80);
     const r2 = radius * radius;
     const h = VOXEL_SIZE * 0.5;
-    const pad = radius + h;
+    const pad = radius + h + 0.16;
     const allowVault = !!(stats && stats.allowVault);
     const silent = !!(stats && stats.silent);
     let removed = 0;
@@ -1313,7 +1314,7 @@ export class VoxelWorld {
     dummy.updateMatrix();
     const affectedMeshes = new Set();
     let partialSubCount = 0;
-    const partialCap = radius > 1.5 ? 28 : 64;
+    const partialCap = radius > 1.5 ? 40 : 88;
 
     const minIx = Math.floor((point.x - pad) / VOXEL_SIZE), maxIx = Math.ceil((point.x + pad) / VOXEL_SIZE);
     const minIy = Math.floor((point.y - pad) / VOXEL_SIZE), maxIy = Math.ceil((point.y + pad) / VOXEL_SIZE);
@@ -1351,7 +1352,7 @@ export class VoxelWorld {
           const maxDistSq = dxMax * dxMax + dyMax * dyMax + dzMax * dzMax;
           if (this._removeVoxel(v, dummy, affectedMeshes, silent)) {
             removed++;
-            if (this.microVoxels && maxDistSq > r2 && partialSubCount < partialCap) {
+            if (this.microVoxels && maxDistSq > r2 * 0.65 && partialSubCount < partialCap) {
               this.microVoxels.subdivideAndCarve(v, point, radius);
               partialSubCount++;
             }

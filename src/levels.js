@@ -137,8 +137,7 @@ class ScaledBuilder {
     const qx0 = qLo(X0), qx1 = qHi(X1);
     const qy0 = qY(Y0), qy1 = qY(Y1);
     const qz0 = qLo(Z0), qz1 = qHi(Z1);
-    const canLayer = (qx1 - qx0) >= 8 && (qz1 - qz0) >= 8 && (qy1 - qy0) >= 4 &&
-      wallMat !== PALETTE.IRON && wallMat !== PALETTE.VAULT_IRON && wallMat !== PALETTE.GLASS;
+    const canLayer = false; // Katmanlı kalın duvarlar binaları/merdivenleri kapattığı ve FPS düşürdüğü için ince tek kabuk duvar kullanılır
 
     if (canLayer) {
       const innerWallMat = wallMat === PALETTE.WHITE ? PALETTE.CREAM : PALETTE.WHITE;
@@ -3745,7 +3744,7 @@ export class LevelManager {
     for (let f = 0; f < n; f++) {
       const slab = GROUND_ROW_SUB + fr * (f + 1);                 // üst katın döşeme satırı
       const start = f === 0 ? GROUND_ROW_SUB : GROUND_ROW_SUB + fr * f + 1; // alt katın yürüme satırı
-      w.rawClear(xw0, slab, zs, xw1, slab, zs + sl);              // üstteki baş boşluğu
+      w.rawClear(xw0, slab - 1, zs, xw1, slab + 1, zs + sl);              // merdiven baş & geçiş boşluğu (kapalı kalmaz)
       for (let j = 0; j < sl; j++) w.raw(xw0, start, zs + j, xw1, start + j, zs + j, PALETTE.WOOD);
       zs += sl;
     }
@@ -4097,21 +4096,11 @@ export class LevelManager {
     this.furn(B, x2 - 14, z1 + 6, x2 - 10, z1 + 8, 3, PALETTE.WOOD);                                   // yemek masası
   }
 
-  // Her 6 satırda (4.5 m) bir katmanlı döşeme (üst ahşap/malzeme + alt yapısal harç/iskelet çekirdek)
+  // Kat döşemeleri arasında temiz tek kat döşeme (altındaki ekstra katman kaldırıldı)
   addFloors(x1, y1, z1, x2, y2, z2, mat, fromFloor = 1, maxFl = MAX_FLOORS) {
-    const w = this.b, vw = this.world;
+    const w = this.b;
     for (let k = fromFloor; k <= maxFl && y1 + 6 * k < y2 - 2; k++) {
       w.fillBox(x1 + 1, y1 + 6 * k, z1 + 1, x2 - 1, y1 + 6 * k, z2 - 1, mat);
-      if (w._layeredShell && vw) {
-        const s = w._layeredShell;
-        const qFloor = Math.floor(w._y0(y1 + 6 * k) / 2);
-        for (let qx = s.qx0 + 2; qx <= s.qx1 - 2; qx++) {
-          const coreM = ((qx - s.qx0) % 6 === 2) ? PALETTE.SKELETON : PALETTE.ADHESIVE;
-          for (let qz = s.qz0 + 2; qz <= s.qz1 - 2; qz++) {
-            if (!vw.voxels.has(`${qx},${qFloor - 1},${qz}`)) vw.setVoxel(qx, qFloor - 1, qz, coreM);
-          }
-        }
-      }
     }
     this.addCeilingLights(x1, y1, z1, x2, y2, z2, fromFloor);
   }
@@ -4389,8 +4378,8 @@ export class LevelManager {
     vput(wv + 2, upIy - 1, zr0 - 1, wv + 8, upIy - 1, zr1 + 1, PALETTE.WOOD);
     // Sehpa
     vput(wv + 9, upIy, zr0 + 2, wv + 10, upIy, zr1 - 2, PALETTE.WOOD);
-    // TV ünitesi (doğu katmanlı duvarından öne alınmış — duvarla çakışmaz)
-    vput(ev - 2, upIy, zr0 - 1, ev - 2, upIy, zr1 + 1, PALETTE.IRON);
+    // TV ünitesi (doğu duvarının önünde, temiz hizada)
+    vput(ev - 1, upIy, zr0 - 1, ev - 1, upIy, zr1 + 1, PALETTE.IRON);
 
     // Üst kat Teardown Tarzı Gerçekçi Yatak (Masif ahşap baza, kalın konforlu şilte, krem döşeme başlık, açılı yastıklar, canlı mavi yorgan ve altın ayak şalı)
     const bz0 = zv1 + 3, bz1 = zv1 + 9;
@@ -4438,7 +4427,7 @@ export class LevelManager {
     const seatZ = 0.5 * (zr0 + 1 + zr1 - 1) / 2;
     const seatTopY = 5.5;                                                    // 2. kat döşeme üst yüzü (5.5 m)
     const standTopY = 6.0;
-    const tvX = 0.5 * (ev - 2) - 0.14;
+    const tvX = 0.5 * (ev - 1) - 0.34;
     const tvW = 4.0, tvH = 2.2, tvY = standTopY + tvH / 2 + 0.05;
 
     const grp = new THREE.Group();

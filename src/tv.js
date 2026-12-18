@@ -371,14 +371,15 @@ export function createSmartTV({
   let canvas = null, ctx = null, tex = null, mat = null;
   if (typeof document !== 'undefined') {
     canvas = document.createElement('canvas');
-    canvas.width = premium ? 640 : TV_W;
-    canvas.height = premium ? 360 : TV_H;
+    // Açılışta onlarca GPU dokusu kasma yapmasın diye 3B ekran kanvası hafif tutulur (Akıllı Kumanda arayüzü 960x540 HD çalışır)
+    canvas.width = (premium && withLight) ? 320 : TV_W;
+    canvas.height = (premium && withLight) ? 180 : TV_H;
     ctx = canvas.getContext('2d');
-    if (ctx) ctx.imageSmoothingEnabled = !!premium;
+    if (ctx) ctx.imageSmoothingEnabled = !!(premium && withLight);
     tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.magFilter = premium ? THREE.LinearFilter : THREE.NearestFilter;
-    tex.minFilter = premium ? THREE.LinearFilter : THREE.NearestFilter;
+    tex.magFilter = (premium && withLight) ? THREE.LinearFilter : THREE.NearestFilter;
+    tex.minFilter = (premium && withLight) ? THREE.LinearFilter : THREE.NearestFilter;
     tex.generateMipmaps = false;
     mat = new THREE.MeshBasicMaterial({ map: tex });
   } else {
@@ -474,7 +475,8 @@ export function createSmartTV({
         light.intensity = 12 + Math.sin(this.animT * 9) * 1.8;
       }
       const dist = camPos ? camPos.distanceTo(screenCenter) : 0;
-      const interval = dist > 55 ? 0.45 : (dist > 25 ? 0.14 : 0.065);
+      if (camPos && dist > 26) return;
+      const interval = dist > 14 ? 0.24 : 0.10;
       this.redrawAccum += dt;
       if (this.redrawAccum >= interval) {
         this.redrawAccum = 0;

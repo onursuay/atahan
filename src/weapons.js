@@ -43,7 +43,9 @@ export class WeaponSystem {
       { id: 22, type: 'revolver', name: 'Kovboy Tabancası', ammo: Infinity, desc: 'Altıpatlar .44 kovboy tabancası — ağır kalibre mermi ve sert geri tepme' },
       { id: 23, type: 'autoshotgun', name: 'Otomatik Pompalı', ammo: Infinity, desc: 'Tambur şarjörlü AA-12 otomatik pompalı — basılı tut, yakın mesafe seri saçma fırtınası' },
       { id: 24, type: 'smg', name: 'Hafif Makineli (SMG)', ammo: Infinity, desc: 'MP5 taktik hafif makineli — yüksek atış hızı ve çevik kontrol' },
-      { id: 25, type: 'silentlaser', name: 'Sessiz Lazer Kesici', ammo: Infinity, desc: 'Basılı tut: panelleri açılıp dönen sessiz lazer — duvarları yüzeysel keser, kasa kapısını ikiye böler, kimseyi uyarmaz' }
+      { id: 25, type: 'silentlaser', name: 'Sessiz Lazer Kesici', ammo: Infinity, desc: 'Basılı tut: panelleri açılıp dönen sessiz lazer — duvarları yüzeysel keser, kasa kapısını ikiye böler, kimseyi uyarmaz' },
+      { id: 26, type: 'grapple', name: 'Kanca Silahı', ammo: Infinity, desc: 'Sol Tık: Kanca fırlat — tutunursa seni hızla çeker, tutamazsa düşüp sallanarak geri gelir' },
+      { id: 27, type: 'lasercube', name: 'Sessiz Lazer Küpü', ammo: Infinity, desc: 'Sol Tık: Çatıya/duvara koy — iki yanı uzar, lazer çubukları dönerek sessizce giriş deliği ve banka kasasını keser' }
     ];
 
     this.cooldown = 0;

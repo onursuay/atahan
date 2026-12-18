@@ -253,7 +253,7 @@ class WeatherEffects {
 const SAVE_KEY = 'atahan_saved_settings_v2';
 
 const PRESETS = {
-  normal:   { shadowLevel: 'off',      resolution: 0.85,       drawDistance: 80,  reflections: 'off',      bloom: 'off',    sunFlare: false, dynamicLights: 'off',      particles: 'normal',   clouds: false, waves: false, cinematicTone: false },
+  normal:   { shadowLevel: 'off',      resolution: 0.75,       drawDistance: 75,  reflections: 'off',      bloom: 'off',    sunFlare: false, dynamicLights: 'off',      particles: 'normal',   clouds: false, waves: false, cinematicTone: false },
   ideal:    { shadowLevel: 'normal',   resolution: 1.0,        drawDistance: 140, reflections: 'ideal',    bloom: 'off',    sunFlare: false, dynamicLights: 'normal',   particles: 'ideal',    clouds: true,  waves: false, cinematicTone: false },
   high:     { shadowLevel: 'high',     resolution: 'high',     drawDistance: 230, reflections: 'high',     bloom: 'normal', sunFlare: true,  dynamicLights: 'high',     particles: 'high',     clouds: true,  waves: true,  cinematicTone: true },
   veryHigh: { shadowLevel: 'veryHigh', resolution: 'veryHigh', drawDistance: 330, reflections: 'veryHigh', bloom: 'high',   sunFlare: true,  dynamicLights: 'veryHigh', particles: 'veryHigh', clouds: true,  waves: true,  cinematicTone: true }

@@ -5,6 +5,8 @@ import { GROUND_Y } from './terrain.js';
 import { Arsenal } from './arsenal.js';
 import { OctopusSystem } from './octopus.js';
 import { ElementalSystem } from './elemental.js';
+import { GrappleHookSystem } from './grapple.js';
+import { LaserCubeSystem, buildLaserCubeMesh } from './lasercube.js';
 
 // Elde taşınan silahlar: ekranın sağ altında görünen silah modelleri (birinci şahıs),
 // minigun (basılı tutunca otomatik ateş) ve ışın kılıcı (savurma ile yıkım).
@@ -16,16 +18,16 @@ const MINIGUN_RANGE = 90;
 
 // Hitscan silah özellikleri: saçılma, voxel gücü/yarıçapı, araç/uçak hasarı, menzil, NPC yara/hasar profili
 const GUNS = {
-  minigun:     { kind: 'minigun', iron: true, spread: 0.012, power: 0.48, radius: 0.45, carDmg: 1,  planeDmg: 1,  range: 95,  sound: 'every', npcDmg: 42,  woundRadius: 0.14, goreChunks: 8,  canShred: true },
-  dualMinigun: { kind: 'minigun', iron: true, spread: 0.014, power: 0.72, radius: 0.58, carDmg: 2,  planeDmg: 2,  range: 110, sound: 'every', npcDmg: 55,  woundRadius: 0.16, goreChunks: 10, canShred: true },
-  pistol:      { kind: 'pistol',              spread: 0.004, power: 0.9,  radius: 0.4,  carDmg: 3,  planeDmg: 3,  range: 120, sound: 'every', kick: 0.6,  npcDmg: 36,  woundRadius: 0.095, goreChunks: 5,  canShred: false },
-  shotgun:     { kind: 'shotgun', iron: true, spread: 0.068, power: 0.85, radius: 0.42, carDmg: 4,  planeDmg: 2,  range: 54,  pellets: 9, sound: 'every', kick: 1.0, npcDmg: 34,  woundRadius: 0.125, goreChunks: 5,  canShred: true },
-  ak47:        { kind: 'ak47',                spread: 0.016, power: 0.6,  radius: 0.45, carDmg: 2,  planeDmg: 2,  range: 140, sound: 'every', kick: 0.45, npcDmg: 48,  woundRadius: 0.13, goreChunks: 7,  canShred: true },
-  sniper:      { kind: 'sniper',  iron: true, spread: 0.0,   power: 3.0,  radius: 0.7,  carDmg: 14, planeDmg: 25, range: 260, sound: 'every', kick: 1.0,  npcDmg: 185, woundRadius: 0.25, goreChunks: 22, canShred: true },
-  hunting:     { kind: 'hunting', iron: true, spread: 0.002, power: 2.2,  radius: 0.55, carDmg: 9,  planeDmg: 12, range: 210, sound: 'every', kick: 0.92, npcDmg: 125, woundRadius: 0.19, goreChunks: 16, canShred: true },
-  revolver:    { kind: 'revolver', iron: true, spread: 0.003, power: 1.4, radius: 0.46, carDmg: 5,  planeDmg: 5,  range: 135, sound: 'every', kick: 0.85, npcDmg: 78,  woundRadius: 0.15, goreChunks: 11, canShred: true },
-  autoshotgun: { kind: 'autoshotgun', iron: true, spread: 0.072, power: 0.72, radius: 0.40, carDmg: 3, planeDmg: 2, range: 52, pellets: 8, sound: 'every', kick: 0.82, npcDmg: 30, woundRadius: 0.125, goreChunks: 6, canShred: true },
-  smg:         { kind: 'smg', spread: 0.022, power: 0.42, radius: 0.36, carDmg: 1.5, planeDmg: 1.5, range: 110, sound: 'every', kick: 0.28, npcDmg: 28, woundRadius: 0.095, goreChunks: 5, canShred: true }
+  minigun:     { kind: 'minigun', iron: true, spread: 0.012, power: 0.78, radius: 0.52, carDmg: 1.5, planeDmg: 1.5, range: 95,  sound: 'every', npcDmg: 42,  woundRadius: 0.14, goreChunks: 8,  canShred: true },
+  dualMinigun: { kind: 'minigun', iron: true, spread: 0.014, power: 0.95, radius: 0.62, carDmg: 2.5, planeDmg: 2.5, range: 110, sound: 'every', npcDmg: 55,  woundRadius: 0.16, goreChunks: 10, canShred: true },
+  pistol:      { kind: 'pistol',              spread: 0.004, power: 1.35, radius: 0.52, carDmg: 3.5, planeDmg: 3.5, range: 120, sound: 'every', kick: 0.6,  npcDmg: 36,  woundRadius: 0.095, goreChunks: 5,  canShred: false },
+  shotgun:     { kind: 'shotgun', iron: true, spread: 0.068, power: 1.25, radius: 0.50, carDmg: 4.5, planeDmg: 2.5, range: 54,  pellets: 9, sound: 'every', kick: 1.0, npcDmg: 34,  woundRadius: 0.125, goreChunks: 5,  canShred: true },
+  ak47:        { kind: 'ak47',                spread: 0.016, power: 0.95, radius: 0.54, carDmg: 2.5, planeDmg: 2.5, range: 140, sound: 'every', kick: 0.45, npcDmg: 48,  woundRadius: 0.13, goreChunks: 7,  canShred: true },
+  sniper:      { kind: 'sniper',  iron: true, spread: 0.0,   power: 3.0,  radius: 0.72, carDmg: 14,  planeDmg: 25,  range: 260, sound: 'every', kick: 1.0,  npcDmg: 185, woundRadius: 0.25, goreChunks: 22, canShred: true },
+  hunting:     { kind: 'hunting', iron: true, spread: 0.002, power: 2.4,  radius: 0.60, carDmg: 9,   planeDmg: 12,  range: 210, sound: 'every', kick: 0.92, npcDmg: 125, woundRadius: 0.19, goreChunks: 16, canShred: true },
+  revolver:    { kind: 'revolver', iron: true, spread: 0.003, power: 1.85, radius: 0.58, carDmg: 6,  planeDmg: 6,   range: 135, sound: 'every', kick: 0.85, npcDmg: 78,  woundRadius: 0.15, goreChunks: 11, canShred: true },
+  autoshotgun: { kind: 'autoshotgun', iron: true, spread: 0.072, power: 1.05, radius: 0.48, carDmg: 3.5, planeDmg: 2.5, range: 52, pellets: 8, sound: 'every', kick: 0.82, npcDmg: 30, woundRadius: 0.125, goreChunks: 6, canShred: true },
+  smg:         { kind: 'smg', spread: 0.022, power: 0.85, radius: 0.46, carDmg: 2.0, planeDmg: 2.0, range: 110, sound: 'every', kick: 0.28, npcDmg: 28, woundRadius: 0.095, goreChunks: 5, canShred: true }
 };
 // Şarjör kapasitesi ve şarjör değiştirme süresi (sn). Diğer silahlar sınırsızdır.
 const MAG_SIZE = { minigun: 120, dualminigun: 240, pistol: 12, shotgun: 6, ak47: 30, sniper: 5, hunting: 5, revolver: 6, autoshotgun: 12, smg: 32 };
@@ -132,6 +134,9 @@ export class HandWeapons {
     this.arsenal = new Arsenal(this);   // 6 yeni silah (kimlik 10-15) + 17,18,19
     this.octopus = new OctopusSystem(this); // Ahtapot silahı ve dönüşümü (kimlik 16)
     this.elemental = new ElementalSystem(this); // Elemental Robot silahı (kimlik 20)
+    this.grapple = new GrappleHookSystem(mainScene, camera, voxelWorld, particleSystem); // Kanca silahı (kimlik 26)
+    this.laserCube = new LaserCubeSystem(mainScene, camera, voxelWorld, particleSystem); // Sessiz döner lazer küpü (kimlik 27)
+    this._buildGrappleAndCubeModels();
     this.gunCooldown = 0;
     this.scoped = false;
     this.ads = false;
@@ -396,6 +401,77 @@ export class HandWeapons {
     Object.entries(this.gunModels).forEach(([k, g]) => g.visible = !h && Number(k) === i);
     if (this.arsenal) this.arsenal.applyVisibility(i);
     if (this.elemental && this.elemental.gauntletRoot) this.elemental.gauntletRoot.visible = !h && i === 20;
+    if (this.grappleGun) this.grappleGun.visible = !h && i === 26;
+    if (this.laserCubeModel) this.laserCubeModel.visible = !h && i === 27;
+  }
+
+  _buildGrappleAndCubeModels() {
+    // 26: Kanca Tabancası (birinci şahıs)
+    const gg = new THREE.Group();
+    const dark = pbrMat(0x1e293b, 0.35, 0.5);
+    const alloy = pbrMat(0x64748b, 0.25, 0.72);
+    const accent = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.16, 0.08), dark);
+    grip.position.set(0, -0.09, 0.06);
+    grip.rotation.x = 0.22;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.095, 0.44), alloy);
+    body.position.set(0, 0, -0.10);
+    const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.09, 12), dark);
+    reel.rotation.z = Math.PI / 2;
+    reel.position.set(0, -0.02, -0.18);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.015, 0.30), accent);
+    rail.position.set(0, 0.052, -0.12);
+    const gArm = this.makeArm ? this.makeArm(false) : new THREE.Group();
+    if (this.makeArm) {
+      gArm.position.set(0.02, -0.11, 0.14);
+      gArm.rotation.set(0.14, -0.14, 0);
+    }
+    const noseHook = new THREE.Group();
+    const prongM = alloy;
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2;
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.08, 0.022), prongM);
+      p.position.set(Math.cos(a) * 0.036, Math.sin(a) * 0.036, -0.35);
+      p.rotation.z = a - Math.PI / 2;
+      p.rotation.x = 0.5;
+      noseHook.add(p);
+    }
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, 0.09, 8), accent);
+    tip.rotation.x = Math.PI / 2;
+    tip.position.z = -0.37;
+    noseHook.add(tip);
+    gg.add(grip, body, reel, rail, gArm, noseHook);
+    this.root.add(gg);
+    this.grappleGun = gg;
+    this.grappleNoseHook = noseHook;
+
+    // 27: Köşeleri gri çerçeveli minyatür bina görünümlü Lazer Küp
+    const lcBuilt = buildLaserCubeMesh(false);
+    const lcRoot = lcBuilt.root;
+    lcRoot.scale.setScalar(0.62);
+    if (this.makeArm) {
+      const lArm = this.makeArm(false);
+      lArm.position.set(0.04, -0.16, 0.22);
+      lArm.rotation.set(0.12, -0.16, 0);
+      lcRoot.add(lArm);
+    }
+    this.root.add(lcRoot);
+    this.laserCubeModel = lcRoot;
+  }
+
+  fireGrapple() {
+    if (!this.grapple) return false;
+    const muzzle = this._handWorld({ x: 0.24, y: -0.18, z: -0.78 });
+    const dir = new THREE.Vector3();
+    this.camera.getWorldDirection(dir);
+    this.kick = 0.6;
+    return this.grapple.fire(muzzle, dir);
+  }
+
+  placeLaserCube(notify) {
+    if (!this.laserCube) return null;
+    this.kick = 0.35;
+    return this.laserCube.place(notify);
   }
 
   // Sağ el minigunu (tekli minigun ve çift minigunun sağ eli) + sol el minigunu (yalnız çift minigunda; sağın aynası)
@@ -864,6 +940,7 @@ export class HandWeapons {
     this._applyVisibility();
     if (this.arsenal) this.arsenal.onSwitch(i);
     if (this.elemental) this.elemental.onSwitch(i, this.character);
+    if (i !== 26 && this.grapple) this.grapple.cancel();
     if (i !== 8) this.scoped = false;
     if (i === 2) sound.playSaberOn();
     else sound.updateSaberHum(false);
@@ -989,6 +1066,24 @@ export class HandWeapons {
     this.rocketModel.rotation.x = this.kick * 0.1;
 
     this.bombModel.position.set(0.3 + swayX, -0.28 - swayY - drop, -0.55 + this.kick * 0.12);
+    if (this.grappleGun) {
+      this.grappleGun.position.set(0.24 + swayX, -0.20 - swayY - drop, -0.54 + this.kick * 0.08);
+      this.grappleGun.rotation.set(this.kick * 0.12, 0, 0);
+      if (this.grappleNoseHook && this.grapple) {
+        this.grappleNoseHook.visible = this.grapple.isHookLoaded();
+      }
+    }
+    if (this.laserCubeModel) {
+      this.laserCubeModel.position.set(0.25 + swayX, -0.24 - swayY - drop, -0.56 + this.kick * 0.06);
+      this.laserCubeModel.rotation.set(0.18, -0.32, 0);
+    }
+    if (this.grapple) {
+      const gMuzzle = this._handWorld({ x: 0.24, y: -0.18, z: -0.78 });
+      this.grapple.update(dt, ctx.character, gMuzzle, { cars: ctx.cars, doors: this.voxelWorld?.doors });
+    }
+    if (this.laserCube) {
+      this.laserCube.update(dt);
+    }
     this.gunCooldown = Math.max(0, this.gunCooldown - dt);
     if (this.gunModels[this.current]) {
       const g = this.gunModels[this.current];
@@ -1516,7 +1611,9 @@ export class HandWeapons {
       const mh = this.voxelWorld.microVoxels.raycast(origin, dir, mHitDist);
       if (mh) {
         this._spawnTracer(muzzle, mh.point);
-        this.voxelWorld.microVoxels.carveExistingInSphere(mh.point, Math.min(0.45, (o.radius || 0.9) * 0.35));
+        const carveR = Math.min(0.30, Math.max(0.14, 0.15 * Math.sqrt(o.power || 1) + 0.05));
+        this.voxelWorld.microVoxels.carveExistingInSphere(mh.point, carveR, false, false);
+        this.voxelWorld.gunHit(mh.point, o.power, Math.max(o.radius || 0.48, carveR + 0.35));
         if (this.particleSystem.createSpark) this.particleSystem.createSpark(mh.point);
         this.flashTimer = 0.04;
         this.kick = Math.min(1, this.kick + 0.35);
