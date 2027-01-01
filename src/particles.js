@@ -11,7 +11,14 @@ const geoTrail = new THREE.BoxGeometry(0.22, 0.22, 0.22);
 const geoExplosionFire = new THREE.BoxGeometry(0.35, 0.35, 0.35);
 const geoExplosionSmoke = new THREE.BoxGeometry(0.6, 0.6, 0.6);
 const geoExplosionBlast = new THREE.BoxGeometry(1.2, 1.2, 1.2);
-const geoShard = new THREE.BoxGeometry(0.07, 0.07, 0.07);
+const geoShard = new THREE.BoxGeometry(0.085, 0.085, 0.085);
+const geoShardTri = new THREE.TetrahedronGeometry(0.09, 0);
+const geoShardWedge = new THREE.CylinderGeometry(0.012, 0.088, 0.115, 3);
+const geoShardSlab = new THREE.BoxGeometry(0.125, 0.058, 0.09);
+const SHARD_GEOS = [geoShard, geoShardTri, geoShardWedge, geoShardSlab];
+const geoSteam = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+const matSteam = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.65 });
+const matJetWater = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.85 });
 const geoDustPuff = new THREE.BoxGeometry(0.14, 0.14, 0.14);
 const geoLeaf = new THREE.BoxGeometry(0.12, 0.02, 0.12); // Teardown tarzı minik yassı yaprak pikseli
 const geoMicroDust = new THREE.BoxGeometry(0.08, 0.08, 0.08);
@@ -410,10 +417,13 @@ export class ParticleSystem {
     const n = normal ? normal.clone().normalize() : new THREE.Vector3(0, 1, 0);
 
     for (let i = 0; i < shardCount; i++) {
-      // Renk tonu varyasyonu (biraz daha açık/koyu)
+      // Renk tonu varyasyonu + Teardown tarzı üçgen, kama, levha ve kare karışık kırık parçalar
       const colorJitter = isIron ? (Math.random() > 0.3 ? 0xffdf7a : 0xffffff) : baseColor;
       const shardMat = new THREE.MeshBasicMaterial({ color: colorJitter });
-      const mesh = new THREE.Mesh(geoShard, shardMat);
+      const sGeo = SHARD_GEOS[Math.floor(Math.random() * SHARD_GEOS.length)];
+      const mesh = new THREE.Mesh(sGeo, shardMat);
+      mesh.scale.set(0.85 + Math.random() * 0.6, 0.75 + Math.random() * 0.6, 0.85 + Math.random() * 0.6);
+      mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
       mesh.position.set(
         position.x + (Math.random() - 0.5) * 0.15,
         position.y + (Math.random() - 0.5) * 0.15,
@@ -501,6 +511,59 @@ export class ParticleSystem {
         life: 0.55,
         maxLife: 0.55,
         scaleSpeed: -0.3
+      });
+    }
+  }
+
+  // Lazer/ısı ile buharlaşan su birikintisinden yükselen beyaz buhar bulutu
+  createSteamPuff(position, count = 6) {
+    if (this.particles.length > this.maxParticles) return;
+    const n = Math.min(10, count);
+    for (let i = 0; i < n; i++) {
+      const mesh = new THREE.Mesh(geoSteam, matSteam);
+      mesh.position.set(
+        position.x + (Math.random() - 0.5) * 0.65,
+        position.y + 0.08 + Math.random() * 0.1,
+        position.z + (Math.random() - 0.5) * 0.65
+      );
+      this.scene.add(mesh);
+      this.particles.push({
+        mesh,
+        velocity: new THREE.Vector3((Math.random() - 0.5) * 1.1, 1.4 + Math.random() * 1.8, (Math.random() - 0.5) * 1.1),
+        gravity: 0.6,
+        rotSpeed: (Math.random() - 0.5) * 2.5,
+        life: 0.65 + Math.random() * 0.35,
+        maxLife: 1.0,
+        growSpeed: 1.4,
+        fade: true
+      });
+    }
+  }
+
+  // Baraj deliğinden basınçla fışkıran su sisi
+  createWaterJetSpray(position, dir, count = 3) {
+    if (this.particles.length > this.maxParticles) return;
+    const d = dir || new THREE.Vector3(0, 0.2, 1);
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(geoSplash, Math.random() > 0.45 ? matJetWater : matSplash1);
+      mesh.position.set(
+        position.x + (Math.random() - 0.5) * 0.9,
+        position.y + (Math.random() - 0.5) * 0.9,
+        position.z + (Math.random() - 0.5) * 0.5
+      );
+      const spd = 12 + Math.random() * 10;
+      this.scene.add(mesh);
+      this.particles.push({
+        mesh,
+        velocity: new THREE.Vector3(
+          d.x * spd + (Math.random() - 0.5) * 3.5,
+          d.y * spd + 1.5 + Math.random() * 3.0,
+          d.z * spd + (Math.random() - 0.5) * 2.5
+        ),
+        gravity: -16,
+        life: 0.75 + Math.random() * 0.35,
+        maxLife: 1.1,
+        scaleSpeed: 0.4
       });
     }
   }

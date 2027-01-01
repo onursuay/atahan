@@ -28,6 +28,7 @@ import { buildDealership } from './dealership.js';
 import { buildGasStations } from './gasstation.js';
 import { buildConsulates } from './consulate.js';
 import { CityTiler, TILED_WORLD_BOUNDS } from './citytiler.js';
+import { DamSystem } from './dam.js';
 import { StreetDetailsSystem } from './streetdetails.js';
 import {
   createLuxuryBedMesh,
@@ -670,6 +671,10 @@ export class LevelManager {
 
     // Prosedürel mahalleler en son doldurulur (hiçbir özel bina / yol / site ile çakışmaz!)
     this.buildNewDistricts();
+
+    // Uzak Kuzey Dağ Barajı, Koca Göl, Bağlantı Köprüsü & Şehir Seli Sistemi
+    this.world.damSystem = new DamSystem(this.world);
+    this.world.damSystem.build();
 
     // ==========================================
     // 5. CADDE KENARI PARK ARAÇLARI VE SAHİPLERİ

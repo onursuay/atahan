@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { VOXEL_SIZE, IS_MOBILE } from './config.js';
 
-export const MICRO_N = 3; // Ana küpün her eksende 3'te 1'i boyut (0.5 / 3 = 0.1667m — 2× daha büyük Teardown küpleri)
+export const MICRO_N = 6; // Ana küpün her eksende 6'da 1'i boyut (0.5 / 6 = 0.08333m — eski ince boyut!)
 export const MICRO_SIZE = VOXEL_SIZE / MICRO_N;
 
-const TOTAL_PER_CELL = MICRO_N * MICRO_N * MICRO_N; // 27
-const MAX_ACTIVE_CELLS = IS_MOBILE ? 450 : 1800;
-const MAX_INSTANCES = IS_MOBILE ? 9000 : 32000;
+const TOTAL_PER_CELL = MICRO_N * MICRO_N * MICRO_N; // 216
+const MAX_ACTIVE_CELLS = IS_MOBILE ? 300 : 950;
+const MAX_INSTANCES = IS_MOBILE ? 10000 : 36000;
 
 export class MicroVoxelSystem {
   constructor(scene) {
@@ -174,6 +174,10 @@ export class MicroVoxelSystem {
     const baseX = cell.cx - (VOXEL_SIZE * csx) * 0.5 + stepX * 0.5;
     const baseY = cell.cy - VOXEL_SIZE * 0.5 + stepY * 0.5;
     const baseZ = cell.cz - (VOXEL_SIZE * csz) * 0.5 + stepZ * 0.5;
+    // Teardown tarzı kırık-dökük, üçgen/basamaklı parça pinçik kırılma maskesi
+    const sSeed = Math.imul(cell.ix * 73 + Math.round(hitPoint.x * 13), 374761393) ^ Math.imul(cell.iy * 41 + Math.round(hitPoint.y * 17), 668265263);
+    const dirA = ((sSeed & 7) - 3.5) * 0.09;
+    const dirB = (((sSeed >> 3) & 7) - 3.5) * 0.09;
     let carved = 0;
     let remaining = 0;
 
@@ -190,7 +194,12 @@ export class MicroVoxelSystem {
           if (!cell.grid[id]) continue;
           const px = baseX + mx * stepX;
           const dx = px - hitPoint.x;
-          if (dx * dx + dyz2 <= r2) {
+          // Düz küre yerine pürüzlü/üçgenimsi/basamaklı kırılma faktörü (0.68x .. 1.28x)
+          let h = Math.imul((cell.ix * 13 + mx) ^ (cell.iz * 19 + mz), 1103515245) + Math.imul(cell.iy * 11 + my, 12345);
+          h = ((h ^ (h >>> 13)) >>> 0) / 4294967295;
+          const skew = ((mx - my) * dirA + (mz - mx) * dirB);
+          const jag = Math.max(0.68, Math.min(1.28, 0.78 + h * 0.44 + skew));
+          if (dx * dx + dyz2 <= r2 * jag * jag) {
             cell.grid[id] = 0;
             carved++;
           } else {

@@ -1109,6 +1109,73 @@ class SoundEngine {
       oscT.start(now); oscT.stop(now + 0.34);
     }
   }
+
+  // Lazer/ısı kaynağıyla su birikintisi buharlaşınca çıkan cızırtı sesi
+  playWaterSizzle() {
+    if (this.muted || !this.ctx) return;
+    try {
+      const now = this.ctx.currentTime;
+      const len = Math.floor(this.ctx.sampleRate * 0.22);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = this.ctx.createBufferSource(); src.buffer = buf;
+      const hp = this.ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 3400;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.18, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      src.connect(hp); hp.connect(g); g.connect(this.ctx.destination);
+      src.start(now);
+    } catch (_) {}
+  }
+
+  // Su birikintisine vurulunca çıkan sıçrama sesi
+  playWaterSplash() {
+    if (this.muted || !this.ctx) return;
+    try {
+      const now = this.ctx.currentTime;
+      const len = Math.floor(this.ctx.sampleRate * 0.16);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.8);
+      const src = this.ctx.createBufferSource(); src.buffer = buf;
+      const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(950, now); bp.frequency.exponentialRampToValueAtTime(320, now + 0.16);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      src.connect(bp); bp.connect(g); g.connect(this.ctx.destination);
+      src.start(now);
+    } catch (_) {}
+  }
+
+  // Baraj deliğinden basınçlı fışkıran su uğultusu (yumuşak, dinamik ses seviyesi)
+  updateDamWater(dt, intensity = 0) {
+    if (this.muted || !this.ctx || intensity <= 0.01) {
+      if (this._damWaterGain) {
+        try { this._damWaterGain.gain.setTargetAtTime(0, this.ctx ? this.ctx.currentTime : 0, 0.12); } catch (_) {}
+      }
+      return;
+    }
+    try {
+      if (!this._damWaterNode) {
+        const len = Math.floor(this.ctx.sampleRate * 1.5);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+        const filt = this.ctx.createBiquadFilter(); filt.type = 'bandpass'; filt.frequency.value = 520; filt.Q.value = 0.7;
+        const g = this.ctx.createGain(); g.gain.value = 0;
+        src.connect(filt); filt.connect(g); g.connect(this.ctx.destination);
+        src.start();
+        this._damWaterNode = src;
+        this._damWaterFilter = filt;
+        this._damWaterGain = g;
+      }
+      const vol = Math.min(0.28, intensity * 0.28);
+      this._damWaterGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.15);
+      this._damWaterFilter.frequency.setTargetAtTime(420 + intensity * 680, this.ctx.currentTime, 0.2);
+    } catch (_) {}
+  }
 }
 
 export const sound = new SoundEngine();

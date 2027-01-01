@@ -825,6 +825,14 @@ export class MapSystem {
     rectL(-472, 300, -460, 310, '#78350f');
     rectL(-585, -510, -577, 465, '#b45309'); // Ahşap kordon yolu
 
+    // Uzak Kuzey Dağ Barajı, Koca Göl & Bağlantı Köprü Yolu
+    rectL(-355, -1510, 95, -960, '#475569');   // dağ sırtları
+    rectL(-310, -1410, 40, -1024, '#0284c7');  // dev baraj gölü
+    rectL(-270, -1024, -10, -1016, '#e2e8f0'); // 260m baraj duvarı
+    rectL(-146, -826, -134, -450, '#1e293b');  // baraj bağlantı köprü yolu
+    rectL(-284, -832, -134, -820, '#1e293b');  // kıvrımlı kol
+    rectL(-284, -1020, -272, -826, '#334155'); // viyadük rampası
+
     // 2. Uluslararası Havalimanı
     rectL(-745, -675, -530, -170, '#1e293b');
     rectL(-748, -677, -528, -168, '#475569');
@@ -1139,6 +1147,7 @@ export class MapSystem {
       { id: 'site_main', icon: '🏘️', name: 'Kristal Vadi Sitesi', x: -423.75, z: 291, bg: '#2e1065', col: '#a78bfa' },
       { id: 'cinema_main', icon: '🎬', name: 'GRAND GALAXY SİNEMASI', x: 285.75, z: 0, bg: '#881337', col: '#fef08a' },
       { id: 'kuyumcu_corner', icon: '💎', name: 'Köşe Kuyumcu', x: -218.25, z: 65.25, bg: '#422006', col: '#facc15' },
+      { id: 'dam_main', icon: '🏔️', name: 'Büyük Dağ Barajı & Göl', x: -140, z: -1015, bg: '#0c4a6e', col: '#7dd3fc' },
       { id: 'bball', icon: '🏀', name: 'Açık Basketbol Sahası', x: -50.25, z: -74.0, bg: '#7c2d12', col: '#fb923c' }
     ];
     const toff = tiler ? tiler.activeTileOffset : { x: 0, z: 0 };

@@ -123,15 +123,32 @@ export class Arsenal {
     this.models[15] = mk([stem, B(0.07, 0.07, 0.07, dark, 0, -0.27, -0.2), this.sawDiscHand], [0.24, -0.16, -0.5]);
     this.sawDiscHand.position.set(0.02, 0.08, -0.22);
 
-    // 17 Plazma Lazeri: siber gövde + parıldayan mavi çekirdek + odak halkaları
-    this.plasmaTip = new THREE.Mesh(new THREE.IcosahedronGeometry(0.06, 1), glow(0x00f0ff));
-    this.plasmaTip.position.set(0, 0, -0.72);
-    const pRings = [
-      B(0.16, 0.16, 0.035, glow(0x00e5ff), 0, 0.01, -0.45),
-      B(0.14, 0.14, 0.035, glow(0x38bdf8), 0, 0.01, -0.55),
-      B(0.12, 0.12, 0.035, glow(0xa855f7), 0, 0.01, -0.65)
-    ];
-    this.models[17] = mk([B(0.11, 0.14, 0.52, dark, 0, 0, -0.2), B(0.065, 0.18, 0.09, black, 0, -0.15, 0.0), ...pRings, this.plasmaTip], [0.27, -0.24, -0.5]);
+    // 17 Plazma Lazeri: Ağır Çift Raylı Bilim-Kurgu Plazma Hızlandırıcı Topu (tabanca formu tamamen kaldırıldı)
+    const pCore = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.44, 12), glow(0x00e5ff, 0.92, true));
+    pCore.rotation.x = Math.PI / 2;
+    pCore.position.set(0, 0.01, -0.28);
+    const pRearCell = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.088, 0.22, 10), lam(0x1e293b));
+    pRearCell.rotation.x = Math.PI / 2;
+    pRearCell.position.set(0, 0.01, 0.06);
+    const pCellRing = new THREE.Mesh(new THREE.TorusGeometry(0.096, 0.016, 8, 16), glow(0x38bdf8));
+    pCellRing.position.set(0, 0.01, -0.02);
+    const pCoilGeo = new THREE.TorusGeometry(0.092, 0.014, 8, 16);
+    const pCoil1 = new THREE.Mesh(pCoilGeo, glow(0x00f0ff)); pCoil1.position.set(0, 0.01, -0.22);
+    const pCoil2 = new THREE.Mesh(pCoilGeo, glow(0x38bdf8)); pCoil2.position.set(0, 0.01, -0.36);
+    const pCoil3 = new THREE.Mesh(pCoilGeo, glow(0xa855f7)); pCoil3.position.set(0, 0.01, -0.50);
+    const pCoil4 = new THREE.Mesh(pCoilGeo, glow(0x22d3ee)); pCoil4.position.set(0, 0.01, -0.63);
+    this.plasmaTip = new THREE.Mesh(new THREE.IcosahedronGeometry(0.072, 1), glow(0x00f0ff));
+    this.plasmaTip.position.set(0, 0.01, -0.76);
+    this.models[17] = mk([
+      pRearCell, pCellRing, pCore,
+      B(0.055, 0.038, 0.62, dark, 0, 0.095, -0.34),         // üst manyetik ray
+      B(0.055, 0.038, 0.62, dark, 0, -0.075, -0.34),        // alt manyetik ray
+      B(0.032, 0.068, 0.34, lam(0x334155), -0.115, 0.01, -0.20), // sol soğutma kanadı
+      B(0.032, 0.068, 0.34, lam(0x334155),  0.115, 0.01, -0.20), // sağ soğutma kanadı
+      B(0.06, 0.035, 0.22, dark, 0, 0.125, -0.08),          // üst taşıma kolu
+      pCoil1, pCoil2, pCoil3, pCoil4,
+      this.plasmaTip
+    ], [0.28, -0.25, -0.52]);
 
     // 18 Mini Nuke: zeytin yeşili roket tüpü + nükleer uyarı bantları + sivri savaş başlığı
     const nukeTube = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.65, 8), lam(0x3f4b3b));
@@ -149,39 +166,48 @@ export class Arsenal {
     this.cryoShard.position.set(0, 0, -0.65);
     this.models[19] = mk([cryoBody, this.cryoShard, B(0.07, 0.18, 0.09, dark, 0, -0.16, -0.08), B(0.15, 0.15, 0.04, glow(0x38bdf8), 0, 0, -0.45)], [0.26, -0.23, -0.5]);
 
-    // 25 Sessiz Lazer Kesici: Teardown tarzı gri detaylı tabanca gövde + orta/yan açılıp yavaşça dönen 6 mekanik panel
+    // 25 Sessiz Lazer Kesici: Ağır Silindirik Endüstriyel Termal Kesici Projektör (tabanca gövdesi kaldırıldı)
     const gunGrey = lam(0x94a3b8);
-    const gunSlate = lam(0x475569);
-    const gunDark = lam(0x1e293b);
+    const gunSlate = lam(0x334155);
+    const gunDark = lam(0x0f172a);
+    const gunYellow = lam(0xeab308);
     const gunSilver = lam(0xcbd5e1);
     const cutterCore = glow(0x38bdf8, 0.95);
     this.silentCollar = new THREE.Group();
-    this.silentCollar.position.set(0, 0.015, -0.24);
+    this.silentCollar.position.set(0, 0.015, -0.34);
     this.silentPanels = [];
     for (let i = 0; i < 6; i++) {
       const ang = (i / 6) * Math.PI * 2;
       const piv = new THREE.Group();
       piv.rotation.z = ang;
       const hinge = new THREE.Group();
-      hinge.position.set(0, 0.052, 0);
-      const blade = B(0.044, 0.016, 0.19, i % 2 === 0 ? gunGrey : gunSilver, 0, 0, -0.02);
-      const fin = B(0.022, 0.010, 0.11, cutterCore, 0, -0.008, -0.04);
+      hinge.position.set(0, 0.068, 0);
+      const blade = B(0.048, 0.018, 0.22, i % 2 === 0 ? gunGrey : gunSilver, 0, 0, -0.02);
+      const fin = B(0.024, 0.012, 0.13, cutterCore, 0, -0.01, -0.04);
       hinge.add(blade, fin);
       piv.add(hinge);
       this.silentCollar.add(piv);
       this.silentPanels.push(hinge);
     }
-    this.silentTip = B(0.028, 0.028, 0.05, cutterCore, 0, 0.015, -0.46);
+    const indBody = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.098, 0.42, 12), gunSlate);
+    indBody.rotation.x = Math.PI / 2;
+    indBody.position.set(0, 0.015, -0.08);
+    const indPipeL = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.36, 8), gunSilver);
+    indPipeL.rotation.x = Math.PI / 2; indPipeL.position.set(-0.108, 0.015, -0.14);
+    const indPipeR = indPipeL.clone(); indPipeR.position.x = 0.108;
+    const indCageRing = new THREE.Mesh(new THREE.TorusGeometry(0.112, 0.016, 8, 16), gunYellow);
+    indCageRing.position.set(0, 0.015, -0.22);
+    this.silentTip = new THREE.Mesh(new THREE.OctahedronGeometry(0.036, 0), cutterCore);
+    this.silentTip.position.set(0, 0.015, -0.52);
     this.models[25] = mk([
-      B(0.072, 0.092, 0.34, gunGrey, 0, 0.01, -0.14),     // üst sürgü/gövde
-      B(0.084, 0.045, 0.22, gunSlate, 0, -0.02, -0.10),   // alt ray gövde
-      B(0.056, 0.16, 0.085, gunDark, 0, -0.11, 0.02),     // ergonomik kabza
-      B(0.048, 0.05, 0.10, gunSilver, 0, 0.06, -0.06),    // nişangâh bloğu
-      B(0.014, 0.02, 0.06, glow(0x22d3ee), 0, 0.065, -0.12), // enerji göstergesi
-      B(0.06, 0.06, 0.14, gunDark, 0, 0.015, -0.37),      // odak namlu ucu
+      indBody, indPipeL, indPipeR, indCageRing,
+      B(0.045, 0.032, 0.32, gunYellow, 0, 0.125, -0.08),   // üst endüstriyel tutamak
+      B(0.032, 0.06, 0.04, gunDark, 0, 0.095, 0.05),
+      B(0.032, 0.06, 0.04, gunDark, 0, 0.095, -0.21),
+      B(0.018, 0.018, 0.14, glow(0x22d3ee), 0, 0.106, -0.08), // termal enerji çubuğu
       this.silentCollar,
       this.silentTip
-    ], [0.24, -0.22, -0.48]);
+    ], [0.26, -0.24, -0.50]);
 
     // Tüm cephanelik silahlarına eller ekle (top/lazer/bazuka = 2 el; diğerleri = 1 el; ahtapot hariç)
     if (this.hw && typeof this.hw.makeArm === 'function') {
@@ -210,7 +236,7 @@ export class Arsenal {
       addHands(12, false, [0.02, -0.13, -0.08]);
       addHands(13, false, [0.02, -0.18, 0.10]);
       addHands(15, false, [0.02, -0.24, -0.18]);
-      addHands(25, false, [0.02, -0.14, 0.04]);
+      addHands(25, true,  [0.02, -0.13, 0.04],  [-0.04, -0.04, -0.26]);
     }
   }
 
@@ -858,8 +884,12 @@ export class Arsenal {
       const n = vw.collapse.damageChunkAt(hitP, 1.65, 3.8, dir, tr.obj);
       if (n > 0) this._score(n, 'PLAZMA YIKIMI');
     } else {
-      const n = vw.sweepCut(hitP, 0.58, dir.clone().multiplyScalar(4));
+      const n = vw.sweepCut(hitP, 0.58, dir.clone().multiplyScalar(4), { heat: true });
       if (n > 0) this._score(n, 'PLAZMA YIKIMI');
+    }
+    if (vw.damSystem) {
+      vw.damSystem.hitPuddle(hitP, 1.25, true);
+      vw.damSystem.onDamDamage(hitP, 1.8);
     }
     if (hw.particleSystem.createSpark) hw.particleSystem.createSpark(hitP);
     if (hw.cars) hw.cars.bladeHit(hitP, 1.6);
@@ -951,7 +981,11 @@ export class Arsenal {
     // Yavaş ve yüzeysel kesim: tutulan yüzeyi 0.095 sn arayla 0.26m yarıçapla mikro-voksel hassasiyetinde keser; öbür duvara sıçramaz, sessizdir!
     if (this.silentCutAccum >= 0.095) {
       this.silentCutAccum = 0;
-      const n = vw.sweepCut(hitP, 0.26, null, { silent: true, allowVault: false });
+      const n = vw.sweepCut(hitP, 0.26, null, { silent: true, allowVault: false, heat: true });
+      if (vw.damSystem) {
+        vw.damSystem.hitPuddle(hitP, 0.9, true);
+        vw.damSystem.onDamDamage(hitP, 1.2);
+      }
       if (n > 0) this._score(n, 'SESSİZ KESİM');
       if (hw.particleSystem?.createSpark) hw.particleSystem.createSpark(hitP);
     }

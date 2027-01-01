@@ -168,7 +168,33 @@ export class HandWeapons {
     this.tracerMat = new THREE.MeshBasicMaterial({ color: 0xffe08a });
 
     this._buildSledgehammer();
+    this._buildBinoculars();
     this.setWeapon(0);
+  }
+
+  _buildBinoculars() {
+    const g = new THREE.Group();
+    const rubber = pbrMat(0x1f2937, 0.72, 0.15);
+    const alloy = pbrMat(0x475569, 0.32, 0.72);
+    const lensMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.08, metalness: 0.92, emissive: 0x0c4a6e, emissiveIntensity: 0.35 });
+    const barrelGeo = new THREE.CylinderGeometry(0.056, 0.044, 0.24, 14);
+    barrelGeo.rotateX(Math.PI / 2);
+    const bL = new THREE.Mesh(barrelGeo, rubber); bL.position.set(-0.072, 0, -0.06);
+    const bR = new THREE.Mesh(barrelGeo, rubber); bR.position.set( 0.072, 0, -0.06);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.08), alloy); bridge.position.set(0, 0.012, -0.03);
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.065, 10), alloy); wheel.rotation.x = Math.PI / 2; wheel.position.set(0, 0.025, -0.06);
+    const lensGeo = new THREE.CircleGeometry(0.048, 16);
+    const lL = new THREE.Mesh(lensGeo, lensMat); lL.rotation.y = Math.PI; lL.position.set(-0.072, 0, -0.181);
+    const lR = new THREE.Mesh(lensGeo, lensMat); lR.rotation.y = Math.PI; lR.position.set( 0.072, 0, -0.181);
+    const eyeL = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.034, 0.04, 12), rubber); eyeL.rotation.x = Math.PI / 2; eyeL.position.set(-0.072, 0, 0.075);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.072;
+    const armL = this.makeArm(true); armL.position.set(-0.115, -0.12, 0.06); armL.rotation.set(0.28, 0.25, -0.12);
+    const armR = this.makeArm(false); armR.position.set( 0.115, -0.12, 0.06); armR.rotation.set(0.28, -0.25,  0.12);
+    g.add(bL, bR, bridge, wheel, lL, lR, eyeL, eyeR, armL, armR);
+    g.position.set(0, -0.18, -0.44);
+    g.visible = false;
+    this.binocModel = g;
+    this.root.add(g);
   }
 
   // 1. Şahıs Yuvarlak Uçlu Balyoz (12° açıyla tutulur, iki kol ve el görünür)
@@ -491,6 +517,7 @@ export class HandWeapons {
     if (this.laserCubeModel) this.laserCubeModel.visible = !h && i === 27;
     if (this.sorcerer && this.sorcerer.handGroup) this.sorcerer.handGroup.visible = !h && i === 28;
     if (this.sprayGun && this.sprayGun.model) this.sprayGun.model.visible = !h && i === 29;
+    if (this.binocModel) this.binocModel.visible = !h && i === 30 && !this.scoped;
   }
 
   _buildGrappleAndCubeModels() {
@@ -1190,6 +1217,12 @@ export class HandWeapons {
     }
     if (this.sprayGun) {
       this.sprayGun.update(dt, this.current === 29 && this.fireHeld, swayX, swayY, drop);
+    }
+    if (this.binocModel) {
+      this.binocModel.visible = (this.hammerVisibleT <= 0) && this.current === 30 && !this.scoped;
+      if (this.binocModel.visible) {
+        this.binocModel.position.set(swayX * 0.6, -0.18 - swayY * 0.6 - drop, -0.44);
+      }
     }
     if (this.hammerModel && this.hammerVisibleT > 0) {
       this.hammerVisibleT = Math.max(0, this.hammerVisibleT - dt);

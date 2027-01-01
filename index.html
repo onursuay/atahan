@@ -441,6 +441,30 @@
     #scope::before { left:50%; top:29%; width:2px; height:42%; transform:translateX(-1px); }
     #scope::after { top:50%; left:29%; height:2px; width:42%; transform:translateY(-1px); }
     #scope.on { display:block; }
+    #binoc-overlay {
+      display:none; position:fixed; inset:0; z-index:36; pointer-events:none;
+      background:
+        radial-gradient(circle at 37% 50%, transparent 0, transparent 22%, rgba(0,0,0,0.96) 23.2%),
+        radial-gradient(circle at 63% 50%, transparent 0, transparent 22%, rgba(0,0,0,0.96) 23.2%),
+        rgba(0,0,0,0.28);
+    }
+    #binoc-overlay.on { display:block; }
+    #binoc-overlay::before {
+      content:''; position:absolute; left:50%; top:50%; width:56%; height:2px;
+      transform:translate(-50%,-1px);
+      background:repeating-linear-gradient(90deg, rgba(125,211,252,0.55) 0 8px, transparent 8px 18px);
+    }
+    #binoc-overlay::after {
+      content:''; position:absolute; left:50%; top:50%; width:2px; height:36%;
+      transform:translate(-1px,-50%);
+      background:repeating-linear-gradient(180deg, rgba(125,211,252,0.45) 0 6px, transparent 6px 14px);
+    }
+    #binoc-hud {
+      position:absolute; bottom:12%; left:50%; transform:translateX(-50%);
+      padding:6px 14px; border-radius:10px;
+      background:rgba(15,23,42,0.88); border:1px solid rgba(56,189,248,0.65);
+      color:#fde047; font:800 13px monospace; letter-spacing:0.5px; white-space:nowrap;
+    }
     #mag-hud.low #mag-count { color: #f87171; }
     .w-hint {
       align-self: center;
@@ -781,6 +805,7 @@
         <button class="weapon-btn" data-weapon="27" id="w-btn-27"><span class="w-name">🧊 LAZER KÜP</span><span class="w-ammo" id="w-ammo-27">∞</span></button>
         <button class="weapon-btn" data-weapon="28" id="w-btn-28"><span class="w-name">🧙 BÜYÜCÜ</span><span class="w-ammo" id="w-ammo-28">∞</span></button>
         <button class="weapon-btn" data-weapon="29" id="w-btn-29"><span class="w-name">🎨 SPREY SİLAHI</span><span class="w-ammo" id="w-ammo-29">∞</span></button>
+        <button class="weapon-btn" data-weapon="30" id="w-btn-30"><span class="w-name">🔭 DÜRBÜN</span><span class="w-ammo" id="w-ammo-30">∞</span></button>
         <div class="w-hint" id="w-hint">TAB: silah menüsü</div>
       </div>
     </div>
@@ -800,6 +825,7 @@
   <div id="weapon-hint" style="position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:41;pointer-events:none;font-size:12px;color:#fff;text-shadow:2px 2px #000;background:rgba(0,0,0,.45);padding:6px 12px;border-radius:4px;opacity:0;transition:opacity .25s"></div>
   <style>#weapon-hint.on{opacity:1}</style>
   <div id="scope"></div>
+  <div id="binoc-overlay"><div id="binoc-hud">🔭 20×</div></div>
   <div id="vitals" style="position:fixed;left:20px;bottom:120px;z-index:40;width:180px;pointer-events:none;font-size:9px;color:#fff;text-shadow:1px 1px #000">
     <div>❤️ CAN <span id="hp-text">100</span></div>
     <div style="height:10px;background:#222;border:2px solid #000;margin:2px 0 6px"><div id="hp-bar" style="height:100%;width:100%;background:#dc2626"></div></div>

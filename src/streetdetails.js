@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sound } from './audio.js';
+import { MICRO_SIZE } from './microvoxel.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DETAYLI SOKAK DONATIMI (Teardown Tarzı İçi Boş Çöp Kutuları, Kafesli Sokak Lambaları, NYC Sokak Eşyaları)
@@ -14,7 +15,11 @@ function buildColoredParts(list) {
   const geos = [];
   const c = new THREE.Color();
   for (let i = 0; i < list.length; i++) {
-    const [w, h, d, x, y, z, hex, rx = 0, ry = 0, rz = 0] = list[i];
+    const [rawW, rawH, rawD, x, y, z, hex, rx = 0, ry = 0, rz = 0] = list[i];
+    // Oyundaki en küçük küpten (MICRO_SIZE = 0.08333m) daha ince hiçbir parça/çubuk olmasın
+    const w = Math.max(rawW, MICRO_SIZE);
+    const h = Math.max(rawH, MICRO_SIZE);
+    const d = Math.max(rawD, MICRO_SIZE);
     const g = new THREE.BoxGeometry(w, h, d);
     if (rx) g.rotateX(rx);
     if (ry) g.rotateY(ry);
@@ -35,39 +40,32 @@ function buildColoredParts(list) {
 }
 
 const KIND_SPECS = {
-  // Gerçekten İçi Boş NYC Sokak Çöp Kutusu: ince 4 dış duvar, boş iç hazne, tabanda minik çöpler, üst ağız çerçevesi ve şapka
+  // Sağlam Voksel Ölçekli Sokak Çöp Kutusu (hiçbir parçası en küçük küpten ince değil!)
   trash_bin: {
-    radius: 0.42,
-    height: 1.05,
+    radius: 0.44,
+    height: 1.08,
     isMetal: true,
     geo: () => buildColoredParts([
-      // Alt taban & koyu iç zemin
-      [0.52, 0.06, 0.52, 0, 0.03, 0, 0x1e293b],
-      [0.44, 0.02, 0.44, 0, 0.07, 0, 0x0f172a],
-      // İç tabanda duran küçük renkli çöp parçaları (içi boş görünür!)
-      [0.11, 0.06, 0.09, -0.09, 0.11, 0.06, 0xdc2626, 0.15, 0.4, 0],
-      [0.10, 0.05, 0.12, 0.08, 0.10, -0.07, 0xfacc15, -0.2, -0.3, 0.1],
-      [0.08, 0.09, 0.08, 0.02, 0.12, 0.09, 0x38bdf8, 0.25, 0.1, -0.15],
-      // 4 ince dış gövde duvarı (arası açık, 0.045 m kalınlık)
-      [0.52, 0.68, 0.045, 0, 0.40, -0.24, 0x334155],
-      [0.52, 0.68, 0.045, 0, 0.40,  0.24, 0x334155],
-      [0.045, 0.68, 0.44, -0.24, 0.40, 0, 0x334155],
-      [0.045, 0.68, 0.44,  0.24, 0.40, 0, 0x334155],
-      // Dekoratif dikey çıtalar
-      [0.06, 0.64, 0.02, -0.14, 0.40, 0.265, 0x475569],
-      [0.06, 0.64, 0.02,  0.14, 0.40, 0.265, 0x475569],
-      [0.06, 0.64, 0.02, -0.14, 0.40, -0.265, 0x475569],
-      [0.06, 0.64, 0.02,  0.14, 0.40, -0.265, 0x475569],
-      // Üst ağız çerçevesi (içi açık!)
-      [0.56, 0.05, 0.05, 0, 0.76, -0.25, 0x64748b],
-      [0.56, 0.05, 0.05, 0, 0.76,  0.25, 0x64748b],
-      [0.05, 0.05, 0.46, -0.255, 0.76, 0, 0x64748b],
-      [0.05, 0.05, 0.46,  0.255, 0.76, 0, 0x64748b],
-      // İki yanda ince şapka destek dikmesi + üst kapak (4 yandan çöp atılabilir)
-      [0.045, 0.24, 0.045, -0.24, 0.89, 0, 0x475569],
-      [0.045, 0.24, 0.045,  0.24, 0.89, 0, 0x475569],
-      [0.58, 0.055, 0.58, 0, 1.02, 0, 0x1e293b],
-      [0.44, 0.04, 0.44, 0, 1.06, 0, 0x475569]
+      // Alt taban
+      [0.54, 0.10, 0.54, 0, 0.05, 0, 0x1e293b],
+      // İç taban çöp blokları (voksel ölçekli)
+      [0.12, 0.10, 0.12, -0.09, 0.14, 0.06, 0xdc2626],
+      [0.12, 0.10, 0.12,  0.09, 0.14, -0.06, 0xfacc15],
+      // 4 kalın voksel gövde duvarı (içi boş görünür, her kenar >= MICRO_SIZE)
+      [0.54, 0.66, 0.10, 0, 0.42, -0.22, 0x334155],
+      [0.54, 0.66, 0.10, 0, 0.42,  0.22, 0x334155],
+      [0.10, 0.66, 0.36, -0.22, 0.42, 0, 0x334155],
+      [0.10, 0.66, 0.36,  0.22, 0.42, 0, 0x334155],
+      // Üst ağız çerçevesi
+      [0.58, 0.10, 0.10, 0, 0.78, -0.24, 0x64748b],
+      [0.58, 0.10, 0.10, 0, 0.78,  0.24, 0x64748b],
+      [0.10, 0.10, 0.40, -0.24, 0.78, 0, 0x64748b],
+      [0.10, 0.10, 0.40,  0.24, 0.78, 0, 0x64748b],
+      // Kalın yan dikmeler ve üst şapka kapak
+      [0.10, 0.24, 0.10, -0.22, 0.90, 0, 0x475569],
+      [0.10, 0.24, 0.10,  0.22, 0.90, 0, 0x475569],
+      [0.60, 0.10, 0.60, 0, 1.03, 0, 0x1e293b],
+      [0.44, 0.09, 0.44, 0, 1.11, 0, 0x475569]
     ])
   },
 

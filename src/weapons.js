@@ -47,7 +47,8 @@ export class WeaponSystem {
       { id: 26, type: 'grapple', name: 'Kanca Silahı', ammo: Infinity, desc: 'Sol Tık: Uzun menzil kanca fırlat — tutunursa Spider-Man gibi sallanıp hızla çekilirsin (A/D: yön ver)' },
       { id: 27, type: 'lasercube', name: 'Sessiz Lazer Küpü', ammo: Infinity, desc: 'Sol Tık: Çatıya/duvara koy — iki yanı uzar, lazer çubukları dönerek sessizce giriş deliği ve banka kasasını keser' },
       { id: 28, type: 'sorcerer', name: 'Mistik Büyücü', ammo: Infinity, desc: 'Z/R: 6 Büyü Modu (Telekinezi, Meteor, Portal, Hortum, Zaman Taşı, Kalkan/Köprü) • Sol/Sağ Tık: Büyü • Space/Y: Süzül' },
-      { id: 29, type: 'spraygun', name: 'Sprey Silahı', ammo: Infinity, desc: 'Sol Tık: Duvara/zemine boya sık (parçalarda kalır) • B: Renk değiştir (25 renk!) • Sağ Tık: Fırça boyutu' }
+      { id: 29, type: 'spraygun', name: 'Sprey Silahı', ammo: Infinity, desc: 'Sol Tık: Duvara/zemine boya sık (parçalarda kalır) • B: Renk değiştir (25 renk!) • Sağ Tık: Fırça boyutu' },
+      { id: 30, type: 'binoculars', name: 'Dürbün', ammo: Infinity, desc: 'Sağ Tık: Sniper\'dan 15× daha yakınlaştır • Fare Tekerleği: Yakınlaştırma ayarı (ateş etmez)' }
     ];
 
     this.cooldown = 0;

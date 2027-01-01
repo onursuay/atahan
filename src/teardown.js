@@ -1083,6 +1083,10 @@ export class VoxelWorld {
 
   // TEARDOWN PATLAMA & OYUK AÇMA MOTORU (Hole Carving & Destruction)
   explode(blastPos, blastRadius, force) {
+    if (this.damSystem) {
+      this.damSystem.onDamDamage(blastPos, blastRadius + 1.5);
+      this.damSystem.hitPuddle(blastPos, blastRadius, false);
+    }
     const r2 = blastRadius * blastRadius;
     const dummy = new THREE.Object3D();
     dummy.scale.set(0, 0, 0); // Görünmez yapmak için boyutu sıfırla
@@ -1236,6 +1240,10 @@ export class VoxelWorld {
 
   // TEARDOWN ÇEKİÇ VURUŞU (Maddesine göre az hasar veren darbe)
   hammerHit(hitPoint, hammerPower = 1.0) {
+    if (this.damSystem) {
+      this.damSystem.onDamDamage(hitPoint, 1.4);
+      this.damSystem.hitPuddle(hitPoint, 1.1, false);
+    }
     if (this.megaHighway) this.megaHighway.damageAt(hitPoint, 1.4, 35 * hammerPower);
     if (this.switches?.damageLampAt) this.switches.damageLampAt(hitPoint, 1.35);
     if (this.siteManager?.damageGateAt) this.siteManager.damageGateAt(hitPoint, 1.35, 35 * hammerPower);
@@ -1388,6 +1396,10 @@ export class VoxelWorld {
 
   // TABANCA & TÜFEK VURUŞU — Tüm ateşli silahlar 6x küçük mini-voksel delikleri oyar
   gunHit(hitPoint, gunPower = 1.0, radius = 1.25) {
+    if (this.damSystem) {
+      this.damSystem.onDamDamage(hitPoint, radius + 0.8);
+      this.damSystem.hitPuddle(hitPoint, Math.max(0.8, radius * 0.8), false);
+    }
     if (this.megaHighway) this.megaHighway.damageAt(hitPoint, radius + 0.5, 45 * gunPower);
     if (this.siteManager?.damageLightAt) this.siteManager.damageLightAt(hitPoint, radius + 0.6);
     if (this.siteManager?.damageElevator) this.siteManager.damageElevator(hitPoint, 18 * gunPower, hitPoint);
@@ -1532,6 +1544,10 @@ export class VoxelWorld {
   // stats (isteğe bağlı): { skipIron } verilirse demir küpler kesilmez (stats.hitIron = true olur); kesilen küplerin
   // toplam sertliği stats.cost'a eklenir (hızlı araç çarpışmasında momentum kaybını hesaplamak için)
   sweepCut(point, radius, push = null, stats = null) {
+    if (this.damSystem) {
+      this.damSystem.onDamDamage(point, radius + 1.2);
+      this.damSystem.hitPuddle(point, radius + 0.5, !!(stats?.heat || stats?.silent));
+    }
     if (this.bridge) this.bridge.hitSphere(point, radius, push);   // köprü ipleri kesilir
     if (this.megaHighway) this.megaHighway.damageAt(point, radius + 0.6, 80);
     if (this.streetDetails?.damageInSphere) this.streetDetails.damageInSphere(point, radius + 0.25);
@@ -1813,6 +1829,7 @@ export class VoxelWorld {
     if (this.microVoxels) this.microVoxels.clear();
     this.collapse.clear();
     if (this.bridge) { this.bridge.dispose(); this.bridge = null; }
+    if (this.damSystem) { this.damSystem.clear(); this.damSystem = null; }
     this.doors.clear();
     this.decor.forEach(o => { if (o.parent) o.parent.remove(o); o.traverse(m => { if (m.geometry && !m.userData?.sharedGeo) m.geometry.dispose(); }); });
     this.decor = [];

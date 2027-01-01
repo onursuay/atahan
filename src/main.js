@@ -54,7 +54,7 @@ import { LANGUAGES, getLang, setLang, translateText, installAutoTranslator } fro
 
 let scene, camera, renderer;
 let physicsWorld;
-let inCar = false, carjack = null, scopeOn = false, scopeStage = 0, adsActive = false, _savedCamFar = 360, _savedFogFar = 220, baseFov = 70, targetFov = 70, handsFree = false;
+let inCar = false, carjack = null, scopeOn = false, scopeStage = 0, adsActive = false, binocOn = false, binocFov = 3.2, _savedCamFar = 360, _savedFogFar = 220, baseFov = 70, targetFov = 70, handsFree = false;
 let settingsManager = null, dragLookActive = false, lightPool = null, autoPerf = null, snapCamera = true;
 let _doorActorsTimer = 0, _crosshairTimer = 0, _lastPromptTxt = '', _lastCrosshairMode = '__init__';
 let _brickCrackNoticeT = 0;
@@ -450,6 +450,7 @@ function init() {
     onShake: (s) => { screenShake = Math.max(screenShake, s); }
   });
   voxelWorld.airportManager = airportManager;
+  voxelWorld.onNotice = showNotice;
   courierManager = new CourierManager({
     scene, voxelWorld, npcs, character, phoneSystem, realEstateManager,
     notify: showNotice
@@ -1035,7 +1036,7 @@ function updateGame(dt) {
   if (firstPerson && !inCar && !(basketballManager && basketballManager.isCinematicActive())) character.mesh.rotation.y = cameraYaw + Math.PI;
   if (airportManager && airportManager.flyingPlane) {
     targetFov = firstPerson ? 88 : 94;
-  } else if (!inCar && !scopeOn && !adsActive) {
+  } else if (!inCar && !scopeOn && !adsActive && !binocOn) {
     targetFov = character && character.isSprinting ? Math.min(95, baseFov + 5) : baseFov;
   }
   // Nişangâh yakınlaştırması (yumuşak; sadece değişim varken projeksiyon matrisini güncelle)
@@ -1188,6 +1189,16 @@ function updateGame(dt) {
     mapSystem.update(character.mesh.position, cameraYaw, dt, storyManager);
   }
 
+  if (voxelWorld && voxelWorld.damSystem) {
+    voxelWorld.damSystem.update(dt, {
+      dayNight,
+      character,
+      camera,
+      onShake: (s) => { screenShake = Math.max(screenShake, s); },
+      notify: showNotice
+    });
+    if (!inCar) voxelWorld.damSystem.applyWalkSupport(character);
+  }
   if (airportManager) {
     airportManager.update(dt, character.mesh.position);
     if (airportManager.flyingPlane) airportManager.updatePlayerFlight(dt, inputState, character);
@@ -2326,9 +2337,36 @@ function setCrosshair(mode) {
   crosshairEl.classList.toggle('grab', mode === 'grab');
   syncCrosshairReticle();
 }
+function toggleBinoculars(forceState = null) {
+  if (inCar && forceState !== false) return;
+  const next = forceState !== null ? !!forceState : !binocOn;
+  if (next && (!weaponSystem || weaponSystem.currentWeapon !== 30)) return;
+  binocOn = next;
+  if (handWeapons) handWeapons.setScoped(binocOn);
+  const el = document.getElementById('binoc-overlay');
+  const hud = document.getElementById('binoc-hud');
+  if (binocOn) {
+    if (_savedCamFar < 360) _savedCamFar = camera.far;
+    if (scene?.fog && _savedFogFar < 200) _savedFogFar = scene.fog.far;
+    targetFov = binocFov;
+    camera.far = 4500;
+    camera.updateProjectionMatrix();
+    if (scene?.fog) scene.fog.far = 4200;
+    if (el) el.classList.add('on');
+    if (hud) hud.textContent = `🔭 ${Math.round(baseFov / Math.max(0.55, binocFov))}× DÜRBÜN • Tekerlek: Yakınlaştır/Uzaklaştır • Sağ Tık: Kapat`;
+  } else {
+    targetFov = baseFov;
+    camera.far = _savedCamFar || 360;
+    camera.updateProjectionMatrix();
+    if (scene?.fog) scene.fog.far = _savedFogFar || 220;
+    if (el) el.classList.remove('on');
+  }
+}
+
 function setAds(on) {
   if (!on) {
     adsActive = false;
+    if (binocOn) toggleBinoculars(false);
     if (handWeapons) handWeapons.setAds(false);
     if (scopeOn) {
       scopeStage = 0;
@@ -2348,6 +2386,10 @@ function setAds(on) {
     return;
   }
   if (inCar || handsFree || (takeawayManager && takeawayManager.isWeaponsLocked()) || (basketballManager && basketballManager.isWeaponsLocked()) || (jewelerManager && jewelerManager.isWeaponsLocked()) || (storyManager && (storyManager.controlsLocked || storyManager.weaponsLocked))) return;
+  if (weaponSystem && weaponSystem.currentWeapon === 30) {
+    toggleBinoculars(!binocOn);
+    return;
+  }
   adsActive = true;
   if (weaponSystem && weaponSystem.currentWeapon === 8) {
     if (!scopeOn) toggleScope();
@@ -2503,6 +2545,7 @@ function fireWeapon() {
   sound.init();
   if (basketballManager) basketballManager.onPlayerFired(camera.position);
   const cur = weaponSystem.currentWeapon;
+  if (cur === 30) return; // Dürbün ateş etmez, yalnızca sağ tıkla yakınlaştırır
   if (airportManager && cur !== 25 && cur !== 26 && cur !== 27 && cur !== 28 && cur !== 29) airportManager.notifyPlayerShotNear(character.mesh.position);
 
   if (cur === 26) { handWeapons.fireGrapple(); return; }    // Kanca Silahı
@@ -2576,6 +2619,7 @@ function selectWeapon(idx) {
   if (window._onlyOctopusMode && idx !== 16 && idx !== 0) return;
   if (idx === 16 && !window._octopusUnlocked) return;
   if (scopeOn && idx !== 8) toggleScope();
+  if (binocOn && idx !== 30) toggleBinoculars(false);
   weaponSystem.setWeapon(idx);
   handWeapons.setWeapon(idx);
   if (character && character.setHeldWeapon) character.setHeldWeapon(idx);
@@ -3202,6 +3246,13 @@ function setupEventListeners() {
   });
   window.addEventListener('wheel', (e) => {
     if (settingsManager && settingsManager.isOpen) return;
+    if (binocOn) {
+      binocFov = THREE.MathUtils.clamp(binocFov * (e.deltaY > 0 ? 1.16 : 1 / 1.16), 0.55, 28);
+      targetFov = binocFov;
+      const hud = document.getElementById('binoc-hud');
+      if (hud) hud.textContent = `🔭 ${Math.round(baseFov / Math.max(0.55, binocFov))}× DÜRBÜN • Tekerlek: Yakınlaştır/Uzaklaştır • Sağ Tık: Kapat`;
+      return;
+    }
     if (scopeOn && handWeapons && handWeapons.sniperUltraLongRange) {
       targetFov = Math.max(3.5, Math.min(18, targetFov + Math.sign(e.deltaY) * 1.2));
       return;
@@ -3279,6 +3330,10 @@ function setupEventListeners() {
         rightHeld = true;
         return;
       }
+      if (weaponSystem.currentWeapon === 30 && !inCar && !handsFree) {
+        toggleBinoculars(!binocOn);
+        return;
+      }
       if (adsActive) {
         setAds(false);
         return;
@@ -3352,7 +3407,9 @@ function setupEventListeners() {
       airportManager.onFlightMouseMove(e.movementX, e.movementY);
       return;
     }
-    const sensitivity = (scopeOn ? 0.0011 : (adsActive ? 0.0022 : 0.0035)) * mouseSens;
+    const sensitivity = binocOn
+      ? 0.0032 * Math.max(0.035, Math.min(1.0, camera.fov / Math.max(1, baseFov))) * mouseSens
+      : (scopeOn ? 0.0011 : (adsActive ? 0.0022 : 0.0035)) * mouseSens;
     if (handWeapons) {
       handWeapons.mx += e.movementX;
       handWeapons.my += e.movementY;
