@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Kit, P } from './kit.js';
 import { IS_MOBILE } from './config.js';
+import { sound } from './audio.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AVM İÇ MEKANI:
@@ -59,6 +60,251 @@ const PLAN = [
 
 const FOOD = new Set(['doner', 'lahmacun', 'pizza', 'burger', 'kebap', 'tavuk', 'dondurma', 'kahve', 'baklava', 'kumpir', 'sushi', 'cigkofte', 'donut', 'mexican']);
 const KITCHEN_HAT = new Set(['doner', 'lahmacun', 'pizza', 'burger', 'kebap', 'tavuk', 'baklava', 'kumpir', 'sushi', 'cigkofte', 'mexican']);
+
+// Gerçekçi yemek fotoğraflı elektronik TV menü verileri (yalnız public/images/food/ altındaki doğrulanmış 14 dosya!)
+const FOOD_TV_MENUS = {
+  burger:   [
+    { name: 'DOUBLE CHEDDAR', price: '175 BR', img: './images/food/double_burger.jpg', bg: '#7f1d1d' },
+    { name: 'ÇITIR TAVUK MENÜ', price: '155 BR', img: './images/food/fried_chicken.jpg', bg: '#92400e' }
+  ],
+  dondurma: [
+    { name: 'ÇİKOLATALI WAFFLE', price: '140 BR', img: './images/food/waffle_chocolate.jpg', bg: '#831843' },
+    { name: 'MEYVELİ WAFFLE KUP', price: '130 BR', img: './images/food/waffle_cup.jpg', bg: '#9d174d' }
+  ],
+  kahve: [
+    { name: 'TÜRK KAHVESİ', price: '65 BR', img: './images/food/turkish_coffee.jpg', bg: '#451a03' },
+    { name: 'ÇİKOLATALI KRUVASAN', price: '85 BR', img: './images/food/croissant_chocolate.jpg', bg: '#713f12' }
+  ],
+  doner: [
+    { name: 'ET DÖNER DÜRÜM', price: '135 BR', img: './images/food/doner_wrap.jpg', bg: '#991b1b' },
+    { name: 'TEREYAĞLI İSKENDER', price: '195 BR', img: './images/food/iskender.jpg', bg: '#7c2d12' }
+  ],
+  kebap: [
+    { name: 'ADANA KEBAP', price: '210 BR', img: './images/food/adana_kebap.jpg', bg: '#7c2d12' },
+    { name: 'ÖZEL İSKENDER', price: '225 BR', img: './images/food/iskender.jpg', bg: '#991b1b' }
+  ],
+  tavuk: [
+    { name: 'ÇITIR KOVA TAVUK', price: '165 BR', img: './images/food/fried_chicken.jpg', bg: '#b45309' },
+    { name: 'CHICKEN BURGER', price: '145 BR', img: './images/food/double_burger.jpg', bg: '#92400e' }
+  ],
+  donut: [
+    { name: 'KARIŞIK DONUT', price: '95 BR', img: './images/food/donut_assorted.jpg', bg: '#9d174d' },
+    { name: 'ÇİKOLATALI KRUVASAN', price: '85 BR', img: './images/food/croissant_chocolate.jpg', bg: '#78350f' }
+  ],
+  baklava: [
+    { name: 'TİRAMİSU & TRİLEÇE', price: '115 BR', img: './images/food/tiramisu_trilece.jpg', bg: '#713f12' },
+    { name: 'ÇİLEKLİ CHEESECAKE', price: '125 BR', img: './images/food/cheesecake_strawberry.jpg', bg: '#881337' }
+  ],
+  sushi: [
+    { name: 'SOMON SUSHI SET', price: '260 BR', img: './images/food/sushi_set.jpg', bg: '#0f172a' },
+    { name: 'ASYA BOWL', price: '165 BR', img: './images/food/kumpir.jpg', bg: '#1e293b' }
+  ],
+  kumpir: [
+    { name: 'KARIŞIK KUMPİR', price: '140 BR', img: './images/food/kumpir.jpg', bg: '#9a3412' },
+    { name: 'ÇITIR TAVUK', price: '120 BR', img: './images/food/fried_chicken.jpg', bg: '#b45309' }
+  ],
+  lahmacun: [
+    { name: 'FIRIN KEBAP MENÜ', price: '145 BR', img: './images/food/adana_kebap.jpg', bg: '#9a3412' },
+    { name: 'ÖZEL DÜRÜM', price: '130 BR', img: './images/food/doner_wrap.jpg', bg: '#7c2d12' }
+  ],
+  pizza: [
+    { name: 'ŞEF BURGER & PİZZA', price: '180 BR', img: './images/food/double_burger.jpg', bg: '#991b1b' },
+    { name: 'ÇITIR KOMBO', price: '160 BR', img: './images/food/fried_chicken.jpg', bg: '#7f1d1d' }
+  ],
+  mexican: [
+    { name: 'TACO & BURRITO SET', price: '165 BR', img: './images/food/doner_wrap.jpg', bg: '#991b1b' },
+    { name: 'ACILI IZGARA', price: '195 BR', img: './images/food/adana_kebap.jpg', bg: '#166534' }
+  ],
+  cigkofte: [
+    { name: 'ÇİĞ KÖFTE DÜRÜM', price: '85 BR', img: './images/food/doner_wrap.jpg', bg: '#166534' },
+    { name: 'AİLE PORSİYON', price: '150 BR', img: './images/food/kumpir.jpg', bg: '#14532d' }
+  ]
+};
+
+const _foodMenuImgCache = new Map();
+function addElectronicMenuTV(world, { x, y, z, yaw = 0, w = 3.8, h = 1.9, title = 'MENÜ', accentHex = 0xf59e0b, type = 'burger', itemsOffset = 0 }) {
+  world.breakableMenus = world.breakableMenus || [];
+  const rawItems = FOOD_TV_MENUS[type] || FOOD_TV_MENUS.burger;
+  const items = itemsOffset ? [rawItems[1 % rawItems.length], rawItems[0]] : rawItems;
+  const accentCss = '#' + (accentHex >>> 0).toString(16).padStart(6, '0');
+
+  const tvGrp = new THREE.Group();
+  tvGrp.position.set(x, y, z);
+  tvGrp.rotation.y = yaw;
+
+  const frameMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+  const frameMesh = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, h + 0.18, 0.14), frameMat);
+  tvGrp.add(frameMesh);
+
+  let canvas = null, ctx = null, tex = null;
+  if (typeof document !== 'undefined') {
+    canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    ctx = canvas.getContext('2d');
+    tex = new THREE.CanvasTexture(canvas);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  }
+
+  const screenMat = new THREE.MeshBasicMaterial({
+    map: tex || null,
+    color: tex ? 0xffffff : 0x1e293b,
+    toneMapped: false
+  });
+  const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), screenMat);
+  screenMesh.position.z = 0.085;
+  tvGrp.add(screenMesh);
+
+  world.scene.add(tvGrp);
+  if (world.decor) world.decor.push(tvGrp);
+  tvGrp.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(tvGrp).expandByScalar(0.18);
+
+  const drawMenu = (broken = false, glitchPhase = false, crackPt = null) => {
+    if (!ctx || !tex) return;
+    if (broken) {
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, 512, 256);
+      if (glitchPhase) {
+        for (let i = 0; i < 16; i++) {
+          const gy = (i * 17 + 9) % 248;
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(56,189,248,0.34)' : (i % 3 === 1 ? 'rgba(244,63,94,0.28)' : 'rgba(255,255,255,0.22)');
+          ctx.fillRect((i * 41) % 140, gy, 170 + (i * 29) % 250, 2 + (i % 4));
+        }
+      }
+      const ix = crackPt ? crackPt.x : 256;
+      const iy = crackPt ? crackPt.y : 128;
+      ctx.strokeStyle = glitchPhase ? '#cbd5e1' : '#64748b';
+      ctx.lineWidth = glitchPhase ? 2.6 : 2.0;
+      for (let r = 0; r < 9; r++) {
+        const ang = (r / 9) * Math.PI * 2 + (r % 2) * 0.18;
+        ctx.beginPath();
+        ctx.moveTo(ix, iy);
+        ctx.lineTo(ix + Math.cos(ang) * 68, iy + Math.sin(ang) * 52);
+        ctx.lineTo(ix + Math.cos(ang + 0.15) * 195, iy + Math.sin(ang + 0.15) * 138);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#000000';
+      ctx.beginPath(); ctx.arc(ix, iy, 15, 0, Math.PI * 2); ctx.fill();
+      if (glitchPhase) {
+        ctx.fillStyle = 'rgba(226,232,240,0.85)';
+        ctx.font = 'bold 14px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('NO SIGNAL // EKRAN BOZULDU', 256, 238);
+      }
+      tex.needsUpdate = true;
+      return;
+    }
+
+    // Canlı elektronik TV menü arka planı ve başlık çubuğu
+    ctx.fillStyle = '#0b1120';
+    ctx.fillRect(0, 0, 512, 256);
+    ctx.fillStyle = accentCss;
+    ctx.fillRect(0, 0, 512, 42);
+    ctx.fillStyle = 'rgba(15,23,42,0.72)';
+    ctx.fillRect(0, 0, 512, 42);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 21px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(title, 18, 28);
+    ctx.fillStyle = '#4ade80';
+    ctx.font = 'bold 13px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText('● CANLI MENÜ TV', 494, 26);
+
+    for (let i = 0; i < 2; i++) {
+      const it = items[i % items.length];
+      const cx = 18 + i * 244;
+      const cy = 54;
+      const cw = 232, ch = 188;
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(cx, cy, cw, ch);
+      ctx.strokeStyle = accentCss;
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(cx, cy, cw, ch);
+
+      // Görsel alanı (yüklenene kadar renkli şık yemek kartı)
+      ctx.fillStyle = it.bg || '#1e293b';
+      ctx.fillRect(cx + 8, cy + 8, cw - 16, 122);
+      const cached = _foodMenuImgCache.get(it.img);
+      if (cached && cached.complete && cached.naturalWidth > 0) {
+        const iw = cached.naturalWidth, ih = cached.naturalHeight;
+        const dw = cw - 16, dh = 122;
+        const scale = Math.max(dw / iw, dh / ih);
+        const sw = dw / scale, sh = dh / scale;
+        ctx.drawImage(cached, (iw - sw) * 0.5, (ih - sh) * 0.5, sw, sh, cx + 8, cy + 8, dw, dh);
+      } else {
+        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+        ctx.font = 'bold 15px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(it.name, cx + cw * 0.5, cy + 74);
+      }
+
+      // Yemek adı + Beru fiyat etiketi
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(it.name.slice(0, 20), cx + 10, cy + 154);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(cx + 10, cy + 162, 92, 20);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 13px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(it.price, cx + 56, cy + 177);
+    }
+    tex.needsUpdate = true;
+  };
+
+  drawMenu(false, false, null);
+
+  const rec = {
+    mesh: screenMesh,
+    frame: tvGrp,
+    box,
+    broken: false,
+    shopType: type,
+    title,
+    images: items.map(it => it.img),
+    hitAt(_hitPt) {
+      if (this.broken) return;
+      this.broken = true;
+      const crackPt = {
+        x: 256 + (Math.random() - 0.5) * 140,
+        y: 128 + (Math.random() - 0.5) * 70
+      };
+      drawMenu(true, true, crackPt);
+      screenMat.color.setHex(0x64748b);
+      if (typeof setTimeout === 'function') {
+        setTimeout(() => {
+          drawMenu(true, false, crackPt);
+          screenMat.color.setHex(0x1e293b);
+        }, 260);
+      }
+      sound.playGlassBreak && sound.playGlassBreak();
+    }
+  };
+  world.breakableMenus.push(rec);
+
+  // Tarayıcı ortamında gerçek yemek fotoğraflarını asenkron yükle ve kart üzerine çiz
+  if (typeof Image !== 'undefined') {
+    for (let i = 0; i < items.length; i++) {
+      const url = items[i].img;
+      let img = _foodMenuImgCache.get(url);
+      if (!img) {
+        img = new Image();
+        img.src = url;
+        _foodMenuImgCache.set(url, img);
+      }
+      if (!img.complete) {
+        img.addEventListener('load', () => {
+          if (!rec.broken) drawMenu(false, false, null);
+        }, { once: true });
+      }
+    }
+  }
+  return rec;
+}
 
 const PRODUCTS = {
   tisort: [['bag', 3], ['shirt', 3], ['gift', 2]],
@@ -779,8 +1025,9 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
       const Xi1 = Math.min(X1v - 1, bX(u1) - 1);
       if (Xi1 - Xi0 < 4) return;
       const isNorth = wing === 'n';
-      const Zi0 = isNorth ? (Z0v + 1) : Math.max(Z0v + 1, Z1v - 20);
-      const Zi1 = isNorth ? Math.min(Z1v - 1, Z0v + 20) : (Z1v - 1);
+      const bayDepth = (k === 3) ? 36 : 20; // Yemek katı restoranları çok daha geniş ve ferah (18m derinlik!)
+      const Zi0 = isNorth ? (Z0v + 1) : Math.max(Z0v + 1, Z1v - bayDepth);
+      const Zi1 = isNorth ? Math.min(Z1v - 1, Z0v + bayDepth) : (Z1v - 1);
       const frontZ = isNorth ? Zi1 : Zi0;
       const backZ = isNorth ? Zi0 : Zi1;
       const type = spec.type, title = spec.name || SHOPS[type][0];
@@ -812,7 +1059,7 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
       // Vitrin camı & geniş kapı açıklığı
       kit.put(Xi0, F, frontZ, Xi1, F + 6, frontZ, P.GLASS);
       const midX = Math.floor((Xi0 + Xi1) / 2);
-      const doorHalf = spec.uSpan >= 34 ? 4 : 3;
+      const doorHalf = (k === 3) ? 6 : (spec.uSpan >= 34 ? 4 : 3);
       kit.clr(midX - doorHalf, F, frontZ, midX + doorHalf, F + 6, frontZ);
       kit.put(Xi0, F + 7, frontZ, Xi1, F + 8, frontZ, isBlackSport ? P.BLACK : (isMexican ? P.GOLD : (isBaklava ? P.GOLD : (isToy ? P.LAMP_BLUE : P.SLATE))));
       kit.put(Xi0 + 2, F + 8, backZ, Xi1 - 2, F + 8, backZ, isBlackSport ? P.LAMP_ORANGE : (isMexican ? P.LAMP_ORANGE : (isToy ? P.LAMP_GREEN : P.LAMP)));
@@ -954,87 +1201,128 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
         kit.prop('cash_register', 0.5 * (Xi1 - 5.5), baseY + 1.0, 0.5 * zIn(13.5), { yaw: isNorth ? 0 : Math.PI });
         staffX = 0.5 * (Xi1 - 5.5); staffZ = 0.5 * zIn(11); dropX = staffX; dropZ = 0.5 * zIn(15.5);
       } else if (isBaklava) {
-        const [kbA, kbB] = zInRange(1, 2);
+        const [kbA, kbB] = zInRange(1, 3);
         kit.put(Xi0 + 2, F, kbA, Xi1 - 2, F + 2, kbB, P.WHITE);
         kit.put(Xi0 + 2, F + 2, kbA, Xi1 - 2, F + 2, kbB, P.GOLD);
         for (let bx = Xi0 + 3; bx <= Xi1 - 3; bx += 2) {
-          kit.put(bx, F + 4, kbA, bx, F + 5, kbA, P.GOLD);
           kit.prop('sweet', 0.5 * bx, 0.5 * (F + 3.2), 0.5 * kbB);
         }
-        const [vcA, vcB] = zInRange(10, 12);
+        const tvYaw = isNorth ? 0 : Math.PI;
+        const tvZ = 0.5 * kbA + (isNorth ? 0.6 : -0.6);
+        const shopW_m = 0.5 * (Xi1 - Xi0);
+        const tvW = Math.min(4.2, Math.max(2.6, shopW_m * 0.36));
+        addElectronicMenuTV(world, { x: 0.5 * midX - tvW * 0.56, y: baseY + 3.25, z: tvZ, yaw: tvYaw, w: tvW, h: 1.9, title, accentHex: info[1], type, itemsOffset: 0 });
+        if (shopW_m >= 9.0) {
+          addElectronicMenuTV(world, { x: 0.5 * midX + tvW * 0.56, y: baseY + 3.25, z: tvZ, yaw: tvYaw, w: tvW, h: 1.9, title, accentHex: info[1], type, itemsOffset: 1 });
+        }
+        const counterDist = (k === 3) ? 12 : 10;
+        const [vcA, vcB] = zInRange(counterDist, counterDist + 2);
         kit.put(Xi0 + 2, F, vcA, Xi1 - 2, F + 1, vcB, P.ROOF);
         kit.put(Xi0 + 2, F + 2, vcA, Xi1 - 2, F + 3, vcB, P.GLASS);
         kit.put(Xi0 + 2, F + 2, vcA, Xi1 - 2, F + 2, vcB, P.GOLD);
         for (let tx = Xi0 + 3; tx <= Xi1 - 4; tx += 2) {
-          kit.prop('sweet', 0.5 * tx, baseY + 1.5, 0.5 * zIn(11));
+          kit.prop('sweet', 0.5 * tx, baseY + 1.5, 0.5 * zIn(counterDist + 1));
         }
-        kit.prop('cash_register', 0.5 * (Xi1 - 4), baseY + 1.9, 0.5 * zIn(11.5), { yaw: isNorth ? 0 : Math.PI });
-        staffX = 0.5 * midX; staffZ = 0.5 * zIn(7.5);
-        dropX = 0.5 * midX; dropZ = 0.5 * zIn(13.5);
+        kit.prop('cash_register', 0.5 * (Xi1 - 4), baseY + 1.9, 0.5 * zIn(counterDist + 1.5), { yaw: tvYaw });
+        if (k === 3) {
+          for (const rowD of [21, 29]) {
+            for (const tOff of [-8, 0, 8]) {
+              const txV = midX + tOff, tzV = zIn(rowD);
+              if (txV > Xi0 + 4 && txV < Xi1 - 4) {
+                addMallDiningTable(0.5 * txV, 0.5 * tzV, F, { type, name: title }, { compact: true, foodPool: ['sweet', 'coffee'] });
+              }
+            }
+          }
+        }
+        staffX = 0.5 * midX; staffZ = 0.5 * zIn(counterDist - 3.5);
+        dropX = 0.5 * midX; dropZ = 0.5 * zIn(counterDist + 4.5);
       } else if (isMexican) {
-        // ── CASA MEXICANA: Renkli Papel Picado Flamaları, Kaktüsler, Meksika Izgarası, Taco Tezgâhı & Mariachi Müziği ──
-        const [kbA, kbB] = zInRange(1, 3);
+        // ── CASA MEXICANA: Geniş Restoran, Gerçek Fotoğraflı TV Menü, Kaktüsler & Mariachi Müziği ──
+        const [kbA, kbB] = zInRange(1, 4);
         kit.put(Xi0 + 2, F, kbA, Xi1 - 2, F + 2, kbB, P.TERRACOTTA);
         kit.put(Xi0 + 2, F + 2, kbA, Xi1 - 2, F + 2, kbB, P.GOLD);
-        kit.put(Xi0 + 3, F + 4, kbA, Xi1 - 3, F + 6, kbA, P.BLACK);
-        // Renkli papel picado bayrak şeritleri (kırmızı, yeşil, sarı, turuncu, turkuaz)
+        const tvYaw = isNorth ? 0 : Math.PI;
+        const tvZ = 0.5 * kbA + (isNorth ? 0.6 : -0.6);
+        const shopW_m = 0.5 * (Xi1 - Xi0);
+        const tvW = Math.min(4.2, Math.max(2.6, shopW_m * 0.36));
+        addElectronicMenuTV(world, { x: 0.5 * midX - tvW * 0.56, y: baseY + 3.25, z: tvZ, yaw: tvYaw, w: tvW, h: 1.9, title, accentHex: info[1], type, itemsOffset: 0 });
+        if (shopW_m >= 9.0) {
+          addElectronicMenuTV(world, { x: 0.5 * midX + tvW * 0.56, y: baseY + 3.25, z: tvZ, yaw: tvYaw, w: tvW, h: 1.9, title, accentHex: info[1], type, itemsOffset: 1 });
+        }
+        // Renkli papel picado bayrak şeritleri
         const bannerCols = [P.BRICK, P.LAMP_GREEN, P.GOLD, P.LAMP_ORANGE, P.LAMP_BLUE];
         for (let vx = Xi0 + 2; vx <= Xi1 - 2; vx += 2) {
-          kit.put(vx, F + 6, zIn(6), vx, F + 6, zIn(6), bannerCols[vx % bannerCols.length]);
-          kit.put(vx, F + 6, zIn(13), vx, F + 6, zIn(13), bannerCols[(vx + 2) % bannerCols.length]);
+          kit.put(vx, F + 6, zIn(8), vx, F + 6, zIn(8), bannerCols[vx % bannerCols.length]);
+          kit.put(vx, F + 6, zIn(18), vx, F + 6, zIn(18), bannerCols[(vx + 2) % bannerCols.length]);
         }
-        // Saguaro kaktüs saksıları (girişin iki yanında)
+        // Saguaro kaktüs saksıları (geniş girişin iki yanında)
+        const cactusOff = (k === 3) ? 32 : 17;
         for (const cxK of [Xi0 + 2, Xi1 - 2]) {
-          kit.put(cxK, F, zIn(17), cxK, F + 1, zIn(17), P.TERRACOTTA);
-          kit.put(cxK, F + 2, zIn(17), cxK, F + 5, zIn(17), P.CACTUS_GREEN);
+          kit.put(cxK, F, zIn(cactusOff), cxK, F + 1, zIn(cactusOff), P.TERRACOTTA);
+          kit.put(cxK, F + 2, zIn(cactusOff), cxK, F + 5, zIn(cactusOff), P.CACTUS_GREEN);
         }
         kit.put(midX - 1, F + 2, kbB, midX + 1, F + 4, kbB, P.LAMP_ORANGE);
-        const [scA, scB] = zInRange(9, 10);
+        const counterDist = (k === 3) ? 12 : 9;
+        const [scA, scB] = zInRange(counterDist, counterDist + 2);
         kit.put(Xi0 + 2, F, scA, Xi1 - 2, F + 1, scB, P.TERRACOTTA);
         kit.put(Xi0 + 2, F + 2, scA, Xi1 - 2, F + 2, scB, P.LAMP_GREEN);
-        kit.prop('cash_register', 0.5 * (Xi1 - 4), baseY + 1.5, 0.5 * zIn(9.5), { yaw: isNorth ? 0 : Math.PI });
+        kit.prop('cash_register', 0.5 * (Xi1 - 4), baseY + 1.5, 0.5 * zIn(counterDist + 1), { yaw: tvYaw });
         for (let pi = 0; pi < 5; pi++) {
           const pxU = Xi0 + 4 + pi * 2;
           if (pxU > Xi1 - 6) break;
-          kit.prop(pi % 2 === 0 ? 'doner_wrap' : 'lahmacun', 0.5 * pxU, baseY + 1.5, 0.5 * zIn(9.5));
+          kit.prop(pi % 2 === 0 ? 'doner_wrap' : 'lahmacun', 0.5 * pxU, baseY + 1.5, 0.5 * zIn(counterDist + 1));
         }
-        for (const tOff of [-4, 4]) {
-          const txV = midX + tOff, tzV = zIn(15);
-          if (txV > Xi0 + 3 && txV < Xi1 - 3) {
-            addMallDiningTable(0.5 * txV, 0.5 * tzV, F, { type, name: title }, { compact: true, foodPool: ['doner_wrap', 'lahmacun', 'tray', 'cola'] });
+        const tableRows = (k === 3) ? [21, 29] : [15];
+        for (const rowD of tableRows) {
+          for (const tOff of (k === 3 ? [-8, 0, 8] : [-4, 4])) {
+            const txV = midX + tOff, tzV = zIn(rowD);
+            if (txV > Xi0 + 4 && txV < Xi1 - 4) {
+              addMallDiningTable(0.5 * txV, 0.5 * tzV, F, { type, name: title }, { compact: true, foodPool: ['doner_wrap', 'lahmacun', 'tray', 'cola'] });
+            }
           }
         }
-        world.mexicanMusicZones.push({ x: 0.5 * midX, y: baseY, z: 0.5 * zIn(10), radius: 28 });
-        staffX = 0.5 * midX; staffZ = 0.5 * zIn(6.8);
-        dropX = 0.5 * midX; dropZ = 0.5 * zIn(11.5);
+        world.mexicanMusicZones.push({ x: 0.5 * midX, y: baseY, z: 0.5 * zIn(12), radius: 30 });
+        staffX = 0.5 * midX; staffZ = 0.5 * zIn(counterDist - 3.2);
+        dropX = 0.5 * midX; dropZ = 0.5 * zIn(counterDist + 4.5);
       } else if (FOOD.has(type)) {
-        const [kbA, kbB] = zInRange(1, 3);
+        const [kbA, kbB] = zInRange(1, (k === 3) ? 4 : 3);
         kit.put(Xi0 + 2, F, kbA, Xi1 - 2, F + 2, kbB, P.IRON);
         kit.put(Xi0 + 2, F + 2, kbA, Xi1 - 2, F + 2, kbB, P.WHITE);
-        kit.put(Xi0 + 3, F + 4, kbA, Xi1 - 3, F + 6, kbA, P.BLACK);
-        for (let vx = Xi0 + 4; vx < Xi1 - 3; vx += 2) {
-          kit.put(vx, F + 5, kbA, vx, F + 5, kbA, [P.GOLD, P.LAMP_ORANGE, P.LAMP_GREEN][vx % 3]);
+        // Gerçek yemek fotoğraflı & ateş edince TV gibi bozulan elektronik menü ekranları!
+        const tvYaw = isNorth ? 0 : Math.PI;
+        const tvZ = 0.5 * kbA + (isNorth ? 0.6 : -0.6);
+        const shopW_m = 0.5 * (Xi1 - Xi0);
+        const tvW = Math.min(4.2, Math.max(2.6, shopW_m * 0.36));
+        if (k === 3 && shopW_m >= 9.0) {
+          addElectronicMenuTV(world, { x: 0.5 * midX - tvW * 0.56, y: baseY + 3.25, z: tvZ, yaw: tvYaw, w: tvW, h: 1.9, title, accentHex: info[1], type, itemsOffset: 0 });
+          addElectronicMenuTV(world, { x: 0.5 * midX + tvW * 0.56, y: baseY + 3.25, z: tvZ, yaw: tvYaw, w: tvW, h: 1.9, title, accentHex: info[1], type, itemsOffset: 1 });
+        } else {
+          addElectronicMenuTV(world, { x: 0.5 * midX, y: baseY + 3.25, z: tvZ, yaw: tvYaw, w: Math.min(4.6, shopW_m * 0.72), h: 1.95, title, accentHex: info[1], type, itemsOffset: 0 });
         }
         kit.put(midX - 1, F + 2, kbB, midX + 1, F + 4, kbB, P.LAMP_ORANGE);
-        const [scA, scB] = zInRange(9, 10);
+        const counterDist = (k === 3) ? 12 : 9;
+        const [scA, scB] = zInRange(counterDist, counterDist + 2);
         kit.put(Xi0 + 2, F, scA, Xi1 - 2, F + 1, scB, P.BRICK);
         kit.put(Xi0 + 2, F + 2, scA, Xi1 - 2, F + 2, scB, P.WHITE);
         kit.put(Xi0 + 3, F + 3, scA, Xi1 - 7, F + 3, scA, P.GLASS);
-        kit.prop('cash_register', 0.5 * (Xi1 - 4), baseY + 1.5, 0.5 * zIn(9.5), { yaw: isNorth ? 0 : Math.PI });
+        kit.prop('cash_register', 0.5 * (Xi1 - 4), baseY + 1.5, 0.5 * zIn(counterDist + 1), { yaw: tvYaw });
         const prodList = PRODUCTS[type] || [['tray', 3]];
         for (let pi = 0; pi < 5; pi++) {
           const pxU = Xi0 + 4 + pi * 2;
           if (pxU > Xi1 - 6) break;
-          kit.prop(prodList[pi % prodList.length][0], 0.5 * pxU, baseY + 1.5, 0.5 * zIn(9.5));
+          kit.prop(prodList[pi % prodList.length][0], 0.5 * pxU, baseY + 1.5, 0.5 * zIn(counterDist + 1));
         }
-        for (const tOff of [-4, 4]) {
-          const txV = midX + tOff, tzV = zIn(15);
-          if (txV > Xi0 + 3 && txV < Xi1 - 3) {
-            addMallDiningTable(0.5 * txV, 0.5 * tzV, F, { type, name: title }, { compact: true });
+        const tableRows = (k === 3) ? [21, 29] : [15];
+        for (const rowD of tableRows) {
+          for (const tOff of (k === 3 ? [-8, 0, 8] : [-4, 4])) {
+            const txV = midX + tOff, tzV = zIn(rowD);
+            if (txV > Xi0 + 4 && txV < Xi1 - 4) {
+              addMallDiningTable(0.5 * txV, 0.5 * tzV, F, { type, name: title }, { compact: true });
+            }
           }
         }
-        staffX = 0.5 * midX; staffZ = 0.5 * zIn(6.8);
-        dropX = 0.5 * midX; dropZ = 0.5 * zIn(11.5);
+        staffX = 0.5 * midX; staffZ = 0.5 * zIn(counterDist - 3.2);
+        dropX = 0.5 * midX; dropZ = 0.5 * zIn(counterDist + 4.5);
       } else {
         const [rzA, rzB] = zInRange(1, 2);
         kit.put(Xi0 + 2, F, rzA, Xi1 - 2, F + 5, rzB, P.WHITE);
@@ -1260,8 +1548,9 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
     for (let k = 0; k < 4; k++) {
       const F = WALK_ROWS[k];
       const baseY = 0.5 * F;
-      const northCorridor = { minX: 0.5 * (X0v + 12), maxX: 0.5 * (X1v - 12), minZ: 0.5 * (Z0v + 23), maxZ: 0.5 * (czV - ATRIUM_R - 4) };
-      const southCorridor = { minX: 0.5 * (X0v + 12), maxX: 0.5 * (X1v - 12), minZ: 0.5 * (czV + ATRIUM_R + 4), maxZ: 0.5 * (Z1v - 23) };
+      const padZ = (k === 3) ? 39 : 23;
+      const northCorridor = { minX: 0.5 * (X0v + 12), maxX: 0.5 * (X1v - 12), minZ: 0.5 * (Z0v + padZ), maxZ: 0.5 * (czV - ATRIUM_R - 4) };
+      const southCorridor = { minX: 0.5 * (X0v + 12), maxX: 0.5 * (X1v - 12), minZ: 0.5 * (czV + ATRIUM_R + 4), maxZ: 0.5 * (Z1v - padZ) };
       const westGallery   = { minX: 0.5 * (X0v + 10), maxX: 0.5 * (cxV - ATRIUM_R - 4), minZ: 0.5 * (Z0v + 24), maxZ: 0.5 * (Z1v - 24) };
       const eastGallery   = { minX: 0.5 * (cxV + ATRIUM_R + 4), maxX: 0.5 * (X1v - 10), minZ: 0.5 * (Z0v + 24), maxZ: 0.5 * (Z1v - 24) };
       const corridors = [northCorridor, southCorridor, westGallery, eastGallery];
@@ -1360,6 +1649,13 @@ export function furnishMall(lm, x1, y1, z1, x2, y2, z2, MALL_FLOOR) {
       if (v > 0 && v < W) s.b(d, d, v, v, 8, 8, type === 'oyuncak' ? [P.LAMP_BLUE, P.LAMP_PINK, P.LAMP_ORANGE, P.LAMP_GREEN][li % 4] : P.LAMP);
     });
     SHOP[type](s);
+    if (FOOD.has(type)) {
+      addElectronicMenuTV(world, {
+        x: s.wx(1.2), y: s.Y(6.2), z: s.wz(W * 0.5),
+        yaw: side === 'w' ? Math.PI / 2 : -Math.PI / 2,
+        w: Math.min(3.8, W * 0.42), h: 1.75, title: info[0], accentHex: info[1], type
+      });
+    }
     sprinkle(s, PRODUCTS[type] || []);
     const sRes = staff(s, info, type, cafe);
     world.robberyZones.push({

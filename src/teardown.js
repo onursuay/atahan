@@ -322,6 +322,7 @@ export class VoxelWorld {
     this.frostedBuildings = [];
     this.glassWindows = [];
     this.breakableMenus = [];
+    this.breakableLights = [];
     this.smartTVs = [];
     this.cinemas = [];
     this.bazaarInteractables = [];
@@ -1303,6 +1304,18 @@ export class VoxelWorld {
     if (this.smartTVs && this.smartTVs.length) {
       for (let i = 0; i < this.smartTVs.length; i++) this.smartTVs[i].hitSphere(blastPos, blastRadius);
     }
+    if (this.breakableMenus && this.breakableMenus.length) {
+      for (let i = 0; i < this.breakableMenus.length; i++) {
+        const bm = this.breakableMenus[i];
+        if (bm && !bm.broken && bm.box && bm.box.distanceToPoint(blastPos) <= blastRadius) bm.hitAt(blastPos);
+      }
+    }
+    if (this.breakableLights && this.breakableLights.length) {
+      for (let i = 0; i < this.breakableLights.length; i++) {
+        const bl = this.breakableLights[i];
+        if (bl && !bl.dead && bl.box && bl.box.distanceToPoint(blastPos) <= blastRadius) bl.hitAt(blastPos);
+      }
+    }
     if (this.props) this.props.impulse(blastPos, blastRadius, force);   // yakındaki eşyalar savrulur
     if (this.bridge) this.bridge.hitSphere(blastPos, blastRadius);   // köprü iplerini koparır
     if (this.collapse?.damageChunkAt) this.collapse.damageChunkAt(blastPos, blastRadius, (force || 100) * 0.02);
@@ -1439,6 +1452,18 @@ export class VoxelWorld {
     }
     if (this.megaHighway) this.megaHighway.damageAt(hitPoint, 1.4, 35 * hammerPower);
     if (this.switches?.damageLampAt) this.switches.damageLampAt(hitPoint, 1.35);
+    if (this.breakableMenus && this.breakableMenus.length) {
+      for (let i = 0; i < this.breakableMenus.length; i++) {
+        const bm = this.breakableMenus[i];
+        if (bm && !bm.broken && bm.box && bm.box.distanceToPoint(hitPoint) <= 1.45) bm.hitAt(hitPoint);
+      }
+    }
+    if (this.breakableLights && this.breakableLights.length) {
+      for (let i = 0; i < this.breakableLights.length; i++) {
+        const bl = this.breakableLights[i];
+        if (bl && !bl.dead && bl.box && bl.box.distanceToPoint(hitPoint) <= 1.45) bl.hitAt(hitPoint);
+      }
+    }
     if (this.siteManager?.damageGateAt) this.siteManager.damageGateAt(hitPoint, 1.35, 35 * hammerPower);
     if (this.basketballCourt?.damageFenceAt) this.basketballCourt.damageFenceAt(hitPoint, 1.5, 40 * hammerPower);
     if (this.streetDetails?.damageInSphere) this.streetDetails.damageInSphere(hitPoint, 1.1);
@@ -1673,7 +1698,27 @@ export class VoxelWorld {
       this.particleSystem.createVoxelImpact(hitPoint, null, hitMaterial, 7);
     }
 
-    if (hitMaterial.isVaultIron) {
+    if (hitMaterial.isLamp) {
+      // Lamba vokseli (mağaza / koridor / sokak lambası): tek atışta hemen söner ve kırılır!
+      const affectedLampMeshes = new Set();
+      for (let i = 0; i < candidates.length; i++) {
+        const cv = candidates[i].v;
+        if (cv.type && cv.type.isLamp) {
+          if (this._removeVoxel(cv, dummy, affectedLampMeshes)) removedCount++;
+          if (this.lamps && this.lamps.length) {
+            for (let li = 0; li < this.lamps.length; li++) {
+              const l = this.lamps[li];
+              if (!l.dead && (l.x - cv.x) ** 2 + (l.y - cv.y) ** 2 + (l.z - cv.z) ** 2 < 2.2) l.dead = true;
+            }
+          }
+        }
+      }
+      for (const m of affectedLampMeshes) m.instanceMatrix.needsUpdate = true;
+      if (this.particleSystem?.createSpark) this.particleSystem.createSpark(hitPoint);
+      if (this.particleSystem?.createMetalSparks) this.particleSystem.createMetalSparks(hitPoint, null, 8);
+      sound.playGlassBreak && sound.playGlassBreak();
+      return { success: true, removedCount, material: hitMaterial };
+    } else if (hitMaterial.isVaultIron) {
       // Kasa Çeliği (Banka kasa duvarı/kubbesi): kurşunla ASLA kırılmaz, sadece kıvılcım çıkarır!
       sound.playIronHit();
       if (this.particleSystem?.createMetalSparks) {
@@ -2089,6 +2134,7 @@ export class VoxelWorld {
     this.frostedBuildings = [];
     this.glassWindows = [];
     this.breakableMenus = [];
+    this.breakableLights = [];
     this.smartTVs = [];
     this.cinemas = [];
     this.bazaarInteractables = [];

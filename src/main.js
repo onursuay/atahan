@@ -177,8 +177,8 @@ function init() {
   lightPool = new PointLightPool(scene, 2);
   autoPerf = new AutoPerfGovernor(IS_MOBILE);
 
-  // 2. Kamera: 560 m geniş şehir, gökdelen yükseklik görüşü & ön otoyol görüş mesafesi (20× sniper dürbününde 950 m'ye kadar açılır)
-  camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.35, 560);
+  // 2. Kamera: kullanıcının görüş mesafesi ayarına sıkı bağlıdır (dürbünde geçici olarak genişler)
+  camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.35, 180);
 
   // 3. Renderer (Oyun her açılışta Düşük modda başlar — ayarlardan Ultra'ya çıkarılabilir)
   renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: IS_MOBILE ? 'default' : 'high-performance' });
@@ -2289,17 +2289,21 @@ function toggleScope() {
   scopeOn = scopeStage > 0;
   handWeapons.setScoped(scopeOn);
   if (scopeOn) {
-    if (_savedCamFar < 360) _savedCamFar = camera.far;
-    if (scene?.fog && _savedFogFar < 200) _savedFogFar = scene.fog.far;
+    _savedCamFar = camera.far;
+    if (scene?.fog) _savedFogFar = scene.fog.far;
     targetFov = scopeStage === 2 ? 4.2 : (ultra ? 11 : (handWeapons && handWeapons.sniperZoom12x ? 9 : 16));
-    camera.far = ultra ? 950 : 480;
+    const zFar = ultra ? 950 : 480;
+    camera.far = zFar;
     camera.updateProjectionMatrix();
+    if (dayNight) dayNight.zoomFarOverride = ultra ? 920 : 450;
     if (scene?.fog) scene.fog.far = ultra ? 920 : 450;
   } else {
     targetFov = baseFov;
-    camera.far = _savedCamFar || 360;
+    const cfgDist = settingsManager?.state?.drawDistance ? Math.max(55, Number(settingsManager.state.drawDistance)) : (_savedFogFar || 140);
+    camera.far = settingsManager?.state?.drawDistance ? Math.max(95, cfgDist + 35) : (_savedCamFar || 180);
     camera.updateProjectionMatrix();
-    if (scene?.fog) scene.fog.far = _savedFogFar || 220;
+    if (dayNight) dayNight.zoomFarOverride = 0;
+    if (scene?.fog) scene.fog.far = cfgDist;
   }
   const scEl = document.getElementById('scope');
   if (scEl) {
@@ -2348,19 +2352,22 @@ function toggleBinoculars(forceState = null) {
   const el = document.getElementById('binoc-overlay');
   const hud = document.getElementById('binoc-hud');
   if (binocOn) {
-    if (_savedCamFar < 360) _savedCamFar = camera.far;
-    if (scene?.fog && _savedFogFar < 200) _savedFogFar = scene.fog.far;
+    _savedCamFar = camera.far;
+    if (scene?.fog) _savedFogFar = scene.fog.far;
     targetFov = binocFov;
     camera.far = 4500;
     camera.updateProjectionMatrix();
+    if (dayNight) dayNight.zoomFarOverride = 4200;
     if (scene?.fog) scene.fog.far = 4200;
     if (el) el.classList.add('on');
     if (hud) hud.textContent = `🔭 ${Math.round(baseFov / Math.max(0.55, binocFov))}× DÜRBÜN • Tekerlek: Yakınlaştır/Uzaklaştır • Sağ Tık: Kapat`;
   } else {
     targetFov = baseFov;
-    camera.far = _savedCamFar || 360;
+    const cfgDist = settingsManager?.state?.drawDistance ? Math.max(55, Number(settingsManager.state.drawDistance)) : (_savedFogFar || 140);
+    camera.far = settingsManager?.state?.drawDistance ? Math.max(95, cfgDist + 35) : (_savedCamFar || 180);
     camera.updateProjectionMatrix();
-    if (scene?.fog) scene.fog.far = _savedFogFar || 220;
+    if (dayNight) dayNight.zoomFarOverride = 0;
+    if (scene?.fog) scene.fog.far = cfgDist;
     if (el) el.classList.remove('on');
   }
 }
@@ -2375,11 +2382,13 @@ function setAds(on) {
       scopeOn = false;
       if (handWeapons) handWeapons.setScoped(false);
       targetFov = baseFov;
+      const cfgDist = settingsManager?.state?.drawDistance ? Math.max(55, Number(settingsManager.state.drawDistance)) : (_savedFogFar || 140);
       if (camera) {
-        camera.far = _savedCamFar || 360;
+        camera.far = settingsManager?.state?.drawDistance ? Math.max(95, cfgDist + 35) : (_savedCamFar || 180);
         camera.updateProjectionMatrix();
       }
-      if (scene?.fog) scene.fog.far = _savedFogFar || 220;
+      if (dayNight) dayNight.zoomFarOverride = 0;
+      if (scene?.fog) scene.fog.far = cfgDist;
       const scEl = document.getElementById('scope');
       if (scEl) scEl.classList.remove('on');
       const badge = document.getElementById('scope-zoom-badge');

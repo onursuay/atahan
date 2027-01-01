@@ -278,11 +278,14 @@ export class DayNight {
       }
       if (this.scene.fog) {
         if (this.scene.fog.color && this.scene.fog.color.copy) this.scene.fog.color.copy(sky);
-        const dist = (this.drawDistance || 180) + (camPos && camPos.y > 16 && this.weather !== 'fog' ? Math.min(380, (camPos.y - 14) * 14) : 0);
-        let nearFactor = 0.7, farFactor = 1.12;
+        const dist = Math.max(55, Number(this.drawDistance) || 140);
+        let nearFactor = 0.60, farFactor = 1.0;
         if (this.warMode) {
           this.scene.fog.near = 16;
           this.scene.fog.far = 130;
+        } else if (this.zoomFarOverride > 0) {
+          this.scene.fog.near = Math.max(40, this.zoomFarOverride * 0.62);
+          this.scene.fog.far = this.zoomFarOverride;
         } else {
           if (this.weather === 'fog') { nearFactor = 0.08; farFactor = 0.36; }
           else if (this.weather === 'snow') { nearFactor = 0.25; farFactor = 0.68; }
@@ -363,23 +366,28 @@ export class DayNight {
     this.lampFactor = Math.min(1, on * 0.55 + full * 0.45);
     const lampBoost = this.flareEnabled ? 1.35 : 0.85;
     for (const m of this.lampMats) m.emissiveIntensity = (0.2 + 1.0 * on + 1.1 * full) * lampBoost;
+    if (this.vw) this.vw._lastLampFactor = this.lampFactor;
     if (this.vw?.skylineWindows?.mat && this.vw.skylineWindows.mesh) {
       const lit = this.lampFactor > 0.04;
       this.vw.skylineWindows.mesh.visible = lit;
       if (lit) {
         this.vw.skylineWindows.mat.color.setScalar(0.32 + 0.68 * this.lampFactor);
+        if (this.vw.skylineWindows.update) this.vw.skylineWindows.update(dt, this.lampFactor);
       }
     }
     if (this.vw?.mallNightReflections) {
       const rf = this.vw.mallNightReflections;
-      // AVM içi gündüz de aydınlık ve ferah, gece ise daha parlak vitrin ışıklı
+      // AVM içi gündüz de aydınlık ve ferah, gece ise daha parlak vitrin ışıklı (sabit, kırılan lambalar kapalı kalır)
       if (rf.stripMat) rf.stripMat.opacity = 0.16 + 0.28 * this.lampFactor;
       if (rf.stripMesh) rf.stripMesh.visible = true;
       if (rf.ceilingStripMesh) rf.ceilingStripMesh.visible = true;
       if (rf.haloGroup) rf.haloGroup.visible = true;
       if (rf.lights) {
         for (let i = 0; i < rf.lights.length; i++) {
-          rf.lights[i].intensity = 3.4 + 1.6 * this.lampFactor;
+          const pl = rf.lights[i];
+          const ratio = (pl.userData && typeof pl.userData.aliveRatio === 'number') ? pl.userData.aliveRatio : 1;
+          pl.intensity = (3.4 + 1.6 * this.lampFactor) * ratio;
+          pl.visible = ratio > 0.001;
         }
       }
     }

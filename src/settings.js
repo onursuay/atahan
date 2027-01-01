@@ -883,8 +883,8 @@ export class GraphicsSettings {
 
   _applyDrawDistance() {
     const { camera, voxelWorld } = this.ctx;
-    const dist = this.state.drawDistance;
-    if (camera) { camera.far = Math.max(560, dist + 280); camera.updateProjectionMatrix(); }
+    const dist = Math.max(55, Number(this.state.drawDistance) || 140);
+    if (camera) { camera.far = Math.max(95, dist + 35); camera.updateProjectionMatrix(); }
     if (voxelWorld) {
       voxelWorld.streamDist = dist;
       if (voxelWorld.forceShadowRefresh) voxelWorld.forceShadowRefresh();

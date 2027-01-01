@@ -1548,6 +1548,30 @@ export class HandWeapons {
         }
       }
     }
+    if (this.voxelWorld.breakableLights && this.voxelWorld.breakableLights.length) {
+      const maxD = hit ? origin.distanceTo(hit) : o.range;
+      const r = new THREE.Ray(origin, dir);
+      const pt = new THREE.Vector3();
+      let bestBl = null, bestPt = null, bestDist = maxD + 0.6;
+      for (let i = 0; i < this.voxelWorld.breakableLights.length; i++) {
+        const bl = this.voxelWorld.breakableLights[i];
+        if (!bl || bl.dead || !bl.box) continue;
+        if (r.intersectBox(bl.box, pt)) {
+          const d = origin.distanceTo(pt);
+          if (d < bestDist) {
+            bestDist = d; bestBl = bl; bestPt = pt.clone();
+          }
+        }
+      }
+      if (bestBl && bestBl.hitAt(bestPt)) {
+        this._spawnTracer(muzzle, bestPt);
+        if (this.particleSystem.createSpark) this.particleSystem.createSpark(bestPt);
+        this.flashTimer = 0.04; this.kick = Math.min(1, this.kick + 0.35);
+        this.flashLight.position.copy(muzzle);
+        this._shotSound(o);
+        return;
+      }
+    }
 
     // Hikaye isyancısına mı çarptı? (Kapı demirleri veya mesafe engeline takılmadan önce kontrol edilir)
     if (this.storyManager) {

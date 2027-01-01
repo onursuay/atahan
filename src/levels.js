@@ -507,6 +507,7 @@ export class LevelManager {
     this.world.glassWindows = [];
     this.world.trashBins = [];
     this.world.mallNightReflections = null;
+    this.world.breakableLights = [];
     this.world.lamps = [];       // sokak lambası kafaları (gece ışık havuzları ve gerçek ışık için)
     this.world.streetDetails = new StreetDetailsSystem(this.world.scene, this.world);
     const ISL = 346; // zengin bölgenin x kayması (köprü 3x uzadığı için doğuya alındı)
@@ -2254,21 +2255,23 @@ export class LevelManager {
       // ── 3) AVM DÜKKANLARI, ÇEŞME, GÜVENLİK, YÜRÜYEN MERDİVENLER VE YEMEK KATI ──
       this.furnishMall(x1, y1, z1, x2, y2, z2);
 
-      // ── 4) ŞIK MİMARİ AVM AYDINLATMASI (Gündüz & Gece Parlak — Ev Lambası YOK!) ──
+      // ── 4) ŞIK MİMARİ AVM AYDINLATMASI (Gündüz & Gece Parlak, Sabit, Ateş Edince Kesilir!) ──
       {
         const cxM = cxV * 0.5, czM = czV * 0.5;
         const nSideZ = (vz0 + 28) * 0.5, sSideZ = (vz1 - 28) * 0.5;
         const wSideX = (vx0 + 30) * 0.5, eSideX = (vx1 - 30) * 0.5;
         const d3 = new THREE.Object3D();
         const c3 = new THREE.Color();
+        vw.breakableLights = vw.breakableLights || [];
 
-        // 4a) Zemin yansıma şeritleri (gece güçlenir, gündüz hafif parlaklık katar)
+        // 4a) Zemin yansıma şeritleri (polygonOffset + frustumCulled=false -> SIFIR titreme!)
         const stripGeo = new THREE.PlaneGeometry(1, 1);
         const stripMat = new THREE.MeshBasicMaterial({
-          color: 0xfef08a, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide
+          color: 0xfef08a, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide,
+          polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
         });
         const strips = [];
-        for (const fy of [6.04, 12.04, 18.04, 24.04]) {
+        for (const fy of [6.08, 12.08, 18.08, 24.08]) {
           for (let sx = cxM - 68; sx <= cxM + 68; sx += 16) {
             strips.push({ x: sx, y: fy, z: nSideZ, w: 6.5, d: 2.2, col: (Math.abs(sx) % 32 < 16) ? 0xfffbeb : 0xe0f2fe });
             strips.push({ x: sx, y: fy, z: sSideZ, w: 6.5, d: 2.2, col: (Math.abs(sx) % 32 < 16) ? 0xfef3c7 : 0xe0f2fe });
@@ -2279,6 +2282,7 @@ export class LevelManager {
           }
         }
         const stripMesh = new THREE.InstancedMesh(stripGeo, stripMat, strips.length);
+        stripMesh.frustumCulled = false;
         stripMesh.visible = true;
         strips.forEach((st, i) => {
           d3.position.set(st.x, st.y, st.z);
@@ -2293,17 +2297,17 @@ export class LevelManager {
         if (stripMesh.instanceColor) stripMesh.instanceColor.needsUpdate = true;
         vw.scene.add(stripMesh); vw.decor.push(stripMesh);
 
-        // 4b) Gömme Lineer Tavan LED Şeritleri (modern mimari ışık bantları — tek InstancedMesh)
+        // 4b) Gömme Lineer Tavan LED Şeritleri (tavan döşemesinden net ayrı -> sıfır Z-fighting / sıfır titreme!)
         const ledList = [];
-        for (const cy of [11.42, 17.42, 23.42, 29.42]) {
+        for (const cy of [11.18, 17.18, 23.18, 29.18]) {
           for (let sx = cxM - 76; sx <= cxM + 76; sx += 18) {
             if (Math.abs(sx - cxM) < 16 && cy > 12) continue;
-            ledList.push({ x: sx, y: cy, z: nSideZ, w: 12.0, h: 0.14, d: 0.52, col: 0xfffdf5 });
-            ledList.push({ x: sx, y: cy, z: sSideZ, w: 12.0, h: 0.14, d: 0.52, col: 0xfffdf5 });
+            ledList.push({ x: sx, y: cy, z: nSideZ, w: 12.0, h: 0.16, d: 0.54, col: 0xfffdf5, floorY: cy - 5.10 });
+            ledList.push({ x: sx, y: cy, z: sSideZ, w: 12.0, h: 0.16, d: 0.54, col: 0xfffdf5, floorY: cy - 5.10 });
           }
           for (let sz = czM - 36; sz <= czM + 36; sz += 16) {
-            ledList.push({ x: wSideX, y: cy, z: sz, w: 0.52, h: 0.14, d: 10.0, col: 0xe0f2fe });
-            ledList.push({ x: eSideX, y: cy, z: sz, w: 0.52, h: 0.14, d: 10.0, col: 0xe0f2fe });
+            ledList.push({ x: wSideX, y: cy, z: sz, w: 0.54, h: 0.16, d: 10.0, col: 0xe0f2fe, floorY: cy - 5.10 });
+            ledList.push({ x: eSideX, y: cy, z: sz, w: 0.54, h: 0.16, d: 10.0, col: 0xe0f2fe, floorY: cy - 5.10 });
           }
         }
         // Dikey atrium ışık sütunları (zarif ince cam LED kanatları)
@@ -2311,7 +2315,7 @@ export class LevelManager {
           const ang = (k / 8) * Math.PI * 2;
           ledList.push({
             x: cxM + Math.cos(ang) * 15.6, y: 18.0, z: czM + Math.sin(ang) * 15.6,
-            w: 0.28, h: 20.5, d: 0.28, col: (k % 2 === 0) ? 0xfffbeb : 0xbae6fd
+            w: 0.30, h: 20.5, d: 0.30, col: (k % 2 === 0) ? 0xfffbeb : 0xbae6fd, floorY: null
           });
         }
         const ceilingStripMesh = new THREE.InstancedMesh(
@@ -2319,6 +2323,7 @@ export class LevelManager {
           new THREE.MeshBasicMaterial({ color: 0xffffff }),
           ledList.length
         );
+        ceilingStripMesh.frustumCulled = false;
         ledList.forEach((ld, i) => {
           d3.position.set(ld.x, ld.y, ld.z);
           d3.rotation.set(0, 0, 0);
@@ -2332,32 +2337,7 @@ export class LevelManager {
         if (ceilingStripMesh.instanceColor) ceilingStripMesh.instanceColor.needsUpdate = true;
         vw.scene.add(ceilingStripMesh); vw.decor.push(ceilingStripMesh);
 
-        // 4c) Merkez Atrium İçin 3 Asılı Altın-Çerçeveli Halka Avize (Luxury Halo Chandeliers)
-        const haloGroup = new THREE.Group();
-        const goldRingMat = new THREE.MeshLambertMaterial({ color: 0xd4af37 });
-        const glowRingMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
-        const cableMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8 });
-        const cableGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 6);
-        for (const [ry, rad] of [[27.5, 11.5], [21.0, 8.5], [14.5, 5.8]]) {
-          const bezel = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.28, 8, 36), goldRingMat);
-          bezel.rotation.x = Math.PI / 2;
-          bezel.position.set(cxM, ry, czM);
-          const diffuser = new THREE.Mesh(new THREE.TorusGeometry(rad - 0.16, 0.19, 8, 36), glowRingMat);
-          diffuser.rotation.x = Math.PI / 2;
-          diffuser.position.set(cxM, ry - 0.08, czM);
-          haloGroup.add(bezel, diffuser);
-          const cableLen = Math.max(1, 29.8 - ry);
-          for (let c = 0; c < 4; c++) {
-            const ang = (c / 4) * Math.PI * 2 + 0.4;
-            const wire = new THREE.Mesh(cableGeo, cableMat);
-            wire.scale.set(1, cableLen, 1);
-            wire.position.set(cxM + Math.cos(ang) * rad, ry + cableLen * 0.5, czM + Math.sin(ang) * rad);
-            haloGroup.add(wire);
-          }
-        }
-        vw.scene.add(haloGroup); vw.decor.push(haloGroup);
-
-        // 4d) Gündüz ve gece aktif 6 geniş açılı mimari dolgu ışığı (PointLightPool ile sıfır kasma)
+        // 4c) Gündüz ve gece aktif 6 geniş açılı mimari dolgu ışığı (her lamba vurulunca orantılı kısılır / söner!)
         const reflLights = [];
         for (const [lx, ly, lz, col] of [
           [cxM, 15.5, czM, 0xfffdf4],
@@ -2369,9 +2349,118 @@ export class LevelManager {
         ]) {
           const pl = new THREE.PointLight(col, 3.4, 68);
           pl.position.set(lx, ly, lz);
+          pl.userData = { baseIntensity: 3.4, nightBoost: 1.6, totalFixtures: 0, deadFixtures: 0, aliveRatio: 1 };
           vw.scene.add(pl); vw.decor.push(pl);
           reflLights.push(pl);
         }
+
+        const findNearestReflLight = (x, y, z) => {
+          let best = reflLights[0], bestD = Infinity;
+          for (let j = 0; j < reflLights.length; j++) {
+            const p = reflLights[j].position;
+            const d2 = (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2;
+            if (d2 < bestD) { bestD = d2; best = reflLights[j]; }
+          }
+          return best;
+        };
+        const damageLinkedLight = (pl) => {
+          if (!pl || !pl.userData) return;
+          pl.userData.deadFixtures++;
+          const tot = Math.max(1, pl.userData.totalFixtures);
+          const rem = Math.max(0, tot - pl.userData.deadFixtures);
+          pl.userData.aliveRatio = rem / tot;
+          pl.intensity = (pl.userData.baseIntensity + pl.userData.nightBoost * (vw._lastLampFactor || 0)) * pl.userData.aliveRatio;
+          if (rem === 0) pl.visible = false;
+        };
+
+        // Her LED şerit & ışık sütununu vurulabilir/kırılabilir yap (ateş edilince ışığı kesilir!)
+        ledList.forEach((ld, idx) => {
+          const nearestLight = findNearestReflLight(ld.x, ld.y, ld.z);
+          nearestLight.userData.totalFixtures++;
+          const linkedFloorIndices = [];
+          if (ld.floorY !== null) {
+            for (let si = 0; si < strips.length; si++) {
+              const st = strips[si];
+              if (Math.abs(st.y - ld.floorY) < 0.5 && Math.abs(st.x - ld.x) < 10 && Math.abs(st.z - ld.z) < 6) {
+                linkedFloorIndices.push(si);
+              }
+            }
+          }
+          const box = new THREE.Box3(
+            new THREE.Vector3(ld.x - ld.w * 0.5 - 0.18, ld.y - ld.h * 0.5 - 0.22, ld.z - ld.d * 0.5 - 0.18),
+            new THREE.Vector3(ld.x + ld.w * 0.5 + 0.18, ld.y + ld.h * 0.5 + 0.22, ld.z + ld.d * 0.5 + 0.18)
+          );
+          vw.breakableLights.push({
+            box,
+            center: new THREE.Vector3(ld.x, ld.y, ld.z),
+            dead: false,
+            hitAt() {
+              if (this.dead) return false;
+              this.dead = true;
+              c3.setHex(0x111827);
+              ceilingStripMesh.setColorAt(idx, c3);
+              if (ceilingStripMesh.instanceColor) ceilingStripMesh.instanceColor.needsUpdate = true;
+              if (linkedFloorIndices.length) {
+                for (let li = 0; li < linkedFloorIndices.length; li++) {
+                  d3.position.set(0, -500, 0);
+                  d3.rotation.set(-Math.PI / 2, 0, 0);
+                  d3.scale.set(0.001, 0.001, 0.001);
+                  d3.updateMatrix();
+                  stripMesh.setMatrixAt(linkedFloorIndices[li], d3.matrix);
+                }
+                stripMesh.instanceMatrix.needsUpdate = true;
+              }
+              damageLinkedLight(nearestLight);
+              sound.playGlassBreak && sound.playGlassBreak();
+              return true;
+            }
+          });
+        });
+
+        // 4d) Merkez Atrium İçin 3 Asılı Altın-Çerçeveli Halka Avize (her halka bağımsız kırılabilir!)
+        const haloGroup = new THREE.Group();
+        const goldRingMat = new THREE.MeshLambertMaterial({ color: 0xd4af37 });
+        const cableMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8 });
+        const cableGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 6);
+        for (const [ry, rad] of [[27.5, 11.5], [21.0, 8.5], [14.5, 5.8]]) {
+          const ringMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+          const bezel = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.28, 8, 36), goldRingMat);
+          bezel.rotation.x = Math.PI / 2;
+          bezel.position.set(cxM, ry, czM);
+          const diffuser = new THREE.Mesh(new THREE.TorusGeometry(rad - 0.16, 0.19, 8, 36), ringMat);
+          diffuser.rotation.x = Math.PI / 2;
+          diffuser.position.set(cxM, ry - 0.16, czM);
+          haloGroup.add(bezel, diffuser);
+          const cableLen = Math.max(1, 29.8 - ry);
+          for (let c = 0; c < 4; c++) {
+            const ang = (c / 4) * Math.PI * 2 + 0.4;
+            const wire = new THREE.Mesh(cableGeo, cableMat);
+            wire.scale.set(1, cableLen, 1);
+            wire.position.set(cxM + Math.cos(ang) * rad, ry + cableLen * 0.5, czM + Math.sin(ang) * rad);
+            haloGroup.add(wire);
+          }
+          const atriumLight = ry >= 24 ? reflLights[1] : reflLights[0];
+          atriumLight.userData.totalFixtures++;
+          const ringBox = new THREE.Box3(
+            new THREE.Vector3(cxM - rad - 0.4, ry - 0.55, czM - rad - 0.4),
+            new THREE.Vector3(cxM + rad + 0.4, ry + 0.45, czM + rad + 0.4)
+          );
+          vw.breakableLights.push({
+            box: ringBox,
+            center: new THREE.Vector3(cxM, ry, czM),
+            dead: false,
+            hitAt() {
+              if (this.dead) return false;
+              this.dead = true;
+              ringMat.color.setHex(0x111827);
+              damageLinkedLight(atriumLight);
+              sound.playGlassBreak && sound.playGlassBreak();
+              return true;
+            }
+          });
+        }
+        vw.scene.add(haloGroup); vw.decor.push(haloGroup);
+
         vw.mallNightReflections = { stripMesh, stripMat, ceilingStripMesh, haloGroup, lights: reflLights };
       }
 
@@ -2537,19 +2626,22 @@ export class LevelManager {
     }
   }
 
-  // KEÇİÖREN GÖLÜ & ATLANTİS HARF REZİDANS KULELERİ & MANZARALI GÖKDELENLER
-  // (Haritada havada uçmayan 0.75m ölçekli pencereler + opak gece ışıkları!)
+  // KEÇİÖREN GÖLÜ & ATLANTİS LÜKS REZİDANS KULELERİ (10 Daire/Kat • Sıfır Titreme • %20 Doğal Işık Değişimi)
   buildMallSkylineDistrict() {
     const w = this.b, vw = this.world;
     const kit = new Kit(vw);
     const windows = [];
+    const atlantisFloors = [];
+    const APTS_PER_FLOOR = 10;
+    const LIT_COLORS = [0xfef08a, 0xfde047, 0xfdba74, 0xfffbeb];
+    const DARK_COLOR = 0x111827;
 
     const addBuildingWindows = (bx0, bx1, bz0, bz1, maxYUnit, isCorp, seedBase, topMetersOverride = null) => {
       const wx0 = (bx0 - 0.5) * 0.75, wx1 = (bx1 + 0.5) * 0.75;
       const wz0 = (bz0 - 0.5) * 0.75, wz1 = (bz1 + 0.5) * 0.75;
       const winColors = isCorp
         ? [0xe0f2fe, 0xbae6fd, 0xfef3c7, 0xfde68a]
-        : [0xfef08a, 0xfde047, 0xfdba74, 0xfffbeb];
+        : LIT_COLORS;
       const topM = topMetersOverride != null ? topMetersOverride : (maxYUnit * 0.75);
       const yStep = isCorp ? 3.4 : 4.2;
       const hStep = isCorp ? 3.8 : 4.8;
@@ -2560,39 +2652,107 @@ export class LevelManager {
         for (let wx = wx0 + 2.6; wx <= wx1 - 2.6; wx += hStep) {
           if (nextRnd() < (isCorp ? 0.72 : 0.62)) {
             const col = winColors[Math.floor(nextRnd() * winColors.length)];
-            windows.push({ x: wx, y: wy, z: wz0 - 0.08, w: 1.9, h: 1.6, rotY: Math.PI, col });
+            windows.push({ x: wx, y: wy, z: wz0 - 0.35, w: 1.9, h: 1.6, rotY: Math.PI, col });
           }
           if (nextRnd() < (isCorp ? 0.72 : 0.62)) {
             const col = winColors[Math.floor(nextRnd() * winColors.length)];
-            windows.push({ x: wx, y: wy, z: wz1 + 0.08, w: 1.9, h: 1.6, rotY: 0, col });
+            windows.push({ x: wx, y: wy, z: wz1 + 0.35, w: 1.9, h: 1.6, rotY: 0, col });
           }
         }
         for (let wz = wz0 + 2.6; wz <= wz1 - 2.6; wz += hStep) {
           if (nextRnd() < (isCorp ? 0.72 : 0.62)) {
             const col = winColors[Math.floor(nextRnd() * winColors.length)];
-            windows.push({ x: wx0 - 0.08, y: wy, z: wz, w: 1.9, h: 1.6, rotY: -Math.PI / 2, col });
+            windows.push({ x: wx0 - 0.35, y: wy, z: wz, w: 1.9, h: 1.6, rotY: -Math.PI / 2, col });
           }
           if (nextRnd() < (isCorp ? 0.72 : 0.62)) {
             const col = winColors[Math.floor(nextRnd() * winColors.length)];
-            windows.push({ x: wx1 + 0.08, y: wy, z: wz, w: 1.9, h: 1.6, rotY: Math.PI / 2, col });
+            windows.push({ x: wx1 + 0.35, y: wy, z: wz, w: 1.9, h: 1.6, rotY: Math.PI / 2, col });
           }
         }
       }
     };
 
-    // ── 1) ATLANTİS TARZI DEV HARFLİ REZİDANS KULELERİ: K - E - Ç - İ - Ö - R - E - N ──
-    // Site binası (30m x 28.5m x 56m) ölçüsünün TAM 3 katı uzunluk (168m) ve 2 katı genişlik (60m)!
+    const addAtlantisApartmentWindows = (tw, twIdx, topM, slabYList) => {
+      const wx0 = (tw.x0 - 0.5) * 0.75, wx1 = (tw.x1 + 0.5) * 0.75;
+      const wz0 = (tw.z0 - 0.5) * 0.75, wz1 = (tw.z1 + 0.5) * 0.75;
+      const broadAlongX = tw.face === 'z2';
+      const broadSpan = (broadAlongX ? (wx1 - wx0) : (wz1 - wz0)) - 7.6; // 3.8m köşe kolonları hariç
+      const aptPitch = broadSpan / APTS_PER_FLOOR;
+      const aptWinW = Math.max(2.2, aptPitch * 0.68);
+      const aptWinH = 2.15;
+      let rng = (7100 + twIdx * 313) >>> 0;
+      const nextRnd = () => ((rng = (rng * 1664525 + 1013904223) >>> 0) / 4294967296);
+
+      // Her katta tam 10 daire penceresi (çekirdek camdan 0.55m önde -> sıfır Z-fighting / sıfır titreme!)
+      for (let fi = 0; fi < slabYList.length; fi++) {
+        const sy = slabYList[fi];
+        if (sy + 3.4 > topM) continue;
+        const wy = sy + 2.25;
+        const darkTarget = ((fi + twIdx) % 2 === 0) ? 2 : 3;
+        const order = Array.from({ length: APTS_PER_FLOOR }, (_, k) => k);
+        for (let i = order.length - 1; i > 0; i--) {
+          const j = Math.floor(nextRnd() * (i + 1));
+          const tmp = order[i]; order[i] = order[j]; order[j] = tmp;
+        }
+        const darkSet = new Set(order.slice(0, darkTarget));
+        const apts = [];
+
+        for (let ai = 0; ai < APTS_PER_FLOOR; ai++) {
+          const lit = !darkSet.has(ai);
+          const litColor = LIT_COLORS[Math.floor(nextRnd() * LIT_COLORS.length)];
+          const col = lit ? litColor : DARK_COLOR;
+          const offsetFromStart = 3.8 + (ai + 0.5) * aptPitch;
+          const indices = [];
+
+          if (broadAlongX) {
+            const wx = wx0 + offsetFromStart;
+            indices.push(windows.length);
+            windows.push({ x: wx, y: wy, z: wz1 - 0.55, w: aptWinW, h: aptWinH, rotY: 0, col });
+            indices.push(windows.length);
+            windows.push({ x: wx, y: wy, z: wz0 + 0.55, w: aptWinW, h: aptWinH, rotY: Math.PI, col });
+          } else {
+            const wz = wz0 + offsetFromStart;
+            indices.push(windows.length);
+            windows.push({ x: wx0 + 0.55, y: wy, z: wz, w: aptWinW, h: aptWinH, rotY: -Math.PI / 2, col });
+            indices.push(windows.length);
+            windows.push({ x: wx1 - 0.55, y: wy, z: wz, w: aptWinW, h: aptWinH, rotY: Math.PI / 2, col });
+          }
+          apts.push({ lit, litColor, indices });
+        }
+        atlantisFloors.push({ towerIdx: twIdx, floorIdx: fi, apts });
+
+        // Yan cephe süs ışıkları (sabit, uyumlu tonlar)
+        const narrowSpan = (broadAlongX ? (wz1 - wz0) : (wx1 - wx0)) - 7.6;
+        const sideBays = 4;
+        for (let sb = 0; sb < sideBays; sb++) {
+          const sLit = nextRnd() > 0.25;
+          const sCol = sLit ? LIT_COLORS[Math.floor(nextRnd() * LIT_COLORS.length)] : DARK_COLOR;
+          const sOff = 3.8 + (sb + 0.5) * (narrowSpan / sideBays);
+          if (broadAlongX) {
+            const wz = wz0 + sOff;
+            windows.push({ x: wx0 + 0.55, y: wy, z: wz, w: 2.2, h: 1.9, rotY: -Math.PI / 2, col: sCol });
+            windows.push({ x: wx1 - 0.55, y: wy, z: wz, w: 2.2, h: 1.9, rotY: Math.PI / 2, col: sCol });
+          } else {
+            const wx = wx0 + sOff;
+            windows.push({ x: wx, y: wy, z: wz0 + 0.55, w: 2.2, h: 1.9, rotY: Math.PI, col: sCol });
+            windows.push({ x: wx, y: wy, z: wz1 - 0.55, w: 2.2, h: 1.9, rotY: 0, col: sCol });
+          }
+        }
+      }
+    };
+
+    // ── 1) ATLANTİS TARZI LÜKS SÜSLÜ REZİDANS KULELERİ: K - E - Ç - İ - Ö - R - E - N (10 Daire / Kat!) ──
     const ATLANTIS_TOWERS = [
-      // Kuzey Kıyısı (4 Kule: K, E, Ç, İ -> güneye göl ve AVM'ye bakar)
-      { letter: 'K', x0: 446, z0: -729, x1: 526, z1: -687, face: 'z2', accent: 0xf59e0b },
-      { letter: 'E', x0: 548, z0: -729, x1: 628, z1: -687, face: 'z2', accent: 0x38bdf8 },
-      { letter: 'Ç', x0: 650, z0: -729, x1: 730, z1: -687, face: 'z2', accent: 0xf59e0b },
-      { letter: 'İ', x0: 752, z0: -729, x1: 832, z1: -687, face: 'z2', accent: 0x38bdf8 },
-      // Doğu Kıyısı (4 Kule: Ö, R, E, N -> batıya göl ve AVM'ye bakar)
-      { letter: 'Ö', x0: 795, z0: -626, x1: 837, z1: -546, face: 'x1', accent: 0xf59e0b },
-      { letter: 'R', x0: 795, z0: -532, x1: 837, z1: -452, face: 'x1', accent: 0x38bdf8 },
-      { letter: 'E', x0: 795, z0: -438, x1: 837, z1: -358, face: 'x1', accent: 0xf59e0b },
-      { letter: 'N', x0: 795, z0: -344, x1: 837, z1: -264, face: 'x1', accent: 0x38bdf8 }
+      // Kuzey Kıyısı (4 Kule: K, E, Ç, İ -> güneye göl ve AVM'ye bakar, genişletilmiş 10 daireli cephe!)
+      { letter: 'K', x0: 446, z0: -729, x1: 534, z1: -687, face: 'z2', accent: 0xf59e0b },
+      { letter: 'E', x0: 548, z0: -729, x1: 636, z1: -687, face: 'z2', accent: 0x38bdf8 },
+      { letter: 'Ç', x0: 650, z0: -729, x1: 738, z1: -687, face: 'z2', accent: 0xf59e0b },
+      { letter: 'İ', x0: 752, z0: -729, x1: 840, z1: -687, face: 'z2', accent: 0x38bdf8 },
+      // Doğu Kıyısı (4 Kule: Ö, R, E, N -> batıya göl ve AVM'ye bakar, genişletilmiş 10 daireli cephe!)
+      { letter: 'Ö', x0: 795, z0: -630, x1: 837, z1: -546, face: 'x1', accent: 0xf59e0b },
+      { letter: 'R', x0: 795, z0: -534, x1: 837, z1: -450, face: 'x1', accent: 0x38bdf8 },
+      { letter: 'E', x0: 795, z0: -438, x1: 837, z1: -354, face: 'x1', accent: 0xf59e0b },
+      { letter: 'N', x0: 795, z0: -342, x1: 837, z1: -258, face: 'x1', accent: 0x38bdf8 }
     ];
 
     const letterMatCache = new Map();
@@ -2624,9 +2784,12 @@ export class LevelManager {
     const TOWER_H = 168.0; // Site binası (56m) x 3 = 168 metre!
     const LOWER_VOX_TOP_U = 22; // alt 11m (~2 kat + lobi) tam yıkılabilir voxel konut tabanı
     const towerSlabMatrices = [];
-    const wallBeigeMat = new THREE.MeshLambertMaterial({ color: 0xe7dec8 });
-    const pierDarkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-    const curtainGlassMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.18, metalness: 0.45 });
+    const goldRailMatrices = [];
+    const wallBeigeMat = new THREE.MeshLambertMaterial({ color: 0xf1ead8 });
+    const pierBronzeMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.35, metalness: 0.65 });
+    const curtainGlassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.22, metalness: 0.40 });
+    const roofGardenMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
     const crownBeaconMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
     const bX = (u) => Math.round(1.5 * (u - 0.5));
 
@@ -2635,7 +2798,7 @@ export class LevelManager {
       w.beginBuilding();
       w.footprints.push({ minX: tw.x0 - 1, maxX: tw.x1 + 1, minZ: tw.z0 - 1, maxZ: tw.z1 + 1 });
 
-      // 1) Alt Yıkılabilir Konut & Lobi Katları (Voxel: y = 0.5 .. 11.5m)
+      // 1) Alt Yıkılabilir Lüks Lobi & Konut Tabanı (Voxel: y = 0.5 .. 11.5m)
       w.fillHollowBox(tw.x0, 1, tw.z0, tw.x1, LOWER_VOX_TOP_U, tw.z1, PALETTE.CREAM, PALETTE.WOOD);
       w.fillBox(tw.x0 + 1, 0, tw.z0 + 1, tw.x1 - 1, 0, tw.z1 - 1, PALETTE.WHITE);
       w.fillBox(tw.x0 + 1, 9, tw.z0 + 1, tw.x1 - 1, 9, tw.z1 - 1, PALETTE.CONCRETE);
@@ -2644,36 +2807,38 @@ export class LevelManager {
       const xm = Math.round((tw.x0 + tw.x1) / 2);
       const zm = Math.round((tw.z0 + tw.z1) / 2);
       if (tw.face === 'z2') {
-        w.clearBox(xm - 4, 1, tw.z1, xm + 4, 6, tw.z1);
-        w.fillBox(tw.x0 + 4, 2, tw.z1, xm - 6, 7, tw.z1, PALETTE.GLASS);
-        w.fillBox(xm + 6, 2, tw.z1, tw.x1 - 4, 7, tw.z1, PALETTE.GLASS);
+        w.clearBox(xm - 5, 1, tw.z1, xm + 5, 6, tw.z1);
+        w.fillBox(tw.x0 + 4, 2, tw.z1, xm - 7, 7, tw.z1, PALETTE.GLASS);
+        w.fillBox(xm + 7, 2, tw.z1, tw.x1 - 4, 7, tw.z1, PALETTE.GLASS);
         w.fillBox(tw.x0 + 4, 10, tw.z1, tw.x1 - 4, 15, tw.z1, PALETTE.GLASS);
-        kit.sign(`ATLANTİS KULE "${tw.letter}"`, { neon: true, color: 0x0f172a, fg: 0xfef08a, w: 7.4, h: 1.2 }, xm * 0.75, 4.6, tw.z1 * 0.75 + 0.4, 0);
+        w.fillBox(xm - 8, 7, tw.z1 + 1, xm + 8, 7, tw.z1 + 3, PALETTE.GOLD);
+        kit.sign(`ATLANTİS REZİDANS "${tw.letter}"`, { neon: true, color: 0x0f172a, fg: 0xfef08a, w: 8.6, h: 1.25 }, xm * 0.75, 4.9, tw.z1 * 0.75 + 0.55, 0);
       } else {
-        w.clearBox(tw.x0, 1, zm - 4, tw.x0, 6, zm + 4);
-        w.fillBox(tw.x0, 2, tw.z0 + 4, tw.x0, 7, zm - 6, PALETTE.GLASS);
-        w.fillBox(tw.x0, 2, zm + 6, tw.x0, 7, tw.z1 - 4, PALETTE.GLASS);
+        w.clearBox(tw.x0, 1, zm - 5, tw.x0, 6, zm + 5);
+        w.fillBox(tw.x0, 2, tw.z0 + 4, tw.x0, 7, zm - 7, PALETTE.GLASS);
+        w.fillBox(tw.x0, 2, zm + 7, tw.x0, 7, tw.z1 - 4, PALETTE.GLASS);
         w.fillBox(tw.x0, 10, tw.z0 + 4, tw.x0, 15, tw.z1 - 4, PALETTE.GLASS);
-        kit.sign(`ATLANTİS KULE "${tw.letter}"`, { neon: true, color: 0x0f172a, fg: 0xfef08a, w: 7.4, h: 1.2 }, tw.x0 * 0.75 - 0.4, 4.6, zm * 0.75, -Math.PI / 2);
+        w.fillBox(tw.x0 - 3, 7, zm - 8, tw.x0 - 1, 7, zm + 8, PALETTE.GOLD);
+        kit.sign(`ATLANTİS REZİDANS "${tw.letter}"`, { neon: true, color: 0x0f172a, fg: 0xfef08a, w: 8.6, h: 1.25 }, tw.x0 * 0.75 - 0.55, 4.9, zm * 0.75, -Math.PI / 2);
       }
 
       // Lobi resepsiyon, oturma grubu, lambalar & içinde yaşayan site sakinleri
       const midX_m = xm * 0.75, midZ_m = zm * 0.75;
       kit.put(bX(xm) - 4, 7, bX(zm), bX(xm) + 4, 7, bX(zm), PALETTE.LAMP);
-      kit.put(bX(xm) - 4, 1, bX(zm) - 2, bX(xm) + 4, 2, bX(zm) - 1, PALETTE.SLATE);
-      kit.prop('chair_napkin', midX_m - 3.2, 0.5, midZ_m + 2.0, { yaw: 0, color: 0x1e293b });
-      kit.prop('chair_napkin', midX_m + 3.2, 0.5, midZ_m + 2.0, { yaw: 0, color: 0x1e293b });
-      kit.prop('plant', midX_m - 5.5, 0.5, midZ_m);
-      kit.prop('plant', midX_m + 5.5, 0.5, midZ_m);
+      kit.put(bX(xm) - 5, 1, bX(zm) - 2, bX(xm) + 5, 2, bX(zm) - 1, PALETTE.SLATE);
+      kit.prop('chair_napkin', midX_m - 3.6, 0.5, midZ_m + 2.2, { yaw: 0, color: 0x1e293b });
+      kit.prop('chair_napkin', midX_m + 3.6, 0.5, midZ_m + 2.2, { yaw: 0, color: 0x1e293b });
+      kit.prop('plant', midX_m - 6.0, 0.5, midZ_m + 1.0);
+      kit.prop('plant', midX_m + 6.0, 0.5, midZ_m + 1.0);
 
-      // Alt katlar & kule önünde yaşayan insanlar (NPC)
+      // İçeride ve kule önünde yaşayan gerçek insanlar (6 sakin + resepsiyon görevlisi)
       const inMinX = (tw.x0 + 3) * 0.75, inMaxX = (tw.x1 - 3) * 0.75;
       const inMinZ = (tw.z0 + 3) * 0.75, inMaxZ = (tw.z1 - 3) * 0.75;
       const shirtCols = [0x3b82f6, 0xec4899, 0x10b981, 0xf59e0b, 0x8b5cf6, 0xef4444];
       for (let ri = 0; ri < 4; ri++) {
         vw.residents.push({
           kind: 'resident',
-          x: midX_m + (ri - 1.5) * 2.8,
+          x: midX_m + (ri - 1.5) * 3.0,
           y: 0.5,
           z: midZ_m + (ri % 2 ? 2.5 : -2.5),
           k: ri === 3 ? 0.68 : 1,
@@ -2681,27 +2846,28 @@ export class LevelManager {
           bounds: { minX: inMinX, maxX: inMaxX, minZ: inMinZ, maxZ: inMaxZ }
         });
       }
-      // Balkonlu / göl kıyısı gezinen Atlantis sakinleri
       const frontWalkX = tw.face === 'z2' ? midX_m : (tw.x0 - 4) * 0.75;
       const frontWalkZ = tw.face === 'z2' ? (tw.z1 + 4) * 0.75 : midZ_m;
-      vw.residents.push({
-        kind: 'resident',
-        x: frontWalkX,
-        y: 0.5,
-        z: frontWalkZ,
-        shirt: shirtCols[(idx + 2) % shirtCols.length],
-        bounds: {
-          minX: frontWalkX - 8, maxX: frontWalkX + 8,
-          minZ: frontWalkZ - 8, maxZ: frontWalkZ + 8
-        }
-      });
+      for (let oi = 0; oi < 2; oi++) {
+        vw.residents.push({
+          kind: 'resident',
+          x: frontWalkX + (oi === 0 ? -3.5 : 3.5),
+          y: 0.5,
+          z: frontWalkZ + (oi === 0 ? 1.5 : -1.5),
+          shirt: shirtCols[(idx + oi + 2) % shirtCols.length],
+          bounds: {
+            minX: frontWalkX - 10, maxX: frontWalkX + 10,
+            minZ: frontWalkZ - 10, maxZ: frontWalkZ + 10
+          }
+        });
+      }
       vw.workers.push({
         x: midX_m, y: 0.5, z: midZ_m - 1.2,
         yaw: tw.face === 'z2' ? 0 : -Math.PI / 2,
         pose: 'stand', style: 'office', shirt: tw.accent
       });
 
-      // 2) Üst Gövde (11.5m -> 168m: 3x Site Yüksekliği, 2x Site Genişliği = 60m x 31.5m x 168m)
+      // 2) Üst Gövde (11.5m -> 168m: traverten köşe kolonları + altın balkon korkulukları + 10 daire/kat)
       const wx0 = (tw.x0 - 0.5) * 0.75, wx1 = (tw.x1 + 0.5) * 0.75;
       const wz0 = (tw.z0 - 0.5) * 0.75, wz1 = (tw.z1 + 0.5) * 0.75;
       const tW = wx1 - wx0;
@@ -2711,52 +2877,46 @@ export class LevelManager {
       const shaftBaseY = 11.4;
       const shaftH = TOWER_H - shaftBaseY;
       const shaftMidY = shaftBaseY + shaftH * 0.5;
+      const broadAlongX = tw.face === 'z2';
 
       const tGrp = new THREE.Group();
-      // Ana cam çekirdek & Atlantis krem/antrasit taşıyıcı kanat kolonları
-      const core = new THREE.Mesh(new THREE.BoxGeometry(tW - 1.6, shaftH, tD - 1.6), curtainGlassMat);
+      // Girintili cam çekirdek (pencerelerden 0.55m geride -> sıfır çakışma!)
+      const core = new THREE.Mesh(new THREE.BoxGeometry(tW - 2.2, shaftH, tD - 2.2), curtainGlassMat);
       core.position.set(cxM, shaftMidY, czM);
       tGrp.add(core);
 
-      const broadAlongX = tw.face === 'z2';
-      for (const sgn of [-1, 1]) {
-        const pier = new THREE.Mesh(
-          new THREE.BoxGeometry(broadAlongX ? 6.2 : tW + 0.4, shaftH + 2.5, broadAlongX ? tD + 0.4 : 6.2),
-          pierDarkMat
-        );
-        pier.position.set(
-          broadAlongX ? cxM + sgn * (tW * 0.5 - 3.1) : cxM,
-          shaftMidY + 1.0,
-          broadAlongX ? czM : czM + sgn * (tD * 0.5 - 3.1)
-        );
-        const wingBand = new THREE.Mesh(
-          new THREE.BoxGeometry(broadAlongX ? 4.4 : tW + 0.6, shaftH, broadAlongX ? tD + 0.6 : 4.4),
-          wallBeigeMat
-        );
-        wingBand.position.set(
-          broadAlongX ? cxM + sgn * (tW * 0.22) : cxM,
-          shaftMidY,
-          broadAlongX ? czM : czM + sgn * (tD * 0.22)
-        );
-        tGrp.add(pier, wingBand);
+      // Yalnız 4 köşede süslü koyu bronz & traverten kule ayakları (10 daire penceresini ASLA örtmez!)
+      const cornerGeo = new THREE.BoxGeometry(3.2, shaftH + 3.0, 3.2);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const cPier = new THREE.Mesh(cornerGeo, pierBronzeMat);
+          cPier.position.set(cxM + sx * (tW * 0.5 - 1.6), shaftMidY + 1.2, czM + sz * (tD * 0.5 - 1.6));
+          tGrp.add(cPier);
+        }
       }
 
-      // Çatı tacı ve kırmızı ikaz ışığı (168m zirve!)
-      const crown = new THREE.Mesh(new THREE.BoxGeometry(tW * 0.68, 4.5, tD * 0.68), wallBeigeMat);
-      crown.position.set(cxM, TOWER_H + 2.0, czM);
-      const beacon = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.2, 1.4), crownBeaconMat);
-      beacon.position.set(cxM, TOWER_H + 5.2, czM);
-      tGrp.add(crown, beacon);
+      // Süslü Penthouse Çatı Tacı, Altın Kuşak, Çatı Bahçesi ve İkaz Işığı
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(tW + 1.2, 1.4, tD + 1.2), goldTrimMat);
+      plinth.position.set(cxM, TOWER_H + 0.4, czM);
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(tW * 0.72, 4.4, tD * 0.72), wallBeigeMat);
+      crown.position.set(cxM, TOWER_H + 3.2, czM);
+      const crownTop = new THREE.Mesh(new THREE.BoxGeometry(tW * 0.50, 2.2, tD * 0.50), goldTrimMat);
+      crownTop.position.set(cxM, TOWER_H + 6.2, czM);
+      const roofBush = new THREE.Mesh(new THREE.BoxGeometry(tW * 0.64, 1.0, tD * 0.64), roofGardenMat);
+      roofBush.position.set(cxM, TOWER_H + 1.4, czM);
+      const beacon = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.4, 1.4), crownBeaconMat);
+      beacon.position.set(cxM, TOWER_H + 8.6, czM);
+      tGrp.add(plinth, crown, crownTop, roofBush, beacon);
 
-      // DEV IŞIKLI ATLANTİS HARFİ ("K E Ç İ Ö R E N" — gölden & AVM balkonlarından net okunur!)
+      // DEV IŞIKLI ATLANTİS HARFİ ("K E Ç İ Ö R E N" — gölden & AVM'den net okunur)
       const letterMat = getLetterMat(tw.letter, tw.accent);
-      const letterGeo = new THREE.BoxGeometry(broadAlongX ? 14.5 : 0.7, 14.5, broadAlongX ? 0.7 : 14.5);
+      const letterGeo = new THREE.BoxGeometry(broadAlongX ? 14.0 : 0.7, 14.0, broadAlongX ? 0.7 : 14.0);
       for (const ly of [118, 152]) {
         const lmMesh = new THREE.Mesh(letterGeo, letterMat);
         lmMesh.position.set(
-          tw.face === 'z2' ? cxM : wx0 - 0.5,
+          tw.face === 'z2' ? cxM : wx0 - 0.9,
           ly,
-          tw.face === 'z2' ? wz1 + 0.5 : czM
+          tw.face === 'z2' ? wz1 + 0.9 : czM
         );
         tGrp.add(lmMesh);
       }
@@ -2764,17 +2924,39 @@ export class LevelManager {
       vw.scene.add(tGrp);
       vw.decor.push(tGrp);
 
-      // Kat balkon çıkıntıları (batched InstancedMesh için matris toplama)
-      for (let sy = 15; sy <= TOWER_H - 3; sy += 4.5) {
-        towerSlabMatrices.push({ x: cxM, y: sy, z: czM, w: tW + 0.8, d: tD + 0.8 });
+      // Kat balkon döşemeleri, altın korkuluklar ve 10 daireyi ayıran altın dikey bölücüler
+      const slabYList = [];
+      for (let sy = 14.5; sy <= TOWER_H - 3.0; sy += 4.5) {
+        slabYList.push(sy);
+        towerSlabMatrices.push({ x: cxM, y: sy, z: czM, w: tW + 1.4, d: tD + 1.4 });
+        if (broadAlongX) {
+          goldRailMatrices.push({ x: cxM, y: sy + 0.72, z: wz1 + 0.56, w: tW + 1.0, h: 0.22, d: 0.16 });
+          goldRailMatrices.push({ x: cxM, y: sy + 0.72, z: wz0 - 0.56, w: tW + 1.0, h: 0.22, d: 0.16 });
+        } else {
+          goldRailMatrices.push({ x: wx0 - 0.56, y: sy + 0.72, z: czM, w: 0.16, h: 0.22, d: tD + 1.0 });
+          goldRailMatrices.push({ x: wx1 + 0.56, y: sy + 0.72, z: czM, w: 0.16, h: 0.22, d: tD + 1.0 });
+        }
+      }
+      // 10 daire sınırını gösteren 9 ince dikey altın bölme sütunu (pencerelerden ayrı)
+      const broadSpan = (broadAlongX ? tW : tD) - 7.6;
+      for (let m = 1; m < APTS_PER_FLOOR; m++) {
+        const off = 3.8 + m * (broadSpan / APTS_PER_FLOOR);
+        if (broadAlongX) {
+          goldRailMatrices.push({ x: wx0 + off, y: shaftMidY, z: wz1 + 0.45, w: 0.24, h: shaftH, d: 0.24 });
+          goldRailMatrices.push({ x: wx0 + off, y: shaftMidY, z: wz0 - 0.45, w: 0.24, h: shaftH, d: 0.24 });
+        } else {
+          goldRailMatrices.push({ x: wx0 - 0.45, y: shaftMidY, z: wz0 + off, w: 0.24, h: shaftH, d: 0.24 });
+          goldRailMatrices.push({ x: wx1 + 0.45, y: shaftMidY, z: wz0 + off, w: 0.24, h: shaftH, d: 0.24 });
+        }
       }
 
-      // 3) Kule gece pencere ışıkları (y = 5m .. 162m, tüm cepheler, sıfır uçma & sıfır titreme!)
-      addBuildingWindows(tw.x0, tw.x1, tw.z0, tw.z1, LOWER_VOX_TOP_U, false, 7100 + idx * 131, TOWER_H - 3);
+      // 3) Her katta TAM 10 DAİRE pencere ışıkları (2-3'ü uykuda/kapalı, geri kalanı sabit yanar)
+      addAtlantisApartmentWindows(tw, idx, TOWER_H - 1.5, slabYList);
     });
 
     if (towerSlabMatrices.length > 0) {
-      const slabIM = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.55, 1), wallBeigeMat, towerSlabMatrices.length);
+      const slabIM = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.45, 1), wallBeigeMat, towerSlabMatrices.length);
+      slabIM.frustumCulled = false;
       const d3 = new THREE.Object3D();
       towerSlabMatrices.forEach((s, i) => {
         d3.position.set(s.x, s.y, s.z);
@@ -2786,6 +2968,20 @@ export class LevelManager {
       vw.scene.add(slabIM);
       vw.decor.push(slabIM);
     }
+    if (goldRailMatrices.length > 0) {
+      const goldRailIM = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), goldTrimMat, goldRailMatrices.length);
+      goldRailIM.frustumCulled = false;
+      const d3 = new THREE.Object3D();
+      goldRailMatrices.forEach((g, i) => {
+        d3.position.set(g.x, g.y, g.z);
+        d3.scale.set(g.w, g.h, g.d);
+        d3.updateMatrix();
+        goldRailIM.setMatrixAt(i, d3.matrix);
+      });
+      goldRailIM.instanceMatrix.needsUpdate = true;
+      vw.scene.add(goldRailIM);
+      vw.decor.push(goldRailIM);
+    }
 
     // ── 2) KEÇİÖREN GÖLÜ FİSKİYELERİ & GÖL KENARI YÜRÜYÜŞ BANDI ──
     const lakeSpots = [
@@ -2793,7 +2989,7 @@ export class LevelManager {
     ];
     for (const [fxU, fzU] of lakeSpots) {
       const fx = fxU * 0.75, fz = fzU * 0.75;
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.2, 1.0, 14), pierDarkMat);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.2, 1.0, 14), pierBronzeMat);
       base.position.set(fx, -0.75, fz);
       const jetGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 1.6, 5.5, 10), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 }));
       jetGlow.position.set(fx, 2.2, fz);
@@ -2842,7 +3038,7 @@ export class LevelManager {
       addBuildingWindows(sp.x0, sp.x1, sp.z0, sp.z1, sp.h, sp.corp, 9001 + idx * 73);
     });
 
-    // Tek OPAK InstancedMesh ile tüm şehir & Atlantis gece pencere ışıkları (cam arkasında sıfır titreme!)
+    // Tek OPAK InstancedMesh ile tüm şehir & Atlantis gece pencere ışıkları (SIFIR titreme + %20 doğal değişim!)
     if (windows.length > 0) {
       const winGeo = new THREE.PlaneGeometry(1, 1);
       const winMat = new THREE.MeshBasicMaterial({
@@ -2850,7 +3046,10 @@ export class LevelManager {
         transparent: false,
         side: THREE.DoubleSide,
         fog: true,
-        depthWrite: true
+        depthWrite: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
       });
       const winIM = new THREE.InstancedMesh(winGeo, winMat, windows.length);
       winIM.frustumCulled = false;
@@ -2871,7 +3070,44 @@ export class LevelManager {
       if (winIM.instanceColor) winIM.instanceColor.needsUpdate = true;
       vw.scene.add(winIM);
       vw.decor.push(winIM);
-      vw.skylineWindows = { mesh: winIM, mat: winMat, count: windows.length };
+
+      let toggleTimer = 0;
+      const tmpCol = new THREE.Color();
+      vw.skylineWindows = {
+        mesh: winIM,
+        mat: winMat,
+        count: windows.length,
+        aptsPerFloor: APTS_PER_FLOOR,
+        floors: atlantisFloors,
+        update(dt, lampFactor) {
+          if (lampFactor <= 0.04 || !atlantisFloors.length || !(dt > 0)) return;
+          toggleTimer += dt;
+          if (toggleTimer < 4.0) return;
+          toggleTimer -= 4.0;
+          // %20 ihtimalle rastgele 1 katta 1 dairenin ışığını doğal şekilde aç/kapat (kat başına 2-4 kapalı daire dengesini koru)
+          if (Math.random() >= 0.20) return;
+          const fl = atlantisFloors[Math.floor(Math.random() * atlantisFloors.length)];
+          let darkCount = 0;
+          for (let i = 0; i < fl.apts.length; i++) if (!fl.apts[i].lit) darkCount++;
+          let candIdx = Math.floor(Math.random() * fl.apts.length);
+          let nextLit = !fl.apts[candIdx].lit;
+          if (darkCount <= 2) {
+            const litApts = fl.apts.map((a, i) => a.lit ? i : -1).filter(i => i >= 0);
+            if (litApts.length) { candIdx = litApts[Math.floor(Math.random() * litApts.length)]; nextLit = false; }
+          } else if (darkCount >= 4) {
+            const darkApts = fl.apts.map((a, i) => !a.lit ? i : -1).filter(i => i >= 0);
+            if (darkApts.length) { candIdx = darkApts[Math.floor(Math.random() * darkApts.length)]; nextLit = true; }
+          }
+          const apt = fl.apts[candIdx];
+          if (apt.lit === nextLit) return;
+          apt.lit = nextLit;
+          tmpCol.setHex(nextLit ? apt.litColor : DARK_COLOR);
+          for (let k = 0; k < apt.indices.length; k++) {
+            winIM.setColorAt(apt.indices[k], tmpCol);
+          }
+          if (winIM.instanceColor) winIM.instanceColor.needsUpdate = true;
+        }
+      };
     }
   }
 
@@ -7922,7 +8158,7 @@ export class LevelManager {
     vw.shelves = []; vw.officeBuildings = []; vw.workers = []; vw.bosses = [];
     vw.guards = []; vw.dogs = []; vw.doctors = []; vw.schoolChildren = [];
     vw.policeActors = []; vw.robberyZones = []; vw.bankCurbs = []; vw.showcaseNPCs = [];
-    vw.warSoldiers = []; vw.breakableMenus = []; vw.frostedBuildings = [];
+    vw.warSoldiers = []; vw.breakableMenus = []; vw.breakableLights = []; vw.frostedBuildings = [];
     vw.lamps = [];
     vw.homeSeat = null; vw.homeTV = null; vw.bazaarManager = null; vw.taxiDepot = null;
     if (vw.doors) vw.doors.doors = [];
