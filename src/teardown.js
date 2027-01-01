@@ -338,6 +338,8 @@ export class VoxelWorld {
     if (this.microVoxels) this.microVoxels.clear();
     else this.microVoxels = new MicroVoxelSystem(this.scene);
     this.warSoldiers = [];
+    this.destructibles = [];
+    this._fallingDestructibles = [];
     this.collapse = new CollapseSystem(this);
     this.props = null;                          // tutulabilir eşyalar (props.js): patlama onları savurur
     this.furniture = null;                      // mobilya ve market kutuları
@@ -539,7 +541,7 @@ export class VoxelWorld {
     return true;
   }
 
-  // Minik Küp Ekleme (thin: isteğe bağlı inceltilmiş duvar katmanı { sx, sz, ox, oz })
+  // Minik Küp Ekleme (thin: isteğe bağlı inceltilmiş duvar katmanı { sx, sz, ox, oz, outer })
   setVoxel(ix, iy, iz, matType, thin = null) {
     const key = `${ix},${iy},${iz}`;
     if (this.voxels.has(key)) return;
@@ -561,6 +563,7 @@ export class VoxelWorld {
       active: true,
       instanceIdx: -1
     };
+    if (thin && thin.outer) rec.isOuterFacade = true;
     if (thin && ((thin.sx !== undefined && thin.sx !== 1) || (thin.sz !== undefined && thin.sz !== 1) || oxM !== 0 || ozM !== 0)) {
       rec.sx = thin.sx ?? 1;
       rec.sz = thin.sz ?? 1;
@@ -568,6 +571,194 @@ export class VoxelWorld {
       rec.oz = ozM;
     }
     this.voxels.set(key, rec);
+  }
+
+  // EVRENSEL YIKILABİLİR YAPI SİSTEMİ (Benzinlik, kanopi, totem, gökdelen, sonradan eklenen dekorlar)
+  registerDestructible(obj, opts = {}) {
+    if (!obj) return null;
+    if (obj.userData && obj.userData._destructible) return obj.userData._destructible;
+    try { obj.updateMatrixWorld?.(true); } catch (_) {}
+    let box = null;
+    try { box = new THREE.Box3().setFromObject(obj); } catch (_) { box = null; }
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3(1, 1, 1);
+    if (box && isFinite(box.min.x) && isFinite(box.max.x)) {
+      box.getCenter(center);
+      box.getSize(size);
+    } else if (obj.position) {
+      center.copy(obj.position);
+    }
+    const autoRadius = Math.max(0.6, Math.hypot(size.x, size.y, size.z) * 0.5);
+    let meshColor = opts.color;
+    if (meshColor == null) {
+      const m = obj.isMesh ? obj : (obj.children || []).find(c => c.isMesh && c.material?.color);
+      meshColor = m?.material?.color?.getHex?.() ?? 0x94a3b8;
+    }
+    const rec = {
+      obj,
+      hp: opts.hp ?? 35,
+      maxHp: opts.hp ?? 35,
+      radius: opts.radius ?? autoRadius,
+      color: meshColor,
+      box: box && isFinite(box.min.x) ? box : null,
+      center,
+      size,
+      explosive: !!opts.explosive,
+      blastRadius: opts.blastRadius ?? 4.8,
+      name: opts.name || 'Yapı',
+      broken: false,
+      autoDecor: !!opts.autoDecor
+    };
+    if (!this.destructibles) this.destructibles = [];
+    this.destructibles.push(rec);
+    if (!obj.userData) obj.userData = {};
+    obj.userData._destructible = rec;
+    if (obj.traverse) {
+      obj.traverse(ch => {
+        if (!ch.userData) ch.userData = {};
+        ch.userData._destructible = rec;
+      });
+    }
+    return rec;
+  }
+
+  _canAutoDestroyDecor(obj) {
+    if (!obj || obj.userData?._destructible || obj.userData?.noDestroy || obj.userData?.isWater || obj.userData?.isSky || obj.userData?.isDecal) return false;
+    if (obj.isLight || obj.isPoints || obj.isLine || obj.isSprite) return false;
+    if (obj.userData?._noAutoDestroyChecked) return false;
+    try { obj.updateMatrixWorld?.(true); } catch (_) {}
+    let box;
+    try { box = new THREE.Box3().setFromObject(obj); } catch (_) { return false; }
+    if (!isFinite(box.min.x) || !isFinite(box.max.x)) return false;
+    const sz = new THREE.Vector3();
+    box.getSize(sz);
+    // Dev zemin/okyanus/dağ levhalarını koru
+    if (sz.x > 48 || sz.z > 48) {
+      if (!obj.userData) obj.userData = {};
+      obj.userData._noAutoDestroyChecked = true;
+      return false;
+    }
+    if (sz.x < 0.08 && sz.y < 0.08 && sz.z < 0.08) return false;
+    return true;
+  }
+
+  damageDestructibles(point, radius, power = 40) {
+    if (!point) return 0;
+    if (!this.destructibles) this.destructibles = [];
+    if (!this._fallingDestructibles) this._fallingDestructibles = [];
+    let hits = 0;
+
+    // Hayalet dekorları otomatik tespit edip yıkılabilir kaydet
+    if (power >= 15 && this.decor && this.decor.length) {
+      const scanCap = Math.min(this.decor.length, 400);
+      for (let i = 0; i < scanCap; i++) {
+        const d = this.decor[i];
+        if (!d || !d.parent || d.visible === false || d.userData?._destructible) continue;
+        if (!this._canAutoDestroyDecor(d)) continue;
+        const p = d.position;
+        if (!p) continue;
+        const maxD = radius + 24;
+        if (Math.abs(p.x - point.x) > maxD || Math.abs(p.z - point.z) > maxD) continue;
+        let box;
+        try { box = new THREE.Box3().setFromObject(d); } catch (_) { continue; }
+        const pad = radius + 0.3;
+        if (
+          point.x >= box.min.x - pad && point.x <= box.max.x + pad &&
+          point.y >= box.min.y - pad && point.y <= box.max.y + pad &&
+          point.z >= box.min.z - pad && point.z <= box.max.z + pad
+        ) {
+          this.registerDestructible(d, { hp: 30, autoDecor: true, name: 'Dekor Yapı' });
+        }
+      }
+    }
+
+    const pad = radius + 0.35;
+    for (let i = 0; i < this.destructibles.length; i++) {
+      const rec = this.destructibles[i];
+      if (!rec || rec.broken || !rec.obj || !rec.obj.parent) continue;
+      let hit = false;
+      if (rec.box) {
+        hit = (
+          point.x >= rec.box.min.x - pad && point.x <= rec.box.max.x + pad &&
+          point.y >= rec.box.min.y - pad && point.y <= rec.box.max.y + pad &&
+          point.z >= rec.box.min.z - pad && point.z <= rec.box.max.z + pad
+        );
+      } else {
+        hit = rec.center.distanceTo(point) <= rec.radius + pad;
+      }
+      if (!hit) continue;
+
+      rec.hp -= power;
+      hits++;
+      if (this.particleSystem?.createVoxelImpact) {
+        this.particleSystem.createVoxelImpact(point, null, { id: 1, color: rec.color }, 7);
+      } else if (this.particleSystem?.emit) {
+        this.particleSystem.emit(point, 6, rec.color, 4.2);
+      }
+      if (rec.hp <= 0) {
+        rec.broken = true;
+        this.destroyedVoxels += 6;
+        const cPos = rec.center.clone();
+        if (this.particleSystem?.createVoxelImpact) {
+          this.particleSystem.createVoxelImpact(cPos, null, { id: 1, color: rec.color }, 16);
+        }
+        if (sound.playWoodHit) sound.playWoodHit();
+        if (this.onScoreGain) this.onScoreGain(45, `+45 ${rec.name.toUpperCase()} YIKILDI`);
+
+        // Devrilme / düşme enkazı animasyonu
+        const obj = rec.obj;
+        this._fallingDestructibles.push({
+          obj,
+          vy: 2.2 + Math.random() * 2.4,
+          vx: (cPos.x - point.x) * 1.4 + (Math.random() - 0.5) * 1.8,
+          vz: (cPos.z - point.z) * 1.4 + (Math.random() - 0.5) * 1.8,
+          rx: (Math.random() - 0.5) * 3.0,
+          ry: (Math.random() - 0.5) * 1.6,
+          rz: (Math.random() - 0.5) * 3.0,
+          life: 1.45,
+          color: rec.color
+        });
+
+        // Patlayıcı benzin pompaları zincirleme patlar!
+        if (rec.explosive) {
+          const br = rec.blastRadius || 4.8;
+          setTimeout(() => {
+            if (sound.playTNTExplosion) sound.playTNTExplosion();
+            if (this.particleSystem?.createExplosion) this.particleSystem.createExplosion(cPos, 8, 0xf97316);
+            this.explode(cPos, br, 280);
+          }, 70);
+        }
+      }
+    }
+    return hits;
+  }
+
+  updateDestructibles(dt) {
+    if (!this._fallingDestructibles || !this._fallingDestructibles.length) return;
+    for (let i = this._fallingDestructibles.length - 1; i >= 0; i--) {
+      const f = this._fallingDestructibles[i];
+      f.life -= dt;
+      f.vy -= 22 * dt;
+      const o = f.obj;
+      if (o && o.parent) {
+        o.position.x += f.vx * dt;
+        o.position.y += f.vy * dt;
+        o.position.z += f.vz * dt;
+        o.rotation.x += f.rx * dt;
+        o.rotation.y += f.ry * dt;
+        o.rotation.z += f.rz * dt;
+        if (f.life <= 0 || o.position.y < -4) {
+          if (this.particleSystem?.emit) {
+            this.particleSystem.emit(o.position.clone(), 8, f.color, 4.5);
+          }
+          o.visible = false;
+          o.parent.remove(o);
+          this._fallingDestructibles.splice(i, 1);
+        }
+      } else {
+        this._fallingDestructibles.splice(i, 1);
+      }
+    }
   }
 
   setStreamDist(d) {
@@ -1122,6 +1313,8 @@ export class VoxelWorld {
     if (this.switches?.damageLampAt) this.switches.damageLampAt(blastPos, blastRadius);
     if (this.siteManager?.damageElevator) this.siteManager.damageElevator(blastPos, (force || 100) * 0.35, blastPos);
     if (this.airportManager?.damageAirlinerAt) this.airportManager.damageAirlinerAt(blastPos, blastRadius);
+    if (this.airportManager?.damageAt) this.airportManager.damageAt(blastPos, blastRadius + 0.8, Math.max(55, (force || 150) * 0.48));
+    this.damageDestructibles(blastPos, blastRadius + 0.6, Math.max(45, (force || 150) * 0.45));
     if (this.traffic?.hitSignsInSphere) this.traffic.hitSignsInSphere(blastPos, blastRadius * 1.15);
     if (this.streetDetails?.damageInSphere) this.streetDetails.damageInSphere(blastPos, blastRadius);
 
@@ -1249,6 +1442,8 @@ export class VoxelWorld {
     if (this.siteManager?.damageGateAt) this.siteManager.damageGateAt(hitPoint, 1.35, 35 * hammerPower);
     if (this.basketballCourt?.damageFenceAt) this.basketballCourt.damageFenceAt(hitPoint, 1.5, 40 * hammerPower);
     if (this.streetDetails?.damageInSphere) this.streetDetails.damageInSphere(hitPoint, 1.1);
+    if (this.airportManager?.damageAt) this.airportManager.damageAt(hitPoint, 1.35, 38 * hammerPower);
+    const destHitH = this.damageDestructibles(hitPoint, 1.15, 36 * hammerPower);
     const dummy = new THREE.Object3D();
     dummy.scale.set(0, 0, 0);
     dummy.updateMatrix();
@@ -1298,6 +1493,10 @@ export class VoxelWorld {
           return { success: false, broken: false, reason: 'hard' };
         }
       }
+      if (destHitH > 0) {
+        sound.playHammerHit();
+        return { success: true, removedCount: destHitH, material: PALETTE.CONCRETE };
+      }
       return null;
     }
 
@@ -1325,8 +1524,12 @@ export class VoxelWorld {
       return { success: false, cracked: true, broken: false, material: hitMaterial, reason: 'brick_crack' };
     }
 
+    // DIŞ CEPHE KATMANI: Binaların dış kaplaması (beton/taş/terakota/gri dahil) balyozla kırılıp alttaki tuğla açığa çıkarılabilir!
+    // Ancak TUĞLA (crack-only), DEMİR, KASA ÇELİĞİ ve BEYAZ HARÇ çekiçle kırılmaz.
+    const isBreakableOuter = !!(hitVoxel.isOuterFacade && !hitMaterial.isIron && !hitMaterial.isVaultIron && !hitMaterial.isBrick && !hitMaterial.isAdhesive);
+
     // 2. MADDE: DEMİR / BETON / TAŞ / BEYAZ HARÇ - Çekiçle kırılamaz, kıvılcım ve sert ses!
-    if (hitMaterial.isIron || hitMaterial.canBreakWithHammer === false) {
+    if (hitMaterial.isIron || (!isBreakableOuter && hitMaterial.canBreakWithHammer === false)) {
       sound.playIronHit();
       if (this.particleSystem?.createMetalSparks) {
         this.particleSystem.createMetalSparks(hitPoint, null, 14);
@@ -1343,14 +1546,15 @@ export class VoxelWorld {
       this.particleSystem.createVoxelImpact(hitPoint, null, hitMaterial, 8);
     }
 
-    // 1. MADDE: TAHTA (ve diğer kırılabilirler) - Çekiçle kırılabilir
+    // 1. MADDE: TAHTA ve dış cephe kaplaması - Çekiçle kırılabilir (tuğla ve harç korunur)
     const maxBreak = Math.max(1, Math.round((5 * hammerPower * VOLUME_RATIO) / hardness));
     const affectedHammerMeshes = new Set();
     if (this.microVoxels) {
       const mCarved = this.microVoxels.carveExistingInSphere(hitPoint, 0.36 * hammerPower, false, false, true);
       for (let i = 0; i < Math.min(candidates.length, 4); i++) {
         const cv = candidates[i].v;
-        if (cv.type.isIron || cv.type.canBreakWithHammer === false) continue;
+        const cvOuter = !!(cv.isOuterFacade && !cv.type.isIron && !cv.type.isVaultIron && !cv.type.isBrick && !cv.type.isAdhesive);
+        if (cv.type.isBrick || cv.type.isAdhesive || cv.type.isIron || (!cvOuter && cv.type.canBreakWithHammer === false)) continue;
         if (this._removeVoxel(cv, dummy, affectedHammerMeshes)) {
           const noMicro = !cv.type || cv.type.transparent || cv.type.isGlass || !!cv.type.emissive || cv.type.isLamp;
           if (!noMicro) this.microVoxels.subdivideAndCarve(cv, hitPoint, 0.36 * hammerPower);
@@ -1360,7 +1564,10 @@ export class VoxelWorld {
       if (mCarved > 0) removedCount = Math.max(removedCount, 1);
     } else {
       for (let i = 0; i < Math.min(candidates.length, maxBreak); i++) {
-        if (this._removeVoxel(candidates[i].v, dummy, affectedHammerMeshes)) {
+        const cv = candidates[i].v;
+        const cvOuter = !!(cv.isOuterFacade && !cv.type.isIron && !cv.type.isVaultIron && !cv.type.isBrick && !cv.type.isAdhesive);
+        if (cv.type.isBrick || cv.type.isAdhesive || cv.type.isIron || (!cvOuter && cv.type.canBreakWithHammer === false)) continue;
+        if (this._removeVoxel(cv, dummy, affectedHammerMeshes)) {
           removedCount++;
         }
       }
@@ -1404,6 +1611,8 @@ export class VoxelWorld {
     if (this.siteManager?.damageLightAt) this.siteManager.damageLightAt(hitPoint, radius + 0.6);
     if (this.siteManager?.damageElevator) this.siteManager.damageElevator(hitPoint, 18 * gunPower, hitPoint);
     if (this.streetDetails?.damageInSphere) this.streetDetails.damageInSphere(hitPoint, Math.max(0.55, radius * 0.7));
+    if (this.airportManager?.damageAt) this.airportManager.damageAt(hitPoint, Math.max(1.0, radius), 28 * gunPower);
+    const destHitG = this.damageDestructibles(hitPoint, Math.max(0.85, radius), 28 * gunPower);
     const dummy = new THREE.Object3D();
     dummy.scale.set(0, 0, 0);
     dummy.updateMatrix();
@@ -1445,6 +1654,10 @@ export class VoxelWorld {
           sound.playHammerHit();
           return { success: true, removedCount: 1, material: PALETTE.CONCRETE };
         }
+      }
+      if (destHitG > 0) {
+        sound.playHammerHit();
+        return { success: true, removedCount: destHitG, material: PALETTE.CONCRETE };
       }
       return null;
     }
@@ -1551,6 +1764,8 @@ export class VoxelWorld {
     if (this.bridge) this.bridge.hitSphere(point, radius, push);   // köprü ipleri kesilir
     if (this.megaHighway) this.megaHighway.damageAt(point, radius + 0.6, 80);
     if (this.streetDetails?.damageInSphere) this.streetDetails.damageInSphere(point, radius + 0.25);
+    if (this.airportManager?.damageAt) this.airportManager.damageAt(point, radius + 0.65, 55);
+    this.damageDestructibles(point, radius + 0.45, 55);
     const r2 = radius * radius;
     const h = VOXEL_SIZE * 0.5;
     const pad = radius + h + 0.16;
@@ -1899,6 +2114,9 @@ export class VoxelWorld {
     if (this.microVoxels) this.microVoxels.clear();
     else this.microVoxels = new MicroVoxelSystem(this.scene);
     this.warSoldiers = [];
+    this.destructibles = [];
+    this._fallingDestructibles = [];
+    this.villaElevator = null;
   }
 
   // AVM yürüyen merdiven animasyonu ve oyuncuyu/NPC'leri katlar arası akıcı taşıma (üzerine çıkınca çalışır!)

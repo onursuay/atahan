@@ -553,8 +553,12 @@ export class AirportManager {
       cockRoof.position.set(0, 5.35, 18.8);
       const nose = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.2, 2.2), whiteMat);
       nose.position.set(0, 3.1, 22.0);
-      const tip = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.5, 2.0), whiteMat);
-      tip.position.set(0, 2.75, 23.4);
+      const noseCone = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 2.1, 3.4, 12), whiteMat);
+      noseCone.rotation.x = Math.PI / 2;
+      noseCone.position.set(0, 2.85, 24.4);
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.48, 0.9, 10), darkMat);
+      tip.rotation.x = Math.PI / 2;
+      tip.position.set(0, 2.82, 26.2);
       const cockpitWind = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.35, 1.8), glassMat);
       cockpitWind.position.set(0, 4.4, 21.8);
       const dash = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.92, 0.8), darkMat);
@@ -609,15 +613,24 @@ export class AirportManager {
       const wingletR = wingletL.clone();
       wingletR.position.x = 18.7;
 
-      // Motorlar
+      // Motorlar (türbin halkası ve pervanesiyle gelişmiş görünüm)
       const engGeo = new THREE.CylinderGeometry(1.05, 1.15, 3.8, 12);
       engGeo.rotateX(Math.PI / 2);
       const engL = new THREE.Mesh(engGeo, darkMat); engL.position.set(-7.5, 1.45, 1.5);
       const engR = new THREE.Mesh(engGeo, darkMat); engR.position.set(7.5, 1.45, 1.5);
-      leftWingGrp.add(wingL, panelL1, panelL2, wingletL, engL);
-      rightWingGrp.add(wingR, panelR1, panelR2, wingletR, engR);
+      const intakeGeo = new THREE.TorusGeometry(1.02, 0.14, 8, 16);
+      const fanGeo = new THREE.CylinderGeometry(0.28, 0.12, 0.55, 8);
+      fanGeo.rotateX(Math.PI / 2);
+      const spinnerMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      const intL = new THREE.Mesh(intakeGeo, binMat); intL.position.set(-7.5, 1.45, 3.4);
+      const intR = intL.clone(); intR.position.x = 7.5;
+      const fanL = new THREE.Mesh(fanGeo, spinnerMat); fanL.position.set(-7.5, 1.45, 3.35);
+      const fanR = fanL.clone(); fanR.position.x = 7.5;
+      leftWingGrp.add(wingL, panelL1, panelL2, wingletL, engL, intL, fanL);
+      rightWingGrp.add(wingR, panelR1, panelR2, wingletR, engR, intR, fanR);
 
-      // Kuyruk Dikey Stabilizer & Üstünde Bayrak!
+      // Kuyruk Dikey Stabilizer & Üstünde Bayrak! (ayrı tailGrp: silahla kopabilir!)
+      const tailGrp = new THREE.Group();
       const tailV = new THREE.Mesh(new THREE.BoxGeometry(0.35, 6.5, 5.2), accentMat);
       tailV.position.set(0, 7.6, -16.2);
       const tailH = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.25, 2.6), whiteMat);
@@ -628,6 +641,7 @@ export class AirportManager {
       flagPlate.position.set(0.22, 8.2, -16.2);
       const flagPlate2 = flagPlate.clone();
       flagPlate2.position.x = -0.22;
+      tailGrp.add(tailV, tailH, flagPlate, flagPlate2);
 
       // İniş Takımları
       const wheelMat = new THREE.MeshLambertMaterial({ color: 0x09090b });
@@ -695,9 +709,9 @@ export class AirportManager {
         flr, aisle, roof, belly, rearBulkhead, wallL1, wallL2, wallLHeader, wallR,
         binL, binR, ceilLampL, ceilLampR, cabinLight1, cabinLight2,
         stripeL, stripeR, winL, winR,
-        cockSideL, cockSideR, cockFlr, cockRoof, nose, tip, cockpitWind, dash, dashScreen, yoke, pilotSeat, copilotSeat,
+        cockSideL, cockSideR, cockFlr, cockRoof, nose, noseCone, tip, cockpitWind, dash, dashScreen, yoke, pilotSeat, copilotSeat,
         cockWallL, cockWallR, cockWallTop, cockDoorPivot,
-        leftWingGrp, rightWingGrp, tailV, tailH, flagPlate, flagPlate2, seatGroup, tGroup, stairGrp
+        leftWingGrp, rightWingGrp, tailGrp, seatGroup, tGroup, stairGrp
       );
 
       // Kokpitte Öldürülebilir Pilot NPC
@@ -730,8 +744,10 @@ export class AirportManager {
         toiletOpenFrac: 0,
         homeX, homeY, homeZ, homeYaw,
         x: homeX, y: homeY, z: homeZ, yaw: homeYaw, pitch: 0, roll: 0,
-        leftWingGrp, rightWingGrp,
-        leftWingBroken: false, rightWingBroken: false,
+        leftWingGrp, rightWingGrp, tailGrp,
+        leftWingBroken: false, rightWingBroken: false, tailBroken: false,
+        wingLHp: 85, wingRHp: 85, tailHp: 75, fuselageHp: 220,
+        wrecked: false, wreckRespawnT: 0, wreckSmokeT: 0,
         crashing: false, crashSpinDir: 0, crashSmokeT: 0,
         autoTakeoff: 'ground',
         speed: 0,
@@ -777,6 +793,143 @@ export class AirportManager {
       }
     }
     return false;
+  }
+
+  // SİLAH / BALYOZ / PATLAMA İLE UÇAK PARÇALAMA (Sol Kanat, Sağ Kanat, Kuyruk ve Gövde!)
+  damageAt(point, radius = 1.6, power = 35) {
+    if (!point || !this.planes.length) return 0;
+    const inv = new THREE.Matrix4();
+    const loc = new THREE.Vector3();
+    const vw = this.ctx.voxelWorld;
+    let hits = 0;
+
+    for (const pl of this.planes) {
+      if (pl.wrecked) continue;
+      pl.group.updateMatrixWorld(true);
+      inv.copy(pl.group.matrixWorld).invert();
+      loc.copy(point).applyMatrix4(inv);
+
+      // Geniş kaba kutu testi (performanslı)
+      if (Math.abs(loc.x) > 22 + radius || Math.abs(loc.z) > 28 + radius || loc.y < -2 || loc.y > 13 + radius) continue;
+
+      hits++;
+      if (vw?.particleSystem?.createMetalSparks) {
+        vw.particleSystem.createMetalSparks(point, null, 8);
+      }
+      if (vw?.particleSystem?.createVoxelImpact) {
+        vw.particleSystem.createVoxelImpact(point, null, { id: 1, color: 0xe2e8f0 }, 6);
+      }
+
+      // 1. Sol Kanat
+      if (loc.x < -3.0 && Math.abs(loc.z) < 6.5 + radius) {
+        pl.wingLHp = (pl.wingLHp ?? 85) - power;
+        if (pl.wingLHp <= 0 && !pl.leftWingBroken) {
+          this._detachPlaneWing(pl, 'left', point.clone(), pl.state === 'player');
+        }
+      }
+      // 2. Sağ Kanat
+      else if (loc.x > 3.0 && Math.abs(loc.z) < 6.5 + radius) {
+        pl.wingRHp = (pl.wingRHp ?? 85) - power;
+        if (pl.wingRHp <= 0 && !pl.rightWingBroken) {
+          this._detachPlaneWing(pl, 'right', point.clone(), pl.state === 'player');
+        }
+      }
+      // 3. Kuyruk
+      else if (loc.z < -12.5 && !pl.tailBroken) {
+        pl.tailHp = (pl.tailHp ?? 75) - power;
+        if (pl.tailHp <= 0) {
+          this._detachPlaneTail(pl, point.clone());
+        }
+      }
+      // 4. Ana Gövde
+      else {
+        pl.fuselageHp = (pl.fuselageHp ?? 220) - power;
+      }
+
+      // İki kanat da koptuysa veya gövde parçalandıysa uçak yıkılır!
+      if ((pl.leftWingBroken && pl.rightWingBroken) || (pl.fuselageHp ?? 220) <= 0) {
+        this._wreckAirliner(pl, point.clone());
+      }
+    }
+    return hits;
+  }
+
+  _detachPlaneTail(pl, hitPt) {
+    pl.tailBroken = true;
+    if (pl.tailGrp) {
+      pl.tailGrp.visible = false;
+      if (this.ctx.scene) {
+        const clone = pl.tailGrp.clone(true);
+        clone.visible = true;
+        clone.position.copy(pl.group.position);
+        clone.quaternion.copy(pl.group.quaternion);
+        this.ctx.scene.add(clone);
+        this.fallingWings.push({
+          mesh: clone,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 6, 7.5 + Math.random() * 4, (Math.random() - 0.5) * 6),
+          rotVel: new THREE.Vector3(2.2, (Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 3.0),
+          life: 4.5,
+          smokeT: 0
+        });
+      }
+    }
+    const vw = this.ctx.voxelWorld;
+    if (vw?.particleSystem?.createExplosion) vw.particleSystem.createExplosion(hitPt, 4.2, 0xf97316);
+    sound.playExplosion?.(0.95);
+    this.ctx.onShake?.(0.45);
+    this.ctx.notify?.('⚠️ Uçağın kuyruğu koptu!');
+  }
+
+  _wreckAirliner(pl, hitPt) {
+    if (pl.wrecked) return;
+    pl.wrecked = true;
+    pl.wreckRespawnT = 45;
+    pl.wreckSmokeT = 0;
+    const vw = this.ctx.voxelWorld;
+    if (vw?.particleSystem?.createExplosion) {
+      vw.particleSystem.createExplosion(hitPt, 7.5, 0xef4444);
+      vw.particleSystem.createExplosion(new THREE.Vector3(pl.x, pl.y + 3.2, pl.z), 6.2, 0xf97316);
+    }
+    sound.playTNTExplosion?.();
+    this.ctx.onShake?.(0.85);
+    if (this.flyingPlane === pl) {
+      const ch = this.ctx.character;
+      if (ch && typeof ch.resetPosition === 'function') ch.resetPosition(pl.homeX - 10, 2.5, pl.homeZ + 12);
+      this.flyingPlane = null;
+      pl.crashing = false;
+    }
+    pl.state = 'wrecked';
+    pl.speed = 0;
+    if (pl.stairGrp) pl.stairGrp.visible = false;
+    pl.group.position.set(pl.x, Math.max(0.25, pl.y - 0.45), pl.z);
+    pl.group.rotation.order = 'YXZ';
+    pl.group.rotation.set(0.09, pl.yaw, pl.leftWingBroken ? -0.32 : 0.32);
+    pl.group.updateMatrixWorld(true);
+    this.ctx.notify?.('💥 Uçak parçalanıp yıkıldı!');
+  }
+
+  _resetAirliner(pl) {
+    pl.wrecked = false;
+    pl.wreckRespawnT = 0;
+    pl.wingLHp = 85;
+    pl.wingRHp = 85;
+    pl.tailHp = 75;
+    pl.fuselageHp = 220;
+    pl.leftWingBroken = false;
+    pl.rightWingBroken = false;
+    pl.tailBroken = false;
+    pl.crashing = false;
+    pl.crashSpinDir = 0;
+    pl.state = 'parked';
+    pl.x = pl.homeX; pl.y = pl.homeY; pl.z = pl.homeZ; pl.yaw = pl.homeYaw;
+    pl.group.position.set(pl.x, pl.y, pl.z);
+    pl.group.rotation.order = 'YXZ';
+    pl.group.rotation.set(0, pl.yaw, 0);
+    pl.group.updateMatrixWorld(true);
+    if (pl.leftWingGrp) pl.leftWingGrp.visible = true;
+    if (pl.rightWingGrp) pl.rightWingGrp.visible = true;
+    if (pl.tailGrp) pl.tailGrp.visible = true;
+    if (pl.stairGrp) pl.stairGrp.visible = true;
   }
 
   damageAirlinerAt(point, radius = 1.6) {
@@ -1062,7 +1215,7 @@ export class AirportManager {
     return null;
   }
 
-  _detachPlaneWing(pl, side, hitPt) {
+  _detachPlaneWing(pl, side, hitPt, forceCrash = true) {
     const isLeft = side === 'left';
     const grp = isLeft ? pl.leftWingGrp : pl.rightWingGrp;
     if (isLeft) pl.leftWingBroken = true;
@@ -1095,12 +1248,18 @@ export class AirportManager {
     sound.playExplosion?.(1.1);
     this.ctx.onShake?.(0.55);
 
-    pl.crashing = true;
-    pl.autoTakeoff = 'done';
-    // Parçalanan kanat tarafının zıt kanadı yukarı kaldırır; uçak kırık kanada doğru döne döne düşer!
-    pl.crashSpinDir = isLeft ? -1 : 1;
-    pl.crashSmokeT = 0;
-    this.ctx.notify?.(`⚠️ ${isLeft ? 'SOL' : 'SAĞ'} KANAT KOPTU! Uçak kontrolden çıkıp düşüyor!`);
+    if (forceCrash) {
+      pl.crashing = true;
+      pl.autoTakeoff = 'done';
+      // Parçalanan kanat tarafının zıt kanadı yukarı kaldırır; uçak kırık kanada doğru döne döne düşer!
+      pl.crashSpinDir = isLeft ? -1 : 1;
+      pl.crashSmokeT = 0;
+      this.ctx.notify?.(`⚠️ ${isLeft ? 'SOL' : 'SAĞ'} KANAT KOPTU! Uçak kontrolden çıkıp düşüyor!`);
+    } else {
+      // Park halindeyken kopan kanat uçağı o tarafa yatırır
+      pl.group.rotation.z = isLeft ? -0.14 : 0.14;
+      this.ctx.notify?.(`⚠️ ${isLeft ? 'SOL' : 'SAĞ'} KANAT KOPTU!`);
+    }
   }
 
   _triggerPlaneCrashExplosion(pl, crashPos) {
@@ -1157,6 +1316,9 @@ export class AirportManager {
     pl.group.updateMatrixWorld(true);
     if (pl.leftWingGrp) pl.leftWingGrp.visible = true;
     if (pl.rightWingGrp) pl.rightWingGrp.visible = true;
+    if (pl.tailGrp) pl.tailGrp.visible = true;
+    pl.wingLHp = 85; pl.wingRHp = 85; pl.tailHp = 75; pl.fuselageHp = 220;
+    pl.tailBroken = false; pl.wrecked = false;
     if (pl.stairGrp) pl.stairGrp.visible = true;
   }
 
@@ -1445,6 +1607,21 @@ export class AirportManager {
       if (Math.abs(pl.toiletOpenFrac - tgtDoor) > 0.005) {
         pl.toiletOpenFrac = THREE.MathUtils.clamp(pl.toiletOpenFrac + (tgtDoor > pl.toiletOpenFrac ? 1 : -1) * dt * 3.4, 0, 1);
         this._updateToiletDoorVisual(pl);
+      }
+
+      if (pl.wrecked) {
+        pl.wreckRespawnT = (pl.wreckRespawnT || 45) - dt;
+        pl.wreckSmokeT = (pl.wreckSmokeT || 0) - dt;
+        if (pl.wreckSmokeT <= 0 && this.ctx.voxelWorld?.particleSystem?.createExplosion) {
+          pl.wreckSmokeT = 0.25;
+          this.ctx.voxelWorld.particleSystem.createExplosion(
+            new THREE.Vector3(pl.x + (Math.random() - 0.5) * 4, pl.y + 2.8, pl.z + (Math.random() - 0.5) * 6),
+            2.1,
+            Math.random() < 0.45 ? 0xf97316 : 0x334155
+          );
+        }
+        if (pl.wreckRespawnT <= 0) this._resetAirliner(pl);
+        continue;
       }
 
       if (pl.state === 'player') continue;

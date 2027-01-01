@@ -1259,6 +1259,8 @@ function updateGame(dt) {
   if (voxelWorld && voxelWorld.siteManager) voxelWorld.siteManager.update(dt, character.mesh.position, dayNight ? dayNight.d : 1);
   if (voxelWorld && voxelWorld.switches && voxelWorld.switches.update) voxelWorld.switches.update(camera.position, dayNight ? dayNight.d : 1);
   if (voxelWorld && voxelWorld.updateEscalators && !inCar) voxelWorld.updateEscalators(dt, character, npcs);
+  if (voxelWorld && voxelWorld.updateDestructibles) voxelWorld.updateDestructibles(dt);
+  if (voxelWorld && voxelWorld.villaElevator && !inCar) voxelWorld.villaElevator.update(dt, character);
   if (voxelWorld && voxelWorld.mexicanMusicZones && voxelWorld.mexicanMusicZones.length && character?.mesh?.position) {
     const pp = character.mesh.position;
     let minMexD2 = 1e9;
@@ -2470,6 +2472,7 @@ function updateCrosshair() {
   const gasTxt = (gasStationManager && character) ? gasStationManager.getPrompt(character.mesh.position) : '';
   const consulateTxt = (!inCar && consulateManager && character) ? consulateManager.getPrompt(character.mesh.position) : '';
   const airportTxt = (!inCar && airportManager && character) ? airportManager.getPrompt(character.mesh.position) : '';
+  const villaElevTxt = (!inCar && voxelWorld?.villaElevator && character) ? voxelWorld.villaElevator.getPrompt(character.mesh.position) : '';
   const courierTxt = (!inCar && courierManager && character) ? courierManager.getPrompt(character.mesh.position) : '';
   const supermarketTxt = (!inCar && supermarketManager && character) ? supermarketManager.getPrompt(character.mesh.position) : '';
   const officeTxt = (officeJobManager && character) ? officeJobManager.getPrompt(character.mesh.position) : '';
@@ -2495,7 +2498,7 @@ function updateCrosshair() {
     }
   }
   const holdHint = (!inCar && props && props.held) ? '✋ Eşya Tutuluyor • [U/I: Öne, J: Arkaya, H: Sola, K/L: Sağa] • [Sol Tık] Fırlat' : '';
-  const promptTxt = (inCar ? (dealerTxt || gasTxt || officeTxt || takeawayTxt) : '') || jewelerTxt || bballTxt || officeTxt || airportTxt || consulateTxt || courierTxt || supermarketTxt || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (corpseLoot ? corpseLoot.text : '') || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || tvTxt || holdHint;
+  const promptTxt = (inCar ? (dealerTxt || gasTxt || officeTxt || takeawayTxt) : '') || jewelerTxt || villaElevTxt || bballTxt || officeTxt || airportTxt || consulateTxt || courierTxt || supermarketTxt || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (corpseLoot ? corpseLoot.text : '') || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || tvTxt || holdHint;
   if (promptTxt !== _lastPromptTxt) {
     _lastPromptTxt = promptTxt;
     promptEl.style.display = promptTxt ? 'block' : 'none';
@@ -2984,6 +2987,7 @@ function setupEventListeners() {
       if (!inCar && basketballManager && basketballManager.tryInteract(character.mesh.position)) return;
       if (!inCar && jewelerManager && jewelerManager.tryInteract(character.mesh.position, 'E', props?.held, inCar)) return;
       if (voxelWorld.siteManager && voxelWorld.siteManager.tryInteract(character.mesh.position)) return;
+      if (!inCar && voxelWorld.villaElevator && voxelWorld.villaElevator.interact(character.mesh.position, showNotice)) return;
       if (voxelWorld.coffeeManager && voxelWorld.coffeeManager.tryInteract(character.mesh.position, cameraYaw)) return;
       if (smartTVSystem && smartTVSystem.tryInteract(character.mesh.position)) return;
       if (voxelWorld.homeTV && !voxelWorld.homeTV.broken && voxelWorld.homeTV.pos && character.mesh.position.distanceTo(voxelWorld.homeTV.pos) < 5.0) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
 import { VOXEL_SIZE } from './config.js';
+import { MICRO_SIZE } from './microvoxel.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SPREY SİLAHI (KİMLİK 29 — HVLP Boya Tabancası):
@@ -12,6 +13,8 @@ import { VOXEL_SIZE } from './config.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const SPRAY_PALETTE = [
+  { name: 'Saf Beyaz',      hex: 0xffffff },
+  { name: 'Mat Siyah',      hex: 0x09090b },
   { name: 'Kırmızı',        hex: 0xef4444 },
   { name: 'Koyu Kırmızı',   hex: 0xb91c1c },
   { name: 'Turuncu',        hex: 0xf97316 },
@@ -33,18 +36,18 @@ export const SPRAY_PALETTE = [
   { name: 'Pastel Pembe',   hex: 0xf9a8d4 },
   { name: 'Kahverengi',     hex: 0x854d0e },
   { name: 'Kum Beji',       hex: 0xe7d3b0 },
-  { name: 'Saf Beyaz',      hex: 0xf8fafc },
   { name: 'Gümüş Gri',      hex: 0x94a3b8 },
-  { name: 'Mat Siyah',      hex: 0x111827 },
   { name: 'Gökkuşağı',      hex: 0xff0080, rainbow: true }
 ];
 
+// En küçük mikro-pikselin tam 4 tanesine (2×2 kare) eşit varsayılan kare fırça!
+const FOUR_PIXEL_SIDE = MICRO_SIZE * 2;
 const BRUSH_SIZES = [
-  { label: 'İnce',  radius: 0.076 },
-  { label: 'Orta',  radius: 0.144 },
-  { label: 'Geniş', radius: 0.240 }
+  { label: '4 Piksel (2×2)', radius: FOUR_PIXEL_SIDE },
+  { label: 'İnce (1×1)',     radius: MICRO_SIZE },
+  { label: 'Geniş (4×4)',    radius: FOUR_PIXEL_SIDE * 2 }
 ];
-const MAX_SPRAY_DOTS = 12000;
+const MAX_SPRAY_DOTS = 24000;
 
 function _injectSprayStyles() {
   if (typeof document === 'undefined' || document.getElementById('spray-hud-style')) return;
@@ -88,12 +91,14 @@ export class SprayGunSystem {
     this.ps = hw.particleSystem;
 
     this.active = false;
-    this.colorIdx = 0;
-    this.brushIdx = 1; // Orta (0.72 m)
+    this.colorIdx = 0; // Saf Beyaz
+    this.brushIdx = 0; // 4 Piksel (2×2 kare)
     this.rainbowHue = 0;
     this.sprayTimer = 0;
     this.soundTimer = 0;
     this.triggerPull = 0;
+    this._lastStrokePt = null;
+    this._lastStrokeNorm = null;
 
     this.model = null;
     this.paintLiquidMat = null;
@@ -125,7 +130,7 @@ export class SprayGunSystem {
 
   _ensureDotMesh() {
     if (this._dotMesh || !this.mainScene) return;
-    const geo = new THREE.CircleGeometry(1, 10);
+    const geo = new THREE.PlaneGeometry(1, 1);
     const mat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       polygonOffset: true,
@@ -326,12 +331,16 @@ export class SprayGunSystem {
 
   onSwitch(weaponId) {
     this.active = weaponId === 29;
+    this._lastStrokePt = null;
+    this._lastStrokeNorm = null;
     if (this.model) this.model.visible = this.active;
     this._syncHud();
   }
 
   cancel() {
     this.active = false;
+    this._lastStrokePt = null;
+    this._lastStrokeNorm = null;
     if (this.model) this.model.visible = false;
     if (this.nozzleGlowMat) this.nozzleGlowMat.opacity = 0;
     this._syncHud();
@@ -413,42 +422,65 @@ export class SprayGunSystem {
     return true;
   }
 
-  sprayOnce() {
+  sprayOnce(continuous = false) {
     if (!this.vw || !this.camera) return false;
     const origin = this.camera.position;
     const dir = this._tmpDir;
     this.camera.getWorldDirection(dir);
 
-    const hit = this._probeSprayTarget(origin, dir, 10.5);
+    const hit = this._probeSprayTarget(origin, dir, 12.0);
     const hex = this.getActiveHex();
-    const radius = BRUSH_SIZES[this.brushIdx].radius;
+    const side = BRUSH_SIZES[this.brushIdx].radius;
 
-    // Namlu püskürtme sis partikülü (5x küçültülmüş sprey çapına uyumlu)
-    if (this.ps?.emit && this.hw?._handWorld) {
+    // Namlu püskürtme sis partikülü
+    if (this.ps?.emit && this.hw?._handWorld && (!continuous || Math.random() < 0.35)) {
       const muz = this.hw._handWorld({ x: 0.24, y: -0.20, z: -0.78 });
       const mistPt = hit ? hit.point.clone().lerp(muz, 0.22) : muz.clone().addScaledVector(dir, 1.1);
       this.ps.emit(mistPt, 1, hex, 0.42);
     }
 
-    if (!hit) return false;
+    if (!hit) {
+      this._lastStrokePt = null;
+      this._lastStrokeNorm = null;
+      return false;
+    }
 
     const pt = hit.point;
     let painted = 0;
+    const sameSurf = continuous && this._lastStrokePt && this._lastStrokeNorm &&
+      this._lastStrokeNorm.dot(hit.normal) > 0.82;
 
-    // 1. Küçük mikro-vokselleri ve çökme parçalarını ince fırçayla boya
+    if (sameSurf) {
+      const d = pt.distanceTo(this._lastStrokePt);
+      if (d <= side * 0.35) return false; // aynı yerde dururken gereksiz üst üste basma
+      if (d < 8.0) {
+        const step = Math.max(side * 0.42, 0.035);
+        const steps = Math.min(64, Math.ceil(d / step));
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          const ip = new THREE.Vector3().lerpVectors(this._lastStrokePt, pt, t);
+          if (this._stampDot(ip, hit.normal, side, hex, hit.vKey || null, hit.chunk || null)) {
+            painted++;
+          }
+        }
+      } else {
+        if (this._stampDot(pt, hit.normal, side, hex, hit.vKey || null, hit.chunk || null)) painted++;
+      }
+    } else {
+      if (this._stampDot(pt, hit.normal, side, hex, hit.vKey || null, hit.chunk || null)) painted++;
+    }
+
+    this._lastStrokePt = pt.clone();
+    this._lastStrokeNorm = hit.normal.clone();
+
     if (this.vw.microVoxels?.paintInSphere) {
-      painted += this.vw.microVoxels.paintInSphere(pt, radius, hex);
+      painted += this.vw.microVoxels.paintInSphere(pt, side * 0.65, hex);
     }
     if (this.vw.collapse?.paintChunkAt) {
-      painted += this.vw.collapse.paintChunkAt(pt, radius, hex);
+      painted += this.vw.collapse.paintChunkAt(pt, side * 0.65, hex);
     }
 
-    // 2. Yüzeye tam oturan 5 kat küçültülmüş boya noktası (0.076m / 0.144m / 0.240m)
-    if (this._stampDot(pt, hit.normal, radius, hex, hit.vKey || null, hit.chunk || null)) {
-      painted++;
-    }
-
-    if (painted > 0 && this.ps?.emit) {
+    if (painted > 0 && this.ps?.emit && (!continuous || Math.random() < 0.4)) {
       this.ps.emit(pt, 1, hex, 0.35);
     }
     return painted > 0;
@@ -505,11 +537,8 @@ export class SprayGunSystem {
     }
 
     if (firing) {
-      this.sprayTimer -= dt;
-      if (this.sprayTimer <= 0) {
-        this.sprayTimer = 0.045;
-        this.sprayOnce();
-      }
+      // Hızlı koşarken bile hiç boşluk kalmasın diye her kare sürekli aradeğerlemeli boya!
+      this.sprayOnce(true);
       this.soundTimer -= dt;
       if (this.soundTimer <= 0) {
         this.soundTimer = 0.14;
@@ -518,6 +547,8 @@ export class SprayGunSystem {
       }
     } else {
       this.sprayTimer = 0;
+      this._lastStrokePt = null;
+      this._lastStrokeNorm = null;
     }
   }
 }

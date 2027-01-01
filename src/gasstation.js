@@ -125,16 +125,19 @@ export function buildGasStations(lm) {
     world.propSpawns.push({ kind: 'chip_bag', x: shelfX, y: 2.35, z: shelfZ + 0.5 });
     world.propSpawns.push({ kind: 'water_bottle', x: shelfX, y: 2.35, z: shelfZ - 0.5 });
 
-    const addM = (geo, mat, x, y, z, far = false) => {
+    const addM = (geo, mat, x, y, z, far = false, destOpts = null) => {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(x, y, z);
       if (far) m.userData.farDecor = true;
       world.scene.add(m);
       world.decor.push(m);
+      if (world.registerDestructible) {
+        world.registerDestructible(m, destOpts || { hp: 45, name: 'Benzinlik' });
+      }
       return m;
     };
 
-    // Akaryakıt Kanopisi & Pompa Adaları (Three.js detaylı metal/plastik kanopi + pompalar)
+    // Akaryakıt Kanopisi & Pompa Adaları (Three.js detaylı metal/plastik kanopi + patlayıcı pompalar — tamamen yıkılabilir!)
     const canopyCX = st.frontSide === 'z2' ? ((x1 + x2) * 0.5 + 3) * U : (x1 + 11) * U;
     const canopyCZ = st.frontSide === 'z2' ? (z2 - 14) * U : ((z1 + z2) * 0.5) * U;
     const canW = st.frontSide === 'z2' ? 16.5 : 11.5;
@@ -146,10 +149,10 @@ export function buildGasStations(lm) {
     const hoseMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
 
     // Kanopi tavan ve ışıklı kenar bandı
-    addM(new THREE.BoxGeometry(canW, 0.55, canD), steelMat, canopyCX, 5.2, canopyCZ, true);
-    addM(new THREE.BoxGeometry(canW + 0.16, 0.72, canD + 0.16), brandMat, canopyCX, 5.45, canopyCZ, true);
+    addM(new THREE.BoxGeometry(canW, 0.55, canD), steelMat, canopyCX, 5.2, canopyCZ, true, { hp: 65, color: 0xe2e8f0, name: 'Kanopi Tavanı' });
+    addM(new THREE.BoxGeometry(canW + 0.16, 0.72, canD + 0.16), brandMat, canopyCX, 5.45, canopyCZ, true, { hp: 65, color: st.colorHex, name: 'Kanopi Şeridi' });
     // Alt LED panel
-    addM(new THREE.BoxGeometry(canW - 1.2, 0.10, canD - 1.2), new THREE.MeshBasicMaterial({ color: 0xf8fafc }), canopyCX, 4.90, canopyCZ, true);
+    addM(new THREE.BoxGeometry(canW - 1.2, 0.10, canD - 1.2), new THREE.MeshBasicMaterial({ color: 0xf8fafc }), canopyCX, 4.90, canopyCZ, true, { hp: 28, color: 0xf8fafc, name: 'Kanopi LED' });
 
     // Kanopi tabelası
     const signTex = makePetrolSignTex(st.name, st.accentStr);
@@ -166,22 +169,25 @@ export function buildGasStations(lm) {
     signBoard.userData.farDecor = true;
     world.scene.add(signBoard);
     world.decor.push(signBoard);
+    if (world.registerDestructible) {
+      world.registerDestructible(signBoard, { hp: 32, color: st.colorHex, name: 'Benzinlik Tabelası' });
+    }
 
-    // Kanopi taşıyıcı çelik sütunları ve 2 Pompa Adası
+    // Kanopi taşıyıcı çelik sütunları ve 2 Pompa Adası (pompalar patlayıcıdır!)
     const pumpPoints = [];
     const pumpOffsets = st.frontSide === 'z2' ? [-4.2, 4.2] : [-4.2, 4.2];
     for (const off of pumpOffsets) {
       const px = st.frontSide === 'z2' ? canopyCX + off : canopyCX;
       const pz = st.frontSide === 'z2' ? canopyCZ : canopyCZ + off;
-      addM(new THREE.BoxGeometry(0.45, 4.7, 0.45), steelMat, px, 2.75, pz, true);
+      addM(new THREE.BoxGeometry(0.45, 4.7, 0.45), steelMat, px, 2.75, pz, true, { hp: 52, color: 0xcbd5e1, name: 'Kanopi Sütunu' });
       // Pompa beton adası
-      addM(new THREE.BoxGeometry(1.4, 0.24, 2.2), steelMat, px, 0.62, pz, true);
-      // Pompa makinesi
-      addM(new THREE.BoxGeometry(0.75, 1.55, 0.88), brandMat, px, 1.48, pz, true);
-      addM(new THREE.BoxGeometry(0.80, 0.44, 0.68), new THREE.MeshBasicMaterial({ color: 0x0f172a }), px, 1.82, pz, true);
+      addM(new THREE.BoxGeometry(1.4, 0.24, 2.2), steelMat, px, 0.62, pz, true, { hp: 48, color: 0x94a3b8, name: 'Pompa Adası' });
+      // Pompa makinesi (patlayıcı!)
+      addM(new THREE.BoxGeometry(0.75, 1.55, 0.88), brandMat, px, 1.48, pz, true, { hp: 22, explosive: true, blastRadius: 5.2, color: st.colorHex, name: 'Benzin Pompası' });
+      addM(new THREE.BoxGeometry(0.80, 0.44, 0.68), new THREE.MeshBasicMaterial({ color: 0x0f172a }), px, 1.82, pz, true, { hp: 18, color: 0x0f172a, name: 'Pompa Ekranı' });
       // Hortum
-      addM(new THREE.BoxGeometry(0.08, 0.95, 0.08), hoseMat, px + 0.44, 1.45, pz + 0.18, true);
-      addM(new THREE.BoxGeometry(0.08, 0.95, 0.08), hoseMat, px - 0.44, 1.45, pz - 0.18, true);
+      addM(new THREE.BoxGeometry(0.08, 0.95, 0.08), hoseMat, px + 0.44, 1.45, pz + 0.18, true, { hp: 14, color: 0x111827, name: 'Hortum' });
+      addM(new THREE.BoxGeometry(0.08, 0.95, 0.08), hoseMat, px - 0.44, 1.45, pz - 0.18, true, { hp: 14, color: 0x111827, name: 'Hortum' });
 
       const bay = st.frontSide === 'z2'
         ? { x: px + (off < 0 ? -2.3 : 2.3), z: pz, heading: Math.PI * 0.5 }
@@ -192,13 +198,16 @@ export function buildGasStations(lm) {
     // Yol kenarı fiyat totemi
     const totemX = st.frontSide === 'z2' ? (x2 - 3.2) * U : (x1 + 2.5) * U;
     const totemZ = st.frontSide === 'z2' ? (z2 - 2.0) * U : (z1 + 3.0) * U;
-    addM(new THREE.BoxGeometry(0.45, 6.2, 0.45), darkMat, totemX, 3.5, totemZ, true);
+    addM(new THREE.BoxGeometry(0.45, 6.2, 0.45), darkMat, totemX, 3.5, totemZ, true, { hp: 42, color: 0x1e293b, name: 'Totem Direği' });
     const totemFace = new THREE.Mesh(new THREE.BoxGeometry(1.9, 3.0, 0.42), new THREE.MeshBasicMaterial({ map: makeTotemTex(st.name, st.accentStr) }));
     totemFace.position.set(totemX, 5.2, totemZ);
     if (st.frontSide === 'x1') totemFace.rotation.y = Math.PI * 0.5;
     totemFace.userData.farDecor = true;
     world.scene.add(totemFace);
     world.decor.push(totemFace);
+    if (world.registerDestructible) {
+      world.registerDestructible(totemFace, { hp: 38, color: st.colorHex, name: 'Fiyat Totemi' });
+    }
 
     // Market giriş kapısı, kasiyer ve otopark noktası
     const roadPoint = st.frontSide === 'z2'

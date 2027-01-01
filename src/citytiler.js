@@ -199,21 +199,34 @@ export class CityTiler {
       cg.add(rSlab);
     }
 
-    // Ada 3'teki iki şehir sütunu (tx=1 ve tx=2) arasındaki boş kara şeridine düzenli şehir binaları ekle
-    const facadeColors = [0xd6c7b2, 0xe8dfd1, 0x94a3b8, 0xb87356, 0x475569, 0xd1d5db];
+    // Ada 3'teki iki şehir sütunu (tx=1 ve tx=2) arasındaki alanı: DÜZENLİ DEV GÖKDELENLER & LÜKS METROPOLÜ olarak kur!
+    // En kısa gökdelen bile mevcut oyundaki en uzun gökdelenden (>= 44 m) uzundur; süper kuleler 108 m'ye çıkar!
+    const facadeColors = [0xe2e8f0, 0x1e293b, 0x334155, 0x0f172a, 0xcbd5e1, 0x1e3a8a];
+    const crownGlows = [0x38bdf8, 0xfacc15, 0x22d3ee, 0xa855f7, 0x10b981];
     const bldInstances = facadeColors.map(() => []);
     const glassInstances = [];
     const roofInstances = [];
+    const spireInstances = [];
     const lampPoleInstances = [];
     const lampBulbInstances = [];
     const binInstances = [];
+    const villaWalls = [];
+    const villaGlass = [];
+    const villaPools = [];
     const zones = [
-      { z0: -1480, z1: -620, midZ: -1070 },
-      { z0: -470,  z1: 450,  midZ: -20 },
-      { z0: 620,   z1: 1480, midZ: 1070 }
+      { z0: -1480, z1: -620, midZ: -1070, kind: 'luxury_villas' },
+      { z0: -470,  z1: 450,  midZ: -20,   kind: 'mega_metropol' },
+      { z0: 620,   z1: 1480, midZ: 1070,  kind: 'corporate_towers' }
     ];
     let seed = 719341;
     const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+
+    const plazaMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+    const poolMat = new THREE.MeshBasicMaterial({ color: 0x06b6d4 });
+    const glassCurMat = new THREE.MeshLambertMaterial({ color: 0x7dd3fc });
+    const spireMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const destructibleTowers = [];
 
     // Kaldırım betonu şeritleri (x: 2180..2485)
     for (const zn of zones) {
@@ -223,40 +236,147 @@ export class CityTiler {
       pad.updateMatrix();
       cg.add(pad);
 
-      for (let z = zn.z0 + 20; z <= zn.z1 - 20; z += 36) {
-        if (Math.abs(z - zn.midZ) < 24 || (z >= 482 && z <= 558)) continue;
-        for (const lx of [2182, 2483]) {
-          lampPoleInstances.push({ x: lx, y: 2.9, z, w: 0.18, h: 4.8, d: 0.18 });
-          lampBulbInstances.push({ x: lx, y: 5.3, z, w: 0.42, h: 0.24, d: 0.42 });
-          binInstances.push({ x: lx + (lx < 2300 ? 1.5 : -1.5), y: 0.9, z: z + 2.4, w: 0.55, h: 0.85, d: 0.55 });
+      // Düzenli merkez bulvar çizgisi ve sokak lambaları
+      const ave = new THREE.Mesh(new THREE.BoxGeometry(20, 0.74, zn.z1 - zn.z0), roadMat);
+      ave.position.set(2332.5, 0.165, (zn.z0 + zn.z1) * 0.5);
+      ave.matrixAutoUpdate = false;
+      ave.updateMatrix();
+      cg.add(ave);
+
+      for (let z = zn.z0 + 28; z <= zn.z1 - 28; z += 44) {
+        if (Math.abs(z - zn.midZ) < 28 || (z >= 482 && z <= 558)) continue;
+        for (const lx of [2182, 2320, 2345, 2483]) {
+          lampPoleInstances.push({ x: lx, y: 3.1, z, w: 0.22, h: 5.2, d: 0.22 });
+          lampBulbInstances.push({ x: lx, y: 5.75, z, w: 0.55, h: 0.26, d: 0.55 });
         }
+        binInstances.push({ x: 2317, y: 0.9, z: z + 2.5, w: 0.55, h: 0.85, d: 0.55 });
+        binInstances.push({ x: 2348, y: 0.9, z: z + 2.5, w: 0.55, h: 0.85, d: 0.55 });
       }
 
-      for (let x = 2200; x <= 2468; x += 38) {
-        for (let z = zn.z0 + 24; z <= zn.z1 - 24; z += 40) {
-          // Merkez bulvar (midZ ± 18) ve havadaki 8 şeritli otoyol (z: 488..552) koridoru boş kalır
-          if (Math.abs(z - zn.midZ) < 24) continue;
-          if (z >= 482 && z <= 558) continue;
-
-          const bw = 18 + Math.floor(rnd() * 8);
-          const bd = 18 + Math.floor(rnd() * 8);
-          const bh = 12 + Math.floor(rnd() * 24);
-          const ci = Math.floor(rnd() * facadeColors.length);
-
-          bldInstances[ci].push({ x, y: 0.5 + bh * 0.5, z, w: bw, h: bh, d: bd });
-          roofInstances.push({ x, y: 0.5 + bh + 0.35, z, w: bw + 0.6, h: 0.7, d: bd + 0.6 });
-          for (let fy = 3.5; fy < bh - 1.5; fy += 4.2) {
-            glassInstances.push({ x, y: 0.5 + fy, z, w: bw + 0.25, h: 1.4, d: bd - 2.2 });
-            glassInstances.push({ x, y: 0.5 + fy, z, w: bw - 2.2, h: 1.4, d: bd + 0.25 });
+      if (zn.kind === 'luxury_villas') {
+        // Kuzey bölgesi: Düzenli Lüks Beyaz Villalar & Özel Havuzlar
+        for (const vx of [2228, 2280, 2386, 2438]) {
+          for (let vz = zn.z0 + 55; vz <= zn.z1 - 55; vz += 76) {
+            if (Math.abs(vz - zn.midZ) < 34) continue;
+            // Alt kat beyaz modern hacim
+            villaWalls.push({ x: vx, y: 2.5, z: vz, w: 28, h: 4.0, d: 20 });
+            // Üst kat konsol hacim
+            villaWalls.push({ x: vx + (vx < 2332 ? 3 : -3), y: 6.4, z: vz - 2, w: 22, h: 3.8, d: 15 });
+            // Panoramik cam duvarlar
+            villaGlass.push({ x: vx, y: 2.5, z: vz + 10.1, w: 22, h: 3.0, d: 0.35 });
+            villaGlass.push({ x: vx + (vx < 2332 ? 3 : -3), y: 6.4, z: vz + 5.6, w: 18, h: 2.8, d: 0.35 });
+            // Turkuaz havuz
+            villaPools.push({ x: vx, y: 0.56, z: vz + 16.5, w: 18, h: 0.2, d: 7.5 });
+            this.connectorBoxes.push({
+              minX: vx - 14, maxX: vx + 14,
+              minY: 0.5, maxY: 8.5,
+              minZ: vz - 10, maxZ: vz + 10
+            });
           }
+        }
+        continue;
+      }
+
+      // Merkez ve Güney: MEGA GÖKDELENLER & KURUMSAL KULELER (EN KISA >= 44 m, EN UZUN 108 m!)
+      const cols = [2216, 2274, 2392, 2450];
+      for (const x of cols) {
+        for (let z = zn.z0 + 56; z <= zn.z1 - 56; z += 74) {
+          if (Math.abs(z - zn.midZ) < 38) continue;
+          if (z >= 474 && z <= 566) continue;
+
+          const innerCol = (x === 2274 || x === 2392);
+          const nearPlaza = Math.abs(z - zn.midZ) < 150;
+          const bw = innerCol ? 30 : 26;
+          const bd = innerCol ? 30 : 26;
+          // En kısa gökdelen = 44m (oyundaki en uzun gökdelenden yüksek!), süper kuleler = 72..108m
+          const baseH = zn.kind === 'mega_metropol'
+            ? (nearPlaza && innerCol ? 88 + Math.floor(rnd() * 20) : 54 + Math.floor(rnd() * 34))
+            : (44 + Math.floor(rnd() * 38));
+          const ci = Math.floor(rnd() * facadeColors.length);
+          const glowHex = crownGlows[Math.floor(rnd() * crownGlows.length)];
+
+          // Yıkılabilir ana kule grubu (hayalet değil, patlatınca/vurunca yıkılır!)
+          const tGroup = new THREE.Group();
+          tGroup.position.set(x, 0.5, z);
+          const podH = 8.0;
+          const pod = new THREE.Mesh(
+            new THREE.BoxGeometry(bw + 4, podH, bd + 4),
+            new THREE.MeshLambertMaterial({ color: 0x1e293b })
+          );
+          pod.position.y = podH * 0.5;
+          const body = new THREE.Mesh(
+            new THREE.BoxGeometry(bw, baseH, bd),
+            new THREE.MeshLambertMaterial({ color: facadeColors[ci] })
+          );
+          body.position.y = baseH * 0.5;
+          const setW = bw * 0.72, setD = bd * 0.72, setH = Math.max(10, baseH * 0.22);
+          const setback = new THREE.Mesh(
+            new THREE.BoxGeometry(setW, setH, setD),
+            new THREE.MeshLambertMaterial({ color: facadeColors[(ci + 1) % facadeColors.length] })
+          );
+          setback.position.y = baseH + setH * 0.5;
+          const crown = new THREE.Mesh(
+            new THREE.BoxGeometry(setW + 0.8, 1.4, setD + 0.8),
+            new THREE.MeshBasicMaterial({ color: glowHex })
+          );
+          crown.position.y = baseH + setH + 0.7;
+          tGroup.add(pod, body, setback, crown);
+
+          // Yüksek anten/kral tacı kulesi
+          if (baseH >= 66) {
+            const spH = 14 + Math.floor(rnd() * 14);
+            const spMesh = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.18, 0.95, spH, 6),
+              spireMat
+            );
+            spMesh.position.y = baseH + setH + spH * 0.5;
+            tGroup.add(spMesh);
+          }
+
+          // Parlak cam bantları (hafif katmanlı görünüm, düşük draw call)
+          const bandCount = Math.min(10, Math.floor(baseH / 7.5));
+          const stepY = (baseH - 8) / bandCount;
+          for (let bi = 0; bi < bandCount; bi++) {
+            const wy = 0.5 + 8 + bi * stepY;
+            glassInstances.push({ x, y: wy, z, w: bw + 0.35, h: 2.2, d: bd - 2.6 });
+            glassInstances.push({ x, y: wy, z, w: bw - 2.6, h: 2.2, d: bd + 0.35 });
+          }
+
+          cg.add(tGroup);
+          destructibleTowers.push({ group: tGroup, h: baseH + setH, color: facadeColors[ci] });
+
           this.connectorBoxes.push({
             minX: x - bw * 0.5, maxX: x + bw * 0.5,
-            minY: 0.5, maxY: 0.5 + bh + 0.7,
+            minY: 0.5, maxY: 0.5 + baseH + setH,
             minZ: z - bd * 0.5, maxZ: z + bd * 0.5
           });
         }
       }
+
+      // Merkez meydan süs havuzu (mega_metropol)
+      if (zn.kind === 'mega_metropol') {
+        const plz = new THREE.Mesh(new THREE.BoxGeometry(68, 0.25, 44), plazaMat);
+        plz.position.set(2332.5, 0.56, zn.midZ);
+        cg.add(plz);
+        villaPools.push({ x: 2332.5, y: 0.72, z: zn.midZ, w: 28, h: 0.28, d: 18 });
+      }
     }
+
+    // Yıkılabilir gökdelenleri VoxelWorld evrensel sistemine kaydet!
+    if (this.vw?.registerDestructible) {
+      for (const dt of destructibleTowers) {
+        this.vw.registerDestructible(dt.group, {
+          hp: Math.round(110 + dt.h * 1.4),
+          color: dt.color,
+          name: 'Mega Gökdelen'
+        });
+      }
+    }
+    this.metropolStats = {
+      towerCount: destructibleTowers.length,
+      minHeight: destructibleTowers.length ? Math.min(...destructibleTowers.map(t => t.h)) : 0,
+      maxHeight: destructibleTowers.length ? Math.max(...destructibleTowers.map(t => t.h)) : 0
+    };
 
     const unitGeo = new THREE.BoxGeometry(1, 1, 1);
     const matObj = new THREE.Object3D();
@@ -283,7 +403,11 @@ export class CityTiler {
       emitBatch(bldInstances[ci], new THREE.MeshLambertMaterial({ color: facadeColors[ci] }));
     }
     emitBatch(roofInstances, new THREE.MeshLambertMaterial({ color: 0x334155 }));
-    emitBatch(glassInstances, new THREE.MeshLambertMaterial({ color: 0x38bdf8 }));
+    emitBatch(glassInstances, glassCurMat);
+    emitBatch(spireInstances, spireMat);
+    emitBatch(villaWalls, whiteMat);
+    emitBatch(villaGlass, glassCurMat);
+    emitBatch(villaPools, poolMat);
     emitBatch(lampPoleInstances, new THREE.MeshLambertMaterial({ color: 0x1e293b }));
     emitBatch(lampBulbInstances, new THREE.MeshBasicMaterial({ color: 0xffd27a }));
     emitBatch(binInstances, new THREE.MeshLambertMaterial({ color: 0x475569 }));

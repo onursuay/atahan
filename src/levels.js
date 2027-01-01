@@ -98,15 +98,22 @@ class ScaledBuilder {
       else z = this._thin(minZ, 'z', z);
     }
 
-    if (mat === PALETTE.GLASS) {
+    if (mat === PALETTE.GLASS || mat === PALETTE.FROSTED_GLASS) {
       const s = this._layeredShell;
+      const isOpaqueWall = (t) => t && !t.isGlass && !t.isIron && !t.isVaultIron && !t.isLamp && !t.emissive && !t.transparent;
       const clearInner = (ix0, iy0, iz0, ix1, iy1, iz1) => {
         if (onlyExisting) {
-          // Yalnızca mevcut duvar/çekirdek voksellerinin iç katmanlarını temizle (kapı/direk dışına taşmaz)
+          // Yalnızca mevcut duvar/tuğla/çekirdek voksellerinin iç katmanlarını temizle (kapı/direk dışına taşmaz)
           const [c0, cy0, cz0, c1, cy1, cz1] = this.world._q(ix0, iy0, iz0, ix1, iy1, iz1);
           for (let vx = c0; vx <= c1; vx++) for (let vy = cy0; vy <= cy1; vy++) for (let vz = cz0; vz <= cz1; vz++) {
             const existing = this.world.voxels.get(`${vx},${vy},${vz}`);
-            if (existing && (existing.type === s.wallMat || existing.type === s.innerWallMat || existing.type === PALETTE.ADHESIVE || existing.type === PALETTE.SKELETON)) {
+            if (existing && (
+              existing.type === PALETTE.BRICK ||
+              existing.type === PALETTE.ADHESIVE ||
+              existing.type === PALETTE.SKELETON ||
+              (s && (existing.type === s.wallMat || existing.type === s.innerWallMat)) ||
+              isOpaqueWall(existing.type)
+            )) {
               this.world.voxels.delete(`${vx},${vy},${vz}`);
             }
           }
@@ -135,6 +142,38 @@ class ScaledBuilder {
       }
       if (onlyExisting) this.world.retypeBox(x[0], y[0], z[0], x[1], y[1], z[1], mat);
       else this.world.replaceBox(x[0], y[0], z[0], x[1], y[1], z[1], mat);
+
+      // Evrensel temizlik: cam karesinin arkasında/önünde ASLA tek piksel tuğla, harç veya iç duvar kalmasın
+      const [gx0, gy0, gz0, gx1, gy1, gz1] = this.world._q(x[0], y[0], z[0], x[1], y[1], z[1]);
+      if ((gz1 - gz0) <= 1 && (gx1 - gx0) >= 1) {
+        for (let vx = gx0; vx <= gx1; vx++) for (let vy = gy0; vy <= gy1; vy++) {
+          for (const dz of [-2, -1, 1, 2]) {
+            const nz = gz0 + dz;
+            if (nz >= gz0 && nz <= gz1) continue;
+            const k = `${vx},${vy},${nz}`;
+            const nb = this.world.voxels.get(k);
+            if (!nb) continue;
+            const isMidLayer = nb.type === PALETTE.BRICK || nb.type === PALETTE.ADHESIVE || nb.type === PALETTE.SKELETON;
+            if (isMidLayer || (nb.sx === undefined && nb.sz === 0.5 && isOpaqueWall(nb.type)) || (s && (nb.type === s.wallMat || nb.type === s.innerWallMat))) {
+              this.world.voxels.delete(k);
+            }
+          }
+        }
+      } else if ((gx1 - gx0) <= 1 && (gz1 - gz0) >= 1) {
+        for (let vz = gz0; vz <= gz1; vz++) for (let vy = gy0; vy <= gy1; vy++) {
+          for (const dx of [-2, -1, 1, 2]) {
+            const nx = gx0 + dx;
+            if (nx >= gx0 && nx <= gx1) continue;
+            const k = `${nx},${vy},${vz}`;
+            const nb = this.world.voxels.get(k);
+            if (!nb) continue;
+            const isMidLayer = nb.type === PALETTE.BRICK || nb.type === PALETTE.ADHESIVE || nb.type === PALETTE.SKELETON;
+            if (isMidLayer || (nb.sz === undefined && nb.sx === 0.5 && isOpaqueWall(nb.type)) || (s && (nb.type === s.wallMat || nb.type === s.innerWallMat))) {
+              this.world.voxels.delete(k);
+            }
+          }
+        }
+      }
     }
     else this.world.fillBox(x[0], y[0], z[0], x[1], y[1], z[1], mat);
   }
@@ -191,14 +230,14 @@ class ScaledBuilder {
       const wallTop = Math.max(yStart, qy1 - 1);
       // 2× inceltilmiş, tam yükseklikte 3 katmanlı duvarlar:
       // Dış cephe (0.25m) + Teardown Turuncu Tuğla / alçakta Kırılmaz Beyaz Harç çekirdek (0.25m) + İç kaplama (0.25m) = 0.75m
-      const thNZ0 = { sz: 0.5, oz: 0.5 }, thMidZ = { sz: 0.5, oz: 0 }, thNZ2 = { sz: 0.5, oz: -0.5 };
-      const thSZ0 = { sz: 0.5, oz: -0.5 }, thSZ2 = { sz: 0.5, oz: 0.5 };
-      const thWX0 = { sx: 0.5, ox: 0.5 }, thMidX = { sx: 0.5, ox: 0 }, thWX2 = { sx: 0.5, ox: -0.5 };
-      const thEX0 = { sx: 0.5, ox: -0.5 }, thEX2 = { sx: 0.5, ox: 0.5 };
-      const thNW = { sx: 0.5, sz: 0.5, ox: 0.5, oz: 0.5 };
-      const thNE = { sx: 0.5, sz: 0.5, ox: -0.5, oz: 0.5 };
-      const thSW = { sx: 0.5, sz: 0.5, ox: 0.5, oz: -0.5 };
-      const thSE = { sx: 0.5, sz: 0.5, ox: -0.5, oz: -0.5 };
+      const thNZ0 = { sz: 0.5, oz: 0.5, outer: true }, thMidZ = { sz: 0.5, oz: 0 }, thNZ2 = { sz: 0.5, oz: -0.5 };
+      const thSZ0 = { sz: 0.5, oz: -0.5, outer: true }, thSZ2 = { sz: 0.5, oz: 0.5 };
+      const thWX0 = { sx: 0.5, ox: 0.5, outer: true }, thMidX = { sx: 0.5, ox: 0 }, thWX2 = { sx: 0.5, ox: -0.5 };
+      const thEX0 = { sx: 0.5, ox: -0.5, outer: true }, thEX2 = { sx: 0.5, ox: 0.5 };
+      const thNW = { sx: 0.5, sz: 0.5, ox: 0.5, oz: 0.5, outer: true };
+      const thNE = { sx: 0.5, sz: 0.5, ox: -0.5, oz: 0.5, outer: true };
+      const thSW = { sx: 0.5, sz: 0.5, ox: 0.5, oz: -0.5, outer: true };
+      const thSE = { sx: 0.5, sz: 0.5, ox: -0.5, oz: -0.5, outer: true };
 
       // Kuzey ve Güney 3 katmanlı inceltilmiş duvarlar
       for (let x = qx0; x <= qx1; x++) for (let y = yStart; y <= wallTop; y++) {

@@ -1148,6 +1148,7 @@ export class MapSystem {
       { id: 'cinema_main', icon: '🎬', name: 'GRAND GALAXY SİNEMASI', x: 285.75, z: 0, bg: '#881337', col: '#fef08a' },
       { id: 'kuyumcu_corner', icon: '💎', name: 'Köşe Kuyumcu', x: -218.25, z: 65.25, bg: '#422006', col: '#facc15' },
       { id: 'dam_main', icon: '🏔️', name: 'Büyük Dağ Barajı & Göl', x: -140, z: -1015, bg: '#0c4a6e', col: '#7dd3fc' },
+      { id: 'mega_metropol', icon: '🏙️', name: 'Gökdelen Metropolü & Lüks Villalar', x: 2332, z: -20, bg: '#0f172a', col: '#38bdf8' },
       { id: 'bball', icon: '🏀', name: 'Açık Basketbol Sahası', x: -50.25, z: -74.0, bg: '#7c2d12', col: '#fb923c' }
     ];
     const toff = tiler ? tiler.activeTileOffset : { x: 0, z: 0 };
