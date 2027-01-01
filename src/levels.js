@@ -515,7 +515,7 @@ export class LevelManager {
     // 1. ZEMİN, SAHİL, YOLLAR — ORİJİNAL ŞEHİR HARİTASI
     // ==========================================
     w.fillBox(240, 0, -540, 427, 0, 380, PALETTE.GRASS);
-    w.fillBox(428, 0, -300, 720, 0, 300, PALETTE.GRASS); // Tepe arazisi & Merkez Park
+    w.fillBox(428, 0, -300, 860, 0, 300, PALETTE.GRASS); // Tepe arazisi & Merkez Park (Villa Gordon doğu eteği dahil)
     this._setHills();
 
     // Batı Ada ve Havalimanı Zemin Betonu (kumsal sınırına tam oturur, denize taşmaz)
@@ -1354,7 +1354,7 @@ export class LevelManager {
     if (x >= 750 && x <= 860 && z >= -634 && z <= -258) return true;  // Atlantis Doğu Kıyısı
     if (x >= 428 && x <= 750 && z >= -346 && z <= -258) return true;  // AVM Güney Göl Parkı
     if (x >= 428 && x <= 588 && z >= 258 && z <= 355) return true;    // Merkez Park güneyi imar alanı
-    if (x >= 428 && x <= 710 && z >= -295 && z <= 295) return true;    // Tepe villa + Merkez Park çim arazisi
+    if (x >= 428 && x <= 855 && z >= -295 && z <= 295) return true;    // Tepe villa + Merkez Park çim arazisi
     if (x >= 184 && x <= 440 && z >= 360 && z <= 536) return true;     // Balıkesir sahil çarşısı
     return false;
   }
@@ -1511,10 +1511,10 @@ export class LevelManager {
   // DOĞU ÇAM ORMANI: Çam ağaçları, kütükler, yürüyüş patikası + hareket eden tavşan, kedi, köpek ve böcekler!
   buildPineForest() {
     const w = this.b, vw = this.world;
-    const fx0 = 618, fx1 = 716, fz0 = -295, fz1 = -145;
+    const fx0 = 768, fx1 = 848, fz0 = -295, fz1 = -110;
     w.footprints.push({ minX: fx0, maxX: fx1, minZ: fz0, maxZ: fz1 });
-    // Şehirden ormana giren toprak yürüyüş patikası
-    w.fillBox(572, 0, -224, fx0 + 16, 0, -218, PALETTE.SAND);
+    // Şehirden ormana giren toprak yürüyüş patikası (Villa Gordon tepesi tamamen dışında!)
+    w.fillBox(752, 0, -224, fx0 + 16, 0, -218, PALETTE.SAND);
     // Çam ağaçları gridi (deterministik doğal dağılım)
     let seed = 918273;
     const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
@@ -1689,11 +1689,11 @@ export class LevelManager {
       this.tree(cx - 14, cz - 14, 7); this.tree(cx + 14, cz + 14, 7);
     }
 
-    // 3. BOĞAZYAKA ÖZEL SİMGESİ (2. Şehirdeki Tek Yapı): KIRMIZI-BEYAZ DENİZ FENERİ & FALEZ BURNU (x=660, z=-120)
+    // 3. BOĞAZYAKA ÖZEL SİMGESİ (2. Şehirdeki Tek Yapı): KIRMIZI-BEYAZ DENİZ FENERİ & FALEZ BURNU (güneydoğu burnu — villa tepesi dışında!)
     {
-      const lx = 660, lz = -120;
-      w.footprints.push({ minX: 600, maxX: 688, minZ: -144, maxZ: -96 });
-      w.fillBox(600, 0, -130, 682, 0, -110, PALETTE.STONE);
+      const lx = 770, lz = 160;
+      w.footprints.push({ minX: 730, maxX: 800, minZ: 136, maxZ: 184 });
+      w.fillBox(732, 0, 150, 792, 0, 170, PALETTE.STONE);
       w.fillBox(lx - 18, 0, lz - 18, lx + 18, 0, lz + 18, PALETTE.GRASS);
       w.fillBox(lx - 8, 1, lz - 8, lx + 8, 2, lz + 8, PALETTE.STONE);
       for (let band = 0; band < 6; band++) {
@@ -1722,7 +1722,7 @@ export class LevelManager {
       { ax: -758, az: 515,  bx: -890, bz: 515,  bend: 10, r0: 14, r1: 22, mat: PALETTE.STONE },
       { ax: -115, az: 604,  bx: -55,  bz: 682,  bend: -24, r0: 18, r1: 9, mat: PALETTE.GRASS },
       { ax: 14,   az: -230, bx: 72,   bz: -195, bend: 18, r0: 16, r1: 8, mat: CAPE_SAND_MAT },
-      { ax: 430,  az: -120, bx: 680,  bz: -120, bend: -12, r0: 14, r1: 20, mat: PALETTE.STONE }
+      { ax: 710,  az: 160,  bx: 810,  bz: 160,  bend: 10, r0: 14, r1: 20, mat: PALETTE.STONE }
     ];
 
     vw.terrain.addPainter((api) => {
@@ -1738,6 +1738,7 @@ export class LevelManager {
             for (let dz = -radM; dz <= radM; dz += 0.25) {
               if (dx * dx + dz * dz <= radM * radM) {
                 const px = cxM + dx, pz = czM + dz;
+                if (villaHeight(px, pz) > 0.05) continue; // Villa Gordon tepesinde asla taş/kum çukuru oluşmasın!
                 const idx = api.idx(px, pz);
                 if (idx >= 0) {
                   const m = api.matAtIdx(idx);
@@ -1758,6 +1759,7 @@ export class LevelManager {
           for (let dz = -rm; dz <= rm; dz += 0.25) {
             if (dx * dx + dz * dz <= rm * rm) {
               const px = cmx + dx, pz = cmz + dz;
+              if (villaHeight(px, pz) > 0.05) continue; // Villa Gordon tepesi oyulmasın!
               const ux = px / U, uz = pz / U;
               if (onRoadFast(ux, uz, 3.0) || w.blocked(ux, uz, 2.5)) continue;
               const idx = api.idx(px, pz);
@@ -1784,6 +1786,7 @@ export class LevelManager {
             for (let mx = x0 * U; mx <= x1 * U; mx += 0.25) {
               for (let mz = sideZ[0] * U; mz <= sideZ[1] * U; mz += 0.25) {
                 const ux = mx / U, uz = mz / U;
+                if (villaHeight(mx, mz) > 0.05) continue;
                 if (ux >= -645 && ux <= -365 && uz >= 385 && uz <= 595) continue;
                 if (onRoadFast(ux, uz, 0.05) || localBlocked(localFp, ux, uz, 0.25)) continue;
                 const idx = api.idx(mx, mz);
@@ -1799,6 +1802,7 @@ export class LevelManager {
             for (let mz = z0 * U; mz <= z1 * U; mz += 0.25) {
               for (let mx = sideX[0] * U; mx <= sideX[1] * U; mx += 0.25) {
                 const ux = mx / U, uz = mz / U;
+                if (villaHeight(mx, mz) > 0.05) continue;
                 if (ux >= -645 && ux <= -365 && uz >= 385 && uz <= 595) continue;
                 if (onRoadFast(ux, uz, 0.05) || localBlocked(localFp, ux, uz, 0.25)) continue;
                 const idx = api.idx(mx, mz);

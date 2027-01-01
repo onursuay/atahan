@@ -3,36 +3,38 @@ import { PALETTE } from './teardown.js';
 import { createSmartTV, registerSmartTV } from './tv.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ZENGİN ADAMIN VİLLASI — "VILLA GORDON" (Teardown Beyaz Modernist Malikâne)
-//  • Tepe: 160 m × 180 m genişletilmiş düz plato (12 m), yumuşak 44 m etek eğimi.
-//  • Malikâne: 15× büyütülmüş, bembeyaz Teardown tarzı çok katlı/kanatlı lüks villa!
-//  • İçinde: Sanat galerisi & çerçeveli tablolar, özel sinema odası, 4 lüks yatak odası,
-//    çalışan cam-altın mini asansör, dev sonsuzluk havuzu ve 14 silahlı güvenlik!
+// ZENGİN ADAMIN VİLLASI — "VILLA GORDON" (Teardown Bembeyaz Modernist Malikâne)
+//  • Tepe: 160 m × 167 m tamamen dolu plato (12 m), yumuşak 44 m etek eğimi.
+//  • Tüm yapı gerçek voksel (PALETTE.WHITE + şeffaf PALETTE.GLASS) ile inşa edilir:
+//    her oda yürünebilir, her kat merdiven/asansörle bağlı ve Teardown tarzı yıkılabilir!
+//  • 4 Kanat: 2 katlı Garaj & Atölye (3 araç + gökyüzü köprüsü) • Çift katlı Lobi &
+//    Sanat Galerisi (Balık & Roket-Araba heykelleri, Çin Ejderi, dönen Küre, 12 tablo) •
+//    3 katlı Ana Malikâne (Mutfak/Bar/Yemek, Kiler, Banyo, Sauna, Propanlı Depo,
+//    Gordon'un Ofisi, 3'lü TV Salonu, Özel Sinema, Master Süit + Giyinme Odası + Kasa,
+//    Freya'nın Odası, Çatı Terası, çalışan Cam-Altın Mini Asansör) • 46×16 m Havuz &
+//    Havuz Evi (Barbekü) • Kapı Güvenlik Kulübesi & 14 Silahlı Koruma!
 // ─────────────────────────────────────────────────────────────────────────────
 export const H = 12;                                   // plato yüksekliği (m)
-export const PLATEAU = { x0: 365, x1: 525, z0: -215, z1: -35 };
+export const PLATEAU = { x0: 365, x1: 525, z0: -215, z1: -48 };
 const SKIRT = 44;                                      // plato kenarından zemine inen eğim genişliği (m)
 const ROAD_HALF = 3.2;                                 // yol yarı genişliği (m)
 const VERGE = 1.6;                                     // yol kenarı düz çim şeridi
-const APRON = { x0: 382, x1: 422, z0: -78, z1: -38 };  // platodaki geniş araç önü asfalt alan
-// Villa çevre duvarı (voxel merkezleri, m): içinde yalnız villa sahibi, çalışanlar ve 14 güvenlik bulunur
-export const VILLA_WALL = { x0: 369, x1: 521, z0: -211, z1: -38, gateX0: 390.75, gateW: 9.5 };
+const APRON = { x0: 382, x1: 424, z0: -78, z1: -49 };  // platodaki geniş araç önü asfalt alan
+export const VILLA_WALL = { x0: 369, x1: 521, z0: -211, z1: -49.5, gateX0: 390.75, gateW: 9.5 };
 export const insideVillaWalls = (x, z, m = 0) => x > VILLA_WALL.x0 - m && x < VILLA_WALL.x1 + m && z > VILLA_WALL.z0 - m && z < VILLA_WALL.z1 + m;
 
-// Yol ekseni: (321,0) → doğuya düz 36 m → sola R=34 m yay, 80° → plato kenarını geçip ön avluya
+// Yol ekseni: (321,0) → doğuya düz 36 m → sola R=34 m yay, 80° → plato kenarına (z=-48) tam 12 m yükseklikte bağlanır
 const X0 = 321, SEG1 = 36, R = 34, CX = X0 + SEG1, CZ = -R, TH = 80 * Math.PI / 180;
 const ARC = R * TH;
 const A = [CX + R * Math.sin(TH), CZ + R * Math.cos(TH)];
 const HD = [Math.cos(TH), -Math.sin(TH)];
 const SEG3 = 36.5;
-const S_EDGE = SEG1 + ARC + (PLATEAU.z1 - A[1]) / HD[1];   // yolun plato kenarına eriştiği yol uzunluğu (burada yükseklik H olur)
+const S_EDGE = SEG1 + ARC + (PLATEAU.z1 - A[1]) / HD[1];
 
 const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
-// Uçlarda parabolik yumuşatma: rampa zemine ve platoya pürüzsüz bağlanır
 const ease = (t) => { const e = 0.1, sl = 1 / (1 - e); t = Math.max(0, Math.min(1, t)); return t < e ? sl * t * t / (2 * e) : t > 1 - e ? 1 - sl * (1 - t) * (1 - t) / (2 * e) : sl * (t - e / 2); };
 const roadH = (s) => H * ease(s / S_EDGE);
 
-// (x,z) noktasına en yakın yol ekseni noktası: { d: mesafe, s: yol boyunca uzunluk }
 export function pathInfo(x, z) {
   let best = null;
   const cons = (qx, qz, s) => { const d = Math.hypot(x - qx, z - qz); if (!best || d < best.d) best = { d, s }; };
@@ -45,13 +47,11 @@ export function pathInfo(x, z) {
   return best;
 }
 
-// Yol yüzeyinin zemin üstü yüksekliği (m) — yol hücrelerinin köşe yüksekliği
 export function villaRoadProfile(x, z) {
-  if (x < X0 - 8 || x > 445 || z > 8 || z < -90) return 0;
+  if (x < X0 - 8 || x > 455 || z > 8 || z < -92) return 0;
   return roadH(pathInfo(x, z).s);
 }
 
-// Çim zemin yüksekliği (m): plato + yumuşak etek; yol çevresinde yol seviyesine bağlanır (yarma/dolgu 45°)
 export function villaHeight(x, z) {
   const inSkirt = x > PLATEAU.x0 - SKIRT && x < PLATEAU.x1 + SKIRT && z > PLATEAU.z0 - SKIRT && z < PLATEAU.z1 + SKIRT;
   const nearRoad = x > X0 - 8 && x < 455 && z < 8 && z > -92;
@@ -68,9 +68,8 @@ export function villaHeight(x, z) {
 
 export const inApron = (x, z) => x >= APRON.x0 && x <= APRON.x1 && z >= APRON.z0 && z <= APRON.z1;
 
-// Yol + ön avlu asfaltını 0.5 m hücrelerle boya (kenarlar hücre ızgarasına oturur)
 export function paintVillaRoad(terrain, asphalt) {
-  for (let j = Math.round(-76 / 0.5); j <= Math.round(8 / 0.5); j++) {
+  for (let j = Math.round(-80 / 0.5); j <= Math.round(8 / 0.5); j++) {
     const zc = j * 0.5;
     let start = null;
     const flush = (endI) => { if (start !== null) { terrain.addRect(start * 0.5 - 0.25, zc - 0.25, (endI - 1) * 0.5 + 0.25, zc + 0.25, asphalt); start = null; } };
@@ -84,931 +83,669 @@ export function paintVillaRoad(terrain, asphalt) {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Ekran dokuları (Stark tarzı HUD) — tarayıcı yoksa düz renge düşer
-function hudTexture(kind) {
+// ── Prosedürel Sanat Tablosu / Poster / Ekran Dokuları ────────────────────────
+function makeCanvasTex(w, h, drawFn) {
   try {
-    const c = document.createElement('canvas');
-    c.width = 512; c.height = 288;
-    const g = c.getContext('2d');
-    const grad = g.createLinearGradient(0, 0, 512, 288);
-    if (kind === 'tv') { grad.addColorStop(0, '#1e3a8a'); grad.addColorStop(0.5, '#7c3aed'); grad.addColorStop(1, '#f97316'); }
-    else { grad.addColorStop(0, '#03131f'); grad.addColorStop(1, '#062e44'); }
-    g.fillStyle = grad; g.fillRect(0, 0, 512, 288);
-    if (kind === 'tv') {
-      g.fillStyle = 'rgba(255,255,255,0.18)';
-      for (let i = 0; i < 9; i++) g.fillRect(0, 150 + i * 14, 512, 3);
-      g.fillStyle = '#fde68a'; g.beginPath(); g.arc(256, 150, 46, 0, Math.PI * 2); g.fill();
-    } else {
-      g.strokeStyle = 'rgba(56,189,248,0.25)'; g.lineWidth = 1;
-      for (let x = 0; x <= 512; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 288); g.stroke(); }
-      for (let y = 0; y <= 288; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); }
-      g.strokeStyle = '#38bdf8'; g.lineWidth = 4;
-      if (kind === 'reactor') {
-        for (const r of [110, 80, 48]) { g.beginPath(); g.arc(256, 144, r, 0, Math.PI * 2); g.stroke(); }
-        g.fillStyle = '#e0f2fe'; g.beginPath(); g.arc(256, 144, 22, 0, Math.PI * 2); g.fill();
-      } else if (kind === 'chart') {
-        g.fillStyle = '#22d3ee'; for (let i = 0; i < 14; i++) { const h = 40 + ((i * 53) % 150); g.fillRect(24 + i * 34, 260 - h, 22, h); }
-        g.strokeStyle = '#f472b6'; g.beginPath(); g.moveTo(10, 220); for (let i = 1; i < 14; i++) g.lineTo(10 + i * 36, 220 - ((i * 71) % 130)); g.stroke();
-      } else {
-        g.strokeStyle = '#4ade80'; g.beginPath(); g.arc(256, 144, 100, 0, Math.PI * 2); g.stroke();
-        g.fillStyle = '#4ade80'; for (let i = 0; i < 18; i++) { g.beginPath(); g.arc(256 + Math.cos(i * 1.7) * (20 + i * 5), 144 + Math.sin(i * 1.7) * (20 + i * 5), 4, 0, Math.PI * 2); g.fill(); }
-      }
-    }
-    const tex = new THREE.CanvasTexture(c);
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d');
+    drawFn(ctx, w, h);
+    const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
-  } catch (e) { return null; }
+  } catch (_) { return null; }
+}
+
+function makePosterTex(title, subtitle, bg1, bg2, accent) {
+  return makeCanvasTex(256, 320, (ctx, w, h) => {
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, bg1); grad.addColorStop(1, bg2);
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = accent; ctx.lineWidth = 8; ctx.strokeRect(12, 12, w - 24, h - 24);
+    ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(w * 0.5, 118, 54, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0f172a'; ctx.fillRect(28, 190, w - 56, 56);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 26px system-ui,sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(title, w * 0.5, 226);
+    ctx.fillStyle = accent; ctx.font = 'bold 16px system-ui,sans-serif';
+    ctx.fillText(subtitle, w * 0.5, 282);
+  });
+}
+
+function makeArtTex(seed) {
+  const schemes = [
+    ['#0f172a', '#38bdf8', '#facc15', '#f43f5e'],
+    ['#1e1b4b', '#a855f7', '#fb923c', '#fde047'],
+    ['#fef3c7', '#b91c1c', '#1e3a8a', '#0f172a'],
+    ['#064e3b', '#34d399', '#fbbf24', '#ffffff'],
+    ['#f8fafc', '#111827', '#ef4444', '#64748b'],
+    ['#fdf2f8', '#ec4899', '#6366f1', '#14b8a6']
+  ];
+  const sc = schemes[seed % schemes.length];
+  return makeCanvasTex(256, 192, (ctx, w, h) => {
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, sc[0]); grad.addColorStop(1, sc[1]);
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+    if (seed % 3 === 0) {
+      ctx.fillStyle = sc[2]; ctx.beginPath(); ctx.arc(92, 94, 52, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = sc[3]; ctx.fillRect(122, 36, 94, 114);
+      ctx.fillStyle = sc[0]; ctx.fillRect(30, 134, 196, 12);
+    } else if (seed % 3 === 1) {
+      ctx.fillStyle = sc[2]; ctx.beginPath(); ctx.arc(128, 92, 42, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = sc[0]; ctx.fillRect(0, 118, w, 74);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      for (let i = 0; i < 6; i++) ctx.fillRect(88 + i * 4, 126 + i * 10, 80 - i * 8, 4);
+    } else {
+      ctx.fillStyle = sc[2]; ctx.beginPath(); ctx.arc(204, 42, 20, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = sc[3]; ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(86, 72); ctx.lineTo(164, h); ctx.fill();
+      ctx.fillStyle = sc[0]; ctx.beginPath(); ctx.moveTo(96, h); ctx.lineTo(192, 62); ctx.lineTo(w, h); ctx.fill();
+    }
+  });
+}
+
+function makeCinemaTex() {
+  return makeCanvasTex(512, 256, (ctx, w, h) => {
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#0f172a'); grad.addColorStop(0.55, '#4c1d95'); grad.addColorStop(1, '#ea580c');
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(256, 136, 48, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#09090b'; ctx.fillRect(0, 198, w, 58);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 28px system-ui,sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('TEAM WOO — THE MOVIE', w * 0.5, 236);
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 export function buildVilla(world) {
-  const { WHITE, WOOD, RICH_WOOD, BLACK, GLASS, CONCRETE, GRASS, IRON, GOLD, BRICK, LAMP, LAMP_BLUE, LAMP_PINK, LAMP_GREEN, LAMP_PURPLE, LAMP_ORANGE, BLUE, SKELETON, ADHESIVE } = PALETTE;
-  const OXV = 754, OZV = -278, YB = 25;           // yerel (0,0,0): x=377 m, z=-139 m, taban satırı y=12.5 m (plato yüzeyi)
-  // Villa ilk tasarımın yatayda 1.25 katıdır: tasarım koordinatları (u, w) hücre sınırlarından büyütülür, satırlar (yükseklik) aynıdır.
-  // Bir tasarım hücresi 1 ya da 2 voxel olur; komşu parçalar aynı sınır tablosunu kullandığı için dikiş/boşluk kalmaz.
-  const SC = 1.25;
-  const bnd = (a) => Math.round(a * SC);
-  const rng = (a0, a1) => { const l = Math.min(a0, a1), h = Math.max(a0, a1); return [bnd(l), Math.max(bnd(l), bnd(h + 1) - 1)]; };
-  const vx = (u) => OXV + u, vz = (w) => OZV + w;
-  const Yb = (r) => 0.5 * (YB + r);                                                      // satır r'nin alt yüzü (m)
-  const Xs = (u) => 0.5 * (OXV + bnd(u)) - 0.25, Zs = (w) => 0.5 * (OZV + bnd(w)) - 0.25;   // hücrenin başlangıç kenarı (m)
-  const Xc = (u) => 0.5 * (OXV + (bnd(u) + bnd(u + 1) - 1) / 2), Zc = (w) => 0.5 * (OZV + (bnd(w) + bnd(w + 1) - 1) / 2);   // hücre ortası
-  const Xe = (u) => 0.5 * (OXV + bnd(u + 1) - 1) + 0.25, Ze = (w) => 0.5 * (OZV + bnd(w + 1) - 1) + 0.25;                    // hücrenin bitiş yüzü
+  const { WHITE, CREAM, WOOD, RICH_WOOD, BLACK, GLASS, CONCRETE, GRASS, IRON, GOLD, RED, BLUE, LAMP, LAMP_BLUE, LAMP_ORANGE, LAMP_RED, ORANGE, BEIGE } = PALETTE;
   const lo = Math.min, hi = Math.max;
-
-  const put = (u0, r0, w0, u1, r1, w1, mat) => {
-    const [ua, ub] = rng(u0, u1), [wa, wb] = rng(w0, w1);
-    for (let u = ua; u <= ub; u++) for (let r = lo(r0, r1); r <= hi(r0, r1); r++) for (let w = wa; w <= wb; w++) {
-      world.voxels.delete(`${vx(u)},${YB + r},${vz(w)}`);
-      world.setVoxel(vx(u), YB + r, vz(w), mat);
-    }
-  };
-  const clr = (u0, r0, w0, u1, r1, w1) => {
-    const [ua, ub] = rng(u0, u1), [wa, wb] = rng(w0, w1);
-    for (let u = ua; u <= ub; u++) for (let r = lo(r0, r1); r <= hi(r0, r1); r++) for (let w = wa; w <= wb; w++) world.voxels.delete(`${vx(u)},${YB + r},${vz(w)}`);
-  };
-  // Cam cephe (x ekseni boyunca, sabit w) ve (z ekseni boyunca, sabit u): çizgisiz şeffaf panoramik cam
-  const glassW = (u0, u1, w, r0, r1) => { clr(u0, r0, w - 1, u1, r1, w + 1); put(u0, r0, w, u1, r1, w, GLASS); put(u0, r0, w, u0, r1, w, BLACK); put(u1, r0, w, u1, r1, w, BLACK); put(u0, r1, w, u1, r1, w, BLACK); };
-  const glassU = (u, w0, w1, r0, r1) => { clr(u - 1, r0, w0, u + 1, r1, w1); put(u, r0, w0, u, r1, w1, GLASS); put(u, r0, w0, u, r1, w0, BLACK); put(u, r0, w1, u, r1, w1, BLACK); put(u, r1, w0, u, r1, w1, BLACK); };
-  const ring = (u0, w0, u1, w1, r0, r1, mat) => { put(u0, r0, w0, u1, r1, w0, mat); put(u0, r0, w1, u1, r1, w1, mat); put(u0, r0, w0, u0, r1, w1, mat); put(u1, r0, w0, u1, r1, w1, mat); };
-
-  // Kapılar: 3 katmanlı sandviç duvarlarda tüm katmanlar açılır
+  const YB = 25;       // plato yüzeyi: y = 12.5 m (25 × 0.5 m)
+  const baseY = 12.5;
   const doors = world.doors;
-  const hinged = (axis, a0, a1, t, r0, r1) => {      // axis 'u': açıklık u boyunca (duvar w=t); 'w': w boyunca (duvar u=t)
-    const dn = bnd(a1 + 1) - bnd(a0), y = Yb(r0), height = (r1 - r0 + 1) * 0.5 - 0.05, width = dn * 0.5 - 0.08;
-    if (axis === 'u') { clr(a0, r0, t - 1, a1, r1, t + 1); doors.addHinged({ hx: Xs(a0) + 0.04, hz: Zc(t), ax: 1, az: 0, width, height, y }); }
-    else { clr(t - 1, r0, a0, t + 1, r1, a1); doors.addHinged({ hx: Xc(t), hz: Zs(a0) + 0.04, ax: 0, az: 1, width, height, y }); }
+
+  // Dünya koordinatlı (metre) voksel yardımcıları: 0.5 m ızgara
+  const vx = (m) => Math.round(m / 0.5);
+  const vy = (m) => Math.round((m - baseY) / 0.5) + YB;
+  const putM = (x0, y0, z0, x1, y1, z1, mat) => {
+    const ix0 = lo(vx(x0), vx(x1)), ix1 = hi(vx(x0), vx(x1));
+    const iy0 = lo(vy(y0), vy(y1)), iy1 = hi(vy(y0), vy(y1));
+    const iz0 = lo(vx(z0), vx(z1)), iz1 = hi(vx(z0), vx(z1));
+    for (let x = ix0; x <= ix1; x++) for (let y = iy0; y <= iy1; y++) for (let z = iz0; z <= iz1; z++) {
+      world.voxels.delete(`${x},${y},${z}`);
+      world.setVoxel(x, y, z, mat);
+    }
   };
-  const sliding = (axis, a0, a1, t, r0, r1) => {
-    const dn = bnd(a1 + 1) - bnd(a0), y = Yb(r0), height = (r1 - r0 + 1) * 0.5 - 0.05, width = dn * 0.5 - 0.08;
-    if (axis === 'u') { clr(a0, r0, t - 1, a1, r1, t + 1); doors.addSliding({ sx: Xs(a0) + 0.04, sz: Zc(t), ax: 1, az: 0, width, height, y }); }
-    else { clr(t - 1, r0, a0, t + 1, r1, a1); doors.addSliding({ sx: Xc(t), sz: Zs(a0) + 0.04, ax: 0, az: 1, width, height, y }); }
+  const clrM = (x0, y0, z0, x1, y1, z1) => {
+    const ix0 = lo(vx(x0), vx(x1)), ix1 = hi(vx(x0), vx(x1));
+    const iy0 = lo(vy(y0), vy(y1)), iy1 = hi(vy(y0), vy(y1));
+    const iz0 = lo(vx(z0), vx(z1)), iz1 = hi(vx(z0), vx(z1));
+    for (let x = ix0; x <= ix1; x++) for (let y = iy0; y <= iy1; y++) for (let z = iz0; z <= iz1; z++) {
+      world.voxels.delete(`${x},${y},${z}`);
+    }
   };
-
-  // ── 1. PODYUM, HAVUZ, TERAS ──
-  put(4, 0, 0, 100, 0, 76, CONCRETE);                       // villa + havuz terası (plato yüzeyinin 0.5 m üstü)
-  put(36, 0, 77, 44, 0, 108, CONCRETE);                     // giriş yürüyüş yolu (ön avlu asfaltına uzanır)
-  put(5, -2, 33, 74, -2, 74, WOOD);                          // alt ince tahta tabakası
-  put(5, -1, 33, 74, -1, 74, ADHESIVE);                      // yapışkan harç & taşıyıcı çekirdek (Teardown sandviç)
-  for (let su = 6; su <= 73; su += 6) put(su, -1, 33, su, -1, 74, SKELETON); // zemin iskelet kirişleri
-  for (let w = 33; w <= 74; w++) {                           // üst ince koyu + açık ahşap şeritler
-    put(5, 0, w, 74, 0, w, ((w >> 1) & 1) ? RICH_WOOD : WOOD);
-  }
-  put(8, 0, 46, 16, 0, 62, WHITE);                           // salon halısı
-
-  // Havuz: parlayan mavi zemin + beyaz kenar
-  put(23, 0, 7, 69, 0, 21, LAMP_BLUE);
-  ring(22, 6, 70, 22, 1, 1, WHITE);
-  // Havuz başı: şezlonglar (beyaz), şemsiyeler (siyah direk + beyaz tepe), alçak masalar
-  for (const u of [26, 34, 50, 58]) { put(u, 1, 25, u + 4, 1, 26, WHITE); put(u, 2, 25, u, 3, 26, WHITE); put(u + 5, 1, 25, u + 5, 1, 25, BLACK); }
-  put(42, 1, 28, 42, 6, 28, IRON); put(39, 7, 25, 45, 7, 31, WHITE);
-  // Bahçe aydınlatması ve çit
-  for (let u = 10; u <= 98; u += 8) { put(u, 1, 31, u, 2, 31, BLACK); put(u, 3, 31, u, 3, 31, [LAMP_BLUE, LAMP_PINK, LAMP_PURPLE][(u >> 3) % 3]); }
-  put(8, 0, -2, 100, 2, -2, GRASS);                          // kuzey çit (yaşıl)
-  put(100, 0, -2, 100, 2, 31, GRASS);
-
-  // ── 2. ZEMİN KAT KABUĞU (ince ahşap + yapışkan harç/iskelet/beton çekirdek + ince ahşap sandviç duvarlar + cam cephe) ──
-  put(4, 1, 31, 75, 7, 31, WOOD); put(4, 1, 32, 75, 7, 32, WHITE); put(4, 1, 33, 75, 7, 33, RICH_WOOD);
-  for (let su = 52; su <= 74; su += 5) put(su, 1, 32, su, 7, 32, SKELETON);
-  for (let r = 1; r <= 7; r++) put(51, r, 31, 75, r, 31, (r & 1) ? RICH_WOOD : WOOD);
-  glassW(10, 50, 32, 1, 7);
-
-  put(4, 1, 74, 75, 7, 74, RICH_WOOD); put(4, 1, 75, 75, 7, 75, ADHESIVE); put(4, 1, 76, 75, 7, 76, WOOD);
-  for (let su = 60; su <= 74; su += 5) put(su, 1, 75, su, 7, 75, SKELETON);
-  for (let r = 1; r <= 7; r++) put(59, r, 76, 75, r, 76, (r & 1) ? RICH_WOOD : WOOD);
-  glassW(23, 58, 75, 1, 7);
-
-  put(3, 1, 32, 3, 7, 75, WOOD); put(4, 1, 32, 4, 7, 75, ADHESIVE); put(5, 1, 32, 5, 7, 75, RICH_WOOD); // batı sandviç + iskelet
-  for (let sw = 34; sw <= 73; sw += 5) put(4, 1, sw, 4, 7, sw, SKELETON);
-  glassU(75, 33, 74, 1, 7);                                                                      // doğu: cam, konsol altına bakar
-  for (const [u, w] of [[4, 32], [75, 32], [4, 75], [75, 75]]) put(u, 1, w, u, 7, w, BLACK);      // siyah köşe kolonları
-  put(4, 7, 32, 75, 7, 75, WHITE); put(4, 8, 32, 75, 8, 75, ADHESIVE);
-  for (let su = 6; su <= 73; su += 6) put(su, 7, 32, su, 8, 75, SKELETON);                       // zemin tavan iskelet & harç sandviç çekirdeği
-  // Konsol (kantilever): üst kat doğuya 10 m taşar; altında oturma alanı
-  put(76, 7, 36, 95, 7, 71, WOOD); put(76, 8, 36, 95, 8, 71, WHITE);
-  for (const w of [36, 49, 59, 71]) put(95, 1, w, 95, 7, w, BLACK);
-  // Güney balkon (üst kat önünde): zemin katın çatısı + 2 m konsol, cam korkuluk
-  put(40, 8, 72, 90, 8, 76, WHITE);
-  put(40, 9, 76, 90, 10, 76, GLASS); put(40, 9, 72, 40, 10, 76, GLASS); put(90, 9, 72, 90, 10, 76, GLASS);
-  // Batı çatı terası: korkuluk, şezlong, bitki, masa
-  put(4, 9, 32, 4, 10, 75, GLASS); put(4, 9, 32, 27, 10, 32, GLASS); put(4, 9, 75, 27, 10, 75, GLASS);
-  put(8, 9, 40, 12, 9, 41, WHITE); put(8, 10, 40, 8, 11, 41, WHITE); put(8, 9, 56, 12, 9, 57, WHITE); put(8, 10, 56, 8, 11, 57, WHITE);
-  put(18, 9, 48, 20, 9, 52, WOOD); put(18, 10, 48, 20, 10, 52, BLACK);
-  put(6, 9, 66, 9, 11, 69, GRASS); put(6, 9, 34, 9, 11, 36, GRASS);
-
-  // ── 3. ÜST KAT (siyah/ahşap dış + iskelet/harç/beyaz beton çekirdek + ince ahşap iç sandviç), çatı, LED şerit ──
-  put(27, 9, 36, 27, 15, 71, BLACK); put(28, 9, 36, 28, 15, 71, ADHESIVE);                       // batı duvarı (dış siyah, iç harç + iskelet çekirdek)
-  for (let sw = 38; sw <= 69; sw += 5) put(28, 9, sw, 28, 15, sw, SKELETON);
-  put(28, 9, 35, 95, 15, 35, WOOD); put(28, 9, 36, 95, 15, 36, WHITE);                            // kuzey sandviç
-  for (let su = 40; su <= 86; su += 6) put(su, 9, 36, su, 15, 36, SKELETON);
-  put(30, 10, 35, 38, 14, 36, GLASS); put(88, 10, 35, 94, 14, 36, GLASS);
-  put(28, 9, 70, 95, 15, 70, RICH_WOOD); put(28, 9, 71, 95, 15, 71, ADHESIVE); put(28, 9, 72, 95, 15, 72, BLACK);
-  for (let su = 85; su <= 94; su += 4) put(su, 9, 71, su, 15, 71, SKELETON);
-  for (let r = 9; r <= 15; r++) put(85, r, 72, 94, r, 72, (r & 1) ? RICH_WOOD : WOOD);
-  glassW(29, 80, 71, 9, 15);
-  glassU(95, 37, 70, 9, 15);                                                                     // doğu: panoramik cam
-  for (const [u, w] of [[28, 36], [95, 36], [28, 71], [95, 71]]) put(u, 9, w, u, 15, w, BLACK);
-  for (let w = 37; w <= 70; w++) {                                                               // üst kat iç döşemesi: koyu/açık ahşap
-    put(29, 8, w, 94, 8, w, ((w >> 1) & 1) ? RICH_WOOD : WOOD);
-  }
-  put(27, 15, 35, 96, 15, 72, RICH_WOOD);                                                        // tavan altı ince ahşap
-  put(27, 16, 35, 96, 16, 72, ADHESIVE);                                                         // çatı yapışkan harç & iskelet çekirdeği
-  for (let su = 29; su <= 94; su += 6) put(su, 16, 35, su, 16, 72, SKELETON);
-  put(27, 17, 35, 96, 17, 72, WOOD);                                                             // çatı üstü ince ahşap kaplama
-  ring(27, 35, 96, 72, 17, 17, BLACK);
-  for (let u = 28; u <= 95; u += 2) { put(u, 17, 72, u, 17, 72, LAMP_BLUE); }                    // çatı kenarı LED şerit (güney)
-  for (let w = 36; w <= 71; w += 2) { put(96, 17, w, 96, 17, w, LAMP_PURPLE); }                  // doğu kenarı LED
-  // Konsol altı renkli LED şeritleri
-  const leds = [LAMP_PINK, LAMP_BLUE, LAMP_PURPLE, LAMP_ORANGE, LAMP_PINK];
-  [40, 46, 52, 58, 64].forEach((w, i) => put(78, 7, w, 94, 7, w, leds[i]));
-
-  // ── 4. İÇ MEKAN: ZEMİN KAT ──
-  // Merdiven: u 29..31, w 40..47 (8 basamak, üst katın döşemesine çıkar); neon pembe orta şerit
-  clr(29, 8, 41, 31, 8, 46);
-  for (let k = 1; k <= 8; k++) { put(29, 1, 39 + k, 31, k, 39 + k, WOOD); put(30, k, 39 + k, 30, k, 39 + k, LAMP_PINK); }
-  put(32, 9, 40, 32, 10, 46, GLASS); put(29, 9, 40, 31, 10, 40, GLASS);                          // delik korkuluğu (üst kat)
-  // Salon: ekran duvarı altı alçak dolap, kanepe, sehpa, bitkiler
-  put(5, 1, 40, 6, 2, 68, BLACK); put(5, 3, 40, 5, 3, 68, LAMP_BLUE);
-  put(17, 1, 46, 19, 1, 60, BLACK); put(17, 2, 46, 19, 2, 60, WHITE); put(20, 1, 46, 20, 4, 60, BLACK);   // kanepe (koltuk, minder, sırt)
-  put(17, 1, 46, 20, 2, 46, BLACK); put(17, 1, 60, 20, 2, 60, BLACK);
-  put(11, 1, 51, 13, 1, 57, GLASS); for (const [u, w] of [[11, 51], [13, 51], [11, 57], [13, 57]]) put(u, 1, w, u, 1, w, BLACK);   // cam sehpa
-  put(7, 1, 34, 9, 1, 36, WOOD); put(7, 2, 34, 9, 4, 36, GRASS); put(7, 1, 72, 9, 1, 74, WOOD); put(7, 2, 72, 9, 4, 74, GRASS);
-  // Bar (kuzey duvar, kapının doğusu): tezgâh, raflar, renkli şişeler
-  put(33, 1, 35, 40, 1, 36, BLACK); put(33, 2, 35, 40, 2, 36, WOOD);
-  put(33, 3, 33, 40, 3, 33, WOOD); put(33, 5, 33, 40, 5, 33, WOOD);
-  for (let u = 33; u <= 40; u++) { put(u, 4, 33, u, 4, 33, [LAMP_PINK, LAMP_ORANGE, LAMP_GREEN, LAMP_PURPLE][u % 4]); put(u, 6, 33, u, 6, 33, [LAMP_ORANGE, LAMP_PINK, LAMP_BLUE][u % 3]); }
-  for (const u of [34, 36, 38]) put(u, 1, 38, u, 1, 38, BLACK);                                   // tabureler
-  // Mutfak (kuzey duvar boyunca): alt dolap + tezgâh, üst dolap, ocak, davlumbaz, evye, buzdolabı
-  put(44, 1, 34, 70, 1, 35, WOOD); put(44, 2, 34, 70, 2, 35, BLACK);
-  put(44, 5, 34, 60, 6, 34, WOOD); put(54, 5, 34, 57, 7, 35, BLACK);
-  put(50, 2, 34, 51, 2, 35, IRON); put(50, 2, 34, 50, 2, 34, LAMP_ORANGE); put(51, 2, 35, 51, 2, 35, LAMP_ORANGE);
-  put(62, 2, 34, 64, 2, 35, IRON);
-  put(71, 1, 34, 73, 5, 35, WHITE); put(71, 3, 36, 73, 3, 36, IRON);
-  // Ada: tezgâh, ışıklı yan yüz, tabureler
-  put(48, 1, 42, 62, 1, 44, WHITE); put(48, 2, 42, 62, 2, 44, BLACK); put(48, 1, 44, 62, 1, 44, LAMP_BLUE);
-  for (const u of [49, 52, 55, 58, 61]) put(u, 1, 46, u, 1, 46, BLACK);
-  // Yemek masası ve sandalyeler, avize
-  put(55, 2, 57, 66, 2, 61, WOOD); for (const [u, w] of [[55, 57], [66, 57], [55, 61], [66, 61]]) put(u, 1, w, u, 1, w, BLACK);
-  for (const u of [57, 60, 63]) { put(u, 1, 55, u, 2, 55, BLACK); put(u, 1, 63, u, 2, 63, BLACK); }
-  put(60, 6, 59, 61, 7, 59, GOLD);
-  // Giriş: bank, bitki
-  put(34, 1, 70, 38, 1, 71, WOOD); put(46, 1, 72, 48, 1, 74, WOOD); put(46, 2, 72, 48, 4, 74, GRASS);
-  // Konsol altı açık salon: duvar önü bank, ateş çukuru, tabureler
-  put(77, 1, 40, 78, 1, 48, WHITE); put(76, 1, 40, 76, 3, 48, WHITE); put(77, 1, 62, 78, 1, 70, WHITE); put(76, 1, 62, 76, 3, 70, WHITE);
-  ring(86, 50, 90, 54, 1, 1, BLACK); put(87, 1, 51, 89, 1, 53, LAMP_ORANGE);
-  for (const [u, w] of [[84, 52], [92, 52], [88, 48], [88, 56]]) put(u, 1, w, u, 1, w, WHITE);
-  // Tavan ışıkları: renkli kuşak (eski sarı tavan küpleri kaldırıldı)
-  put(5, 7, 34, 5, 7, 42, LAMP_PURPLE); put(5, 7, 66, 5, 7, 74, LAMP_PURPLE);                    // ekran duvarı kuşağı (ekranların yanında)
-
-  // ── 5. İÇ MEKAN: ÜST KAT ──
-  // Yatak odası: Teardown tarzı ultra lüks King-Size yatak, lüks deri/altın başlık, komodinler, gardırop
-  put(32, 9, 50, 33, 13, 58, BLACK);                                                             // lüks siyah deri başlık çerçevesi
-  put(33, 10, 51, 33, 12, 57, GOLD);                                                             // altın dikişli başlık paneli
-  put(34, 9, 51, 42, 9, 57, WOOD);                                                               // masif ahşap baza
-  put(34, 10, 51, 42, 10, 57, WHITE);                                                            // kalın konforlu yaylı şilte
-  // 4 adet kabarık açılı yastık
-  put(34, 11, 51, 36, 11, 53, WHITE); put(34, 11, 55, 36, 11, 57, WHITE);
-  put(35, 11, 52, 36, 12, 53, WHITE); put(35, 11, 55, 36, 12, 56, WHITE);
-  // Katlanmış lüks nevresim ve ayak ucu altın şalı
-  put(37, 11, 51, 42, 11, 57, BLUE);                                                             // canlı kraliyet mavisi saten yorgan
-  put(36, 11, 51, 36, 11, 57, WHITE);                                                            // katlanmış beyaz çarşaf kenarı
-  put(41, 11, 51, 42, 11, 57, GOLD);                                                             // ayak ucu lüks altın yatak şalı
-  // Komodinler ve şık başucu abajurları
-  for (const w of [48, 60]) {
-    put(33, 9, w, 35, 10, w + 1, WOOD);
-    put(34, 11, w, 34, 11, w, GOLD);
-    put(34, 12, w, 34, 12, w, LAMP);
-  }
-  put(33, 9, 37, 50, 14, 38, WOOD); for (let u = 36; u <= 50; u += 6) put(u, 9, 38, u, 14, 38, BLACK);
-  // Banyo: cam bölme, küvet, lavabo
-  put(40, 9, 61, 55, 14, 61, GLASS); put(40, 9, 62, 40, 14, 70, GLASS); put(55, 9, 62, 55, 14, 70, GLASS);
-  clr(40, 9, 64, 40, 14, 66);                                                                    // batı kapı boşluğu (yatak odasından)
-  put(42, 9, 68, 48, 10, 70, WHITE); put(43, 10, 69, 47, 10, 69, LAMP_BLUE);
-  put(51, 9, 69, 53, 10, 70, WOOD); put(51, 12, 70, 53, 13, 70, GLASS);
-  // Laboratuvar: uzun siyah tezgâh + sandalye, holo masa, kuzey duvarda ekranlar
-  put(54, 9, 37, 90, 9, 38, BLACK); put(54, 10, 37, 90, 10, 38, IRON);
-  for (const u of [58, 67, 76, 85]) { put(u, 9, 41, u + 1, 9, 42, BLACK); put(u, 10, 41, u, 11, 41, BLACK); }
-  put(70, 9, 50, 72, 9, 52, IRON); put(68, 10, 48, 74, 10, 54, BLACK);                         // holo masa: gövde + disk
-  put(70, 11, 50, 72, 14, 52, GLASS); put(71, 12, 51, 71, 13, 51, LAMP_BLUE);                  // cam hologram sütunu, mavi çekirdek
-  // Zırh (kırmızı-altın) vitrinde
-  put(80, 9, 62, 84, 9, 66, LAMP_BLUE); ring(80, 62, 84, 66, 10, 15, GLASS);
-  put(81, 10, 64, 81, 11, 64, BRICK); put(83, 10, 64, 83, 11, 64, BRICK);                       // bacaklar
-  put(81, 12, 63, 83, 13, 65, BRICK); put(81, 12, 64, 83, 12, 64, GOLD);                       // gövde + altın kemer
-  put(82, 13, 65, 82, 13, 65, LAMP_BLUE); put(82, 14, 64, 82, 14, 64, GOLD); put(82, 14, 65, 82, 14, 65, LAMP_BLUE);   // göğüs reaktörü, kask, yüz ışığı
-  // Konsol üstü salon: panoramik cama bakan koltuklar, cam sehpa
-  for (const w of [44, 59]) { put(92, 9, w, 93, 9, w + 5, BLACK); put(92, 10, w, 93, 10, w + 5, WHITE); put(91, 9, w, 91, 11, w + 5, BLACK); }   // cama (doğuya) bakan koltuklar
-  put(86, 9, 52, 88, 9, 57, GLASS); put(86, 9, 52, 86, 9, 52, BLACK); put(88, 9, 57, 88, 9, 57, BLACK);
-  // Tavan: renkli spot ışıklar, duvar boyunca LED kuşak
-  const cols = [LAMP, LAMP_BLUE, LAMP_PINK, LAMP_PURPLE, LAMP_ORANGE, LAMP_GREEN];
-  let ci = 0;
-  for (let u = 33; u <= 93; u += 8) for (let w = 41; w <= 69; w += 8) put(u, 15, w, u, 15, w, cols[(ci++) % cols.length]);
-  put(29, 15, 70, 94, 15, 70, LAMP_PURPLE);
-
-  // ── 6. KAPILAR ──
-  hinged('u', 39, 41, 75, 1, 7);                // giriş (ön, güney): 3.5 m yüksek (devler geçsin)
-  sliding('u', 22, 29, 32, 1, 7);               // havuz terasına cam sürgülü
-  sliding('w', 54, 61, 75, 1, 7);               // konsol altı salona
-  sliding('u', 56, 63, 71, 9, 15);              // üst kattan balkona
-  hinged('w', 62, 64, 28, 9, 15);               // üst kattan batı çatı terasına
-
-  // ── 7. STARK EKRANLARI + IŞIKLAR + RENKLİ SANAT TABLOLARI (Zengin abinin koleksiyonu) ──
-  const g = new THREE.Group();
-  const bezel = new THREE.MeshLambertMaterial({ color: 0x0b0d12 });
-  const goldFrame = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.85, roughness: 0.25 });
-  const darkFrame = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.4 });
-
-  // Renkli Sanat Tabloları Üreticisi (Kullanıcının isteği: zengin abimizin evinde renkli renkli tablolar)
-  function createPaintingTexture(theme) {
-    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 384;
-    const ctx = cv.getContext('2d');
-    if (!ctx) return null;
-    if (theme === 'sunset') {
-      const grad = ctx.createLinearGradient(0, 0, 0, 384);
-      grad.addColorStop(0, '#f97316'); grad.addColorStop(0.35, '#ec4899'); grad.addColorStop(0.65, '#8b5cf6'); grad.addColorStop(1, '#0284c7');
-      ctx.fillStyle = grad; ctx.fillRect(0, 0, 512, 384);
-      // Güneş ve deniz dalgaları
-      ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(256, 170, 55, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.7)';
-      for (let i = 0; i < 8; i++) ctx.fillRect(160 - i * 15, 230 + i * 16, 190 + i * 30, 4);
-    } else if (theme === 'abstract') {
-      ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, 512, 384);
-      const colors = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4'];
-      for (let i = 0; i < 18; i++) {
-        ctx.fillStyle = colors[i % colors.length];
-        ctx.beginPath();
-        const cx = 50 + (i * 28) % 412, cy = 40 + (i * 35) % 300, r = 25 + (i * 12) % 60;
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.globalAlpha = 0.75; ctx.fill();
-      }
-      ctx.globalAlpha = 1.0;
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.moveTo(40, 60); ctx.lineTo(470, 320); ctx.moveTo(90, 330); ctx.lineTo(430, 70); ctx.stroke();
-    } else if (theme === 'mondrian') {
-      ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, 512, 384);
-      ctx.fillStyle = '#dc2626'; ctx.fillRect(0, 0, 220, 180);
-      ctx.fillStyle = '#2563eb'; ctx.fillRect(360, 240, 152, 144);
-      ctx.fillStyle = '#facc15'; ctx.fillRect(390, 0, 122, 110);
-      ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 310, 140, 74);
-      ctx.strokeStyle = '#09090b'; ctx.lineWidth = 14;
-      ctx.strokeRect(0, 0, 512, 384);
-      ctx.beginPath();
-      ctx.moveTo(220, 0); ctx.lineTo(220, 384);
-      ctx.moveTo(0, 180); ctx.lineTo(512, 180);
-      ctx.moveTo(360, 180); ctx.lineTo(360, 384);
-      ctx.moveTo(390, 0); ctx.lineTo(390, 180);
-      ctx.stroke();
-    } else if (theme === 'starry') {
-      const grad = ctx.createLinearGradient(0, 0, 0, 384);
-      grad.addColorStop(0, '#0c1a30'); grad.addColorStop(0.5, '#1e3a8a'); grad.addColorStop(1, '#064e3b');
-      ctx.fillStyle = grad; ctx.fillRect(0, 0, 512, 384);
-      ctx.fillStyle = '#fde047';
-      for (let i = 0; i < 12; i++) {
-        const x = 50 + (i * 41) % 430, y = 40 + (i * 27) % 190;
-        ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = 'rgba(253, 224, 71, 0.4)'; ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.arc(x, y, 28, 0, Math.PI * 2); ctx.stroke();
-      }
-    } else {
-      ctx.fillStyle = '#4c1d95'; ctx.fillRect(0, 0, 512, 384);
-      for (let i = 0; i < 9; i++) {
-        ctx.fillStyle = `hsl(${i * 40}, 85%, 60%)`;
-        ctx.fillRect(40 + i * 48, 60, 38, 260);
+  // İçi boş saf beyaz modernist kutu (zemin + tavan + 4 ince beyaz duvar, sıfır tuğla!)
+  const whiteBox = (x0, y0, z0, x1, y1, z1, floorMat = CREAM, wallMat = WHITE, ceilMat = WHITE) => {
+    putM(x0, y0, z0, x1, y0, z1, floorMat);
+    putM(x0, y1, z0, x1, y1, z1, ceilMat);
+    putM(x0, y0, z0, x1, y1, z0, wallMat);
+    putM(x0, y0, z1, x1, y1, z1, wallMat);
+    putM(x0, y0, z0, x0, y1, z1, wallMat);
+    putM(x1, y0, z0, x1, y1, z1, wallMat);
+  };
+  // Şeffaf panoramik cam açıklık (sıfır tuğla, siyah ince çerçeve)
+  const glassWallX = (x0, x1, z, y0, y1) => {
+    clrM(x0, y0, z - 0.5, x1, y1, z + 0.5);
+    putM(x0, y0, z, x1, y1, z, GLASS);
+    putM(x0, y0, z, x0, y1, z, BLACK);
+    putM(x1, y0, z, x1, y1, z, BLACK);
+    putM(x0, y1, z, x1, y1, z, BLACK);
+  };
+  const glassWallZ = (x, z0, z1, y0, y1) => {
+    clrM(x - 0.5, y0, z0, x + 0.5, y1, z1);
+    putM(x, y0, z0, x, y1, z1, GLASS);
+    putM(x, y0, z0, x, y1, z0, BLACK);
+    putM(x, y0, z1, x, y1, z1, BLACK);
+    putM(x, y1, z0, x, y1, z1, BLACK);
+  };
+  // Yürünebilir beyaz merdiven (dir: 'N'|-Z, 'S'|+Z, 'E'|+X, 'W'|-X)
+  const buildStairs = (x0, z0, yStart, yEnd, width, runLen, dir = 'N', mat = WHITE) => {
+    const steps = Math.max(4, Math.round((yEnd - yStart) / 0.5));
+    const stepLen = runLen / steps;
+    for (let i = 0; i < steps; i++) {
+      const sy = yStart + (i + 1) * 0.5;
+      if (dir === 'N') {
+        const zs = z0 - i * stepLen;
+        putM(x0, sy, zs, x0 + width, sy, zs - stepLen, mat);
+        clrM(x0, sy + 0.5, zs, x0 + width, yEnd + 2.5, zs - stepLen);
+      } else if (dir === 'S') {
+        const zs = z0 + i * stepLen;
+        putM(x0, sy, zs, x0 + width, sy, zs + stepLen, mat);
+        clrM(x0, sy + 0.5, zs, x0 + width, yEnd + 2.5, zs + stepLen);
+      } else if (dir === 'E') {
+        const xs = x0 + i * stepLen;
+        putM(xs, sy, z0, xs + stepLen, sy, z0 + width, mat);
+        clrM(xs, sy + 0.5, z0, xs + stepLen, yEnd + 2.5, z0 + width);
+      } else {
+        const xs = x0 - i * stepLen;
+        putM(xs, sy, z0, xs - stepLen, sy, z0 + width, mat);
+        clrM(xs, sy + 0.5, z0, xs - stepLen, yEnd + 2.5, z0 + width);
       }
     }
-    return new THREE.CanvasTexture(cv);
+  };
+
+  // Hafif Three.js dekor & yıkılabilirlik yardımcısı
+  const decorRoot = new THREE.Group();
+  world.scene.add(decorRoot);
+  world.decor.push(decorRoot);
+  const stdMat = (color, roughness = 0.45, metalness = 0.08) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const lamMat = (color) => new THREE.MeshLambertMaterial({ color });
+  const pureWhiteMat = lamMat(0xffffff);
+  const marbleMat = lamMat(0xf1f5f9);
+  const darkMat = lamMat(0x0f172a);
+  const woodMat = lamMat(0x854d0e);
+  const redMat = lamMat(0xb91c1c);
+  const goldMat = stdMat(0xd4af37, 0.22, 0.82);
+  const chromeMat = stdMat(0xcbd5e1, 0.2, 0.85);
+  const cyanGlowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const poolGlowMat = new THREE.MeshBasicMaterial({ color: 0x06b6d4 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.32, roughness: 0.08, metalness: 0.1 });
+
+  const reg = (obj, opts) => {
+    if (world.registerDestructible) world.registerDestructible(obj, opts);
+    return obj;
+  };
+  const addM = (w, h, d, x, y, z, mat, dest = null) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    decorRoot.add(m);
+    if (dest) reg(m, dest);
+    return m;
+  };
+  const addFrameArt = (x, y, z, rotY, w, h, tex, name, frameMat = goldMat) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = rotY;
+    const border = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, h + 0.35, 0.12), frameMat);
+    const canvas = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      tex ? new THREE.MeshBasicMaterial({ map: tex }) : lamMat(0x38bdf8)
+    );
+    canvas.position.z = 0.07;
+    g.add(border, canvas);
+    decorRoot.add(g);
+    reg(g, { hp: 18, color: 0xd4af37, name });
+    return g;
+  };
+
+  // ── 0. GENİŞ BEYAZ AVLULAR & YÜRÜYÜŞ YOLLARI ──
+  putM(374, baseY, -172, 514, baseY, -62, CONCRETE);
+  putM(410, baseY, -96, 444, baseY, -74, CREAM); // Lobi önü beyaz mermer meydan
+  putM(380, baseY, -92, 412, baseY, -74, CONCRETE); // Garaj ön avlusu
+
+  // ── 1. GİRİŞ GÜVENLİK KULÜBESİ (Guard Hut: x 381..389, z -57..-51) ──
+  whiteBox(381, baseY, -57, 389, baseY + 3.5, -51, CREAM, WHITE, WHITE);
+  glassWallX(382.5, 387.5, -51, baseY + 1.0, baseY + 2.8);
+  glassWallZ(389, -56, -52, baseY + 1.0, baseY + 2.8);
+  clrM(383, baseY + 0.5, -57.5, 385, baseY + 2.5, -56.5);
+  doors.addHinged({ hx: 383, hz: -57, ax: 1, az: 0, width: 1.8, height: 2.1, y: baseY + 0.25 });
+  addM(2.4, 0.8, 1.0, 385, baseY + 0.65, -52.5, woodMat, { hp: 20, color: 0x854d0e, name: 'Güvenlik Masası' });
+  addM(1.0, 0.6, 0.08, 385, baseY + 1.35, -52.3, cyanGlowMat, { hp: 12, color: 0x38bdf8, name: 'Güvenlik Ekranı' });
+
+  // ── 2. KANAT 1: 2 KATLI ANA GARAJ & ATÖLYE (Batı, x: 376..406, z: -136..-92) ──
+  const gY0 = baseY, gY1 = baseY + 4.5, gY2 = baseY + 9.0;
+  whiteBox(376, gY0, -136, 406, gY1, -92, CONCRETE, WHITE, WHITE);
+  whiteBox(376, gY1, -136, 406, gY2, -92, CREAM, WHITE, WHITE);
+  // 3 geniş açık garaj bölmesi (güneye açılır)
+  for (const bx of [378.5, 388, 397.5]) {
+    clrM(bx, gY0 + 0.5, -92.6, bx + 6.5, gY0 + 3.4, -91.4);
+  }
+  glassWallZ(406, -130, -98, gY1 + 1.0, gY2 - 0.5);
+  glassWallX(379, 403, -92, gY1 + 1.0, gY2 - 0.5);
+  // Garaj iç merdiveni (zemin → 2. kat)
+  buildStairs(378, -100, gY0, gY1, 2.5, 11, 'N', WHITE);
+
+  // Garaj çalışma tezgâhları, dolaplar, lastik yığınları
+  for (const wx of [381, 390, 399]) {
+    addM(4.2, 1.0, 1.2, wx, gY0 + 0.75, -133.5, woodMat, { hp: 25, color: 0x854d0e, name: 'Çalışma Tezgâhı' });
+    addM(1.4, 2.2, 0.9, wx + 2.8, gY0 + 1.35, -133.5, redMat, { hp: 28, color: 0xb91c1c, name: 'Alet Dolabı' });
+  }
+  // Lastik yığınları
+  for (let ti = 0; ti < 4; ti++) {
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.18, 8, 14), darkMat);
+    tire.rotation.x = Math.PI / 2;
+    tire.position.set(378.5, gY0 + 0.45 + ti * 0.34, -124);
+    decorRoot.add(tire);
+    reg(tire, { hp: 14, color: 0x0f172a, name: 'Lastik Yığını' });
+  }
+  // Team Woo yarış posterleri (3 adet!)
+  addFrameArt(383, gY0 + 2.6, -135.4, 0, 2.8, 3.4, makePosterTex('TEAM WOO', 'RESMİ YARIŞ EKİBİ', '#1e3a8a', '#0f172a', '#facc15'), 'Team Woo Posteri', darkMat);
+  addFrameArt(391, gY0 + 2.6, -135.4, 0, 2.8, 3.4, makePosterTex('TEAM WOO', 'THE WINNERS • REALLY...', '#991b1b', '#0f172a', '#fde047'), 'Winners Posteri', darkMat);
+  addFrameArt(399, gY0 + 2.6, -135.4, 0, 2.8, 3.4, makePosterTex('WOOSH...', 'VERY CATCHY', '#0c4a6e', '#0f172a', '#38bdf8'), 'Woosh Posteri', darkMat);
+
+  // 2. kat "Gordon Woo Taking Off" soyut heykeli
+  const gwPed = addM(2.8, 1.0, 2.8, 391, gY1 + 0.75, -114, pureWhiteMat, { hp: 40, color: 0xffffff, name: 'Heykel Kaidesi' });
+  const gwSculp = new THREE.Group();
+  gwSculp.position.set(391, gY1 + 2.4, -114);
+  const gwBody = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.55, 2.4, 10), goldMat);
+  gwBody.rotation.z = -0.35;
+  const gwWing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.9), chromeMat);
+  gwWing.position.set(0.25, 0.55, 0);
+  gwWing.rotation.z = 0.25;
+  gwSculp.add(gwBody, gwWing);
+  decorRoot.add(gwSculp);
+  reg(gwSculp, { hp: 32, color: 0xd4af37, name: 'Gordon Woo Taking Off Heykeli' });
+  void gwPed;
+
+  // Garaj 2. kat → Lobi 2. kat YÜRÜNEBİLİR GÖKYÜZÜ KÖPRÜSÜ (Skybridge: x 406..412, z -118..-110)
+  putM(406, gY1, -118, 412, gY1, -110, WHITE);
+  putM(406, gY2, -118, 412, gY2, -110, WHITE);
+  glassWallX(406, 412, -118, gY1 + 0.5, gY2 - 0.5);
+  glassWallX(406, 412, -110, gY1 + 0.5, gY2 - 0.5);
+  clrM(405.5, gY1 + 0.5, -116.5, 412.5, gY1 + 3.5, -111.5);
+  doors.addSliding({ sx: 406.5, sz: -116.2, ax: 0, az: 1, width: 4.4, height: 2.8, y: gY1 + 0.25 });
+
+  // ── 3. KANAT 2: ÇİFT KATLI LOBİ & SANAT GALERİSİ (Orta, x: 412..442, z: -144..-96) ──
+  whiteBox(412, gY0, -144, 442, gY2, -96, CREAM, WHITE, WHITE);
+  glassWallX(416, 424, -96, gY0 + 0.5, gY2 - 0.5);
+  glassWallX(430, 438, -96, gY0 + 0.5, gY2 - 0.5);
+  glassWallX(416, 438, -144, gY1 + 1.0, gY2 - 0.5);
+  // Büyük ahşap ana giriş kapısı
+  clrM(425, gY0 + 0.5, -96.6, 429, gY0 + 3.6, -95.4);
+  doors.addHinged({ hx: 425, hz: -96, ax: 1, az: 0, width: 3.8, height: 3.2, y: gY0 + 0.25 });
+  // Girişten Ana Malikâneye geniş geçiş kemeri (doğu duvarı x=442)
+  clrM(441.4, gY0 + 0.5, -122, 444.6, gY0 + 3.5, -114);
+  clrM(441.4, gY1 + 0.5, -122, 444.6, gY1 + 3.5, -114);
+  doors.addSliding({ sx: 442, sz: -121.8, ax: 0, az: 1, width: 7.4, height: 2.9, y: gY0 + 0.25 });
+
+  // 2. kat galeri asma kat döşemesi (ortada yüksek galeri boşluğu açık!)
+  putM(413, gY1, -143, 441, gY1, -130, CREAM);
+  putM(413, gY1, -129, 419, gY1, -97, CREAM);
+  putM(435, gY1, -129, 441, gY1, -97, CREAM);
+  // Çift simetrik yürüyen merdiven / lobi merdivenleri
+  buildStairs(414, -104, gY0, gY1, 3.0, 14, 'N', WHITE);
+  buildStairs(437, -104, gY0, gY1, 3.0, 14, 'N', WHITE);
+
+  // Lobi vestiyer dolapları ve oturma alanı
+  addM(3.8, 2.4, 0.9, 416, gY0 + 1.45, -99, woodMat, { hp: 26, color: 0x854d0e, name: 'Lobi Dolabı' });
+  addM(3.8, 2.4, 0.9, 438, gY0 + 1.45, -99, woodMat, { hp: 26, color: 0x854d0e, name: 'Lobi Dolabı' });
+  addM(5.6, 0.85, 1.8, 427, gY0 + 0.68, -114, pureWhiteMat, { hp: 24, color: 0xffffff, name: 'Lobi Koltuğu' });
+  addM(1.8, 0.85, 4.4, 423, gY0 + 0.68, -110, pureWhiteMat, { hp: 24, color: 0xffffff, name: 'Lobi Koltuğu' });
+  addM(3.2, 0.5, 1.8, 427, gY0 + 0.5, -110, glassMat, { hp: 14, color: 0xbae6fd, name: 'Cam Sehpa' });
+
+  // İkonik heykel 1: "A fish... I guess"
+  addM(2.0, 1.0, 2.0, 421, gY0 + 0.75, -124, pureWhiteMat);
+  const fishGrp = new THREE.Group();
+  fishGrp.position.set(421, gY0 + 2.1, -124);
+  const fishBody = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 1), stdMat(0x0284c7, 0.25, 0.65));
+  fishBody.scale.set(1.5, 0.8, 0.45);
+  const fishTail = new THREE.Mesh(new THREE.ConeGeometry(0.65, 0.9, 4), goldMat);
+  fishTail.rotation.z = Math.PI / 2;
+  fishTail.position.x = -1.5;
+  fishGrp.add(fishBody, fishTail);
+  decorRoot.add(fishGrp);
+  reg(fishGrp, { hp: 26, color: 0x0284c7, name: 'A Fish I Guess Heykeli' });
+
+  // İkonik heykel 2: "A hideous statue of a rocket-shaped car"
+  addM(3.2, 0.9, 2.0, 433, gY0 + 0.7, -124, pureWhiteMat);
+  const rocketGrp = new THREE.Group();
+  rocketGrp.position.set(433, gY0 + 1.85, -124);
+  const rBody = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 2.8, 12), redMat);
+  rBody.rotation.z = Math.PI / 2;
+  const rNose = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.1, 12), chromeMat);
+  rNose.rotation.z = -Math.PI / 2;
+  rNose.position.x = 1.95;
+  const rFin = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.2, 0.14), goldMat);
+  rFin.position.set(-1.1, 0.55, 0);
+  rocketGrp.add(rBody, rNose, rFin);
+  decorRoot.add(rocketGrp);
+  reg(rocketGrp, { hp: 30, color: 0xb91c1c, name: 'Roket Araba Heykeli' });
+
+  // Asma kat tavanından sarkan dev Çin Ejderi heykeli!
+  const dragonParts = [];
+  for (let di = 0; di < 9; di++) {
+    const seg = new THREE.Mesh(
+      new THREE.SphereGeometry(di === 0 ? 0.85 : 0.62 - di * 0.03, 10, 8),
+      di % 2 === 0 ? redMat : goldMat
+    );
+    seg.position.set(420 + di * 1.8, gY2 - 1.8 + Math.sin(di * 0.9) * 0.65, -118 + Math.cos(di * 0.7) * 1.4);
+    decorRoot.add(seg);
+    dragonParts.push(seg);
+  }
+  reg(dragonParts[0], { hp: 25, color: 0xb91c1c, name: 'Çin Ejderi Heykeli' });
+
+  // Asma katta dönen DEV KÜRE (Globe)
+  const globeStand = addM(1.4, 0.9, 1.4, 427, gY1 + 0.7, -136, goldMat);
+  const globeMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(1.55, 18, 14),
+    new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.25, wireframe: false })
+  );
+  globeMesh.position.set(427, gY1 + 2.75, -136);
+  const globeRing = new THREE.Mesh(new THREE.TorusGeometry(1.85, 0.09, 8, 24), goldMat);
+  globeRing.rotation.x = 0.4;
+  globeRing.position.copy(globeMesh.position);
+  decorRoot.add(globeMesh, globeRing);
+  reg(globeMesh, { hp: 26, color: 0x0284c7, name: 'Dönen Dev Küre' });
+  void globeStand;
+
+  // Sanat Galerisi Tabloları (12 adet çerçeveli yüksek sanat tablosu)
+  let paintingCount = 0;
+  for (let pi = 0; pi < 6; pi++) {
+    addFrameArt(416 + pi * 4.4, gY0 + 2.5, -143.4, 0, 2.8, 2.0, makeArtTex(pi), 'Sanat Tablosu');
+    paintingCount++;
+  }
+  for (let pi = 0; pi < 6; pi++) {
+    addFrameArt(416 + pi * 4.4, gY1 + 2.5, -143.4, 0, 2.8, 2.0, makeArtTex(pi + 6), 'Sanat Tablosu');
+    paintingCount++;
   }
 
-  const addPainting = (x, y, z, w, h, rotY, theme = 'abstract', isGold = true) => {
-    const tex = createPaintingTexture(theme);
-    const pMat = new THREE.MeshBasicMaterial({ map: tex });
-    const canvas = new THREE.Mesh(new THREE.PlaneGeometry(w, h), pMat);
-    const frMat = isGold ? goldFrame : darkFrame;
-    const fr = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.08), frMat);
-    const grp = new THREE.Group();
-    grp.add(fr);
-    canvas.position.z = 0.045;
-    grp.add(canvas);
-    // Üstüne küçük şık altın aplik aydınlatma
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, w * 0.7, 8), goldFrame);
-    lamp.rotation.z = Math.PI / 2; lamp.position.set(0, h / 2 + 0.16, 0.14);
-    grp.add(lamp);
-    grp.position.set(x, y, z);
-    grp.rotation.y = rotY;
-    g.add(grp);
-  };
+  // ── 4. KANAT 3: 3 KATLI BEMBEYAZ ANA MALİKÂNE (Doğu, x: 444..510, z: -164..-96) ──
+  const mY0 = baseY, mY1 = baseY + 4.0, mY2 = baseY + 8.0, mY3 = baseY + 12.0;
+  whiteBox(444, mY0, -164, 510, mY1, -96, CREAM, WHITE, WHITE);
+  whiteBox(444, mY1, -164, 510, mY2, -96, CREAM, WHITE, WHITE);
+  whiteBox(444, mY2, -164, 510, mY3, -96, CREAM, WHITE, WHITE);
+  // Panoramik güney & doğu cam cepheleri (sıfır tuğla!)
+  for (const fy of [mY0, mY1, mY2]) {
+    glassWallX(448, 506, -96, fy + 0.5, fy + 3.5);
+    glassWallZ(510, -158, -102, fy + 0.5, fy + 3.5);
+  }
+  // Ön havuz çıkış kapısı (güney cephe)
+  clrM(474, mY0 + 0.5, -96.6, 478, mY0 + 3.2, -95.4);
+  doors.addSliding({ sx: 474.1, sz: -96, ax: 1, az: 0, width: 3.8, height: 2.7, y: mY0 + 0.25 });
 
-  // Havada asılı duran tablo/poster yerleşimleri kaldırıldı (kullanıcı isteği); duvara gömülü Stark TV ekranları korunuyor.
+  // Ana malikâne iç merdiveni (zemin -> 1. kat -> 2. kat -> çatı terası)
+  buildStairs(502, -104, mY0, mY1, 3.0, 10, 'N', WHITE);
+  buildStairs(502, -118, mY1, mY2, 3.0, 10, 'N', WHITE);
+  buildStairs(502, -132, mY2, mY3, 3.0, 10, 'N', WHITE);
 
-  const screen = (x, y, z, w, h, rotY, kind) => {
-    const tex = hudTexture(kind);
-    const mat = tex ? new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }) : new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, h + 0.14, 0.06), bezel);
-    const grp = new THREE.Group(); grp.add(frame); m.position.z = 0.04; grp.add(m);
-    grp.position.set(x, y, z); grp.rotation.y = rotY; g.add(grp);
-  };
-  // Salon: batı duvarında ince çerçeveli dev 8K Akıllı OLED TV + iki yan ekran
-  const villaSmartTV = createSmartTV({
-    vw: world,
-    scene: world.scene,
-    pos: { x: Xe(4) + 0.14, y: Yb(1) + 2.65, z: Zc(54) },
-    yaw: Math.PI / 2,
-    width: 5.4,
-    height: 3.04,
-    autoSwitch: true,
-    withLight: true,
-    premium: true,
-    label: 'Zengin Abi 8K OLED TV',
-    roomDoorPos: { x: Xc(40), y: Yb(1) + 0.55, z: Zc(77) }
-  });
-  registerSmartTV(world, villaSmartTV);
-  screen(Xe(4) + 0.07, Yb(1) + 2.5, Zc(54) - 5.3, 3.0, 1.6, Math.PI / 2, 'reactor');
-  screen(Xe(4) + 0.07, Yb(1) + 2.5, Zc(54) + 5.3, 3.0, 1.6, Math.PI / 2, 'chart');
-  // Laboratuvar: kuzey duvarında dört ekran (iç yüz z≈-95.75, +z'ye bakar)
-  [['reactor', 58], ['chart', 67], ['map', 76], ['reactor', 85]].forEach(([k, u]) => screen(Xc(u), Yb(9) + 2.3, Ze(36) + 0.03, 4.4, 2.0, 0, k));
-  // Renkli noktasal ışıklar: havuz, salon, laboratuvar, konsol altı
-  const pl = (color, intensity, dist, x, y, z) => { const l = new THREE.PointLight(color, intensity, dist, 2); l.position.set(x, y, z); g.add(l); };
-  pl(0x22d3ee, 40, 26, Xc(46), Yb(1) + 1.2, Zc(14));
-  pl(0xffd9a0, 28, 20, Xc(24), Yb(6), Zc(54));
-  pl(0x38bdf8, 30, 20, Xc(72), Yb(13), Zc(52));
-  pl(0xf472b6, 30, 22, Xc(86), Yb(6), Zc(54));
-  world.scene.add(g);
-  world.decor.push(g);
+  // ─ 4a. ZEMİN KAT: Mutfak, Bar, Yemek Salonu + Arka Servis Koridoru (Kiler, Banyo, Sauna, Propanlı Depo) ─
+  // Beyaz mermer mutfak adası & dolapları
+  addM(8.5, 1.0, 2.2, 460, mY0 + 0.75, -112, pureWhiteMat, { hp: 36, color: 0xffffff, name: 'Mutfak Adası' });
+  addM(12, 1.0, 1.4, 460, mY0 + 0.75, -124, marbleMat, { hp: 34, color: 0xf1f5f9, name: 'Mutfak Tezgâhı' });
+  // Kokteyl barı & tabureler
+  addM(5.8, 1.15, 1.2, 478, mY0 + 0.82, -112, darkMat, { hp: 28, color: 0x0f172a, name: 'Lüks Bar' });
+  // Uzun 10 kişilik yemek masası
+  addM(9.2, 0.9, 2.4, 488, mY0 + 0.7, -106, woodMat, { hp: 32, color: 0x854d0e, name: 'Yemek Masası' });
+  for (let si = 0; si < 5; si++) {
+    addM(0.85, 0.9, 0.85, 484.4 + si * 1.8, mY0 + 0.68, -104.2, pureWhiteMat);
+    addM(0.85, 0.9, 0.85, 484.4 + si * 1.8, mY0 + 0.68, -107.8, pureWhiteMat);
+  }
 
-  // ── 7.1 ZENGİN ABİMİZİN EVİNE ÖZEL ŞIK IŞIK ANAHTARI (Kullanıcı İsteği) ──
-  // Zengin abinin villası için duvara sıfır düz monte edilmiş, fırçalanmış şampanya altını ve obsidyen camlı lüks akıllı anahtar
-  if (world.switches) {
-    world.switches.addSwitch(Xc(42.5), Yb(1) + 1.45, Zs(75), Math.PI, {
-      name: 'David Sterling Villa Akıllı Aydınlatma Anahtarı',
-      style: 'luxury',
-      luxury: true,
-      lamps: [
-        {
-          x: Xc(24),
-          y: Yb(7) + 0.1,
-          z: Zc(54),
-          rodLen: 0.75,
-          shadeColor: 0xd4af37
-        },
-        {
-          x: Xc(60),
-          y: Yb(7) + 0.1,
-          z: Zc(59),
-          rodLen: 0.75,
-          shadeColor: 0xf59e0b
-        }
-      ]
+  // Arka servis koridoru duvarı (z = -142) ve 4 oda bölmesi (x = 460, 476, 492)
+  putM(444, mY0 + 0.5, -142, 510, mY1 - 0.5, -142, WHITE);
+  for (const wx of [460, 476, 492]) {
+    putM(wx, mY0 + 0.5, -164, wx, mY1 - 0.5, -142, WHITE);
+  }
+  for (const dx of [451, 467, 483, 499]) {
+    clrM(dx, mY0 + 0.5, -142.6, dx + 2.2, mY0 + 2.8, -141.4);
+  }
+  // 1) Kiler (x 444..460): raflar ve lüks yiyecekler
+  addM(10, 2.2, 1.0, 452, mY0 + 1.35, -161, woodMat, { hp: 25, color: 0x854d0e, name: 'Kiler Rafı' });
+  // 2) Banyo (x 460..476): beyaz mermer küvet & lavabo
+  addM(2.6, 0.85, 1.4, 468, mY0 + 0.68, -160, pureWhiteMat, { hp: 24, color: 0xffffff, name: 'Banyo Küveti' });
+  addM(1.8, 0.95, 0.9, 463, mY0 + 0.72, -156, marbleMat);
+  // 3) Ahşap Sauna (x 476..492): iç yüzeyler tamamen ahşap + kademeli sedir bankları + sıcak taşlı soba!
+  putM(477, mY0 + 0.5, -163, 491, mY1 - 0.5, -163, RICH_WOOD);
+  putM(477, mY0 + 0.5, -163, 477, mY1 - 0.5, -143, RICH_WOOD);
+  putM(491, mY0 + 0.5, -163, 491, mY1 - 0.5, -143, RICH_WOOD);
+  putM(478, mY0 + 0.5, -161, 490, mY0 + 1.0, -159, WOOD);
+  putM(478, mY0 + 1.0, -162.5, 490, mY0 + 1.5, -161, WOOD);
+  addM(1.1, 1.1, 1.1, 480, mY0 + 0.8, -148, new THREE.MeshBasicMaterial({ color: 0xf97316 }), { hp: 20, color: 0xf97316, name: 'Sauna Sobası' });
+  // 4) Depo / Yardımcı Oda (x 492..510): koliler, valizler & PATLAYICI PROPAN TÜPLERİ!
+  addM(1.8, 1.4, 1.8, 498, mY0 + 0.95, -160, woodMat, { hp: 16, color: 0x854d0e, name: 'Karton Koli' });
+  addM(1.2, 0.9, 0.7, 502, mY0 + 0.7, -159, darkMat, { hp: 16, color: 0x0f172a, name: 'Bavul' });
+  let propaneTanks = 0;
+  for (const [px, pz] of [[505, -158], [506.4, -158], [505.7, -156.6]]) {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.25, 10), redMat);
+    tank.position.set(px, mY0 + 0.88, pz);
+    decorRoot.add(tank);
+    reg(tank, { hp: 18, explosive: true, blastRadius: 5.0, color: 0xdc2626, name: 'Propan Tüpü' });
+    propaneTanks++;
+  }
+
+  // ─ 4b. 1. KAT: Gordon Woo Ofisi + 3'lü TV Salonu + Özel Sinema Odası ─
+  // Gordon Woo'nun Yönetici Ofisi (batı-güney: x 446..466, z -126..-102)
+  addM(4.4, 0.95, 1.8, 456, mY1 + 0.72, -112, woodMat, { hp: 28, color: 0x854d0e, name: 'Gordon Ofis Masası' });
+  addM(1.0, 0.65, 0.08, 455.2, mY1 + 1.5, -111.5, cyanGlowMat, { hp: 12, color: 0x38bdf8, name: 'Ofis Monitörü' });
+  addM(1.0, 0.65, 0.08, 456.8, mY1 + 1.5, -111.5, cyanGlowMat, { hp: 12, color: 0x38bdf8, name: 'Ofis Monitörü' });
+  addM(5.0, 2.6, 0.8, 456, mY1 + 1.55, -122, woodMat, { hp: 28, color: 0x854d0e, name: 'Kitaplık' });
+
+  // Ana Oturma Salonu + İkonik 3'LÜ TV KURULUMU (x 474..496, z -122..-100)
+  addM(8.4, 0.9, 2.2, 484, mY1 + 0.7, -106, pureWhiteMat, { hp: 26, color: 0xffffff, name: 'Salon Koltuğu' });
+  addM(3.8, 0.5, 2.0, 484, mY1 + 0.5, -110, glassMat, { hp: 14, color: 0xbae6fd, name: 'Cam Sehpa' });
+  // Yan 2 dev ekran + merkezde gerçek etkileşimli Smart TV!
+  addM(3.2, 1.9, 0.14, 480.0, mY1 + 2.0, -117, darkMat, { hp: 18, color: 0x0f172a, name: 'Yan TV' });
+  addM(3.2, 1.9, 0.14, 488.0, mY1 + 2.0, -117, darkMat, { hp: 18, color: 0x0f172a, name: 'Yan TV' });
+  try {
+    const mainTV = createSmartTV({
+      width: 3.6, height: 2.0,
+      pos: { x: 484.0, y: mY1 + 2.0, z: -117 },
+      yaw: 0, isPremium: true, world
     });
+    if (mainTV) registerSmartTV(world, mainTV);
+  } catch (_) {}
+
+  // Özel Sinema Odası (1. kat kuzey: x 448..478, z -162..-136)
+  putM(448, mY1 + 0.5, -136, 478, mY2 - 0.5, -136, BLACK);
+  clrM(462, mY1 + 0.5, -136.6, 464.5, mY1 + 2.8, -135.4);
+  const cineTex = makeCinemaTex();
+  const cineScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(14, 3.0),
+    cineTex ? new THREE.MeshBasicMaterial({ map: cineTex }) : lamMat(0x7c3aed)
+  );
+  cineScreen.position.set(463, mY1 + 2.0, -162.8);
+  decorRoot.add(cineScreen);
+  reg(cineScreen, { hp: 20, color: 0x7c3aed, name: 'Sinema Perdesi' });
+  for (let row = 0; row < 3; row++) {
+    for (let s = 0; s < 5; s++) {
+      addM(1.2, 0.8, 1.1, 456 + s * 3.4, mY1 + 0.65 + row * 0.15, -152 + row * 3.4, redMat, { hp: 14, color: 0x991b1b, name: 'Sinema Koltuğu' });
+    }
   }
 
-  // ── 8. SAKİN: tek bir çok zengin adam ──
-  world.residents = world.residents || [];
-  // Günlük rutin (betik): salonda/terasta dolaşır; arada yemek masasına oturup yemek yer (hizmetçi mutfakta hazırlar); merdivenle üst kata çıkıp iner;
-  // geceleri çoğunlukla yatak odasına gidip uyur. Yollar villanın içindeki boş şeritlerden geçer (merdiven ayağı, salon-mutfak arası).
-  const Yg = Yb(1), Yu = Yb(9);
-  const pt = (xz, y, tol) => ({ x: xz[0], z: xz[1], y, ...(tol ? { tol } : {}) });
-  const GH = [Xc(26), Zc(52)], SW = [Xc(26), Zc(38)], SFOOT = [Xc(30), Zc(37)], STOP = [Xc(30), Zc(49.5)], UH = [Xc(30), Zc(54)], UH2 = [Xc(30), Zc(59)];
-  const TAPP = [Xc(60), Zc(52)], CHAIR = [Xc(60), Zc(55)], BEDSIDE = [Xc(37), Zc(59)], BEDHEAD = [Xc(36), Zc(54)];
-  const meal = new THREE.Group();                                  // masadaki yemek (yalnız sahip yerken görünür)
-  { const mk = (w, h, d, x, y, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c })); m.position.set(x, y, z); meal.add(m); };
-    mk(0.5, 0.03, 0.5, 0, 0.015, 0, 0xffffff); mk(0.26, 0.06, 0.18, -0.04, 0.06, 0.02, 0x7c2d12); mk(0.12, 0.04, 0.12, 0.12, 0.05, -0.08, 0x4ca64c); mk(0.07, 0.16, 0.07, 0.3, 0.08, 0.1, 0xbfdbfe); mk(0.06, 0.12, 0.06, -0.3, 0.06, -0.1, 0xdc2626);
-    meal.position.set(Xc(60), Yb(3), Zc(58.5)); meal.visible = false; world.scene.add(meal); world.decor.push(meal); }
-  const rnd = (a, b) => a + Math.random() * (b - a);
-  const ownerScript = () => {
-    let st = 'wander', t = rnd(12, 30), now = 0, lastEat = -999, lastSleep = -999, after = null, A = null;
-    const upper = (n) => n.y > 0.5 * (Yg + Yu);
-    const walk = (n, pts, then) => { A.walkPath(n, pts); st = 'walk'; after = then; };
-    const toGround = (n) => upper(n) ? [pt(UH, Yu), pt(STOP, Yu), pt(SFOOT, Yg, 0.3), pt(SW, Yg), pt(GH, Yg)] : [pt(GH, Yg)];
-    const toUpper = (n) => upper(n) ? [pt(UH, Yu)] : [pt(GH, Yg), pt(SW, Yg), pt(SFOOT, Yg, 0.3), pt(STOP, Yu), pt(UH, Yu)];
-    return {
-      update(n, dt, api) {
-        now += dt; A = api;
-        if (st === 'wander') {
-          t -= dt; if (t > 0) return;
-          const night = api.day() < 0.3, r = Math.random();
-          if (night && now - lastSleep > 200 && r < 0.75) { walk(n, [...toUpper(n), pt(UH2, Yu), pt(BEDSIDE, Yu)], () => { api.lie(n, Xc(38.5), Yb(12), Zc(54), Math.PI / 2); st = 'sleep'; t = rnd(120, 200); lastSleep = now; }); return; }
-          if (r < 0.4 && now - lastEat > 70) { walk(n, [...toGround(n), pt(TAPP, Yg)], () => { api.sit(n, CHAIR[0], Yg, CHAIR[1], 0, true); meal.visible = true; st = 'eat'; t = rnd(22, 32); lastEat = now; }); return; }
-          if (r < 0.7) { walk(n, upper(n) ? toGround(n) : toUpper(n), () => { st = 'wander'; t = rnd(20, 45); }); return; }
-          t = rnd(12, 30);
-        } else if (st === 'walk') {
-          if (!n.route) { const f = after; after = null; if (f) f(); else st = 'wander'; }
-        } else if (st === 'eat') {
-          t -= dt; if (t > 0) return;
-          meal.visible = false; api.stand(n, TAPP[0], Yg, TAPP[1]); st = 'wander'; t = rnd(15, 35);
-        } else if (st === 'sleep') {
-          t -= dt; if (t > 0 && !(api.day() > 0.6 && t < 100)) return;
-          api.stand(n, BEDSIDE[0], Yu, BEDSIDE[1]); st = 'wander'; t = rnd(10, 25);   // yataktan kalkar
+  // ─ 4c. 2. KAT: Master Bedroom Süit + Giyinme Odası + Kasa + Freya'nın Dağınık Odası ─
+  // Master Suite (x 446..478, z -156..-102)
+  addM(4.8, 0.58, 5.2, 460, mY2 + 0.54, -124, woodMat, { hp: 32, color: 0x854d0e, name: 'Master Yatak' });
+  addM(4.4, 0.45, 4.6, 460, mY2 + 0.92, -124, pureWhiteMat);
+  addM(5.0, 1.8, 0.35, 460, mY2 + 1.15, -126.5, marbleMat);
+  // Walk-in Wardrobe / Giyinme Odası
+  putM(446, mY2 + 0.5, -142, 476, mY3 - 0.5, -142, WHITE);
+  clrM(458, mY2 + 0.5, -142.6, 460.5, mY2 + 2.8, -141.4);
+  addM(8.0, 2.5, 0.9, 458, mY2 + 1.5, -156, woodMat, { hp: 28, color: 0x854d0e, name: 'Giyinme Dolabı' });
+  // Zırhlı değerli eşya kasası
+  addM(1.6, 1.8, 1.4, 472, mY2 + 1.15, -156, chromeMat, { hp: 90, color: 0xcbd5e1, name: 'Master Kasa' });
+  // Master Banyo küveti
+  addM(2.8, 0.9, 1.5, 472, mY2 + 0.7, -116, pureWhiteMat, { hp: 24, color: 0xffffff, name: 'Master Küvet' });
+
+  // Freya'nın Odası (kızının dağınık genç odası: x 480..508, z -158..-122)
+  putM(480, mY2 + 0.5, -158, 480, mY3 - 0.5, -122, WHITE);
+  clrM(479.4, mY2 + 0.5, -138, 480.6, mY2 + 2.8, -135.5);
+  addM(2.6, 0.55, 3.8, 496, mY2 + 0.52, -146, woodMat, { hp: 20, color: 0x854d0e, name: 'Freya Yatağı' });
+  addM(2.4, 0.35, 3.2, 496.2, mY2 + 0.85, -145.6, lamMat(0xf472b6)); // dağınık pembe örtü
+  // Yere saçılmış kirli çamaşır yığınları!
+  const laundryCols = [0xec4899, 0x3b82f6, 0xfacc15, 0x10b981, 0x9333ea];
+  for (let li = 0; li < 6; li++) {
+    addM(0.85, 0.25, 0.75, 486 + (li % 3) * 3.1, mY2 + 0.38, -138 - Math.floor(li / 3) * 3.6, lamMat(laundryCols[li % laundryCols.length]), { hp: 8, color: laundryCols[li % laundryCols.length], name: 'Çamaşır Yığını' });
+  }
+  // Freya'nın alaycı müzik grubu posterleri
+  addFrameArt(488, mY2 + 2.4, -157.4, 0, 2.2, 2.8, makePosterTex('NEVER HEARD', 'OF THEM', '#18181b', '#581c87', '#f472b6'), 'Freya Posteri 1', darkMat);
+  addFrameArt(495, mY2 + 2.4, -157.4, 0, 2.2, 2.8, makePosterTex("DOESN'T RING", 'A BELL', '#09090b', '#14532d', '#4ade80'), 'Freya Posteri 2', darkMat);
+
+  // ─ 4d. ÇATI TERASI (y = mY3 = 24.5m): cam korkuluk + şezlonglar ─
+  putM(444, mY3 + 0.5, -96, 510, mY3 + 1.5, -96, GLASS);
+  putM(510, mY3 + 0.5, -164, 510, mY3 + 1.5, -96, GLASS);
+  putM(444, mY3 + 0.5, -164, 510, mY3 + 1.5, -164, GLASS);
+  for (let lx = 456; lx <= 486; lx += 8) {
+    addM(1.8, 0.35, 3.2, lx, mY3 + 0.5, -112, pureWhiteMat, { hp: 18, color: 0xffffff, name: 'Çatı Şezlongu' });
+  }
+
+  // ── 5. ÇALIŞAN CAM & ALTIN MİNİ ASANSÖR (4 Kat Arası [E] ile Sorunsuz Taşır + Dönen Küre Animasyonu!) ──
+  const elX = 472, elZ = -126;
+  const floorYs = [mY0 + 0.25, mY1 + 0.25, mY2 + 0.25, mY3 + 0.25];
+  // Üst kat döşemelerinde asansör boşluğunu aç
+  for (const fy of [mY1, mY2, mY3]) {
+    clrM(elX - 1.3, fy - 0.5, elZ - 1.3, elX + 1.3, fy + 0.5, elZ + 1.3);
+  }
+  for (const dx of [-1.25, 1.25]) for (const dz of [-1.25, 1.25]) {
+    addM(0.16, 16.5, 0.16, elX + dx, baseY + 8.25, elZ + dz, goldMat);
+  }
+  const cabin = new THREE.Group();
+  cabin.position.set(elX, floorYs[0], elZ);
+  const cabFloor = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.16, 2.3), marbleMat); cabFloor.position.y = 0.08;
+  const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.16, 2.3), goldMat); cabRoof.position.y = 2.65;
+  const cabGL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.5, 2.2), glassMat); cabGL.position.set(-1.12, 1.38, 0);
+  const cabGR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.5, 2.2), glassMat); cabGR.position.set(1.12, 1.38, 0);
+  const cabGB = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.5, 0.08), glassMat); cabGB.position.set(0, 1.38, -1.12);
+  const cabLED = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, 1.4), cyanGlowMat); cabLED.position.y = 2.55;
+  cabin.add(cabFloor, cabRoof, cabGL, cabGR, cabGB, cabLED);
+  decorRoot.add(cabin);
+
+  world.villaElevator = {
+    x: elX, z: elZ,
+    floors: floorYs,
+    currentFloor: 0,
+    targetFloor: 0,
+    y: floorYs[0],
+    moving: false,
+    cabinGroup: cabin,
+    globeMesh,
+    getPrompt(playerPos) {
+      if (!playerPos) return '';
+      const dist = Math.hypot(playerPos.x - this.x, playerPos.z - this.z);
+      if (dist < 2.8 && playerPos.y >= this.floors[0] - 1.5 && playerPos.y <= this.floors[3] + 4.5) {
+        const next = (this.targetFloor + 1) % this.floors.length;
+        return `[E] Villa Gordon Asansör (${this.currentFloor + 1}. Kat → ${next + 1}. Kat)`;
+      }
+      return '';
+    },
+    interact(playerPos, notify) {
+      if (!playerPos) return false;
+      const dist = Math.hypot(playerPos.x - this.x, playerPos.z - this.z);
+      if (dist >= 2.8 || playerPos.y < this.floors[0] - 1.5 || playerPos.y > this.floors[3] + 4.5) return false;
+      let playerFloor = 0, minDiff = Infinity;
+      for (let i = 0; i < this.floors.length; i++) {
+        const d = Math.abs(playerPos.y - this.floors[i]);
+        if (d < minDiff) { minDiff = d; playerFloor = i; }
+      }
+      if (Math.abs(this.y - this.floors[playerFloor]) > 1.2) {
+        this.targetFloor = playerFloor;
+        if (notify) notify(`🛗 Asansör ${playerFloor + 1}. kata çağrılıyor...`);
+      } else {
+        this.targetFloor = (this.currentFloor + 1) % this.floors.length;
+        if (notify) notify(`🛗 Asansör ${this.targetFloor + 1}. kata gidiyor...`);
+      }
+      this.moving = true;
+      return true;
+    },
+    update(dt, character) {
+      if (this.globeMesh) this.globeMesh.rotation.y += dt * 0.45;
+      const tgtY = this.floors[this.targetFloor];
+      const diff = tgtY - this.y;
+      if (Math.abs(diff) > 0.03) {
+        this.moving = true;
+        const step = Math.sign(diff) * Math.min(Math.abs(diff), 4.6 * dt);
+        const prevY = this.y;
+        this.y += step;
+        this.cabinGroup.position.y = this.y;
+        if (character?.body) {
+          const p = character.mesh.position;
+          if (Math.hypot(p.x - this.x, p.z - this.z) < 1.35 && Math.abs(p.y - prevY) < 1.4) {
+            character.body.position.y += step;
+            character.mesh.position.y += step;
+            if (character.vel) character.vel.y = 0;
+            if (character.body.velocity) character.body.velocity.y = 0;
+            character.isGrounded = true;
+          }
         }
+      } else if (this.moving) {
+        this.y = tgtY;
+        this.cabinGroup.position.y = tgtY;
+        this.currentFloor = this.targetFloor;
+        this.moving = false;
       }
-    };
-  };
-  world.residents.push({
-    kind: 'rich', x: Xc(14), z: Zc(54), y: Yb(1), script: ownerScript,
-    bounds: { minX: Xe(4) + 0.5, maxX: Xs(100) - 0.5, minZ: Zs(0) + 0.6, maxZ: Zs(75) - 0.5 }   // villa + havuz terası + konsol altı salon
-  });
-  // Hizmetçi 1: mutfakta tezgâhın başında sürekli yemek hazırlar (kolları kesme/karıştırma hareketiyle)
-  world.workers = world.workers || [];
-  world.workers.push({ x: Xc(56), y: Yb(1), z: Zc(38.5), yaw: Math.PI, pose: 'stand', style: 'maid', cook: true });
-
-  // ── 8a-2. DUVARIN İÇİNDE U ŞEKLİNDE ÇALILAR VE ÇALILARI KONTROL EDİP MAKASLA KESEN 2. HİZMETÇİ ──
-  {
-    const hput = (xa, za, xb, zb, ra, rb, mat) => {
-      for (let x = lo(xa, xb); x <= hi(xa, xb); x++) for (let z = lo(za, zb); z <= hi(za, zb); z++) for (let r = ra; r <= rb; r++) {
-        world.voxels.delete(`${x},${YB + r},${z}`);
-        world.setVoxel(x, YB + r, z, mat);
-      }
-    };
-    // 1) Dış duvarın hemen içinde evi U şeklinde saran çalı kuşağı (batı kolu + kuzey tabanı + doğu kolu)
-    hput(752, -289, 753, -108, 0, 1, GRASS);   // batı çalı kolu
-    hput(752, -290, 892, -289, 0, 1, GRASS);   // kuzey çalı tabanı
-    hput(891, -289, 892, -108, 0, 1, GRASS);   // doğu çalı kolu
-
-    // 2) Ön bahçede (duvarın içinde, villanın önünde) belirgin U şeklinde budanmış bahçe çalıları
-    hput(826, -174, 828, -116, 0, 1, GRASS);   // U sol (batı) kol: x = 413..414, z = -87..-58
-    hput(826, -118, 874, -116, 0, 1, GRASS);   // U alt (güney) taban: x = 413..437, z = -59..-58
-    hput(872, -174, 874, -116, 0, 1, GRASS);   // U sağ (doğu) kol: x = 436..437, z = -87..-58
-    // Çalı üstü dekoratif budama topları
-    for (const [bx, bz] of [[827, -173], [827, -154], [827, -135], [827, -117], [850, -117], [873, -117], [873, -135], [873, -154], [873, -173]]) {
-      hput(bx, bz, bx, bz, 2, 2, GRASS);
     }
+  };
 
-    // Hizmetçi 2: U şeklindeki çalıların etrafında dolaşır, durup çalıları kontrol eder, eline makas alıp biraz keser ve yürümeye devam eder
-    const bushStops = [
-      { x: 411.4, y: 12.5, z: -82.0, bushYaw: Math.PI / 2 },
-      { x: 411.4, y: 12.5, z: -69.0, bushYaw: Math.PI / 2 },
-      { x: 419.0, y: 12.5, z: -56.4, bushYaw: Math.PI },
-      { x: 430.0, y: 12.5, z: -56.4, bushYaw: Math.PI },
-      { x: 438.6, y: 12.5, z: -67.0, bushYaw: -Math.PI / 2 },
-      { x: 438.6, y: 12.5, z: -81.0, bushYaw: -Math.PI / 2 },
-      { x: 425.0, y: 12.5, z: -60.6, bushYaw: 0 },
-      { x: 415.6, y: 12.5, z: -74.0, bushYaw: -Math.PI / 2 }
-    ];
-    const gardenerMaidScript = () => {
-      let idx = 0, st = 'walk', timer = 0, initialized = false;
+  // ── 6. DEV SONSUZLUK HAVUZU (46×16 m) & HAVUZ EVİ (Barbekülü) ──
+  addM(52, 0.32, 24, 470, baseY + 0.14, -76, marbleMat);
+  addM(46, 0.22, 16, 470, baseY + 0.26, -76, poolGlowMat);
+  addM(44, 0.08, 0.32, 470, baseY + 0.39, -68.4, cyanGlowMat);
+  addM(44, 0.08, 0.32, 470, baseY + 0.39, -83.6, cyanGlowMat);
+  for (let i = 0; i < 6; i++) {
+    const lx = 452 + i * 7.2;
+    addM(1.7, 0.32, 3.0, lx, baseY + 0.45, -65.2, pureWhiteMat, { hp: 18, color: 0xffffff, name: 'Havuz Şezlongu' });
+  }
+  // Havuz Evi + Ankastre Barbekü Izgarası
+  whiteBox(496, baseY, -86, 510, baseY + 3.5, -68, CREAM, WHITE, WHITE);
+  glassWallZ(496, -84, -70, baseY + 0.5, baseY + 3.0);
+  addM(2.6, 1.0, 1.2, 502, baseY + 0.75, -72, darkMat, { hp: 28, color: 0x0f172a, name: 'Barbekü Izgarası' });
+  addM(1.8, 0.12, 0.8, 502, baseY + 1.28, -72, new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+
+  // ── 7. DEĞERLİ EŞYALAR (True Looter: Altın, Para, Kasa) & 3 GARAJ ARACI ──
+  world.lootSpawns = world.lootSpawns || [];
+  const loot = [
+    { kind: 'cash_stack', x: 456, y: mY1 + 1.25, z: -112, value: 400 },
+    { kind: 'gold_bar',   x: 472, y: mY2 + 1.25, z: -155, value: 850 },
+    { kind: 'gold_bar',   x: 471, y: mY2 + 1.25, z: -155, value: 850 },
+    { kind: 'cash_stack', x: 460, y: mY0 + 1.25, z: -112, value: 250 },
+    { kind: 'cash_stack', x: 427, y: gY0 + 0.9,  z: -110, value: 180 },
+    { kind: 'cash_stack', x: 496, y: mY2 + 1.0,  z: -146, value: 120 }
+  ];
+  for (const item of loot) world.lootSpawns.push(item);
+
+  world.parkedCars = world.parkedCars || [];
+  world.parkedCars.push(
+    { kind: 'sport', color: 0xdc2626, livery: { color: 0xffffff, color2: 0xffffff, style: 'center' }, x: 381.8, z: -102, y: baseY, heading: 0 },
+    { kind: 'hyper', color: 0xffffff, livery: { color: 0x06b6d4, color2: 0x06b6d4, style: 'side' },   x: 391.2, z: -102, y: baseY, heading: 0 },
+    { kind: 'sport', color: 0xfacc15, livery: { color: 0x0f172a, color2: 0x0f172a, style: 'center' }, x: 400.8, z: -102, y: baseY, heading: 0 }
+  );
+
+  // ── 8. SAHİP (GORDON WOO), HİZMETÇİLER & 14 SİLAHLI GÜVENLİK ──
+  world.residents = world.residents || [];
+  world.residents.push({
+    kind: 'rich', x: 427, z: -108, y: baseY + 0.25,
+    script: () => {
+      let t = 4;
       return {
         update(n, dt, api) {
-          if (!initialized) {
-            initialized = true;
-            api.walkPath(n, [{ x: bushStops[0].x, y: bushStops[0].y, z: bushStops[0].z, tol: 0.55 }]);
-          }
-          if (st === 'walk') {
-            n.inspecting = false;
-            n.trimming = false;
-            if (!n.route) {
-              const cur = bushStops[idx];
-              n.heading = cur.bushYaw;
-              st = 'inspect';
-              n.inspecting = true;
-              timer = 1.6 + Math.random() * 1.0;
-            }
-          } else if (st === 'inspect') {
-            const cur = bushStops[idx];
-            n.heading = cur.bushYaw;
-            timer -= dt;
-            if (timer <= 0) {
-              // Kontrol ettikten sonra eline makas alıp çalıları biraz keser
-              n.inspecting = false;
-              st = 'trim';
-              n.trimming = true;
-              timer = 2.8 + Math.random() * 1.6;
-            }
-          } else if (st === 'trim') {
-            const cur = bushStops[idx];
-            n.heading = cur.bushYaw;
-            timer -= dt;
-            if (timer <= 0) {
-              // Kesmeyi bitirir, makası indirir ve sıradaki çalıyı kontrol etmek için yürümeye devam eder
-              n.trimming = false;
-              n.inspecting = false;
-              idx = (idx + 1) % bushStops.length;
-              const nxt = bushStops[idx];
-              api.walkPath(n, [{ x: nxt.x, y: nxt.y, z: nxt.z, tol: 0.55 }]);
-              st = 'walk';
-            }
-          }
+          t -= dt; if (t > 0 || n.route) return;
+          t = 12 + Math.random() * 14;
+          const pts = [[427, -108], [460, -110], [486, -108], [470, -88]];
+          const pick = pts[Math.floor(Math.random() * pts.length)];
+          api.walkPath(n, [{ x: pick[0], y: baseY + 0.25, z: pick[1], tol: 0.9 }]);
         }
       };
-    };
-    world.residents.push({
-      kind: 'gardener_maid', style: 'maid',
-      x: bushStops[0].x, y: 12.5, z: bushStops[0].z,
-      script: gardenerMaidScript,
-      bounds: { minX: 376.5, maxX: 445.5, minZ: -144.0, maxZ: -51.5 }
-    });
-  }
+    },
+    bounds: { minX: 376, maxX: 512, minZ: -165, maxZ: -62 }
+  });
+  world.workers = world.workers || [];
+  world.workers.push({ x: 460, y: baseY + 0.25, z: -120, yaw: Math.PI, pose: 'stand', style: 'maid', cook: true });
 
-  // Malikanenin spor arabası: normal bir spor araç, kırmızı, ortasında beyaz şerit. Ön avluda park etmiştir (binilebilir, trafikte gezmez).
-  world.parkedCars = world.parkedCars || [];
-  world.parkedCars.push({ kind: 'sport', color: 0xdc2626, livery: { color: 0xffffff, color2: 0xffffff, style: 'center' }, x: 405, z: -61, y: 12.5, heading: -Math.PI / 2 });
-
-  const buildGordonExpansion = () => {
-    // Villa Gordon (Teardown Beyaz Malikâne) 15× büyütme kanatları, dev sonsuzluk havuzu, sanat galerisi,
-    // özel sinema odası, 4 lüks yatak odası ve çalışan cam-altın mini asansör!
-    const scene = world.scene;
-    const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
-    const pureWhiteMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    const marbleMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.25, metalness: 0.78 });
-    const darkMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
-    const plushRedMat = new THREE.MeshLambertMaterial({ color: 0x991b1b });
-    const woodMat = new THREE.MeshLambertMaterial({ color: 0x854d0e });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.32, roughness: 0.08, metalness: 0.1 });
-    const poolWaterMat = new THREE.MeshBasicMaterial({ color: 0x06b6d4 });
-    const ledGlowMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
-
-    const mg = new THREE.Group();
-    const baseY = 12.5;
-    scene.add(mg);
-    world.decor.push(mg);
-
-    const reg = (obj, hp, color, name) => {
-      if (world.registerDestructible) world.registerDestructible(obj, { hp, color, name });
-    };
-
-    const addBox = (w, h, d, x, y, z, mat, destOpts = null) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-      m.position.set(x, y, z);
-      mg.add(m);
-      if (destOpts) reg(m, destOpts.hp, destOpts.color, destOpts.name);
-      return m;
-    };
-
-    // 1. DEV SONSUZLUK HAVUZU (48m × 18m) — Beyaz mermer güverte & parlayan turkuaz su
-    addBox(56, 0.35, 26, 476, baseY + 0.15, -72, marbleMat); // havuz güvertesi
-    addBox(48, 0.22, 18, 476, baseY + 0.28, -72, poolWaterMat); // dev havuz suyu
-    // Havuz içi parlayan LED şeritleri & kenar basamakları
-    addBox(46, 0.08, 0.35, 476, baseY + 0.40, -63.4, ledGlowMat);
-    addBox(46, 0.08, 0.35, 476, baseY + 0.40, -80.6, ledGlowMat);
-    // Havuz başı beyaz şezlonglar & modern çardak (cabana)
-    for (let i = 0; i < 6; i++) {
-      const lx = 456 + i * 7.6;
-      addBox(1.8, 0.32, 3.2, lx, baseY + 0.48, -59.5, pureWhiteMat, { hp: 22, color: 0xffffff, name: 'Şezlong' });
-      addBox(1.8, 0.65, 0.45, lx, baseY + 0.78, -58.2, pureWhiteMat);
-    }
-    addBox(10, 0.26, 6, 496, baseY + 3.6, -59, pureWhiteMat, { hp: 45, color: 0xffffff, name: 'Havuz Çardağı' });
-    for (const cx of [491.4, 500.6]) for (const cz of [-61.6, -56.4]) {
-      addBox(0.32, 3.4, 0.32, cx, baseY + 1.9, cz, whiteMat);
-    }
-
-    // 2. TEARDOWN BEYAZ MODERNİST MALİKÂNE (Doğu & Kuzey 4 Katlı Dev Genişleme Kanatları)
-    const floorHeights = [baseY, baseY + 4.0, baseY + 8.0, baseY + 12.0];
-    const mX0 = 440, mX1 = 512, mZ0 = -194, mZ1 = -104;
-    const mW = mX1 - mX0, mD = mZ1 - mZ0;
-    const mCX = (mX0 + mX1) * 0.5, mCZ = (mZ0 + mZ1) * 0.5;
-
-    // Alt 3 katın beyaz döşemeleri, kolonları, geniş cam cepheleri ve konsol terasları
-    for (let fi = 0; fi < 4; fi++) {
-      const fy = floorHeights[fi];
-      const fw = fi === 3 ? mW * 0.62 : mW;
-      const fd = fi === 3 ? mD * 0.58 : mD;
-      const fx = fi === 3 ? mCX - 6 : mCX;
-      const fz = fi === 3 ? mCZ - 8 : mCZ;
-      // Beyaz mermer kat döşemesi
-      addBox(fw, 0.36, fd, fx, fy + 0.18, fz, pureWhiteMat, { hp: 160, color: 0xffffff, name: 'Villa Döşemesi' });
-      // Tavan / konsol çıkıntısı
-      if (fi === 3) {
-        addBox(fw + 3.6, 0.48, fd + 3.6, fx, fy + 3.9, fz, pureWhiteMat, { hp: 140, color: 0xffffff, name: 'Villa Çatısı' });
-        addBox(fw + 3.8, 0.14, fd + 3.8, fx, fy + 4.2, fz, ledGlowMat);
-      } else {
-        // Köşe ve cephe taşıyıcı bembeyaz kolonlar
-        for (const px of [fx - fw * 0.5 + 1.0, fx - fw * 0.16, fx + fw * 0.16, fx + fw * 0.5 - 1.0]) {
-          addBox(0.95, 3.8, 0.95, px, fy + 2.1, fz - fd * 0.5 + 0.8, pureWhiteMat, { hp: 90, color: 0xffffff, name: 'Villa Kolonu' });
-          addBox(0.95, 3.8, 0.95, px, fy + 2.1, fz + fd * 0.5 - 0.8, pureWhiteMat, { hp: 90, color: 0xffffff, name: 'Villa Kolonu' });
-        }
-        // Güney ve Doğu panoramik cam duvarları (sıfır tuğla, tamamen şeffaf!)
-        addBox(fw - 4.0, 3.4, 0.14, fx, fy + 2.0, fz + fd * 0.5 - 0.4, glassMat, { hp: 20, color: 0xbae6fd, name: 'Panorama Cam' });
-        addBox(0.14, 3.4, fd - 4.0, fx + fw * 0.5 - 0.4, fy + 2.0, fz, glassMat, { hp: 20, color: 0xbae6fd, name: 'Panorama Cam' });
-        // Kuzey ve Batı bembeyaz galeri duvarları
-        addBox(fw - 2.0, 3.65, 0.55, fx, fy + 2.0, fz - fd * 0.5 + 0.3, pureWhiteMat, { hp: 110, color: 0xffffff, name: 'Galeri Duvarı' });
-        addBox(0.55, 3.65, fd - 2.0, fx - fw * 0.5 + 0.3, fy + 2.0, fz, pureWhiteMat, { hp: 110, color: 0xffffff, name: 'Galeri Duvarı' });
-      }
-    }
-
-    // 3. SANAT GALERİSİ & ÇERÇEVELİ YÜKSEK SANAT TABLOLARI (10 adet prosedürel CanvasTexture tablo!)
-    const makeArtTex = (seed) => {
-      try {
-        const cv = document.createElement('canvas');
-        cv.width = 256; cv.height = 192;
-        const ctx = cv.getContext('2d');
-        const schemes = [
-          ['#0f172a', '#38bdf8', '#facc15', '#f43f5e'],
-          ['#1e1b4b', '#a855f7', '#fb923c', '#fde047'],
-          ['#fef3c7', '#b91c1c', '#1e3a8a', '#0f172a'],
-          ['#064e3b', '#34d399', '#fbbf24', '#ffffff'],
-          ['#fdf2f8', '#ec4899', '#6366f1', '#14b8a6']
-        ];
-        const sc = schemes[seed % schemes.length];
-        const grad = ctx.createLinearGradient(0, 0, 256, 192);
-        grad.addColorStop(0, sc[0]); grad.addColorStop(1, sc[1]);
-        ctx.fillStyle = grad; ctx.fillRect(0, 0, 256, 192);
-        if (seed % 3 === 0) {
-          // Soyut modern geometri
-          ctx.fillStyle = sc[2]; ctx.beginPath(); ctx.arc(92, 94, 52, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = sc[3]; ctx.fillRect(118, 42, 96, 110);
-          ctx.fillStyle = sc[0]; ctx.fillRect(36, 128, 178, 14);
-        } else if (seed % 3 === 1) {
-          // Gün batımı deniz & güneş manzarası
-          ctx.fillStyle = sc[2]; ctx.beginPath(); ctx.arc(128, 96, 40, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = sc[0]; ctx.fillRect(0, 118, 256, 74);
-          ctx.fillStyle = 'rgba(255,255,255,0.45)';
-          for (let i = 0; i < 6; i++) ctx.fillRect(88 + i * 4, 126 + i * 10, 80 - i * 8, 4);
-        } else {
-          // Dağlar ve yıldızlı minimalist gök
-          ctx.fillStyle = sc[2]; ctx.beginPath(); ctx.arc(204, 42, 18, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = sc[3]; ctx.beginPath(); ctx.moveTo(0, 192); ctx.lineTo(86, 76); ctx.lineTo(164, 192); ctx.fill();
-          ctx.fillStyle = sc[0]; ctx.beginPath(); ctx.moveTo(96, 192); ctx.lineTo(192, 64); ctx.lineTo(256, 192); ctx.fill();
-        }
-        const tex = new THREE.CanvasTexture(cv);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        return tex;
-      } catch (_) { return null; }
-    };
-
-    const paintings = [];
-    for (let pi = 0; pi < 10; pi++) {
-      const px = 446 + (pi % 5) * 13.5;
-      const py = (pi < 5 ? floorHeights[0] : floorHeights[1]) + 2.25;
-      const pz = mZ0 + 0.72;
-      const frame = new THREE.Group();
-      frame.position.set(px, py, pz);
-      const border = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.4, 0.12), pi % 2 === 0 ? goldMat : darkMat);
-      const tex = makeArtTex(pi);
-      const canvasMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.0, 2.0),
-        tex ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ color: 0x38bdf8 })
-      );
-      canvasMesh.position.z = 0.07;
-      frame.add(border, canvasMesh);
-      mg.add(frame);
-      reg(frame, 18, 0xd4af37, 'Sanat Tablosu');
-      paintings.push(frame);
-    }
-
-    // 4. ÖZEL SİNEMA ODASI (Batı Kanat — Zemin Kat): Dev ekran, karanlık akustik duvarlar, 3 sıra lüks koltuk!
-    const cinX = 456, cinZ = -140, cinY = floorHeights[0] + 0.36;
-    addBox(18, 3.6, 0.45, cinX, cinY + 1.8, cinZ - 12, darkMat, { hp: 80, color: 0x0f172a, name: 'Sinema Duvarı' });
-    addBox(0.45, 3.6, 24, cinX - 9, cinY + 1.8, cinZ, darkMat);
-    addBox(0.45, 3.6, 24, cinX + 9, cinY + 1.8, cinZ, darkMat);
-    // Dev parlayan sinema perdesi
-    const cineTex = hudTexture('tv');
-    const cineScreen = new THREE.Mesh(
-      new THREE.PlaneGeometry(13.5, 5.2),
-      cineTex ? new THREE.MeshBasicMaterial({ map: cineTex }) : new THREE.MeshBasicMaterial({ color: 0x7c3aed })
-    );
-    cineScreen.position.set(cinX, cinY + 2.2, cinZ - 11.65);
-    cineScreen.scale.y = 0.56;
-    mg.add(cineScreen);
-    reg(cineScreen, 20, 0x7c3aed, 'Sinema Ekranı');
-    // 3 kademeli lüks sinema koltukları
-    for (let row = 0; row < 3; row++) {
-      const rz = cinZ + row * 3.8;
-      const ry = cinY + row * 0.28;
-      addBox(15, 0.28 + row * 0.28, 3.0, cinX, cinY + (0.28 + row * 0.28) * 0.5, rz, darkMat);
-      for (let seat = 0; seat < 6; seat++) {
-        const sx = cinX - 5.5 + seat * 2.2;
-        addBox(1.15, 0.55, 0.95, sx, ry + 0.45, rz, plushRedMat, { hp: 16, color: 0x991b1b, name: 'Sinema Koltuğu' });
-        addBox(1.15, 0.85, 0.26, sx, ry + 0.95, rz + 0.38, plushRedMat);
-      }
-    }
-
-    // 5. 4 LÜKS YATAK ODASI (2. ve 3. Katlarda geniş beyaz master süitler)
-    const bedroomSpots = [
-      { x: 458, y: floorHeights[1] + 0.36, z: -172 },
-      { x: 492, y: floorHeights[1] + 0.36, z: -172 },
-      { x: 458, y: floorHeights[2] + 0.36, z: -172 },
-      { x: 492, y: floorHeights[2] + 0.36, z: -172 }
-    ];
-    for (const bd of bedroomSpots) {
-      // Yatak kaidesi & başlık
-      addBox(4.4, 0.52, 4.8, bd.x, bd.y + 0.26, bd.z, woodMat, { hp: 35, color: 0x854d0e, name: 'Lüks Yatak' });
-      addBox(4.0, 0.44, 4.4, bd.x, bd.y + 0.68, bd.z + 0.1, pureWhiteMat);
-      addBox(4.6, 1.85, 0.35, bd.x, bd.y + 1.0, bd.z - 2.35, marbleMat);
-      // Yastıklar
-      addBox(1.4, 0.24, 0.85, bd.x - 1.0, bd.y + 0.98, bd.z - 1.45, pureWhiteMat);
-      addBox(1.4, 0.24, 0.85, bd.x + 1.0, bd.y + 0.98, bd.z - 1.45, pureWhiteMat);
-      // İki komodin ve abajur
-      for (const nx of [bd.x - 3.0, bd.x + 3.0]) {
-        addBox(0.95, 0.72, 0.95, nx, bd.y + 0.36, bd.z - 1.8, woodMat);
-        addBox(0.45, 0.52, 0.45, nx, bd.y + 0.98, bd.z - 1.8, ledGlowMat);
-      }
-      // Minimalist elbise dolabı
-      addBox(4.2, 2.8, 0.9, bd.x, bd.y + 1.4, bd.z + 6.5, pureWhiteMat, { hp: 40, color: 0xffffff, name: 'Gardırop' });
-    }
-
-    // 6. ÇALIŞAN CAM & ALTIN MİNİ ASANSÖR (4 Kat Arası [E] ile Sorunsuz Taşır!)
-    const elX = 476, elZ = -126;
-    const shaftH = 16.5;
-    // Asansör şaftı ince altın/beyaz köşe direkleri
-    for (const dx of [-1.25, 1.25]) for (const dz of [-1.25, 1.25]) {
-      addBox(0.16, shaftH, 0.16, elX + dx, baseY + shaftH * 0.5, elZ + dz, goldMat);
-    }
-    const cabin = new THREE.Group();
-    cabin.position.set(elX, floorHeights[0] + 0.36, elZ);
-    const cabFloor = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.18, 2.3), marbleMat);
-    cabFloor.position.y = 0.09;
-    const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.16, 2.3), goldMat);
-    cabRoof.position.y = 2.65;
-    const cabGlassL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.5, 2.2), glassMat); cabGlassL.position.set(-1.12, 1.38, 0);
-    const cabGlassR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.5, 2.2), glassMat); cabGlassR.position.set(1.12, 1.38, 0);
-    const cabGlassB = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.5, 0.08), glassMat); cabGlassB.position.set(0, 1.38, -1.12);
-    const cabLight = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, 1.4), ledGlowMat); cabLight.position.y = 2.55;
-    cabin.add(cabFloor, cabRoof, cabGlassL, cabGlassR, cabGlassB, cabLight);
-    mg.add(cabin);
-
-    world.villaElevator = {
-      x: elX, z: elZ,
-      floors: floorHeights.map(y => y + 0.36),
-      currentFloor: 0,
-      targetFloor: 0,
-      y: floorHeights[0] + 0.36,
-      moving: false,
-      cabinGroup: cabin,
-      getPrompt(playerPos) {
-        if (!playerPos) return '';
-        const dist = Math.hypot(playerPos.x - this.x, playerPos.z - this.z);
-        if (dist < 2.8 && playerPos.y >= this.floors[0] - 1.5 && playerPos.y <= this.floors[3] + 4.5) {
-          const next = (this.targetFloor + 1) % this.floors.length;
-          return `[E] Villa Mini Asansör (${this.currentFloor + 1}. Kat → ${next + 1}. Kat)`;
-        }
-        return '';
-      },
-      interact(playerPos, notify) {
-        if (!playerPos) return false;
-        const dist = Math.hypot(playerPos.x - this.x, playerPos.z - this.z);
-        if (dist >= 2.8 || playerPos.y < this.floors[0] - 1.5 || playerPos.y > this.floors[3] + 4.5) return false;
-        // Oyuncu başka kattaysa önce onun katına çağır, aynı kattaysa bir üst kata (çatı sonrası zemin) gönder!
-        let playerFloor = 0;
-        let minDiff = Infinity;
-        for (let i = 0; i < this.floors.length; i++) {
-          const d = Math.abs(playerPos.y - this.floors[i]);
-          if (d < minDiff) { minDiff = d; playerFloor = i; }
-        }
-        if (Math.abs(this.y - this.floors[playerFloor]) > 1.2) {
-          this.targetFloor = playerFloor;
-          if (notify) notify(`🛗 Asansör ${playerFloor + 1}. kata çağrılıyor...`);
-        } else {
-          this.targetFloor = (this.currentFloor + 1) % this.floors.length;
-          if (notify) notify(`🛗 Asansör ${this.targetFloor + 1}. kata gidiyor...`);
-        }
-        this.moving = true;
-        return true;
-      },
-      update(dt, character) {
-        const tgtY = this.floors[this.targetFloor];
-        const diff = tgtY - this.y;
-        if (Math.abs(diff) > 0.03) {
-          this.moving = true;
-          const step = Math.sign(diff) * Math.min(Math.abs(diff), 4.6 * dt);
-          const prevY = this.y;
-          this.y += step;
-          this.cabinGroup.position.y = this.y;
-          if (character?.body) {
-            const p = character.mesh.position;
-            if (Math.hypot(p.x - this.x, p.z - this.z) < 1.35 && Math.abs(p.y - prevY) < 1.4) {
-              character.body.position.y += step;
-              character.mesh.position.y += step;
-              if (character.vel) character.vel.y = 0;
-              if (character.body.velocity) character.body.velocity.y = 0;
-              character.isGrounded = true;
-            }
-          }
-        } else if (this.moving) {
-          this.y = tgtY;
-          this.cabinGroup.position.y = tgtY;
-          this.currentFloor = this.targetFloor;
-          this.moving = false;
-        }
-      }
-    };
-
-    world.villaGordonStats = {
-      paintingCount: paintings.length,
-      bedroomCount: bedroomSpots.length,
-      hasCinema: true,
-      hasElevator: true,
-      poolSize: { w: 48, d: 18 },
-      plateauArea: (PLATEAU.x1 - PLATEAU.x0) * (PLATEAU.z1 - PLATEAU.z0)
-    };
-  };
-  buildGordonExpansion();
-
-  // ── 8b. GÜVENLİKLER (14 silahlı koruma): kapı, araç yolu, dev havuz, malikâne girişi ve tüm çevre devriyesi! ──
   world.guards = world.guards || [];
-  const G = (x, z, yaw) => world.guards.push({ x, y: 12.5, z, yaw, pose: 'stand', style: 'guard' });
-  G(388.6, -42.4, 0); G(402.4, -42.4, 0);                          // büyük güney kapının iki yanı
-  G(392.0, -56.0, 0); G(401.0, -56.0, 0);                          // uzun araç yolu kontrolü
-  G(397, -85, Math.PI);                                            // eski villa ana girişi
-  G(452, -55, 0); G(498, -55, 0);                                  // dev sonsuzluk havuzu güvertesi
-  G(476, -98, 0); G(460, -100, 0); G(492, -100, 0);                // Villa Gordon beyaz malikâne ana girişi
-  const patrol = (x, z0, z1) => world.guards.push({ route: [{ x, y: 12.5, z: z0 }, { x, y: 12.5, z: 0.5 * (z0 + z1) }, { x, y: 12.5, z: z1 }], style: 'guard' });
-  patrol(373.5, -52, -200);                                        // batı çevre devriyesi
-  patrol(516.5, -52, -200);                                        // doğu çevre devriyesi
-  patrol(425.0, -48, -202);                                        // orta avlu devriyesi
-  patrol(476.0, -198, -206);                                       // kuzey arka bahçe devriyesi
+  const G = (x, z, yaw) => world.guards.push({ x, y: baseY, z, yaw, pose: 'stand', style: 'guard' });
+  G(389.0, -52.0, 0); G(402.0, -52.0, 0);          // ana araç kapısı
+  G(385.0, -61.0, 0); G(405.0, -61.0, 0);          // güvenlik kulübesi & garaj yolu
+  G(425.0, -92.0, 0); G(430.0, -92.0, 0);          // lobi girişi
+  G(452.0, -62.0, 0); G(488.0, -62.0, 0);          // dev havuz güvertesi
+  G(474.0, -92.0, 0); G(504.0, -92.0, 0);          // ana malikâne & havuz evi
+  const patrol = (x, z0, z1) => world.guards.push({ route: [{ x, y: baseY, z: z0 }, { x, y: baseY, z: 0.5 * (z0 + z1) }, { x, y: baseY, z: z1 }], style: 'guard' });
+  patrol(373.0, -58, -198);
+  patrol(517.0, -58, -198);
+  patrol(410.0, -76, -188);
+  patrol(476.0, -185, -204);
 
-  // ── 8c. ÇEVRE DUVARI + ARAÇ KAPISI ──
-  // 4 m beyaz duvar (0.5 m kalın), siyah başlık; güney duvarında 8.5 m'lik otomatik demir kapı (araç yaklaşınca kayar). Kapı direkleri lambalıdır.
+  // ── 9. ÇEVRE DUVARI + OTOMATİK DEMİR KAPI + KUŞ ÇALILIKLARI ──
   {
     const W = VILLA_WALL, ix0 = Math.round(W.x0 / 0.5), ix1 = Math.round(W.x1 / 0.5), iz0 = Math.round(W.z0 / 0.5), iz1 = Math.round(W.z1 / 0.5);
     const g0 = Math.round(W.gateX0 / 0.5 + 0.5), g1 = g0 + Math.round(W.gateW / 0.5) - 1;
     const wv = (xa, za, xb, zb, ra, rb, mat) => { for (let x = lo(xa, xb); x <= hi(xa, xb); x++) for (let z = lo(za, zb); z <= hi(za, zb); z++) for (let r = ra; r <= rb; r++) { world.voxels.delete(`${x},${YB + r},${z}`); world.setVoxel(x, YB + r, z, mat); } };
     for (const [xa, za, xb, zb] of [[ix0, iz0, ix1, iz0], [ix0, iz1, ix1, iz1], [ix0, iz0, ix0, iz1], [ix1, iz0, ix1, iz1]]) { wv(xa, za, xb, zb, 0, 6, WHITE); wv(xa, za, xb, zb, 7, 7, BLACK); }
-    for (let x = ix0 + 20; x < ix1; x += 20) if (x < g0 - 4 || x > g1 + 4) wv(x, iz1 - 1, x, iz1, 0, 8, BLACK);           // payandalar (iç yüz)
-    for (let x = g0; x <= g1; x++) for (let r = 0; r <= 6; r++) world.voxels.delete(`${x},${YB + r},${iz1}`);                // kapı açıklığı (alt 7 satır; üstte siyah başlık kalır)
+    for (let x = ix0 + 20; x < ix1; x += 20) if (x < g0 - 4 || x > g1 + 4) wv(x, iz1 - 1, x, iz1, 0, 8, BLACK);
+    for (let x = g0; x <= g1; x++) for (let r = 0; r <= 6; r++) world.voxels.delete(`${x},${YB + r},${iz1}`);
     for (const px of [g0 - 2, g1 + 1]) { wv(px, iz1 - 1, px + 1, iz1, 0, 9, BLACK); wv(px, iz1 - 1, px + 1, iz1, 10, 10, WHITE); wv(px, iz1 - 1, px, iz1 - 1, 11, 11, LAMP); }
-    doors.addSliding({ sx: 0.5 * g0 - 0.25 + 0.04, sz: 0.5 * iz1 - 0.15, ax: 1, az: 0, width: 0.5 * (g1 - g0 + 1) - 0.08, height: 3.4, y: Yb(0), gate: true });
+    doors.addSliding({ sx: 0.5 * g0 - 0.25 + 0.04, sz: 0.5 * iz1 - 0.15, ax: 1, az: 0, width: 0.5 * (g1 - g0 + 1) - 0.08, height: 3.4, y: baseY, gate: true });
   }
 
-  // ── 8d. ZENGİN VİLLASI BAHÇESİNDE ÇEVRE DUVARI İÇİNDE İNSAN BOYUNDA DETAYLI KUŞ ÇALILIKLARI (BIRD TOPIARY) ──
-  // İnsan boyu (~1.8m - 2m), detaylı budanmış kuş heykeli: kaide, gövde, göğüs, kanatlar, yükselen kuyruk tüyleri, boyun, baş, ibik ve gaga.
-  const buildBirdTopiary = (cx, cz, yaw = 0) => {
-    const cxV = Math.round(cx / 0.5), czV = Math.round(cz / 0.5);
-    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
-    const putV = (u, v, r, mat = GRASS) => {
-      const rx = Math.round(u * cosY - v * sinY);
-      const rz = Math.round(u * sinY + v * cosY);
-      const vx = cxV + rx, vy = YB + r, vz = czV + rz;
-      world.voxels.delete(`${vx},${vy},${vz}`);
-      world.setVoxel(vx, vy, vz, mat);
-    };
-
-    // 1) Kaide / Budanmış çalı tabanı (r = 0..1)
-    for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) {
-      putV(u, v, 0);
-    }
-    putV(0, 0, 1); putV(1, 0, 1); putV(-1, 0, 1); putV(0, 1, 1); putV(0, -1, 1);
-
-    // 2) Gövde, kabarık kuş göğsü ve kanatlar (r = 1..2, insan gövdesi seviyesi)
-    putV(1, 0, 1); putV(2, 0, 1); // öne doğru çıkan dolgun göğüs
-    putV(-2, 0, 1); // kuyruk başlangıcı
-    for (let u = -1; u <= 1; u++) {
-      putV(u, 0, 2);
-      putV(u, 1, 2);  // sağ kanat
-      putV(u, -1, 2); // sol kanat
-    }
-    putV(2, 0, 2); // yüksek göğüs kavisi
-    putV(-1, 2, 2); // açılan sağ kanat ucu
-    putV(-1, -2, 2); // açılan sol kanat ucu
-
-    // 3) Yükselen zarif kuyruk tüyleri (r = 2..3)
-    putV(-2, 0, 2); putV(-3, 0, 2);
-    putV(-2, 1, 2); putV(-2, -1, 2);
-    putV(-3, 0, 3); putV(-4, 0, 3); // yukarı ve arkaya uzanan kuyruk
-    putV(-3, 1, 3); putV(-3, -1, 3);
-
-    // 4) Kuşun boynu, başı, ibiği ve sivri gagası (r = 3..5, insan boyu zirvesi ~1.8m - 2.0m)
-    putV(2, 0, 3); // dik boyun
-    putV(2, 0, 4); // kuş başı
-    putV(2, 0, 5); // başındaki süslü çalı ibiği (taç)
-    putV(3, 0, 4, WOOD); // ileri uzanan sivri gaga!
-    putV(0, 1, 3); putV(0, -1, 3); // kanat üst kıvrımları
-  };
-
-  // Duvarların içinde, ancak evin dışında kalan bahçe sınırları boyunca yerleştirilen kuş çalılıkları:
-  const birdSpots = [
-    // Giriş kapısı ve güney avlusu (araç yolunun iki yanı)
-    { x: 386.0, z: -55.0, yaw: -Math.PI / 2 },
-    { x: 405.0, z: -55.0, yaw: Math.PI / 2 },
-    // Batı çevre duvarı boyunca (bahçe çimi üstünde, duvara yakın)
-    { x: 377.5, z: -75.0, yaw: 0 },
-    { x: 377.5, z: -100.0, yaw: 0 },
-    { x: 377.5, z: -125.0, yaw: 0 },
-    { x: 377.5, z: -140.0, yaw: 0.3 },
-    // Doğu çevre duvarı boyunca (havuz ve terasın doğu çimleri)
-    { x: 444.5, z: -75.0, yaw: Math.PI },
-    { x: 444.5, z: -100.0, yaw: Math.PI },
-    { x: 444.5, z: -125.0, yaw: Math.PI },
-    { x: 444.5, z: -140.0, yaw: Math.PI - 0.3 },
-    // Kuzey çevre duvarı boyunca
-    { x: 400.0, z: -143.5, yaw: Math.PI / 2 },
-    { x: 424.0, z: -143.5, yaw: Math.PI / 2 }
-  ];
-  birdSpots.forEach(s => buildBirdTopiary(s.x, s.z, s.yaw));
-
-  // ── 9. YOL KENARI AYDINLATMASI VE AĞAÇLAR ──
+  // Yol lambaları ve plato çevresi ağaçları
   const col = (x, z, hgt, mat) => { const ix = Math.round(x / 0.5), iz = Math.round(z / 0.5), hq = Math.max(0, Math.round(villaHeight(x, z) / 0.5)); for (let k = 0; k < hgt; k++) { world.voxels.delete(`${ix},${hq + k},${iz}`); world.setVoxel(ix, hq + k, iz, mat); } return [ix, hq, iz]; };
-  for (let s = 8, i = 0; s < S_EDGE; s += 13, i++) {          // yol boyunca sıralı sokak lambaları (iki tarafa dönüşümlü)
+  for (let s = 8, i = 0; s < S_EDGE; s += 13, i++) {
     let qx, qz, nx, nz;
     if (s <= SEG1) { qx = X0 + s; qz = 0; nx = 0; nz = 1; }
     else if (s <= SEG1 + ARC) { const th = (s - SEG1) / R; qx = CX + R * Math.sin(th); qz = CZ + R * Math.cos(th); nx = -Math.sin(th); nz = -Math.cos(th); }
@@ -1018,8 +755,7 @@ export function buildVilla(world) {
     const [ix, hq, iz] = col(x, z, 7, IRON);
     world.voxels.delete(`${ix},${hq + 7},${iz}`); world.setVoxel(ix, hq + 7, iz, LAMP);
   }
-  // Plato çevresi ağaçları (gövde + yaprak topu)
-  const trees = [[373, -144], [373, -122], [373, -100], [373, -80], [373, -62], [373, -52], [446, -144], [446, -122], [446, -100], [446, -80], [446, -62], [446, -52], [427, -54], [437, -56]];
+  const trees = [[371, -180], [371, -150], [371, -110], [371, -72], [518, -180], [518, -140], [518, -100], [518, -68], [412, -202], [448, -202], [492, -202]];
   for (const [x, z] of trees) {
     const [ix, hq, iz] = col(x, z, 9, WOOD);
     for (let dx = -2; dx <= 2; dx++) for (let dy = 0; dy <= 3; dy++) for (let dz = -2; dz <= 2; dz++) {
@@ -1027,4 +763,22 @@ export function buildVilla(world) {
       world.voxels.delete(`${ix + dx},${hq + 7 + dy},${iz + dz}`); world.setVoxel(ix + dx, hq + 7 + dy, iz + dz, GRASS);
     }
   }
+
+  world.villaGordonStats = {
+    garageCars: 3,
+    sculptures: ['Gordon Woo taking off', 'A fish... I guess', 'Rocket-shaped car', 'Chinese dragon', 'Rotating globe'],
+    paintingCount,
+    hasSauna: true,
+    hasPantry: true,
+    hasCinema: true,
+    hasTripleTV: true,
+    hasOffice: true,
+    hasMasterSuite: true,
+    hasFreyaRoom: true,
+    hasElevator: true,
+    hasPoolHouse: true,
+    propaneTanks,
+    plateauArea: (PLATEAU.x1 - PLATEAU.x0) * (PLATEAU.z1 - PLATEAU.z0)
+  };
+  void ORANGE; void BEIGE; void BLUE; void LAMP_BLUE; void LAMP_ORANGE; void LAMP_RED;
 }
