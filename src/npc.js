@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sound } from './audio.js';
 import { VOXEL_SIZE } from './teardown.js';
+import { TILED_WORLD_BOUNDS } from './citytiler.js';
 import { GROUND_Y, BEDROCK_Y } from './terrain.js';
 import { insideVillaWalls } from './villa.js';
 import { DogManager, CatManager, RabbitManager, BugManager } from './animals.js';
@@ -1552,25 +1553,26 @@ export class NPCManager {
   _spawn() {
     const t = this.voxelWorld.terrain;
     if (!t.bounds) return;
-    const b = t.bounds;
+    const wb = this.voxelWorld?.cityTiler?.worldBounds || TILED_WORLD_BOUNDS || t.bounds;
     const px = this.playerPos ? this.playerPos.x : 0, pz = this.playerPos ? this.playerPos.z : 0;
     const hasPlayer = Math.abs(px) > 0.1 || Math.abs(pz) > 0.1;
-    const nearBias = hasPlayer && Math.random() < 0.70;
+    const nearBias = hasPlayer && Math.random() < 0.85;
 
     for (let tries = 0; tries < 200; tries++) {
       let x, z;
       if (nearBias) {
         const ang = Math.random() * Math.PI * 2;
-        const rad = 14 + Math.random() * 70; // Oyuncunun 14m .. 84m etrafındaki kaldırımlara ve sokaklara öncelik ver
+        const rad = 14 + Math.random() * 72; // Oyuncunun bulunduğu HER şehirde 14m .. 86m etrafındaki kaldırımlara doğur
         x = px + Math.cos(ang) * rad;
         z = pz + Math.sin(ang) * rad;
       } else {
-        x = b.minX + Math.random() * (b.maxX - b.minX);
-        z = b.minZ + Math.random() * (b.maxZ - b.minZ);
+        x = t.bounds.minX + Math.random() * (t.bounds.maxX - t.bounds.minX);
+        z = t.bounds.minZ + Math.random() * (t.bounds.maxZ - t.bounds.minZ);
       }
-      if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+      if (x < wb.minX || x > wb.maxX || z < wb.minZ || z > wb.maxZ) continue;
       if (!t.topIntactAt(x, z)) continue;
-      if (insideVillaWalls(x, z, 3)) continue;                        // villa duvarının içinde yalnız sahibi ve güvenlikleri bulunur
+      const loc = t._toLocal ? t._toLocal(x, z) : { x, z };
+      if (insideVillaWalls(loc.x, loc.z, 3)) continue;                  // villa duvarının içinde yalnız sahibi ve güvenlikleri bulunur
       const gy0 = t.topYAt(x, z);
       if (gy0 < 0.2) continue;                                       // denizin içinde yaya doğmasın
       if (this.playerPos.distanceTo(new THREE.Vector3(x, gy0, z)) < 10) continue;
@@ -1836,15 +1838,17 @@ export class NPCManager {
       }
     }
 
-    const cullSq = 66 * 66;
-    const workerCullSq = 34 * 34;
-    const mallCullSq = 68 * 68;
+    const cullD = this._dynamicCullDist || 62;
+    const cullSq = cullD * cullD;
+    const workerCullSq = Math.min(34, cullD * 0.62) ** 2;
+    const mallCullSq = Math.max(cullD, 64) ** 2;
     const auxIndoorCullSq = 38 * 38;
     const faceSq = 18 * 18;
     const nearSq = 32 * 32;
     const shadowSq = 26 * 26;
     this._frameCounter = ((this._frameCounter || 0) + 1) % 120;
     const fCount = this._frameCounter;
+    let recycledThisFrame = 0;
 
     const cullAuxList = (arr, limitSq = cullSq) => {
       if (!arr || !arr.length) return;
@@ -1889,6 +1893,9 @@ export class NPCManager {
 
     for (let i = 0; i < this.npcs.length; i++) {
       const n = this.npcs[i];
+      if (!n.group.visible && !n.evacPhase && !n.thrownVel && !n.grabbed && ((i + fCount) & 7) !== 0) {
+        continue; // Görünmez uzak NPC'leri 8 karede bir denetle (%87 CPU tasarrufu)
+      }
       if (n.resident?.foodCourtEvening && (this.dayAmount ?? 1) >= 0.58 && (i % 2 === 0)) {
         if (n.group.visible) n.group.visible = false;
         continue;
@@ -1905,21 +1912,20 @@ export class NPCManager {
         if (n.evacPhase || n.thrownVel || n.grabbed) {
           this._step(n, dt);
         } else {
-          // Sıradan başıboş gezen yaya oyuncudan çok uzaklaştıysa (>165m), oyuncu yakınına geri kazandır (patron, güvenlik, sekreter ve görev NPC'leri asla silinmez)
-          if (!n.boss && !n.stationary && !n.guard && !n.secretary && !n.resident && !n.worker && !n.stroller && !n.chatGroup && !n.playgroundKid && !n.bankVisitor && !n.frozenShowcase && !n.customControlled && distSq > 165 * 165 && Math.random() < 0.05) {
+          // Sıradan başıboş gezen yaya oyuncudan çok uzaklaştıysa (>150m), oyuncunun bulunduğu şehre geri kazandır
+          if (recycledThisFrame < 3 && !n.boss && !n.stationary && !n.guard && !n.secretary && !n.resident && !n.worker && !n.stroller && !n.chatGroup && !n.playgroundKid && !n.bankVisitor && !n.frozenShowcase && !n.customControlled && !n.cleaner && !n.jeweler && distSq > 150 * 150) {
+            recycledThisFrame++;
             this.scene.remove(n.group);
             this.npcs.splice(i, 1);
-            this.respawnQueue.push(0.3);
+            this.respawnQueue.push(0.15);
             i--;
             continue;
           }
           if (n.state === 'walk') {
-            // Uzaktaki yürüyen NPC: her 4 karede bir pozisyon ilerletilir, uzuv trigonometrisi atlanır
-            if ((i + fCount) % 4 === 0) {
-              n.x += (n.vx || 0) * dt * 4;
-              n.z += (n.vz || 0) * dt * 4;
-              n.group.position.set(n.x, n.y, n.z);
-            }
+            // Uzaktaki yürüyen NPC: her 8 karede bir pozisyon ilerletilir, uzuv trigonometrisi atlanır
+            n.x += (n.vx || 0) * dt * 8;
+            n.z += (n.vz || 0) * dt * 8;
+            n.group.position.set(n.x, n.y, n.z);
           }
         }
         continue;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
+import { getFoodImage, foodThumbHtml } from './foodimages.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // EVRENSEL PAKET SERVİS [R] • ARAÇ İÇİ YEME/İÇME • DÖKÜLME FİZİĞİ • BEL ÇANTASI
@@ -553,10 +554,11 @@ export class TakeawayManager {
           <span style="font-size:10px;color:#fcd34d;font-weight:700;">Dilim:</span>
           ${sliceChoices.map(n => `<button type="button" class="tw-slc" data-n="${n}" style="padding:2px 6px;border-radius:5px;border:1px solid ${n === selectedSlices ? '#eab308' : '#475569'};background:${n === selectedSlices ? '#eab308' : '#0f172a'};color:${n === selectedSlices ? '#0f172a' : '#e2e8f0'};font-size:10.5px;font-weight:800;cursor:pointer;">${n}</button>`).join('')}
         </div>` : '';
+      const imgUrl = getFoodImage(item.id);
       card.innerHTML = `
         <div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <span style="font-size:24px;">${item.icon}</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;">
+            ${imgUrl ? foodThumbHtml(imgUrl, 54) : `<span style="font-size:24px;">${item.icon}</span>`}
             <span style="display:flex;gap:3px;">${swatch}</span>
           </div>
           <div style="font-weight:800;font-size:13px;color:#f8fafc;">${item.name}</div>

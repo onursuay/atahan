@@ -188,32 +188,44 @@ class ScaledBuilder {
         }
       }
       const wallTop = Math.max(yStart, qy1 - 1);
-      // Kuzey ve Güney 3 katmanlı duvarlar: Dış cephe + Yapışkan harç/iskelet çekirdek + İç duvar kaplaması
+      // 2× inceltilmiş, tam yükseklikte 3 katmanlı duvarlar:
+      // Dış cephe (0.25m) + Teardown Turuncu Tuğla / alçakta Kırılmaz Beyaz Harç çekirdek (0.25m) + İç kaplama (0.25m) = 0.75m
+      const thNZ0 = { sz: 0.5, oz: 0.5 }, thMidZ = { sz: 0.5, oz: 0 }, thNZ2 = { sz: 0.5, oz: -0.5 };
+      const thSZ0 = { sz: 0.5, oz: -0.5 }, thSZ2 = { sz: 0.5, oz: 0.5 };
+      const thWX0 = { sx: 0.5, ox: 0.5 }, thMidX = { sx: 0.5, ox: 0 }, thWX2 = { sx: 0.5, ox: -0.5 };
+      const thEX0 = { sx: 0.5, ox: -0.5 }, thEX2 = { sx: 0.5, ox: 0.5 };
+      const thNW = { sx: 0.5, sz: 0.5, ox: 0.5, oz: 0.5 };
+      const thNE = { sx: 0.5, sz: 0.5, ox: -0.5, oz: 0.5 };
+      const thSW = { sx: 0.5, sz: 0.5, ox: 0.5, oz: -0.5 };
+      const thSE = { sx: 0.5, sz: 0.5, ox: -0.5, oz: -0.5 };
+
+      // Kuzey ve Güney 3 katmanlı inceltilmiş duvarlar
       for (let x = qx0; x <= qx1; x++) for (let y = yStart; y <= wallTop; y++) {
-        w.setVoxel(x, y, qz0, wallMat);
-        w.setVoxel(x, y, qz1, wallMat);
+        w.setVoxel(x, y, qz0, wallMat, x === qx0 ? thNW : (x === qx1 ? thNE : thNZ0));
+        w.setVoxel(x, y, qz1, wallMat, x === qx0 ? thSW : (x === qx1 ? thSE : thSZ0));
         if (x > qx0 && x < qx1) {
-          const midMat = ((x - qx0) % 6 === 0) ? PALETTE.SKELETON : PALETTE.ADHESIVE;
-          w.setVoxel(x, y, qz0 + 1, midMat);
-          w.setVoxel(x, y, qz1 - 1, midMat);
+          // Beyaz kırılmaz harç tabakası tuğlaların 1 blok altında bağlayıcı sıra olarak yer alır
+          const midMat = (y === yStart) ? PALETTE.ADHESIVE : (((x - qx0) % 8 === 0) ? PALETTE.SKELETON : PALETTE.BRICK);
+          w.setVoxel(x, y, qz0 + 1, midMat, thMidZ);
+          w.setVoxel(x, y, qz1 - 1, midMat, thMidZ);
         }
         if (x >= qx0 + 2 && x <= qx1 - 2) {
-          w.setVoxel(x, y, qz0 + 2, innerWallMat);
-          w.setVoxel(x, y, qz1 - 2, innerWallMat);
+          w.setVoxel(x, y, qz0 + 2, innerWallMat, x === qx0 + 2 ? thSE : (x === qx1 - 2 ? thSW : thNZ2));
+          w.setVoxel(x, y, qz1 - 2, innerWallMat, x === qx0 + 2 ? thNE : (x === qx1 - 2 ? thNW : thSZ2));
         }
       }
-      // Batı ve Doğu 3 katmanlı duvarlar
+      // Batı ve Doğu 3 katmanlı inceltilmiş duvarlar
       for (let z = qz0; z <= qz1; z++) for (let y = yStart; y <= wallTop; y++) {
-        w.setVoxel(qx0, y, z, wallMat);
-        w.setVoxel(qx1, y, z, wallMat);
+        w.setVoxel(qx0, y, z, wallMat, z === qz0 ? thNW : (z === qz1 ? thSW : thWX0));
+        w.setVoxel(qx1, y, z, wallMat, z === qz0 ? thNE : (z === qz1 ? thSE : thEX0));
         if (z > qz0 && z < qz1) {
-          const midMat = ((z - qz0) % 6 === 0) ? PALETTE.SKELETON : PALETTE.ADHESIVE;
-          w.setVoxel(qx0 + 1, y, z, midMat);
-          w.setVoxel(qx1 - 1, y, z, midMat);
+          const midMat = (y === yStart) ? PALETTE.ADHESIVE : (((z - qz0) % 8 === 0) ? PALETTE.SKELETON : PALETTE.BRICK);
+          w.setVoxel(qx0 + 1, y, z, midMat, thMidX);
+          w.setVoxel(qx1 - 1, y, z, midMat, thMidX);
         }
         if (z >= qz0 + 2 && z <= qz1 - 2) {
-          w.setVoxel(qx0 + 2, y, z, innerWallMat);
-          w.setVoxel(qx1 - 2, y, z, innerWallMat);
+          w.setVoxel(qx0 + 2, y, z, innerWallMat, z === qz0 + 2 ? thSE : (z === qz1 - 2 ? thNE : thWX2));
+          w.setVoxel(qx1 - 2, y, z, innerWallMat, z === qz0 + 2 ? thSW : (z === qz1 - 2 ? thNW : thEX2));
         }
       }
       return;
@@ -275,12 +287,17 @@ class ScaledBuilder {
       for (let t = T0; t <= T1; t++) {
         const s = this._layeredShell;
         let tMat = type;
+        let thinDoor = null;
         if (s && T1 - T0 >= 2) {
-          tMat = t === T0 ? (alongX && minZ === s.minZ ? s.wallMat : (alongX ? s.innerWallMat : (minX === s.minX ? s.wallMat : s.innerWallMat)))
-            : (t === T1 ? (alongX && minZ === s.maxZ ? s.wallMat : (alongX ? s.innerWallMat : (minX === s.maxX ? s.wallMat : s.innerWallMat)))
-            : PALETTE.ADHESIVE);
+          const isMinSide = alongX ? (minZ === s.minZ) : (minX === s.minX);
+          const isMaxSide = alongX ? (minZ === s.maxZ) : (minX === s.maxX);
+          tMat = t === T0 ? (isMinSide ? s.wallMat : s.innerWallMat)
+            : (t === T1 ? (isMaxSide ? s.wallMat : s.innerWallMat)
+            : (y === Y0 ? PALETTE.ADHESIVE : PALETTE.BRICK));
+          const offT = t === T0 ? 0.5 : (t === T1 ? -0.5 : 0);
+          thinDoor = alongX ? { sz: 0.5, oz: offT } : { sx: 0.5, ox: offT };
         }
-        if (alongX) w.setVoxel(a, y, t, tMat); else w.setVoxel(t, y, a, tMat);
+        if (alongX) w.setVoxel(a, y, t, tMat, thinDoor); else w.setVoxel(t, y, a, tMat, thinDoor);
       }
     }
     const aStart = S0 * 0.5 - 0.25, tMid = ((T0 + T1) / 2) * 0.5, inset = 0.04;

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { VOXEL_SIZE, IS_MOBILE } from './config.js';
 
-export const MICRO_N = 6; // Ana küpün her eksende 6'da 1'i boyut (0.5 / 6 = 0.08333m)
+export const MICRO_N = 3; // Ana küpün her eksende 3'te 1'i boyut (0.5 / 3 = 0.1667m — 2× daha büyük Teardown küpleri)
 export const MICRO_SIZE = VOXEL_SIZE / MICRO_N;
 
-const TOTAL_PER_CELL = MICRO_N * MICRO_N * MICRO_N; // 216
-const MAX_ACTIVE_CELLS = IS_MOBILE ? 350 : 1200;
-const MAX_INSTANCES = IS_MOBILE ? 14000 : 64000;
+const TOTAL_PER_CELL = MICRO_N * MICRO_N * MICRO_N; // 27
+const MAX_ACTIVE_CELLS = IS_MOBILE ? 240 : 600;
+const MAX_INSTANCES = IS_MOBILE ? 6000 : 16000;
 
 export class MicroVoxelSystem {
   constructor(scene) {
@@ -23,10 +23,8 @@ export class MicroVoxelSystem {
   _initMesh() {
     if (this.mesh || !this.scene || typeof THREE.InstancedMesh !== 'function') return;
     const geo = new THREE.BoxGeometry(MICRO_SIZE, MICRO_SIZE, MICRO_SIZE);
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.85,
-      metalness: 0.05
+    const mat = new THREE.MeshLambertMaterial({
+      color: 0xffffff
     });
     const mesh = new THREE.InstancedMesh(geo, mat, MAX_INSTANCES);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

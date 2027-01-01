@@ -67,6 +67,7 @@ function makeCubeTexture(def, colorOverride = null) {
     const isClay = def.id === 1 || def.id === 31 || def.id === 5;
     const isSkeleton = !!def.isSkeleton || def.id === 39;
     const isAdhesive = !!def.isAdhesive || def.id === 40;
+    const isBrick = !!def.isBrick || def.id === 1;
     const isPaintedWall = [11, 13, 19, 20, 21, 22, 23, 24, 28, 29, 31, 32, 33, 34].includes(def.id);
 
     for (let y = 0; y < N; y++) {
@@ -128,11 +129,42 @@ function makeCubeTexture(def, colorOverride = null) {
           const stud = (x % 32 < 6) || (y % 32 < 5);
           const diag = Math.abs((x % 32) - (y % 32)) <= 2;
           m = (stud || diag) ? -0.14 : (0.04 + vnoise(x / 8, y / 8, 16, 16, seed) * 0.03);
+        } else if (isBrick) {
+          // Teardown tarzı turuncu + sönük turuncu tuğla + derinden beyaz harç derzleri
+          const rowH = 32; // 4 sıra tuğla / 128px
+          const row = Math.floor(y / rowH);
+          const ry = y % rowH;
+          const bShift = (row % 2) * 32;
+          const bx = (x + bShift) % 64;
+          const mortarW = 4;
+          const isMortar = ry < mortarW || bx < mortarW;
+          if (isMortar) {
+            // Alçakta duran beyaz harç + üst/sol iç gölge ile derinlik hissi
+            const shadowEdge = ry === mortarW - 1 || bx === mortarW - 1 || ry === 0 || bx === 0;
+            cr = shadowEdge ? 203 : 241;
+            cg = shadowEdge ? 213 : 245;
+            cb = shadowEdge ? 225 : 249;
+            m = (hash2(x, y, seed + 53) - 0.5) * 0.03;
+          } else {
+            const colId = Math.floor((x + bShift) / 64);
+            const bh = hash2(colId, row, seed + 7);
+            // ~%30 sönük turuncu, ~%70 canlı Teardown turuncusu
+            if (bh < 0.30) {
+              const muted = [[184, 104, 59], [169, 97, 58], [194, 118, 73]][Math.floor(hash2(colId, row, seed + 13) * 3)];
+              cr = muted[0]; cg = muted[1]; cb = muted[2];
+            } else {
+              const bright = [[224, 109, 36], [217, 100, 30], [230, 123, 53], [204, 89, 27]][Math.floor(hash2(colId, row, seed + 29) * 4)];
+              cr = bright[0]; cg = bright[1]; cb = bright[2];
+            }
+            const topBevel = ry === mortarW || bx === mortarW ? 0.14 : 0;
+            const botBevel = ry === rowH - 1 || bx === 63 ? -0.18 : 0;
+            const grain = vnoise(x / 6, y / 6, 21, 21, seed + 37) * 0.055 + (hash2(x, y, seed + 61) - 0.5) * 0.04;
+            m = topBevel + botBevel + grain;
+          }
         } else if (isAdhesive) {
-          // Döşeme & duvar arası yapışkan harç / yapı tutkalı (taraklı mala izli)
-          const comb = Math.sin((y / N) * Math.PI * 16 + vnoise(x / 10, y / 10, 12, 12, seed) * 1.4) * 0.045;
-          const stipple = (hash2(x, y, seed + 17) - 0.5) * 0.03;
-          m = comb + stipple; warm = 0.06;
+          // Beyaz çimento harcı (tuğlaların arasındaki kırılmaz bağlayıcı tabaka)
+          const grain = vnoise(x / 10, y / 10, 12, 12, seed) * 0.025 + (hash2(x, y, seed + 17) - 0.5) * 0.03;
+          m = grain;
         } else if (isStone || isClay) {
           const gridLine = (x % 32 === 0 || y % 32 === 0);
           const vein = vnoise(x / 20, y / 7, 6, 18, seed) * 0.035;
@@ -173,12 +205,12 @@ function makeCubeTexture(def, colorOverride = null) {
 // Eski 0.5 m'lik küp için ayarlanmış sayılar (kırılan küp adedi, puan) yeni boyuta oranlanır
 const VOLUME_RATIO = Math.pow(0.5 / VOXEL_SIZE, 3); // 0.5 m küpte 1; küçüldükçe daha çok küp gerekir
 const CHUNK_SIZE = IS_MOBILE ? 48 : 36; // metre: Daha büyük çank boyutu draw call sayısını düşürür
-const CHUNK_STREAM_DIST = IS_MOBILE ? 95 : 170; // metre: Optimize çank görüş mesafesi
+const CHUNK_STREAM_DIST = IS_MOBILE ? 80 : 120; // metre: Optimize çank görüş mesafesi (AutoPerfGovernor ile dinamik)
 
 // Gerçek Dünya Mimari & Doğal Mikro-Voxel Renk Paleti (doygun plastik yerine doğal gerçekçi tonlar)
 export const PALETTE = {
   CONCRETE: { id: 0, color: 0x9e9b93, name: 'Beton', canBreakWithHammer: false },
-  BRICK:    { id: 1, color: 0x934234, name: 'Tuğla', canBreakWithHammer: false },
+  BRICK:    { id: 1, color: 0xd96b27, name: 'Tuğla', canBreakWithHammer: false, isBrick: true },
   WOOD:     { id: 2, color: 0x8b623c, name: 'Tahta', canBreakWithHammer: true, isWood: true },
   IRON:     { id: 3, color: 0x525c68, name: 'Demir', canBreakWithHammer: false, isIron: true },
   GLASS:    { id: 4, color: 0x5c9ec4, name: 'Cam', canBreakWithHammer: true, isGlass: true },
@@ -219,7 +251,7 @@ export const PALETTE = {
   TAN_TILE:      { id: 37, color: 0xd9b89c, name: 'Ten Rengi Banyo Betonu', canBreakWithHammer: false, isTanTile: true },
   RICH_WOOD:     { id: 38, color: 0x734a28, name: 'Lüks Çift Ton Parke', canBreakWithHammer: true, isWood: true, isRichWood: true },
   SKELETON:      { id: 39, color: 0x6b7280, name: 'İskelet Destek', canBreakWithHammer: false, isSkeleton: true },
-  ADHESIVE:      { id: 40, color: 0xe2d4b7, name: 'Yapışkan Harç', canBreakWithHammer: true, isAdhesive: true },
+  ADHESIVE:      { id: 40, color: 0xf1f5f9, name: 'Beyaz Harç', canBreakWithHammer: false, isAdhesive: true, isMortar: true },
   BRIDGE_ROAD:   { id: 41, color: 0x767d87, name: 'Köprü Asfaltı', canBreakWithHammer: false }
 };
 PALETTE.STEEL = PALETTE.IRON; // Geriye dönük uyumluluk (Çelik = Demir)
@@ -507,8 +539,8 @@ export class VoxelWorld {
     return true;
   }
 
-  // Minik Küp Ekleme
-  setVoxel(ix, iy, iz, matType) {
+  // Minik Küp Ekleme (thin: isteğe bağlı inceltilmiş duvar katmanı { sx, sz, ox, oz })
+  setVoxel(ix, iy, iz, matType, thin = null) {
     const key = `${ix},${iy},${iz}`;
     if (this.voxels.has(key)) return;
 
@@ -516,17 +548,115 @@ export class VoxelWorld {
       matType = PALETTE.CONCRETE;
     }
 
-    const wx = ix * VOXEL_SIZE;
+    const oxM = thin && thin.ox ? thin.ox * VOXEL_SIZE : 0;
+    const ozM = thin && thin.oz ? thin.oz * VOXEL_SIZE : 0;
+    const wx = ix * VOXEL_SIZE + oxM;
     const wy = iy * VOXEL_SIZE + VOXEL_SIZE / 2;
-    const wz = iz * VOXEL_SIZE;
+    const wz = iz * VOXEL_SIZE + ozM;
 
-    this.voxels.set(key, {
+    const rec = {
       ix, iy, iz,
       x: wx, y: wy, z: wz,
       type: matType,
       active: true,
       instanceIdx: -1
+    };
+    if (thin && ((thin.sx !== undefined && thin.sx !== 1) || (thin.sz !== undefined && thin.sz !== 1) || oxM !== 0 || ozM !== 0)) {
+      rec.sx = thin.sx ?? 1;
+      rec.sz = thin.sz ?? 1;
+      rec.ox = oxM;
+      rec.oz = ozM;
+    }
+    this.voxels.set(key, rec);
+  }
+
+  setStreamDist(d) {
+    this.streamDist = Math.max(55, Math.min(220, d));
+  }
+
+  _initCrackPool() {
+    if (this._crackPool || !this.scene || typeof document === 'undefined') return;
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, 128, 128);
+    g.strokeStyle = 'rgba(20, 10, 5, 0.92)';
+    g.lineWidth = 3.2;
+    g.lineCap = 'round';
+    const rays = [
+      [[64, 64], [48, 42], [28, 30], [12, 18]],
+      [[64, 64], [82, 48], [104, 34], [116, 22]],
+      [[64, 64], [74, 86], [90, 104], [102, 118]],
+      [[64, 64], [44, 82], [26, 98], [18, 114]],
+      [[64, 64], [62, 34], [56, 12]],
+      [[64, 64], [96, 68], [118, 72]]
+    ];
+    for (const pts of rays) {
+      g.beginPath();
+      g.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+      g.stroke();
+    }
+    // Beyaz kılcal vurgu (derinlik hissi)
+    g.strokeStyle = 'rgba(241, 245, 249, 0.35)';
+    g.lineWidth = 1.4;
+    for (const pts of rays) {
+      g.beginPath();
+      g.moveTo(pts[0][0] + 2, pts[0][1] + 2);
+      for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0] + 2, pts[i][1] + 2);
+      g.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    const geo = new THREE.PlaneGeometry(VOXEL_SIZE * 1.15, VOXEL_SIZE * 1.15);
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      side: THREE.DoubleSide
     });
+    this._crackPool = [];
+    this._crackIdx = 0;
+    for (let i = 0; i < 32; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      m.visible = false;
+      this.scene.add(m);
+      this._crackPool.push(m);
+    }
+  }
+
+  _spawnCrackDecal(v, hitPoint, stage = 1) {
+    if (!this._crackPool) this._initCrackPool();
+    if (!this._crackPool || !this._crackPool.length) return;
+    const m = this._crackPool[this._crackIdx % this._crackPool.length];
+    this._crackIdx++;
+    const dx = hitPoint.x - v.x;
+    const dy = hitPoint.y - v.y;
+    const dz = hitPoint.z - v.z;
+    const hx = (VOXEL_SIZE * (v.sx || 1)) * 0.5 + 0.014;
+    const hy = VOXEL_SIZE * 0.5 + 0.014;
+    const hz = (VOXEL_SIZE * (v.sz || 1)) * 0.5 + 0.014;
+    const nx = Math.abs(dx) / Math.max(0.01, hx);
+    const ny = Math.abs(dy) / Math.max(0.01, hy);
+    const nz = Math.abs(dz) / Math.max(0.01, hz);
+    m.position.set(v.x, v.y, v.z);
+    if (nx >= ny && nx >= nz) {
+      const s = dx >= 0 ? 1 : -1;
+      m.position.x = v.x + s * hx;
+      m.rotation.set(0, s > 0 ? Math.PI / 2 : -Math.PI / 2, (Math.random() - 0.5) * 0.8);
+    } else if (nz >= ny) {
+      const s = dz >= 0 ? 1 : -1;
+      m.position.z = v.z + s * hz;
+      m.rotation.set(0, s > 0 ? 0 : Math.PI, (Math.random() - 0.5) * 0.8);
+    } else {
+      const s = dy >= 0 ? 1 : -1;
+      m.position.y = v.y + s * hy;
+      m.rotation.set(s > 0 ? -Math.PI / 2 : Math.PI / 2, 0, Math.random() * Math.PI);
+    }
+    const sc = stage >= 2 ? 1.25 : 0.88;
+    m.scale.set(sc, sc, 1);
+    m.visible = true;
   }
 
   // Voxel Kütlesi İnşa Etme (Kutu şeklinde minik kareler yığını)
@@ -1166,9 +1296,28 @@ export class VoxelWorld {
     // En yakından başlayarak sırala
     candidates.sort((a, b) => a.distSq - b.distSq);
 
-    const hitMaterial = candidates[0].v.type;
+    const hitVoxel = candidates[0].v;
+    const hitMaterial = hitVoxel.type;
 
-    // 2. MADDE: DEMİR / BETON / TAŞ - Çekiçle kırılamaz, kıvılcım ve sert metal/taş sesi çıksın!
+    // TUĞLA: Balyoz tuğlayı tamamen yıkamaz, sadece yüzeyde çatlak oluşturur (max 2 aşama)
+    if (hitMaterial.isBrick || hitMaterial.id === PALETTE.BRICK.id) {
+      hitVoxel._crackHits = (hitVoxel._crackHits || 0) + 1;
+      if (hitVoxel._crackHits <= 2) {
+        this._spawnCrackDecal(hitVoxel, hitPoint, hitVoxel._crackHits);
+        if (this.particleSystem?.createVoxelImpact) {
+          this.particleSystem.createVoxelImpact(hitPoint, null, hitMaterial, 5);
+        }
+        sound.playHammerHit();
+      } else {
+        if (this.particleSystem?.createVoxelImpact) {
+          this.particleSystem.createVoxelImpact(hitPoint, null, hitMaterial, 2);
+        }
+        sound.playIronHit();
+      }
+      return { success: false, cracked: true, broken: false, material: hitMaterial, reason: 'brick_crack' };
+    }
+
+    // 2. MADDE: DEMİR / BETON / TAŞ / BEYAZ HARÇ - Çekiçle kırılamaz, kıvılcım ve sert ses!
     if (hitMaterial.isIron || hitMaterial.canBreakWithHammer === false) {
       sound.playIronHit();
       if (this.particleSystem?.createMetalSparks) {

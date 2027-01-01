@@ -25,7 +25,7 @@ import { SeaLife } from './sealife.js';
 import { BusManager } from './bus.js';
 import { StoryManager, STORY_PHASES } from './story.js';
 import { GraphicsSettings } from './settings.js';
-import { DynamicBroadphase, PointLightPool } from './perf.js';
+import { DynamicBroadphase, PointLightPool, AutoPerfGovernor } from './perf.js';
 import { CURRENCY_SHORT } from './currency.js';
 import { updateLiveScreens } from './luxury.js';
 import { initSplashScreen } from './splash.js';
@@ -55,7 +55,9 @@ import { LANGUAGES, getLang, setLang, translateText, installAutoTranslator } fro
 let scene, camera, renderer;
 let physicsWorld;
 let inCar = false, carjack = null, scopeOn = false, scopeStage = 0, adsActive = false, _savedCamFar = 360, _savedFogFar = 220, baseFov = 70, targetFov = 70, handsFree = false;
-let settingsManager = null, dragLookActive = false, lightPool = null, snapCamera = true;
+let settingsManager = null, dragLookActive = false, lightPool = null, autoPerf = null, snapCamera = true;
+let _doorActorsTimer = 0, _crosshairTimer = 0, _lastPromptTxt = '', _lastCrosshairMode = '__init__';
+let _brickCrackNoticeT = 0;
 let cars, hp = 100, lastHitT = 0, invulnUntil = 0;
 let waterMesh = null, fakeOceanMesh = null;
 let planes, bombs, npcs, handWeapons, character, weaponSystem, levelManager, particleSystem, voxelWorld;
@@ -173,6 +175,7 @@ function init() {
   scene.matrixAutoUpdate = false;   // sahne kökü hiç hareket etmez: her karede binlerce nesnenin dünya matrisi boşuna yeniden hesaplanmasın
   // PERFORMANS: sahnedeki tüm PointLight'lar sabit sayıda vekil ışıkla çizilir (shader yeniden derlenmez, piksel başına ışık sayısı düşer)
   lightPool = new PointLightPool(scene, 2);
+  autoPerf = new AutoPerfGovernor(IS_MOBILE);
 
   // 2. Kamera: 560 m geniş şehir, gökdelen yükseklik görüşü & ön otoyol görüş mesafesi (20× sniper dürbününde 950 m'ye kadar açılır)
   camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.35, 560);
@@ -978,6 +981,10 @@ function updateGame(dt) {
       character.body.position.set(cfg.spawn.x, cfg.spawn.y, cfg.spawn.z);
       character.vel.set(0, 0, 0);
       character.mesh.position.set(cfg.spawn.x, cfg.spawn.y - FOOT_OFFSET_Y, cfg.spawn.z);
+    } else if (airportManager && airportManager.flyingPlane) {
+      // Uçuşta karakter fiziği/yerçekimi devre dışı: kokpit matrisiyle 1:1 senkron kalır (sıfır titreme!)
+      if (character.vel) character.vel.set(0, 0, 0);
+      if (character.body && character.body.velocity) character.body.velocity.set(0, 0, 0);
     } else if ((diningManager && diningManager.isSeated()) ||
                (voxelWorld.coffeeManager && voxelWorld.coffeeManager.isSeated()) ||
                (voxelWorld.siteManager && voxelWorld.siteManager.activeRide) ||
@@ -1099,23 +1106,32 @@ function updateGame(dt) {
     handWeapons.setFirstPerson(firstPerson && !inCar && !handsFree && !bballLocked && !jwlLocked && !twLocked);
     handWeapons.root.visible = firstPerson && !inCar && !handsFree && !bballLocked && !jwlLocked && !twLocked && !(storyManager && storyManager.weaponsLocked) && !introActive;
   }
-  // Otomatik (sürgülü) kapıları açan hareketliler: yalnız yakındaki (65m) oyuncu, yayalar ve trafik
-  doorActors.length = 0;
-  doorActors.push({ x: character.mesh.position.x, y: character.mesh.position.y, z: character.mesh.position.z });
-  const dCamX = camera.position.x, dCamZ = camera.position.z, dLimSq = 65 * 65;
-  for (let i = 0; i < npcs.npcs.length; i++) {
-    const n = npcs.npcs[i];
-    const dx = n.x - dCamX, dz = n.z - dCamZ;
-    if (dx * dx + dz * dz <= dLimSq) doorActors.push({ x: n.x, y: n.y, z: n.z, npc: true });
-  }
-  for (let i = 0; i < cars.cars.length; i++) {
-    const c = cars.cars[i];
-    if (c.state !== 'drive') continue;
-    const dx = c.pos.x - dCamX, dz = c.pos.z - dCamZ;
-    if (dx * dx + dz * dz <= dLimSq) doorActors.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z });
+  // Otomatik (sürgülü) kapıları açan hareketliler: 10 Hz'de yenile, görünmez NPC'leri atla
+  _doorActorsTimer += dt;
+  if (_doorActorsTimer >= 0.10) {
+    _doorActorsTimer = 0;
+    doorActors.length = 0;
+    doorActors.push({ x: character.mesh.position.x, y: character.mesh.position.y, z: character.mesh.position.z });
+    const dCamX = camera.position.x, dCamZ = camera.position.z, dLimSq = 65 * 65;
+    for (let i = 0; i < npcs.npcs.length; i++) {
+      const n = npcs.npcs[i];
+      if (!n.group || !n.group.visible) continue;
+      const dx = n.x - dCamX, dz = n.z - dCamZ;
+      if (dx * dx + dz * dz <= dLimSq) doorActors.push({ x: n.x, y: n.y, z: n.z, npc: true });
+    }
+    for (let i = 0; i < cars.cars.length; i++) {
+      const c = cars.cars[i];
+      if (c.state !== 'drive') continue;
+      const dx = c.pos.x - dCamX, dz = c.pos.z - dCamZ;
+      if (dx * dx + dz * dz <= dLimSq) doorActors.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z });
+    }
   }
   voxelWorld.doors.update(dt, doorActors, camera.position);
-  if (rightHeld || ((_crosshairFrame++) % 3) === 0) updateCrosshair();
+  _crosshairTimer += dt;
+  if (rightHeld || _crosshairTimer >= 0.066) {
+    _crosshairTimer = 0;
+    updateCrosshair();
+  }
   updateFountains(dt);
   updateVitals(dt);
   updateWaves(dt);
@@ -1169,7 +1185,14 @@ function updateGame(dt) {
     mapSystem.update(character.mesh.position, cameraYaw, dt, storyManager);
   }
 
+  if (airportManager) {
+    airportManager.update(dt, character.mesh.position);
+    if (airportManager.flyingPlane) airportManager.updatePlayerFlight(dt, inputState, character);
+    else airportManager.applyPlayerWalkSupport(character);
+    sound.updateAirportAmbience(dt, airportManager._inAirportZone(character.mesh.position));
+  }
   updateCamera(dt);
+  if (autoPerf) autoPerf.update(dt, { renderer, voxelWorld, npcs });
   updateLiveScreens(dt);
   if (phoneSystem) phoneSystem.update(dt);
   if (diningManager) diningManager.update(dt);
@@ -1186,12 +1209,6 @@ function updateGame(dt) {
   if (dealershipManager) dealershipManager.update(dt, character.mesh.position, inCar);
   if (gasStationManager) gasStationManager.update(dt, character.mesh.position);
   if (consulateManager) consulateManager.update(dt, npcs);
-  if (airportManager) {
-    airportManager.update(dt, character.mesh.position);
-    airportManager.applyPlayerWalkSupport(character);
-    if (airportManager.flyingPlane) airportManager.updatePlayerFlight(dt, inputState, character);
-    sound.updateAirportAmbience(dt, airportManager._inAirportZone(character.mesh.position));
-  }
   if (courierManager) courierManager.update(dt, character.mesh.position);
   if (supermarketManager) supermarketManager.update(dt);
   if (officeJobManager) officeJobManager.update(dt, character.mesh.position);
@@ -1572,6 +1589,31 @@ function updateCamera(dt) {
     return;
   }
   const charPos = character.mesh.position;
+
+  if (airportManager && airportManager.flyingPlane) {
+    const pl = airportManager.flyingPlane;
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(pl.group.quaternion).normalize();
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(pl.group.quaternion).normalize();
+    if (firstPerson) {
+      const cockEye = new THREE.Vector3(0, 2.75, 19.35).applyMatrix4(pl.group.matrixWorld);
+      camera.position.copy(cockEye);
+      camera.up.copy(up);
+      camera.lookAt(cockEye.x + fwd.x * 40, cockEye.y + fwd.y * 40, cockEye.z + fwd.z * 40);
+      camera.up.set(0, 1, 0);
+    } else {
+      const planePos = pl.group.position;
+      const desiredPos = new THREE.Vector3(
+        planePos.x - fwd.x * 20 + up.x * 6.0,
+        planePos.y - fwd.y * 20 + up.y * 6.0 + 1.5,
+        planePos.z - fwd.z * 20 + up.z * 6.0
+      );
+      const alpha = 1 - Math.exp(-10 * dt);
+      camera.position.lerp(desiredPos, alpha);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(planePos.x + fwd.x * 14, planePos.y + fwd.y * 14 + 1.5, planePos.z + fwd.z * 14);
+    }
+    return;
+  }
 
   if (inCar && cars.driven) {
     const c = cars.driven;
@@ -2409,8 +2451,11 @@ function updateCrosshair() {
   }
   const holdHint = (!inCar && props && props.held) ? '✋ Eşya Tutuluyor • [U/I: Öne, J: Arkaya, H: Sola, K/L: Sağa] • [Sol Tık] Fırlat' : '';
   const promptTxt = (inCar ? (dealerTxt || gasTxt || officeTxt || takeawayTxt) : '') || jewelerTxt || bballTxt || officeTxt || airportTxt || consulateTxt || courierTxt || supermarketTxt || dealerTxt || gasTxt || taxiTxt || realEstateTxt || forexTxt || gangTxt || furnitureTxt || takeawayTxt || siteTxt || coffeeTxt || (corpseLoot ? corpseLoot.text : '') || (gunHit ? gunHit.label : '') || (seatHit ? seatHit.label : '') || (bzItem ? bzItem.label : '') || tvTxt || holdHint;
-  promptEl.style.display = promptTxt ? 'block' : 'none';
-  if (promptTxt) promptEl.innerText = promptTxt;
+  if (promptTxt !== _lastPromptTxt) {
+    _lastPromptTxt = promptTxt;
+    promptEl.style.display = promptTxt ? 'block' : 'none';
+    if (promptTxt) promptEl.innerText = promptTxt;
+  }
 
   if (rightHeld) {
     syncCrosshairReticle();
@@ -2419,7 +2464,11 @@ function updateCrosshair() {
   const switchAim = voxelWorld.switches && voxelWorld.switches.aim(camera);
   const corpseAim = npcs && npcs.aimCorpse && npcs.aimCorpse(camera);
   const chunkAim = voxelWorld.collapse && voxelWorld.collapse.pickChunk && voxelWorld.collapse.pickChunk(camera);
-  setCrosshair(!inCar && (switchAim || voxelWorld.doors.aim(camera) || props.aim(camera) || corpseAim || chunkAim) ? 'hand' : null);
+  const nextMode = !inCar && (switchAim || voxelWorld.doors.aim(camera) || props.aim(camera) || corpseAim || chunkAim) ? 'hand' : null;
+  if (nextMode !== _lastCrosshairMode) {
+    _lastCrosshairMode = nextMode;
+    setCrosshair(nextMode);
+  }
 }
 
 function fireWeapon() {
@@ -2552,6 +2601,9 @@ function useHammer() {
   }
   const swung = character.triggerHammerSwing();
   if (!swung) return;
+  if (firstPerson && handWeapons && handWeapons.triggerHammerSwing) {
+    handWeapons.triggerHammerSwing();
+  }
 
   // Belli bir mesafeye kadar vursun (Menzil ~3.2m)
   const HAMMER_REACH = 3.2;
@@ -2668,7 +2720,14 @@ function useHammer() {
   }
 
   if (hitPoint) {
-    voxelWorld.hammerHit(hitPoint, 1.0);
+    const hRes = voxelWorld.hammerHit(hitPoint, 1.0);
+    if (hRes && hRes.reason === 'brick_crack') {
+      const nowT = performance.now();
+      if (nowT - _brickCrackNoticeT > 5000) {
+        _brickCrackNoticeT = nowT;
+        showNotice('🧱 Balyoz tuğlayı sadece çatlatabilir — tamamen yıkamaz!');
+      }
+    }
     screenShake = 0.08; // Çekiç az hasar verdiği için hafif sarsıntı
   }
 }
@@ -3284,6 +3343,10 @@ function setupEventListeners() {
     // Kapı tutulurken fare bakışı değil kapıyı sürükler
     if (voxelWorld.doors.drag) {
       voxelWorld.doors.dragMove(e.movementX, e.movementY, camera);
+      return;
+    }
+    if (airportManager && airportManager.flyingPlane) {
+      airportManager.onFlightMouseMove(e.movementX, e.movementY);
       return;
     }
     const sensitivity = (scopeOn ? 0.0011 : (adsActive ? 0.0022 : 0.0035)) * mouseSens;

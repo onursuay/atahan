@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sound } from './audio.js';
+import { getFoodImage, foodThumbHtml } from './foodimages.js';
 
 export const DINING_MENUS = {
   et_doner: [
@@ -311,15 +312,16 @@ export class DiningManager {
     if (document.pointerLockElement) {
       try { document.exitPointerLock(); } catch (_) {}
     }
-    const menu = DINING_MENUS[this.session.venue.type] || DINING_MENUS.et_doner;
+    const menuType = this.session.venue.type;
+    const menu = DINING_MENUS[menuType] || DINING_MENUS.et_doner;
     el.innerHTML = `
       <div class="do-head">👨‍🍳 ${this.session.venue.name} — Garson</div>
       <div class="do-sub">"Hoş geldiniz! Hangisinden arzu edersiniz?" (Masada yiyebilir veya Envantere Paket yaptırabilirsin)</div>
       <div class="do-list">
         ${menu.map((d, i) => `
           <div style="display:flex;gap:6px;align-items:stretch;">
-            <button class="do-item" data-idx="${i}" style="flex:1;">
-              <span>${d.label}</span>
+            <button class="do-item" data-idx="${i}" style="flex:1;gap:10px;">
+              <span style="display:flex;align-items:center;gap:10px;">${foodThumbHtml(getFoodImage(d.id, menuType), 48)}<span>${d.label}</span></span>
               <span class="do-price">${d.price} BR</span>
             </button>
             <button type="button" class="do-pack" data-idx="${i}" title="Pakete & Envantere Koy" style="background:#0369a1;color:#fff;border:1px solid #38bdf8;border-radius:8px;padding:0 10px;font-weight:800;font-size:11.5px;cursor:pointer;white-space:nowrap;">🛍️ Paket Al</button>

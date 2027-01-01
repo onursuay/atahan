@@ -830,7 +830,7 @@ export class AirportManager {
   getPrompt(playerPos) {
     if (!playerPos || !this.root) return '';
     if (this.flyingPlane) {
-      return `✈️ Uçuş Kontrolü — [W/S] İtki/Fren | [A/D] Yön | [Space/Shift] Yüksel/Alçal | [E] İn (${Math.abs(this.flyingPlane.speed).toFixed(0)} m/s)`;
+      return `✈️ Uçuş Kontrolü — [W/S] İtki/Fren | [Fare] Aerodinamik Yön/Yatış | [A/D] Motor İtişi | [Space/Shift] Yüksel/Alçal | [E] İn (${Math.abs(this.flyingPlane.speed).toFixed(0)} m/s)`;
     }
     if (this.seatedPassenger) {
       return '💺 Uçak Yolcu Koltuğundasın — [E] veya [Space] Koltuktan Kalk';
@@ -869,6 +869,11 @@ export class AirportManager {
     if (this.flyingPlane) {
       if (Math.abs(this.flyingPlane.speed) < 8 && this.flyingPlane.y < 1.2) {
         const pl = this.flyingPlane;
+        pl.mouseSteerX = 0;
+        pl.mouseSteerY = 0;
+        pl.roll = 0;
+        pl.pitch = 0;
+        pl.yawVel = 0;
         this.flyingPlane = null;
         pl.state = 'parked';
         pl.speed = 0;
@@ -945,8 +950,13 @@ export class AirportManager {
       if (Math.hypot(playerPos.x - cockWorld.x, playerPos.z - cockWorld.z) < 3.4 && Math.abs(playerPos.y - cockWorld.y) < 3.0) {
         this.flyingPlane = pl;
         pl.state = 'player';
+        pl.mouseSteerX = 0;
+        pl.mouseSteerY = 0;
+        pl.roll = 0;
+        pl.pitch = pl.pitch || 0;
+        pl.yawVel = 0;
         pl.stairGrp.visible = false;
-        this.ctx.notify?.(`✈️ ${pl.flightNo} No'lu Uçak Kontrolünde! [W] Gaz, [Space] Havalan!`);
+        this.ctx.notify?.(`✈️ ${pl.flightNo} No'lu Uçak Kontrolünde! [W] Gaz, [Fare] Yön/Yatış, [A/D] Motor İtiş Yönü, [Space] Havalan!`);
         return true;
       }
       let bestSeat = null, bestD = 1.65;
@@ -1010,35 +1020,83 @@ export class AirportManager {
     }
   }
 
+  onFlightMouseMove(dx, dy) {
+    const pl = this.flyingPlane;
+    if (!pl) return;
+    // Fare sağa (+dx) -> sağa yatış/dönüş (+mouseSteerX); fare yukarı (-dy) -> burun yukarı (+mouseSteerY)
+    pl.mouseSteerX = THREE.MathUtils.clamp((pl.mouseSteerX || 0) + dx * 0.0045, -1.0, 1.0);
+    pl.mouseSteerY = THREE.MathUtils.clamp((pl.mouseSteerY || 0) - dy * 0.0032, -0.7, 0.7);
+  }
+
   updatePlayerFlight(dt, input, character) {
     const pl = this.flyingPlane;
     if (!pl || !character) return;
-    if (input.forward) pl.speed = Math.min(72, pl.speed + dt * 20);
+    const thrustTurn = (input.left ? 1 : 0) - (input.right ? 1 : 0); // A=+1 (sola), D=-1 (sağa)
+
+    // İtki & fren + A/D asimetrik motor itiş gücü desteği
+    if (input.forward) pl.speed = Math.min(78, pl.speed + dt * 22);
     else if (input.backward) pl.speed = Math.max(-12, pl.speed - dt * 18);
-    else pl.speed *= Math.max(0, 1 - dt * 0.45);
+    else if (thrustTurn !== 0 && pl.y > 0.6) pl.speed = Math.min(78, Math.max(pl.speed, pl.speed + dt * 4));
+    else pl.speed *= Math.max(0, 1 - dt * 0.35);
 
-    const turnRate = (pl.y > 1.5 || Math.abs(pl.speed) > 2) ? 0.95 : 0.35;
-    if (input.left) pl.yaw += turnRate * dt;
-    if (input.right) pl.yaw -= turnRate * dt;
+    const airborne = pl.y > 0.85 || Math.abs(pl.speed) > 12;
+    const airFactor = Math.min(1, Math.max(0.18, Math.abs(pl.speed) / 28));
 
-    if (input.jump && Math.abs(pl.speed) > 16) {
-      pl.pitch = Math.min(0.45, pl.pitch + dt * 0.45);
-      pl.y += Math.sin(pl.pitch) * Math.max(8, pl.speed * 0.45) * dt;
+    // Fare aerodinamik girdisinin yumuşak sönümü (çapraz yatış doğal olarak korunur)
+    const msx = pl.mouseSteerX || 0;
+    const msy = pl.mouseSteerY || 0;
+    const decayX = Math.abs(msx) < 0.08 ? Math.exp(-1.15 * dt) : Math.exp(-0.55 * dt);
+    pl.mouseSteerX = msx * decayX;
+    pl.mouseSteerY = msy * Math.exp(-0.9 * dt);
+
+    // Kanat yatışı (Roll): +Z ekseninde pozitif açı = sağ kanat aşağı (sağa dönüş)
+    const targetRoll = airborne
+      ? THREE.MathUtils.clamp((pl.mouseSteerX * 0.68) - (thrustTurn * 0.22), -0.82, 0.82)
+      : 0;
+    pl.roll = (pl.roll || 0) + (targetRoll - (pl.roll || 0)) * (1 - Math.exp(-7 * dt));
+
+    // Aerodinamik yatışla dönüş (WASD kullanılmasa bile fare sağa/çapraz döndürünce sağa uçar!)
+    // +Z burun yönünde: pl.yaw azaldıkça sağa döner
+    const aeroTurnRate = airborne ? (-Math.sin(pl.roll) * 0.88 * airFactor) : (-pl.mouseSteerX * 0.55);
+    const engineTurnRate = thrustTurn * (airborne ? 1.15 : 0.45);
+    const targetYawVel = aeroTurnRate + engineTurnRate;
+    pl.yawVel = (pl.yawVel || 0) + (targetYawVel - (pl.yawVel || 0)) * (1 - Math.exp(-8 * dt));
+    pl.yaw += pl.yawVel * dt;
+
+    // Yunuslama (Pitch): burun yukarı = negatif rotation.x (görsel), pozitif pl.pitch (yükseklik)
+    let targetPitch = airborne ? pl.mouseSteerY * 0.36 : 0;
+    if (input.jump && Math.abs(pl.speed) > 14) {
+      targetPitch = Math.max(targetPitch, 0.38);
+      pl.y += Math.max(4.5, Math.sin(Math.max(0.18, pl.pitch || 0.18)) * Math.max(12, pl.speed * 0.52)) * dt;
     } else if (input.crouch && pl.y > 0.5) {
-      pl.pitch = Math.max(-0.35, pl.pitch - dt * 0.5);
-      pl.y = Math.max(0.5, pl.y + Math.sin(pl.pitch) * pl.speed * 0.45 * dt);
-    } else {
-      pl.pitch *= Math.max(0, 1 - dt * 2.0);
+      targetPitch = Math.min(targetPitch, -0.32);
     }
+    pl.pitch = (pl.pitch || 0) + (targetPitch - (pl.pitch || 0)) * (1 - Math.exp(-5.5 * dt));
 
-    pl.x += Math.sin(pl.yaw) * pl.speed * dt;
-    pl.z += Math.cos(pl.yaw) * pl.speed * dt;
+    if (pl.y > 0.5 && !input.jump) {
+      const climb = Math.sin(pl.pitch) * Math.max(0, pl.speed) * 0.52;
+      pl.y = Math.max(0.5, pl.y + climb * dt);
+    } else if (pl.y < 0.5) {
+      pl.y = 0.5;
+    }
+    if (pl.y <= 0.52 && pl.pitch < 0) pl.pitch = 0;
+
+    // İleri + hafif aerodinamik yanal kayma (yatış yönünde kıvrılma)
+    const fwdX = Math.sin(pl.yaw), fwdZ = Math.cos(pl.yaw);
+    const rightX = -Math.cos(pl.yaw), rightZ = Math.sin(pl.yaw);
+    const lateralSlip = airborne ? Math.sin(pl.roll) * Math.abs(pl.speed) * 0.14 : 0;
+    pl.x += (fwdX * pl.speed + rightX * lateralSlip) * dt;
+    pl.z += (fwdZ * pl.speed + rightZ * lateralSlip) * dt;
+
     pl.group.position.set(pl.x, pl.y, pl.z);
-    pl.group.rotation.set(0, pl.yaw, 0);
+    pl.group.rotation.order = 'YXZ';
+    pl.group.rotation.set(-pl.pitch, pl.yaw, pl.roll);
+    pl.group.updateMatrixWorld(true); // aynı karede kokpit matrisini senkronize et (sıfır titreme!)
 
     const cockPos = new THREE.Vector3(0, 2.25, 18.8).applyMatrix4(pl.group.matrixWorld);
     character.body.position.set(cockPos.x, cockPos.y + 1.15, cockPos.z);
     character.body.velocity.set(0, 0, 0);
+    if (character.vel) character.vel.set(0, 0, 0);
     character.mesh.position.copy(cockPos);
     character.mesh.rotation.y = pl.yaw + Math.PI;
   }

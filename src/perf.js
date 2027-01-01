@@ -187,3 +187,71 @@ export class PointLightPool {
     }
   }
 }
+
+// KÖK NEDEN #4 (Eklenen yeni özelliklerde kasma olmaması):
+// Sabit kalite ayarları ağır sahnelerde (çok NPC, bina, efekt) FPS düşürür.
+// Bu adaptif yönetici her 0.75 sn'de bir yumuşak EMA kare süresini ölçer ve
+// çizim mesafesini, piksel oranını ve NPC görünürlük mesafesini sıfır kasma
+// için otomatik dengeler (hiçbir karede tahsis yapmaz).
+export class AutoPerfGovernor {
+  constructor(isMobile = false) {
+    this.isMobile = !!isMobile;
+    this.emaMs = 16.67;
+    this._accum = 0;
+    this._goodStreak = 0;
+    this.minStream = this.isMobile ? 62 : 80;
+    this.maxStream = this.isMobile ? 88 : 130;
+    this.streamDist = this.isMobile ? 80 : 120;
+    this.minPr = 0.62;
+    this.maxPr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, this.isMobile ? 0.80 : 0.92);
+    this.pixelRatio = this.maxPr;
+    this.minNpcCull = 38;
+    this.maxNpcCull = this.isMobile ? 54 : 68;
+    this.npcCullDist = this.isMobile ? 46 : 62;
+  }
+
+  update(dt, { renderer = null, voxelWorld = null, npcs = null } = {}) {
+    if (!Number.isFinite(dt) || dt <= 0 || dt > 0.25) return;
+    const ms = dt * 1000;
+    this.emaMs = this.emaMs * 0.92 + ms * 0.08;
+    this._accum += dt;
+    if (this._accum < 0.75) return;
+    this._accum = 0;
+
+    let changed = false;
+    if (this.emaMs > 24) {
+      this._goodStreak = 0;
+      const nextStream = Math.max(this.minStream, this.streamDist - 8);
+      const nextPr = Math.max(this.minPr, +(this.pixelRatio - 0.05).toFixed(2));
+      const nextNpc = Math.max(this.minNpcCull, this.npcCullDist - 4);
+      if (nextStream !== this.streamDist) { this.streamDist = nextStream; changed = true; }
+      if (nextPr !== this.pixelRatio) { this.pixelRatio = nextPr; changed = true; }
+      if (nextNpc !== this.npcCullDist) { this.npcCullDist = nextNpc; changed = true; }
+    } else if (this.emaMs < 15.5) {
+      this._goodStreak++;
+      if (this._goodStreak >= 2) {
+        const nextStream = Math.min(this.maxStream, this.streamDist + 6);
+        const nextPr = Math.min(this.maxPr, +(this.pixelRatio + 0.04).toFixed(2));
+        const nextNpc = Math.min(this.maxNpcCull, this.npcCullDist + 3);
+        if (nextStream !== this.streamDist) { this.streamDist = nextStream; changed = true; }
+        if (nextPr !== this.pixelRatio) { this.pixelRatio = nextPr; changed = true; }
+        if (nextNpc !== this.npcCullDist) { this.npcCullDist = nextNpc; changed = true; }
+      }
+    } else {
+      this._goodStreak = 0;
+    }
+
+    if (changed) {
+      if (renderer && typeof renderer.getPixelRatio === 'function' && Math.abs(renderer.getPixelRatio() - this.pixelRatio) >= 0.04) {
+        renderer.setPixelRatio(this.pixelRatio);
+      }
+      if (voxelWorld) {
+        if (typeof voxelWorld.setStreamDist === 'function') voxelWorld.setStreamDist(this.streamDist);
+        else voxelWorld.streamDist = this.streamDist;
+      }
+      if (npcs) npcs._dynamicCullDist = this.npcCullDist;
+    } else {
+      if (npcs && npcs._dynamicCullDist !== this.npcCullDist) npcs._dynamicCullDist = this.npcCullDist;
+    }
+  }
+}

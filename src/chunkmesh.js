@@ -47,11 +47,25 @@ const FACE_TINT = [
 const _tmpCol = new THREE.Color();
 
 // Yalnız görünen yüzleri içeren, açgözlü birleştirilmiş + tonlamalı BufferGeometry üretir.
+// İnceltilmiş 3 katmanlı duvar voksel'leri (v.sx / v.sz / v.ox / v.oz) de eksiksiz ve boşluksuz çizilir.
 export function buildGreedyGeometry(list, vw, S, glassId, occChecker = null) {
-  const planes = new Map(); // key -> [u, v, u, v, ...]
+  const planes = new Map(); // normal voxeller: key -> [u, w, ...]
+  const thinPlanes = new Map(); // ince katmanlı voxeller: sig -> { sx, sz, ox, oz, list: [...] }
+  const half = S / 2;
+  const UV_SCALE = 0.25; // her dikişsiz doku 4x4 küp üzerine yayılır (daha ince detay)
+
   for (let i = 0; i < list.length; i++) {
     const v = list[i];
     if (!v.active) continue;
+    const isThin = (v.sx !== undefined && v.sx !== 1) || (v.sz !== undefined && v.sz !== 1) || !!v.ox || !!v.oz;
+    if (isThin) {
+      const sx = v.sx ?? 1, sz = v.sz ?? 1, ox = v.ox || 0, oz = v.oz || 0;
+      const sig = `${sx}|${sz}|${ox}|${oz}`;
+      let grp = thinPlanes.get(sig);
+      if (!grp) { grp = { sx, sz, ox, oz, items: [] }; thinPlanes.set(sig, grp); }
+      grp.items.push(v);
+      continue;
+    }
     const vIsGlass = v.type.id === glassId || !!v.type.isGlass;
     for (let d = 0; d < 6; d++) {
       const dir = DIRS[d];
@@ -73,8 +87,6 @@ export function buildGreedyGeometry(list, vw, S, glassId, occChecker = null) {
   // Dörtgen sayısını önceden bilmediğimiz için dinamik diziler
   const pos = [], nrm = [], uv = [], col = [];
   let quads = 0;
-  const half = S / 2;
-  const UV_SCALE = 0.25; // her dikişsiz doku 4x4 küp üzerine yayılır (daha ince detay)
 
   for (const [k, arr] of planes) {
     const d = Math.floor(k / 1000000);
@@ -160,6 +172,131 @@ export function buildGreedyGeometry(list, vw, S, glassId, occChecker = null) {
     }
   }
 
+  // İnceltilmiş 3 katmanlı duvarların birleştirilmiş yüzlerini ekle (yarım kalınlık, tam yükseklik, sıfır boşluk)
+  const isGlassMatThin = !!(list[0]?.type?.id === glassId || list[0]?.type?.isGlass);
+  const sameThin = (a, b) => a && b && a.active && (a.sx ?? 1) === (b.sx ?? 1) && (a.sz ?? 1) === (b.sz ?? 1) && (a.ox || 0) === (b.ox || 0) && (a.oz || 0) === (b.oz || 0);
+  for (const grp of thinPlanes.values()) {
+    const { sx, sz, ox, oz, items } = grp;
+    const hX = half * sx, hZ = half * sz;
+    const tp = new Map();
+    for (let i = 0; i < items.length; i++) {
+      const v = items[i];
+      for (let d = 0; d < 6; d++) {
+        const dir = DIRS[d];
+        const nb = vw.voxels.get(`${v.ix + dir[0]},${v.iy + dir[1]},${v.iz + dir[2]}`);
+        let vis = true;
+        if (nb && nb.active) {
+          const nbIsGlass = nb.type.id === glassId || !!nb.type.isGlass;
+          if (!nbIsGlass || isGlassMatThin) {
+            if (d === 2 || d === 3) {
+              if (sameThin(v, nb)) vis = false;
+            } else if (d < 2) {
+              if (sameThin(v, nb)) vis = false;
+              else if (sx < 1 && sz === 1 && !nbIsGlass) {
+                const nbOx = nb.ox || 0, nbHx = half * (nb.sx ?? 1);
+                const myEdge = v.ix * S + ox + (d === 0 ? hX : -hX);
+                const nbEdge = nb.ix * S + nbOx + (d === 0 ? -nbHx : nbHx);
+                if (Math.abs(myEdge - nbEdge) < 0.015 && (nb.sz ?? 1) >= sz) vis = false;
+              }
+            } else {
+              if (sameThin(v, nb)) vis = false;
+              else if (sz < 1 && sx === 1 && !nbIsGlass) {
+                const nbOz = nb.oz || 0, nbHz = half * (nb.sz ?? 1);
+                const myEdge = v.iz * S + oz + (d === 4 ? hZ : -hZ);
+                const nbEdge = nb.iz * S + nbOz + (d === 4 ? -nbHz : nbHz);
+                if (Math.abs(myEdge - nbEdge) < 0.015 && (nb.sx ?? 1) >= sx) vis = false;
+              }
+            }
+          }
+        }
+        if (!vis) continue;
+        let plane, u, w;
+        if (d < 2) { plane = v.ix; u = v.iz; w = v.iy; }
+        else if (d < 4) { plane = v.iy; u = v.ix; w = v.iz; }
+        else { plane = v.iz; u = v.ix; w = v.iy; }
+        const k = d * 1000000 + (plane + OFF);
+        let arr = tp.get(k);
+        if (!arr) { arr = []; tp.set(k, arr); }
+        arr.push(u, w);
+      }
+    }
+    for (const [k, arr] of tp) {
+      const d = Math.floor(k / 1000000);
+      const plane = (k % 1000000) - OFF;
+      let minU = Infinity, maxU = -Infinity, minW = Infinity, maxW = -Infinity;
+      for (let i = 0; i < arr.length; i += 2) {
+        const u = arr[i], w = arr[i + 1];
+        if (u < minU) minU = u; if (u > maxU) maxU = u;
+        if (w < minW) minW = w; if (w > maxW) maxW = w;
+      }
+      const W = maxU - minU + 1, H = maxW - minW + 1;
+      const mask = new Uint8Array(W * H);
+      for (let i = 0; i < arr.length; i += 2) mask[(arr[i + 1] - minW) * W + (arr[i] - minU)] = 1;
+      const n = NRM[d];
+      const ft = FACE_TINT[d];
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (!mask[y * W + x]) continue;
+          let wd = 1;
+          while (x + wd < W && mask[y * W + x + wd]) wd++;
+          let ht = 1;
+          outerT: while (y + ht < H) {
+            const row = (y + ht) * W;
+            for (let t = 0; t < wd; t++) if (!mask[row + x + t]) break outerT;
+            ht++;
+          }
+          for (let yy = 0; yy < ht; yy++) {
+            const row = (y + yy) * W;
+            for (let t = 0; t < wd; t++) mask[row + x + t] = 0;
+          }
+          const u0 = minU + x, w0 = minW + y;
+          let cx, cy, cz, ax = 0, ay = 0, az = 0, bx = 0, by = 0, bz = 0;
+          if (d < 2) {
+            cx = plane * S + ox + (d === 0 ? hX : -hX);
+            cz = u0 * S + oz - hZ; cy = w0 * S;
+            az = (wd - 1) * S + 2 * hZ; by = ht * S;
+          } else if (d < 4) {
+            cy = plane * S + (d === 2 ? S : 0);
+            cx = u0 * S + ox - hX; cz = w0 * S + oz - hZ;
+            ax = (wd - 1) * S + 2 * hX; bz = (ht - 1) * S + 2 * hZ;
+          } else {
+            cz = plane * S + oz + (d === 4 ? hZ : -hZ);
+            cx = u0 * S + ox - hX; cy = w0 * S;
+            ax = (wd - 1) * S + 2 * hX; by = ht * S;
+          }
+          const c0 = [cx, cy, cz];
+          const c1 = [cx + ax, cy + ay, cz + az];
+          const c2 = [cx + ax + bx, cy + ay + by, cz + az + bz];
+          const c3 = [cx + bx, cy + by, cz + bz];
+          pos.push(
+            c0[0], c0[1], c0[2],
+            c1[0], c1[1], c1[2],
+            c2[0], c2[1], c2[2],
+            c3[0], c3[1], c3[2]
+          );
+          for (let c = 0; c < 4; c++) nrm.push(n[0], n[1], n[2]);
+          uv.push(
+            u0 * UV_SCALE, w0 * UV_SCALE,
+            (u0 + wd) * UV_SCALE, w0 * UV_SCALE,
+            (u0 + wd) * UV_SCALE, (w0 + ht) * UV_SCALE,
+            u0 * UV_SCALE, (w0 + ht) * UV_SCALE
+          );
+          for (const pt of [c0, c1, c2, c3]) {
+            if (isGlassMatThin) { col.push(1.0, 1.0, 1.0); continue; }
+            const gAO = pt[1] < 1.6 ? (0.87 + 0.13 * Math.max(0, (pt[1] - 0.5) / 1.1)) : 1.0;
+            const tone = 1.0 + 0.012 * Math.sin(pt[0] * 0.19 + pt[2] * 0.17) * Math.cos(pt[1] * 0.23 + pt[0] * 0.11);
+            col.push(
+              Math.min(1.08, ft[0] * gAO * tone),
+              Math.min(1.08, ft[1] * gAO * tone),
+              Math.min(1.08, ft[2] * gAO * tone)
+            );
+          }
+          quads++;
+        }
+      }
+    }
+  }
+
   if (quads === 0) return null;
   const vCount = quads * 4;
   const index = vCount > 65535 ? new Uint32Array(quads * 6) : new Uint16Array(quads * 6);
@@ -240,9 +377,9 @@ export class ChunkGroup extends THREE.Group {
       const o = i * 16;
       // Grubun kendi örneği hâlâ bu gruba aitse ve aktifse çiz; değilse (çöken parçaya taşınmış/kırılmış) gizle
       if (v.active && v.mesh === this) {
-        arr[o] = 1; arr[o + 1] = 0; arr[o + 2] = 0; arr[o + 3] = 0;
+        arr[o] = v.sx || 1; arr[o + 1] = 0; arr[o + 2] = 0; arr[o + 3] = 0;
         arr[o + 4] = 0; arr[o + 5] = 1; arr[o + 6] = 0; arr[o + 7] = 0;
-        arr[o + 8] = 0; arr[o + 9] = 0; arr[o + 10] = 1; arr[o + 11] = 0;
+        arr[o + 8] = 0; arr[o + 9] = 0; arr[o + 10] = v.sz || 1; arr[o + 11] = 0;
         arr[o + 12] = v.x; arr[o + 13] = v.y; arr[o + 14] = v.z; arr[o + 15] = 1;
       } else {
         _zeroScale.toArray(arr, o);

@@ -195,31 +195,51 @@ export class CarManager {
     return car;
   }
 
-  _lanePoint(e, s, lane) {
+  _activeTileOffset(pos = this.player) {
+    const tiler = this.vw?.cityTiler;
+    if (!tiler || !pos) return { ox: 0, oz: 0 };
+    if (Array.isArray(tiler.tiles) && tiler.tiles.length) {
+      let best = tiler.tiles[0], bestD = Infinity;
+      for (let i = 0; i < tiler.tiles.length; i++) {
+        const tl = tiler.tiles[i];
+        const dx = pos.x - (tl.ox + (tiler.coreMidX || 0));
+        const dz = pos.z - (tl.oz + (tiler.coreMidZ || 0));
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD) { bestD = d2; best = tl; }
+      }
+      return { ox: best.ox || 0, oz: best.oz || 0 };
+    }
+    const off = tiler.activeTileOffset;
+    return off ? { ox: off.x || 0, oz: off.z || 0 } : { ox: 0, oz: 0 };
+  }
+
+  _lanePoint(e, s, lane, tileOx = 0, tileOz = 0) {
     const right = [-e.d[1], e.d[0]];
     const off = e.road.off + lane * 3.5;
-    return new THREE.Vector3(e.from.x + e.d[0] * s + right[0] * off, 0, e.from.z + e.d[1] * s + right[1] * off);
+    return new THREE.Vector3(e.from.x + e.d[0] * s + right[0] * off + tileOx, 0, e.from.z + e.d[1] * s + right[1] * off + tileOz);
   }
 
   _spawn() {
+    const { ox: tileOx, oz: tileOz } = this._activeTileOffset(this.player);
     const px = this.player ? this.player.x : 0, pz = this.player ? this.player.z : 0;
+    const lpx = px - tileOx, lpz = pz - tileOz;
     const hasPlayer = Math.abs(px) > 0.1 || Math.abs(pz) > 0.1;
     let pool = this.edges;
-    if (hasPlayer && Math.random() < 0.75) {
+    if (hasPlayer && Math.random() < 0.85) {
       const nearEdges = this.edges.filter(e => {
         const mx = (e.from.x + e.to.x) * 0.5, mz = (e.from.z + e.to.z) * 0.5;
-        const d = Math.hypot(mx - px, mz - pz);
-        return d >= 18 && d <= 140;
+        const d = Math.hypot(mx - lpx, mz - lpz);
+        return d >= 18 && d <= 145;
       });
-      if (nearEdges.length >= 4) pool = nearEdges;
+      if (nearEdges.length >= 2) pool = nearEdges;
     }
 
     for (let tries = 0; tries < 60; tries++) {
       const e = pool[Math.floor(Math.random() * pool.length)];
       if (e.len < 14) continue;
       const lane = Math.floor(Math.random() * e.road.lanes), s = rnd(6, e.len - 6);
-      if (this.cars.some(c => c.edge === e && c.lane === lane && Math.abs(c.s - s) < 10)) continue;
-      const pos = this._lanePoint(e, s, lane);
+      if (this.cars.some(c => (c.tileOx || 0) === tileOx && (c.tileOz || 0) === tileOz && c.edge === e && c.lane === lane && Math.abs(c.s - s) < 10)) continue;
+      const pos = this._lanePoint(e, s, lane, tileOx, tileOz);
       if (this.player.distanceTo(new THREE.Vector3(pos.x, this.player.y, pos.z)) < 8) continue;
       const r = Math.random(); let acc = 0, kind = 'sedan';
       for (const [k, w] of SPAWN_WEIGHTS) { acc += w; if (r < acc) { kind = k; break; } }
@@ -227,7 +247,7 @@ export class CarManager {
       const g = buildCar(kind, color, randomLivery(kind, color));
       this.scene.add(g);
       const T = TYPES[kind];
-      const car = this._initState({ g, kind, T, zones: g.userData.zones, edge: e, s, lane, speed: 0, target: rnd(T.speed[0], T.speed[1]), state: 'drive', turn: null, next: null, smoke: 0, life: 0, pos: pos.clone(), fwd: new THREE.Vector3(e.d[0], 0, e.d[1]) });
+      const car = this._initState({ g, kind, T, zones: g.userData.zones, edge: e, s, lane, speed: 0, target: rnd(T.speed[0], T.speed[1]), state: 'drive', turn: null, next: null, smoke: 0, life: 0, tileOx, tileOz, pos: pos.clone(), fwd: new THREE.Vector3(e.d[0], 0, e.d[1]) });
       this._chooseNext(car);
       this.cars.push(car);
       return true;
@@ -278,15 +298,16 @@ export class CarManager {
     if (!car.next) this._chooseNext(car);
     if (!car.next) return;
     const e = car.edge, nx = car.next, n = e.to;
-    const P0 = this._lanePoint(e, e.len - TURN_R, car.lane);
-    const P2 = this._lanePoint(nx, Math.min(TURN_R, nx.len * 0.45), car.nextLane);
+    const ox = car.tileOx || 0, oz = car.tileOz || 0;
+    const P0 = this._lanePoint(e, e.len - TURN_R, car.lane, ox, oz);
+    const P2 = this._lanePoint(nx, Math.min(TURN_R, nx.len * 0.45), car.nextLane, ox, oz);
     const rc = [-e.d[1], e.d[0]], rn = [-nx.d[1], nx.d[0]];
     const oc = e.road.off + car.lane * 3.5, on = nx.road.off + car.nextLane * 3.5;
     let P1;
-    if (nx.to === e.from) P1 = new THREE.Vector3(n.x + e.d[0] * TURN_R * 1.7, 0, n.z + e.d[1] * TURN_R * 1.7); // U dönüşü
+    if (nx.to === e.from) P1 = new THREE.Vector3(n.x + ox + e.d[0] * TURN_R * 1.7, 0, n.z + oz + e.d[1] * TURN_R * 1.7); // U dönüşü
     else {
       // İki şerit çizgisinin kesişimi (yollar dik değilse de çalışır: göbek halkası köşeleri)
-      const A = this._lanePoint(e, 0, car.lane), Bp = this._lanePoint(nx, 0, car.nextLane);
+      const A = this._lanePoint(e, 0, car.lane, ox, oz), Bp = this._lanePoint(nx, 0, car.nextLane, ox, oz);
       const cr = e.d[0] * nx.d[1] - e.d[1] * nx.d[0];
       if (Math.abs(cr) < 0.15) P1 = new THREE.Vector3((P0.x + P2.x) / 2, 0, (P0.z + P2.z) / 2);
       else {
@@ -833,7 +854,7 @@ export class CarManager {
       }
     } else {
       car.s += car.speed * dt;
-      const e = car.edge, p = this._lanePoint(e, car.s, car.lane);
+      const e = car.edge, p = this._lanePoint(e, car.s, car.lane, car.tileOx || 0, car.tileOz || 0);
       car.pos.x = p.x; car.pos.z = p.z; car.fwd.set(e.d[0], 0, e.d[1]);
       if (car.s >= e.len - TURN_R) this._beginTurn(car);
     }

@@ -313,22 +313,28 @@ export class Character {
     this.leftArm.add(lShoulder, this._leftArmMesh, lCuff, watch, this.leftLuxuryWatch, lHand);
     this._lShoulder = lShoulder;
 
-    // Çekiç (Teardown Yansımalı Çelik Balyoz)
+    // Çekiç (Teardown Yuvarlak Uçlu Çelik Balyoz, 12° tutuş)
     this.hammer = new THREE.Group();
     this.hammer.position.set(0, -0.72, 0.18);
+    this.hammer.rotation.z = 12 * Math.PI / 180;
     const handleMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.09, 1.1, 0.09),
+      new THREE.CylinderGeometry(0.042, 0.048, 1.1, 10),
       new THREE.MeshStandardMaterial({ color: 0x854d0e, roughness: 0.45, metalness: 0.05 })
     );
     handleMesh.rotation.x = Math.PI / 4;
     handleMesh.castShadow = true;
     this.hammer.add(handleMesh);
-    const hammerHead = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.32, 0.60),
-      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.18, metalness: 0.88 })
-    );
+    const hMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.22, metalness: 0.86 });
+    const hammerHead = new THREE.Group();
     hammerHead.position.set(0, 0.40, 0.40);
-    hammerHead.castShadow = true;
+    const hCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.50, 14), hMat);
+    hCyl.rotation.z = Math.PI / 2;
+    hCyl.castShadow = true;
+    const hCapGeo = new THREE.SphereGeometry(0.16, 10, 8);
+    hCapGeo.scale(0.45, 1.0, 1.0);
+    const hCapL = new THREE.Mesh(hCapGeo, hMat); hCapL.position.x = -0.25;
+    const hCapR = new THREE.Mesh(hCapGeo, hMat); hCapR.position.x = 0.25;
+    hammerHead.add(hCyl, hCapL, hCapR);
     this.hammer.add(hammerHead);
     this.hammer.visible = false;
     this.leftArm.add(this.hammer);

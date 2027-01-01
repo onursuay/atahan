@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PALETTE } from './teardown.js';
 import { Kit } from './kit.js';
 import { sound } from './audio.js';
+import { getFoodImage, foodThumbHtml } from './foodimages.js';
 
 const COFFEE_DESSERTS = [
   { id: 'brownie',    name: '🍫 Sütlü & Beyaz Çikolatalı Brownie', price: 180, pieces: 4, col: 0x3b1c0a, topCol: 0xfef3c7, big: true,  heal: 28 },
@@ -241,9 +242,12 @@ export class CoffeehouseManager {
             const qty = w.desserts[d.id] || 0;
             return `
               <div class="cf-row ${sold ? 'sold' : ''}">
-                <div>
-                  <div style="font-size:13px;font-weight:800;">${d.name} ${sold ? '(TÜKENDİ)' : ''}</div>
-                  <div style="font-size:11px;color:#fbbf24;">${d.price} BR • ${d.pieces} Parça</div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  ${foodThumbHtml(getFoodImage(d.id), 48)}
+                  <div>
+                    <div style="font-size:13px;font-weight:800;">${d.name} ${sold ? '(TÜKENDİ)' : ''}</div>
+                    <div style="font-size:11px;color:#fbbf24;">${d.price} BR • ${d.pieces} Parça</div>
+                  </div>
                 </div>
                 <div class="cf-ctrl">
                   <button class="cf-btn-sm" data-op="-" data-id="${d.id}" ${qty <= 0 ? 'disabled' : ''}>-</button>
@@ -283,9 +287,12 @@ export class CoffeehouseManager {
             const qty = w.drinks[d.id] || 0;
             return `
               <div class="cf-row">
-                <div>
-                  <div style="font-size:13px;font-weight:800;">${d.name}</div>
-                  <div style="font-size:11px;color:#fbbf24;">${d.price} BR • ${d.sips} Yudum</div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  ${foodThumbHtml(getFoodImage(d.id), 48)}
+                  <div>
+                    <div style="font-size:13px;font-weight:800;">${d.name}</div>
+                    <div style="font-size:11px;color:#fbbf24;">${d.price} BR • ${d.sips} Yudum</div>
+                  </div>
                 </div>
                 <div class="cf-ctrl">
                   <button class="cf-btn-sm" data-op="-" data-id="${d.id}" ${qty <= 0 ? 'disabled' : ''}>-</button>

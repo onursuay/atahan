@@ -167,7 +167,88 @@ export class HandWeapons {
     this.tracerGeo = new THREE.BoxGeometry(0.035, 0.035, 1);
     this.tracerMat = new THREE.MeshBasicMaterial({ color: 0xffe08a });
 
+    this._buildSledgehammer();
     this.setWeapon(0);
+  }
+
+  // 1. Şahıs Yuvarlak Uçlu Balyoz (12° açıyla tutulur, iki kol ve el görünür)
+  _buildSledgehammer() {
+    const HOLD_ANGLE = 12 * Math.PI / 180; // tam 12 derece
+    this.hammerHoldAngle = HOLD_ANGLE;
+    this.hammerVisibleT = 0;
+    this.hammerSwingT = -1;
+
+    const root = new THREE.Group();
+    root.position.set(0.18, -0.22, -0.58);
+    root.visible = false;
+
+    const pivot = new THREE.Group();
+    pivot.position.set(0, -0.18, 0.12);
+    pivot.rotation.set(0.16, -0.18, HOLD_ANGLE);
+    root.add(pivot);
+
+    // Uzun ahşap balyoz sapı + koyu kaymaz bantlar
+    const woodMat = pbrMat(0x854d0e, 0.58, 0.05);
+    const tapeMat = pbrMat(0x1f2937, 0.85, 0.05);
+    const steelMat = pbrMat(0x64748b, 0.28, 0.82);
+    const collarMat = pbrMat(0x334155, 0.42, 0.72);
+
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.025, 0.86, 10), woodMat);
+    handle.position.set(0, 0.28, -0.06);
+    handle.rotation.x = -0.18;
+    pivot.add(handle);
+
+    const grip1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0265, 0.0275, 0.16, 10), tapeMat);
+    grip1.position.set(0, 0.0, -0.01);
+    grip1.rotation.x = -0.18;
+    const grip2 = new THREE.Mesh(new THREE.CylinderGeometry(0.0245, 0.0255, 0.12, 10), tapeMat);
+    grip2.position.set(0, 0.22, -0.05);
+    grip2.rotation.x = -0.18;
+    pivot.add(grip1, grip2);
+
+    // Yuvarlak uçlu ağır çelik balyoz başı (silindir + iki bombeli yuvarlak uç)
+    const headGrp = new THREE.Group();
+    headGrp.position.set(0, 0.67, -0.13);
+    headGrp.rotation.x = -0.18;
+
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.042, 0.09, 10), collarMat);
+    headGrp.add(collar);
+
+    const mainCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.22, 14), steelMat);
+    mainCyl.rotation.z = Math.PI / 2; // yatay yuvarlak gövde
+    mainCyl.position.y = 0.04;
+    headGrp.add(mainCyl);
+
+    const capGeo = new THREE.SphereGeometry(0.072, 12, 8);
+    capGeo.scale(0.46, 1.0, 1.0);
+    const capL = new THREE.Mesh(capGeo, steelMat);
+    capL.position.set(-0.11, 0.04, 0);
+    const capR = new THREE.Mesh(capGeo, steelMat);
+    capR.position.set(0.11, 0.04, 0);
+    headGrp.add(capL, capR);
+
+    pivot.add(headGrp);
+
+    // Balyozu kavrayan görünür sağ ve sol kol/el
+    const rArm = this.makeArm(false);
+    rArm.position.set(0.025, -0.02, 0.06);
+    rArm.rotation.set(0.18, -0.12, 0.12);
+    const lArm = this.makeArm(true);
+    lArm.position.set(-0.025, 0.20, 0.01);
+    lArm.rotation.set(0.14, 0.28, -0.18);
+    pivot.add(rArm, lArm);
+
+    this.hammerModel = root;
+    this.hammerPivot = pivot;
+    this.hammerHeadGroup = headGrp;
+    this.root.add(root);
+  }
+
+  triggerHammerSwing() {
+    if (!this.hammerModel) return;
+    this.hammerVisibleT = 3.0;
+    this.hammerSwingT = 0;
+    this._applyVisibility();
   }
 
   // ───────────────────────── Modeller ─────────────────────────
@@ -394,9 +475,10 @@ export class HandWeapons {
     return { g, barrels, flash, beltLinks, beltRoot, ammoBox, feedCover, lArm, rArm };
   }
 
-  // Elde görünen modeller: yalnız seçili silah
+  // Elde görünen modeller: yalnız seçili silah (E ile balyoz kullanılıyorsa balyoz öne geçer)
   _applyVisibility() {
-    const i = this.current, h = false;
+    const i = this.current, h = this.hammerVisibleT > 0;
+    if (this.hammerModel) this.hammerModel.visible = h;
     this.rocketModel.visible = !h && i === 0;
     this.minigunModel.visible = !h && (i === 1 || i === 9);   // 9: çift minigun
     this.minigunModel2.visible = !h && i === 9;
@@ -938,6 +1020,8 @@ export class HandWeapons {
   // ───────────────────────── Silah değiştirme ─────────────────────────
   setWeapon(i) {
     if (i !== this.current) this.switchT = 0; // silah aşağıdan yukarı kalkar
+    this.hammerVisibleT = 0;
+    this.hammerSwingT = -1;
     this.current = i;
     this.fireHeld = false;
     this.swingT = -1;
@@ -1106,6 +1190,40 @@ export class HandWeapons {
     }
     if (this.sprayGun) {
       this.sprayGun.update(dt, this.current === 29 && this.fireHeld, swayX, swayY, drop);
+    }
+    if (this.hammerModel && this.hammerVisibleT > 0) {
+      this.hammerVisibleT = Math.max(0, this.hammerVisibleT - dt);
+      let swPitch = 0, swYaw = 0, swRoll = 0, swZ = 0, swY = 0;
+      if (this.hammerSwingT >= 0) {
+        this.hammerSwingT += dt;
+        const dur = 0.36;
+        const p = Math.min(1, this.hammerSwingT / dur);
+        if (p < 0.28) {
+          // Geri hazırlık
+          const u = p / 0.28;
+          swPitch = 0.52 * u;
+          swY = 0.06 * u;
+        } else if (p < 0.60) {
+          // Hızlı aşağı/ileri vuruş yayı
+          const u = (p - 0.28) / 0.32;
+          swPitch = 0.52 - 1.55 * u;
+          swYaw = 0.22 * u;
+          swZ = -0.22 * u;
+          swY = 0.06 - 0.14 * u;
+        } else {
+          // Geri sekme ve 12° bekleme açısına yumuşak dönüş
+          const u = (p - 0.60) / 0.40;
+          const e = 1 - u;
+          swPitch = -1.03 * e;
+          swYaw = 0.22 * e;
+          swZ = -0.22 * e;
+          swY = -0.08 * e;
+        }
+        if (this.hammerSwingT >= dur) this.hammerSwingT = -1;
+      }
+      this.hammerModel.position.set(0.18 + swayX, -0.22 - swayY + swY, -0.58 + swZ);
+      this.hammerPivot.rotation.set(0.16 + swPitch, -0.18 + swYaw, this.hammerHoldAngle + swRoll);
+      if (this.hammerVisibleT <= 0) this._applyVisibility();
     }
     this.gunCooldown = Math.max(0, this.gunCooldown - dt);
     if (this.gunModels[this.current]) {
