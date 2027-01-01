@@ -446,7 +446,8 @@ function init() {
     spendMoney,
     healPlayer,
     damagePlayer,
-    notify: showNotice
+    notify: showNotice,
+    onShake: (s) => { screenShake = Math.max(screenShake, s); }
   });
   voxelWorld.airportManager = airportManager;
   courierManager = new CourierManager({
@@ -1032,7 +1033,9 @@ function updateGame(dt) {
   }
   // Birinci kişi: karakter her zaman baktığımız yöne dönük olsun (silah öne baksın)
   if (firstPerson && !inCar && !(basketballManager && basketballManager.isCinematicActive())) character.mesh.rotation.y = cameraYaw + Math.PI;
-  if (!inCar && !scopeOn && !adsActive) {
+  if (airportManager && airportManager.flyingPlane) {
+    targetFov = firstPerson ? 88 : 94;
+  } else if (!inCar && !scopeOn && !adsActive) {
     targetFov = character && character.isSprinting ? Math.min(95, baseFov + 5) : baseFov;
   }
   // Nişangâh yakınlaştırması (yumuşak; sadece değişim varken projeksiyon matrisini güncelle)
@@ -1595,22 +1598,22 @@ function updateCamera(dt) {
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(pl.group.quaternion).normalize();
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(pl.group.quaternion).normalize();
     if (firstPerson) {
-      const cockEye = new THREE.Vector3(0, 2.75, 19.35).applyMatrix4(pl.group.matrixWorld);
+      const cockEye = new THREE.Vector3(0, 2.85, 19.6).applyMatrix4(pl.group.matrixWorld);
       camera.position.copy(cockEye);
       camera.up.copy(up);
-      camera.lookAt(cockEye.x + fwd.x * 40, cockEye.y + fwd.y * 40, cockEye.z + fwd.z * 40);
+      camera.lookAt(cockEye.x + fwd.x * 55, cockEye.y + fwd.y * 55, cockEye.z + fwd.z * 55);
       camera.up.set(0, 1, 0);
     } else {
       const planePos = pl.group.position;
       const desiredPos = new THREE.Vector3(
-        planePos.x - fwd.x * 20 + up.x * 6.0,
-        planePos.y - fwd.y * 20 + up.y * 6.0 + 1.5,
-        planePos.z - fwd.z * 20 + up.z * 6.0
+        planePos.x - fwd.x * 38 + up.x * 13.5,
+        planePos.y - fwd.y * 38 + up.y * 13.5 + 2.0,
+        planePos.z - fwd.z * 38 + up.z * 13.5
       );
-      const alpha = 1 - Math.exp(-10 * dt);
+      const alpha = 1 - Math.exp(-8.5 * dt);
       camera.position.lerp(desiredPos, alpha);
       camera.up.set(0, 1, 0);
-      camera.lookAt(planePos.x + fwd.x * 14, planePos.y + fwd.y * 14 + 1.5, planePos.z + fwd.z * 14);
+      camera.lookAt(planePos.x + fwd.x * 22, planePos.y + fwd.y * 22 + 2.5, planePos.z + fwd.z * 22);
     }
     return;
   }

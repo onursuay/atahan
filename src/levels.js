@@ -2206,30 +2206,32 @@ export class LevelManager {
       // ── 3) AVM DÜKKANLARI, ÇEŞME, GÜVENLİK, YÜRÜYEN MERDİVENLER VE YEMEK KATI ──
       this.furnishMall(x1, y1, z1, x2, y2, z2);
 
-      // ── 4) GECE AVM İÇİ ŞEHİR IŞIĞI YANSIMALARI (Cam & Zemin Parıltısı) ──
+      // ── 4) ŞIK MİMARİ AVM AYDINLATMASI (Gündüz & Gece Parlak — Ev Lambası YOK!) ──
       {
-        const stripGeo = new THREE.PlaneGeometry(1, 1);
-        const stripMat = new THREE.MeshBasicMaterial({
-          color: 0xfef08a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide
-        });
-        const strips = [];
         const cxM = cxV * 0.5, czM = czV * 0.5;
         const nSideZ = (vz0 + 28) * 0.5, sSideZ = (vz1 - 28) * 0.5;
         const wSideX = (vx0 + 30) * 0.5, eSideX = (vx1 - 30) * 0.5;
+        const d3 = new THREE.Object3D();
+        const c3 = new THREE.Color();
+
+        // 4a) Zemin yansıma şeritleri (gece güçlenir, gündüz hafif parlaklık katar)
+        const stripGeo = new THREE.PlaneGeometry(1, 1);
+        const stripMat = new THREE.MeshBasicMaterial({
+          color: 0xfef08a, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide
+        });
+        const strips = [];
         for (const fy of [6.04, 12.04, 18.04, 24.04]) {
           for (let sx = cxM - 68; sx <= cxM + 68; sx += 16) {
-            strips.push({ x: sx, y: fy, z: nSideZ, w: 6.5, d: 2.2, col: (Math.abs(sx) % 32 < 16) ? 0xfef08a : 0x7dd3fc });
-            strips.push({ x: sx, y: fy, z: sSideZ, w: 6.5, d: 2.2, col: (Math.abs(sx) % 32 < 16) ? 0xfdba74 : 0xe0f2fe });
+            strips.push({ x: sx, y: fy, z: nSideZ, w: 6.5, d: 2.2, col: (Math.abs(sx) % 32 < 16) ? 0xfffbeb : 0xe0f2fe });
+            strips.push({ x: sx, y: fy, z: sSideZ, w: 6.5, d: 2.2, col: (Math.abs(sx) % 32 < 16) ? 0xfef3c7 : 0xe0f2fe });
           }
           for (let sz = czM - 34; sz <= czM + 34; sz += 16) {
             strips.push({ x: wSideX, y: fy, z: sz, w: 2.2, d: 6.5, col: 0xbae6fd });
-            strips.push({ x: eSideX, y: fy, z: sz, w: 2.2, d: 6.5, col: 0xfef3c7 });
+            strips.push({ x: eSideX, y: fy, z: sz, w: 2.2, d: 6.5, col: 0xfffbeb });
           }
         }
         const stripMesh = new THREE.InstancedMesh(stripGeo, stripMat, strips.length);
-        stripMesh.visible = false;
-        const d3 = new THREE.Object3D();
-        const c3 = new THREE.Color();
+        stripMesh.visible = true;
         strips.forEach((st, i) => {
           d3.position.set(st.x, st.y, st.z);
           d3.rotation.set(-Math.PI / 2, 0, 0);
@@ -2243,18 +2245,86 @@ export class LevelManager {
         if (stripMesh.instanceColor) stripMesh.instanceColor.needsUpdate = true;
         vw.scene.add(stripMesh); vw.decor.push(stripMesh);
 
+        // 4b) Gömme Lineer Tavan LED Şeritleri (modern mimari ışık bantları — tek InstancedMesh)
+        const ledList = [];
+        for (const cy of [11.42, 17.42, 23.42, 29.42]) {
+          for (let sx = cxM - 76; sx <= cxM + 76; sx += 18) {
+            if (Math.abs(sx - cxM) < 16 && cy > 12) continue;
+            ledList.push({ x: sx, y: cy, z: nSideZ, w: 12.0, h: 0.14, d: 0.52, col: 0xfffdf5 });
+            ledList.push({ x: sx, y: cy, z: sSideZ, w: 12.0, h: 0.14, d: 0.52, col: 0xfffdf5 });
+          }
+          for (let sz = czM - 36; sz <= czM + 36; sz += 16) {
+            ledList.push({ x: wSideX, y: cy, z: sz, w: 0.52, h: 0.14, d: 10.0, col: 0xe0f2fe });
+            ledList.push({ x: eSideX, y: cy, z: sz, w: 0.52, h: 0.14, d: 10.0, col: 0xe0f2fe });
+          }
+        }
+        // Dikey atrium ışık sütunları (zarif ince cam LED kanatları)
+        for (let k = 0; k < 8; k++) {
+          const ang = (k / 8) * Math.PI * 2;
+          ledList.push({
+            x: cxM + Math.cos(ang) * 15.6, y: 18.0, z: czM + Math.sin(ang) * 15.6,
+            w: 0.28, h: 20.5, d: 0.28, col: (k % 2 === 0) ? 0xfffbeb : 0xbae6fd
+          });
+        }
+        const ceilingStripMesh = new THREE.InstancedMesh(
+          new THREE.BoxGeometry(1, 1, 1),
+          new THREE.MeshBasicMaterial({ color: 0xffffff }),
+          ledList.length
+        );
+        ledList.forEach((ld, i) => {
+          d3.position.set(ld.x, ld.y, ld.z);
+          d3.rotation.set(0, 0, 0);
+          d3.scale.set(ld.w, ld.h, ld.d);
+          d3.updateMatrix();
+          ceilingStripMesh.setMatrixAt(i, d3.matrix);
+          c3.setHex(ld.col);
+          ceilingStripMesh.setColorAt(i, c3);
+        });
+        ceilingStripMesh.instanceMatrix.needsUpdate = true;
+        if (ceilingStripMesh.instanceColor) ceilingStripMesh.instanceColor.needsUpdate = true;
+        vw.scene.add(ceilingStripMesh); vw.decor.push(ceilingStripMesh);
+
+        // 4c) Merkez Atrium İçin 3 Asılı Altın-Çerçeveli Halka Avize (Luxury Halo Chandeliers)
+        const haloGroup = new THREE.Group();
+        const goldRingMat = new THREE.MeshLambertMaterial({ color: 0xd4af37 });
+        const glowRingMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+        const cableMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8 });
+        const cableGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 6);
+        for (const [ry, rad] of [[27.5, 11.5], [21.0, 8.5], [14.5, 5.8]]) {
+          const bezel = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.28, 8, 36), goldRingMat);
+          bezel.rotation.x = Math.PI / 2;
+          bezel.position.set(cxM, ry, czM);
+          const diffuser = new THREE.Mesh(new THREE.TorusGeometry(rad - 0.16, 0.19, 8, 36), glowRingMat);
+          diffuser.rotation.x = Math.PI / 2;
+          diffuser.position.set(cxM, ry - 0.08, czM);
+          haloGroup.add(bezel, diffuser);
+          const cableLen = Math.max(1, 29.8 - ry);
+          for (let c = 0; c < 4; c++) {
+            const ang = (c / 4) * Math.PI * 2 + 0.4;
+            const wire = new THREE.Mesh(cableGeo, cableMat);
+            wire.scale.set(1, cableLen, 1);
+            wire.position.set(cxM + Math.cos(ang) * rad, ry + cableLen * 0.5, czM + Math.sin(ang) * rad);
+            haloGroup.add(wire);
+          }
+        }
+        vw.scene.add(haloGroup); vw.decor.push(haloGroup);
+
+        // 4d) Gündüz ve gece aktif 6 geniş açılı mimari dolgu ışığı (PointLightPool ile sıfır kasma)
         const reflLights = [];
         for (const [lx, ly, lz, col] of [
-          [cxM, 15.5, czM - 22, 0xfef08a],
-          [cxM, 26.5, czM - 22, 0x7dd3fc],
-          [cxM + 38, 26.5, czM, 0xfdba74]
+          [cxM, 15.5, czM, 0xfffdf4],
+          [cxM, 26.5, czM, 0xf0f9ff],
+          [cxM - 38, 10.5, czM - 20, 0xfffdf4],
+          [cxM + 38, 10.5, czM - 20, 0xf0f9ff],
+          [cxM - 38, 22.0, czM + 18, 0xf0f9ff],
+          [cxM + 38, 22.0, czM + 18, 0xfffdf4]
         ]) {
-          const pl = new THREE.PointLight(col, 0, 48);
+          const pl = new THREE.PointLight(col, 3.4, 68);
           pl.position.set(lx, ly, lz);
           vw.scene.add(pl); vw.decor.push(pl);
           reflLights.push(pl);
         }
-        vw.mallNightReflections = { stripMesh, stripMat, lights: reflLights };
+        vw.mallNightReflections = { stripMesh, stripMat, ceilingStripMesh, haloGroup, lights: reflLights };
       }
 
       // ── 5) DEV KALIN SİLİNDİRLİ DÜŞEBİLİR IŞIKLI KEÇİÖREN AVM TABELASI ──

@@ -459,7 +459,9 @@ export class CollapseSystem {
       mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       plainVs.forEach((v, i) => {
-        dummy.position.set(v.x, v.y, v.z); dummy.updateMatrix();
+        dummy.position.set(v.x, v.y, v.z);
+        dummy.scale.set(v.sx || 1, 1, v.sz || 1);
+        dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
         v.mesh = mesh; v.instanceIdx = i;
       });
@@ -475,7 +477,9 @@ export class CollapseSystem {
       paintedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       const col = new THREE.Color();
       paintedList.forEach((v, i) => {
-        dummy.position.set(v.x, v.y, v.z); dummy.updateMatrix();
+        dummy.position.set(v.x, v.y, v.z);
+        dummy.scale.set(v.sx || 1, 1, v.sz || 1);
+        dummy.updateMatrix();
         paintedMesh.setMatrixAt(i, dummy.matrix);
         col.setHex(v.paintColor);
         paintedMesh.setColorAt(i, col);
@@ -777,6 +781,9 @@ export class CollapseSystem {
         for (let i = 0; i < toPromote.length; i++) {
           const v = toPromote[i];
           m4.makeTranslation(v.x, v.y, v.z);
+          if ((v.sx && v.sx !== 1) || (v.sz && v.sz !== 1)) {
+            m4.scale(this._v.set(v.sx || 1, 1, v.sz || 1));
+          }
           pm.setMatrixAt(i, m4);
           pm.setColorAt(i, col);
           v.mesh = pm;
@@ -1001,6 +1008,86 @@ export class CollapseSystem {
     }
   }
 
+  // Yere temas eden veya zemin sınırının altına inen TÜM aktif vokselleri %100 kır (yerin dibine girmeyi tamamen önler)
+  _shatterGroundContacts(c, speed = 4) {
+    const vw = this.vw;
+    const p = this._v;
+    const dirtyMeshes = new Set();
+    let broken = 0;
+    let firstPt = null;
+    for (let i = 0; i < c.list.length; i++) {
+      const u = c.list[i];
+      if (!u.active) continue;
+      this._place(c, u.x, u.y, u.z, p);
+      const th = vw.terrain.heightAt(p.x, p.z);
+      if (th > -Infinity && p.y - S * 0.5 <= th + 0.18) {
+        u.active = false;
+        vw._hideVoxel(u);
+        if (u.mesh) dirtyMeshes.add(u.mesh);
+        if (!firstPt) firstPt = new THREE.Vector3(p.x, Math.max(th + 0.1, p.y), p.z);
+        if (broken < 18 && broken % 3 === 0 && vw.particleSystem?.createVoxelImpact) {
+          vw.particleSystem.createVoxelImpact(new THREE.Vector3(p.x, Math.max(th + 0.08, p.y), p.z), null, u.type, 3);
+        }
+        broken++;
+      }
+    }
+    if (broken > 0) {
+      dirtyMeshes.forEach(m => { if (m.instanceMatrix) m.instanceMatrix.needsUpdate = true; });
+      vw.destroyedVoxels += broken;
+      if (firstPt && vw.particleSystem?.createDust) vw.particleSystem.createDust(firstPt);
+      if (speed >= 2.2) sound.playBlockHit?.();
+    }
+    return { broken, contactPt: firstPt };
+  }
+
+  // Yıkılan parça yere veya yapıya sert çarptığında küçük patlama + etrafa hasar
+  _triggerCollapseBlast(c, at, speed = 5) {
+    if (!c || c.n < 35 || speed < 3.2 || !at) return false;
+    if (c._lastBlastT !== undefined && this.time - c._lastBlastT < 0.55) return false;
+    c._lastBlastT = this.time;
+    const vw = this.vw;
+    const blastR = clamp(2.8 + speed * 0.24, 3.0, 6.8);
+    if (vw.particleSystem?.createExplosion) {
+      vw.particleSystem.createExplosion(at, clamp(1.8 + speed * 0.16, 2.0, 4.6), 0xf97316);
+    }
+    if (vw.particleSystem?.createDemolitionDust) {
+      vw.particleSystem.createDemolitionDust(at, clamp(2.2 + speed * 0.30, 2.2, 6.2), clamp(0.8 + speed * 0.10, 0.8, 2.0));
+    }
+    if (vw.breakGround) vw.breakGround(at, blastR * 0.65, 90);
+    if (vw.props?.hitSphere) vw.props.hitSphere(at, blastR);
+    if (vw.doors?.hitSphere) vw.doors.hitSphere(at, blastR, 75, 'explosion');
+    if (vw.cars?.hitSphere) vw.cars.hitSphere(at, blastR);
+    if (vw.npcs?.hitSphere) vw.npcs.hitSphere(at, blastR);
+
+    // Çevredeki bitişik statik voksellere küçük patlama hasarı
+    const vr = blastR * 0.52;
+    const vr2 = vr * vr;
+    const minIx = Math.floor((at.x - vr) / S), maxIx = Math.ceil((at.x + vr) / S);
+    const minIy = Math.floor((at.y - vr) / S), maxIy = Math.ceil((at.y + vr) / S);
+    const minIz = Math.floor((at.z - vr) / S), maxIz = Math.ceil((at.z + vr) / S);
+    const affected = new Set();
+    let staticBroken = 0;
+    for (let ix = minIx; ix <= maxIx && staticBroken < 120; ix++) {
+      for (let iy = minIy; iy <= maxIy && staticBroken < 120; iy++) {
+        for (let iz = minIz; iz <= maxIz && staticBroken < 120; iz++) {
+          const v = vw.voxels.get(key(ix, iy, iz));
+          if (!v || !v.active || v.groundCell !== undefined || v.type?.isVaultIron) continue;
+          const dx = v.x - at.x, dy = v.y - at.y, dz = v.z - at.z;
+          if (dx * dx + dy * dy + dz * dz <= vr2) {
+            if (vw._kill) vw._kill(v); else v.active = false;
+            vw._hideVoxel(v);
+            if (v.mesh) affected.add(v.mesh);
+            staticBroken++;
+          }
+        }
+      }
+    }
+    affected.forEach(m => { if (m.instanceMatrix) m.instanceMatrix.needsUpdate = true; });
+    sound.playExplosion?.(clamp(0.45 + speed / 26, 0.45, 1.15));
+    if (this.onShake) this.onShake(clamp(0.18 + speed / 48, 0.18, 0.72));
+    return true;
+  }
+
   _crushBottomLayer(c, layers = 1) {
     const vw = this.vw;
     let totalBroken = 0;
@@ -1011,18 +1098,16 @@ export class CollapseSystem {
       }
       if (minIy === Infinity) break;
 
-      let broken = 0, debris = 0;
-      const breakProb = clamp((c.vy - 1.2) / 7.5, 0.45, 1.0);
+      let broken = 0;
+      // Yere temas eden en alt katmanın %100'ü kırılır — asla yerin dibine girmez
       for (const u of c.list) {
         if (!u.active) continue;
-        if (u.iy <= minIy && Math.random() <= breakProb) {
+        if (u.iy <= minIy) {
           u.active = false;
           vw._hideVoxel(u);
           broken++;
-          if (debris < 16 && vw.dynamicDebris.length < vw.maxDynamicDebris && Math.random() < 0.35) {
-            debris++;
-            const wx = u.x, wy = u.y + c.oy0 + c.oy1, wz = u.z;
-            vw.spawnLooseVoxel(wx, wy, wz, u.type, { x: c.com.x, y: wy, z: c.com.z }, 0.5, 2.5, 12 + c.vy);
+          if (broken <= 12 && broken % 3 === 0 && vw.particleSystem?.createVoxelImpact) {
+            vw.particleSystem.createVoxelImpact(new THREE.Vector3(u.x, u.y + c.oy0 + c.oy1, u.z), null, u.type, 3);
           }
         }
       }
@@ -1118,7 +1203,7 @@ export class CollapseSystem {
             const isSlenderOrHeavy = (chunkH / Math.max(minSpan, 1)) > 1.2 || minSpan < 10 || c.n >= 80 || chunkH >= 5;
             const th = this.vw.terrain.heightAt(p.x, p.z);
             if (isSlenderOrHeavy && p.y > th + 1.1) {
-              this._smashBuildingAt(c, p, Math.max(vLocal, 10.0));
+              this._smashBuildingAt(c, p, Math.max(vImpact, 10.0));
               continue;
             }
             if (this._smashBuildingAt(c, p, vImpact)) continue;
@@ -1194,12 +1279,15 @@ export class CollapseSystem {
     if (c.crushLayers < maxCrushLayers && c.vy > 1.0) {
       const layersNow = isHeavy ? (c.vy > 6.5 ? 3 : 2) : 1;
       this._crushBottomLayer(c, layersNow);
+      const gc = this._shatterGroundContacts(c, c.vy);
+      if (gc.contactPt && c.crushLayers === 0) this._triggerCollapseBlast(c, gc.contactPt, Math.max(impact, fallen * 1.1));
       c.crushLayers += layersNow;
       c.vy = Math.max(0, c.vy * 0.70 - 0.8);
       if (c.crushLayers < maxCrushLayers && c.vy > 1.0) {
         return false;
       }
     }
+    this._shatterGroundContacts(c, impact);
 
     // Kalan alt destek gerçekten ağırlık merkezini taşıyor mu?
     const supInfo = this._refreshActiveSupport(c);
@@ -1271,8 +1359,13 @@ export class CollapseSystem {
           if (c.theta < 0.45 && f.h < 3.2 && f.s < 3.2) continue;
           const vLocal = Math.abs(c.omega) * Math.hypot(f.s, f.h);
           if (c.theta < 1.38) {
-            if (!c._groundCrushT || c.t - c._groundCrushT > 0.07) {
+            if (!c._groundCrushT || c.t - c._groundCrushT > 0.06) {
               c._groundCrushT = c.t;
+              const gc = this._shatterGroundContacts(c, vLocal);
+              if (gc.contactPt && !c._tipBlasted && vLocal >= 4.0) {
+                c._tipBlasted = true;
+                this._triggerCollapseBlast(c, gc.contactPt, vLocal);
+              }
               this.damageChunkAt(p, clamp(1.2 + vLocal * 0.18, 1.2, 3.2), 1.4, null, c);
               c.omega *= 0.94;
             }
@@ -1372,7 +1465,8 @@ export class CollapseSystem {
         this._place(c, u.x, u.y, u.z, p);
         const th = vw.terrain.heightAt(p.x, p.z);
         const relGroundY = th > -Infinity ? (p.y - th) : p.y;
-        let smash = (th > -Infinity && p.y < th - 0.12) || p.y < -8;
+        // Yere değen veya altına inen her blok %100 kırılır (yerin dibine girmesin!)
+        let smash = (th > -Infinity && p.y - S * 0.5 <= th + 0.18) || p.y < -8;
         if (!smash && contact && contactRadius > 0) {
           const dc = Math.hypot(p.x - contact.x, p.y - contact.y, p.z - contact.z);
           if (dc < contactRadius && Math.random() < contactProbMax * (1 - dc / contactRadius)) smash = true;
@@ -1406,14 +1500,16 @@ export class CollapseSystem {
       }
 
       if (speed >= 2.0) {
-        const at = contact || new THREE.Vector3(c.com.x, c.lowBy + c.oy0 + c.oy1, c.com.z);
-        if (vw.particleSystem?.createDemolitionDust) {
-          vw.particleSystem.createDemolitionDust(at, clamp(2.0 + speed * 0.45, 2.0, 7.5), clamp(0.9 + speed * 0.15, 0.9, 2.5));
-        } else {
-          vw.particleSystem.createExplosion(at, clamp(0.8 + speed * 0.25, 0.8, 5.5), 0x9c9484);
+        const at = contact || new THREE.Vector3(c.com.x, Math.max(0.5, c.lowBy + c.oy0 + c.oy1), c.com.z);
+        if (!this._triggerCollapseBlast(c, at, speed)) {
+          if (vw.particleSystem?.createDemolitionDust) {
+            vw.particleSystem.createDemolitionDust(at, clamp(2.0 + speed * 0.45, 2.0, 7.5), clamp(0.9 + speed * 0.15, 0.9, 2.5));
+          } else {
+            vw.particleSystem.createExplosion(at, clamp(0.8 + speed * 0.25, 0.8, 5.5), 0x9c9484);
+          }
+          sound.playExplosion(clamp(0.35 + speed / 28, 0.35, 1.4));
+          if (this.onShake) this.onShake(clamp(0.08 + speed / 60, 0.08, 0.65));
         }
-        sound.playExplosion(clamp(0.35 + speed / 28, 0.35, 1.4));
-        if (this.onShake) this.onShake(clamp(0.08 + speed / 60, 0.08, 0.65));
       }
       if (broken > 0 && vw.onScoreGain) {
         const score = Math.max(10, Math.round(broken * 5));
@@ -1463,7 +1559,7 @@ export class CollapseSystem {
         pd = Math.max(pd, groundProbMax * (1 - Math.max(0, relGroundY) / groundCrushH));
       }
       if (pd > 0 && Math.random() < pd) { wipe(u, p.x, p.y, p.z); continue; }
-      if ((th > -Infinity && p.y < th - 0.15) || p.y < -8) { wipe(u, p.x, p.y, p.z); continue; }
+      if ((th > -Infinity && p.y - S * 0.5 <= th + 0.18) || p.y < -8) { wipe(u, p.x, p.y, p.z); continue; }
 
       const chosenIx = Math.round(p.x / S);
       const chosenIz = Math.round(p.z / S);
@@ -1487,10 +1583,12 @@ export class CollapseSystem {
 
       placedByChunk.add(chosenKey);
       u.ix = chosenIx; u.iy = chosenIy; u.iz = chosenIz;
-      u.x = chosenIx * S; u.y = chosenIy * S + S / 2; u.z = chosenIz * S;
+      u.x = chosenIx * S + (u.ox || 0); u.y = chosenIy * S + S / 2; u.z = chosenIz * S + (u.oz || 0);
       vw.voxels.set(chosenKey, u);
       this.ok.add(chosenKey);
-      dummy.position.set(u.x, u.y, u.z); dummy.updateMatrix();
+      dummy.position.set(u.x, u.y, u.z);
+      dummy.scale.set(u.sx || 1, 1, u.sz || 1);
+      dummy.updateMatrix();
       u.mesh.setMatrixAt(u.instanceIdx, dummy.matrix);
     }
 
@@ -1520,14 +1618,16 @@ export class CollapseSystem {
     }
 
     if (speed >= 2.0) {
-      const at = contact || new THREE.Vector3(c.com.x, c.lowBy + c.oy0 + c.oy1, c.com.z);
-      if (vw.particleSystem?.createDemolitionDust) {
-        vw.particleSystem.createDemolitionDust(at, clamp(2.0 + speed * 0.45, 2.0, 7.5), clamp(0.9 + speed * 0.15, 0.9, 2.5));
-      } else {
-        vw.particleSystem.createExplosion(at, clamp(0.8 + speed * 0.25, 0.8, 5.5), 0x9c9484);
+      const at = contact || new THREE.Vector3(c.com.x, Math.max(0.5, c.lowBy + c.oy0 + c.oy1), c.com.z);
+      if (!this._triggerCollapseBlast(c, at, speed)) {
+        if (vw.particleSystem?.createDemolitionDust) {
+          vw.particleSystem.createDemolitionDust(at, clamp(2.0 + speed * 0.45, 2.0, 7.5), clamp(0.9 + speed * 0.15, 0.9, 2.5));
+        } else {
+          vw.particleSystem.createExplosion(at, clamp(0.8 + speed * 0.25, 0.8, 5.5), 0x9c9484);
+        }
+        sound.playExplosion(clamp(0.35 + speed / 28, 0.35, 1.4));
+        if (this.onShake) this.onShake(clamp(0.08 + speed / 60, 0.08, 0.65));
       }
-      sound.playExplosion(clamp(0.35 + speed / 28, 0.35, 1.4));
-      if (this.onShake) this.onShake(clamp(0.08 + speed / 60, 0.08, 0.65));
     }
     if (broken > 0 && vw.onScoreGain) {
       const score = Math.max(10, Math.round(broken * 5));

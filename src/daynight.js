@@ -372,12 +372,14 @@ export class DayNight {
     }
     if (this.vw?.mallNightReflections) {
       const rf = this.vw.mallNightReflections;
-      const rOn = this.lampFactor > 0.04;
-      if (rf.stripMat) rf.stripMat.opacity = rOn ? (0.14 + 0.34 * this.lampFactor) : 0;
-      if (rf.stripMesh) rf.stripMesh.visible = rOn;
+      // AVM içi gündüz de aydınlık ve ferah, gece ise daha parlak vitrin ışıklı
+      if (rf.stripMat) rf.stripMat.opacity = 0.16 + 0.28 * this.lampFactor;
+      if (rf.stripMesh) rf.stripMesh.visible = true;
+      if (rf.ceilingStripMesh) rf.ceilingStripMesh.visible = true;
+      if (rf.haloGroup) rf.haloGroup.visible = true;
       if (rf.lights) {
         for (let i = 0; i < rf.lights.length; i++) {
-          rf.lights[i].intensity = rOn ? (1.4 + 2.4 * this.lampFactor) : 0;
+          rf.lights[i].intensity = 3.4 + 1.6 * this.lampFactor;
         }
       }
     }

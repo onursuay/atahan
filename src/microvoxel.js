@@ -5,8 +5,8 @@ export const MICRO_N = 3; // Ana küpün her eksende 3'te 1'i boyut (0.5 / 3 = 0
 export const MICRO_SIZE = VOXEL_SIZE / MICRO_N;
 
 const TOTAL_PER_CELL = MICRO_N * MICRO_N * MICRO_N; // 27
-const MAX_ACTIVE_CELLS = IS_MOBILE ? 240 : 600;
-const MAX_INSTANCES = IS_MOBILE ? 6000 : 16000;
+const MAX_ACTIVE_CELLS = IS_MOBILE ? 450 : 1800;
+const MAX_INSTANCES = IS_MOBILE ? 9000 : 32000;
 
 export class MicroVoxelSystem {
   constructor(scene) {
@@ -62,9 +62,14 @@ export class MicroVoxelSystem {
   }
 
   _rebuildCellExposed(cell) {
-    const baseX = cell.cx - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
-    const baseY = cell.cy - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
-    const baseZ = cell.cz - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+    const sx = cell.sx ?? 1;
+    const sz = cell.sz ?? 1;
+    const stepX = MICRO_SIZE * sx;
+    const stepY = MICRO_SIZE;
+    const stepZ = MICRO_SIZE * sz;
+    const baseX = cell.cx - (VOXEL_SIZE * sx) * 0.5 + stepX * 0.5;
+    const baseY = cell.cy - VOXEL_SIZE * 0.5 + stepY * 0.5;
+    const baseZ = cell.cz - (VOXEL_SIZE * sz) * 0.5 + stepZ * 0.5;
     const g = cell.grid;
     const exp = [];
     const expIdx = [];
@@ -82,7 +87,7 @@ export class MicroVoxelSystem {
             !g[id - MICRO_N * MICRO_N] || !g[id + MICRO_N * MICRO_N]
           );
           if (exposed) {
-            exp.push(baseX + mx * MICRO_SIZE, baseY + my * MICRO_SIZE, baseZ + mz * MICRO_SIZE);
+            exp.push(baseX + mx * stepX, baseY + my * stepY, baseZ + mz * stepZ);
             expIdx.push(id);
           }
         }
@@ -112,22 +117,22 @@ export class MicroVoxelSystem {
     if (v.type.transparent || (v.type.opacity !== undefined && v.type.opacity < 1) || v.type.isGlass || !!v.type.emissive || v.type.isLamp) {
       return 0;
     }
-    // Küçük veya tekil eşya/dekor vokselleri parçalanınca şekil/görsel değiştirip opak küme olmasın; sadece büyük duvar/yapı bloklarında mikro-oyma yap
-    if (this.vw?.voxels && v.ix !== undefined) {
-      let neighbors = 0;
-      const vox = this.vw.voxels;
-      if (vox.get(`${v.ix + 1},${v.iy},${v.iz}`)?.active) neighbors++;
-      if (vox.get(`${v.ix - 1},${v.iy},${v.iz}`)?.active) neighbors++;
-      if (vox.get(`${v.ix},${v.iy + 1},${v.iz}`)?.active) neighbors++;
-      if (vox.get(`${v.ix},${v.iy - 1},${v.iz}`)?.active) neighbors++;
-      if (vox.get(`${v.ix},${v.iy},${v.iz + 1}`)?.active) neighbors++;
-      if (vox.get(`${v.ix},${v.iy},${v.iz - 1}`)?.active) neighbors++;
-      if (neighbors < 2) return 0;
-    }
     const key = `${v.ix},${v.iy},${v.iz}`;
     let cell = this.cells.get(key);
     let isNew = false;
     if (!cell) {
+      // Küçük veya tekil eşya/dekor vokselleri yeni hücre olarak açılırken opak küme olmasın
+      if (this.vw?.voxels && v.ix !== undefined) {
+        let neighbors = 0;
+        const vox = this.vw.voxels;
+        if (vox.get(`${v.ix + 1},${v.iy},${v.iz}`)?.active) neighbors++;
+        if (vox.get(`${v.ix - 1},${v.iy},${v.iz}`)?.active) neighbors++;
+        if (vox.get(`${v.ix},${v.iy + 1},${v.iz}`)?.active) neighbors++;
+        if (vox.get(`${v.ix},${v.iy - 1},${v.iz}`)?.active) neighbors++;
+        if (vox.get(`${v.ix},${v.iy},${v.iz + 1}`)?.active) neighbors++;
+        if (vox.get(`${v.ix},${v.iy},${v.iz - 1}`)?.active) neighbors++;
+        if (neighbors < 2) return 0;
+      }
       isNew = true;
       this._evictOldestIfNeeded();
       cell = {
@@ -138,6 +143,8 @@ export class MicroVoxelSystem {
         cx: v.x,
         cy: v.y,
         cz: v.z,
+        sx: v.sx ?? 1,
+        sz: v.sz ?? 1,
         colorHex: v.paintColor ?? v.type.color ?? 0x9e9b93,
         paintColors: null,
         isIron: !!v.type.isIron,
@@ -159,24 +166,29 @@ export class MicroVoxelSystem {
     }
 
     const r2 = carveRadius * carveRadius;
-    const baseX = cell.cx - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
-    const baseY = cell.cy - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
-    const baseZ = cell.cz - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+    const csx = cell.sx ?? 1;
+    const csz = cell.sz ?? 1;
+    const stepX = MICRO_SIZE * csx;
+    const stepY = MICRO_SIZE;
+    const stepZ = MICRO_SIZE * csz;
+    const baseX = cell.cx - (VOXEL_SIZE * csx) * 0.5 + stepX * 0.5;
+    const baseY = cell.cy - VOXEL_SIZE * 0.5 + stepY * 0.5;
+    const baseZ = cell.cz - (VOXEL_SIZE * csz) * 0.5 + stepZ * 0.5;
     let carved = 0;
     let remaining = 0;
 
     for (let my = 0; my < MICRO_N; my++) {
-      const py = baseY + my * MICRO_SIZE;
+      const py = baseY + my * stepY;
       const dy = py - hitPoint.y;
       const dy2 = dy * dy;
       for (let mz = 0; mz < MICRO_N; mz++) {
-        const pz = baseZ + mz * MICRO_SIZE;
+        const pz = baseZ + mz * stepZ;
         const dz = pz - hitPoint.z;
         const dyz2 = dy2 + dz * dz;
         for (let mx = 0; mx < MICRO_N; mx++) {
           const id = this._idx(mx, my, mz);
           if (!cell.grid[id]) continue;
-          const px = baseX + mx * MICRO_SIZE;
+          const px = baseX + mx * stepX;
           const dx = px - hitPoint.x;
           if (dx * dx + dyz2 <= r2) {
             cell.grid[id] = 0;
@@ -239,20 +251,24 @@ export class MicroVoxelSystem {
     const invZ = Math.abs(dir.z) > 1e-6 ? 1 / dir.z : 1e9;
 
     for (const cell of this.cells.values()) {
-      const t1 = (cell.cx - half - origin.x) * invX, t2 = (cell.cx + half - origin.x) * invX;
+      const hx = half * (cell.sx ?? 1);
+      const hz = half * (cell.sz ?? 1);
+      const stepX = MICRO_SIZE * (cell.sx ?? 1);
+      const stepZ = MICRO_SIZE * (cell.sz ?? 1);
+      const t1 = (cell.cx - hx - origin.x) * invX, t2 = (cell.cx + hx - origin.x) * invX;
       const t3 = (cell.cy - half - origin.y) * invY, t4 = (cell.cy + half - origin.y) * invY;
-      const t5 = (cell.cz - half - origin.z) * invZ, t6 = (cell.cz + half - origin.z) * invZ;
+      const t5 = (cell.cz - hz - origin.z) * invZ, t6 = (cell.cz + hz - origin.z) * invZ;
       const cmin = Math.max(Math.min(t1, t2), Math.min(t3, t4), Math.min(t5, t6));
       const cmax = Math.min(Math.max(t1, t2), Math.max(t3, t4), Math.max(t5, t6));
       if (cmax < Math.max(0.05, cmin) || cmin > bestT) continue;
 
       const tStart = Math.max(0.05, cmin);
       const tEnd = Math.min(bestT, cmax);
-      for (let t = tStart; t <= tEnd; t += MICRO_SIZE * 0.55) {
+      for (let t = tStart; t <= tEnd; t += MICRO_SIZE * 0.45) {
         const px = origin.x + dir.x * t, py = origin.y + dir.y * t, pz = origin.z + dir.z * t;
-        const mx = Math.floor((px - (cell.cx - half)) / MICRO_SIZE);
+        const mx = Math.floor((px - (cell.cx - hx)) / stepX);
         const my = Math.floor((py - (cell.cy - half)) / MICRO_SIZE);
-        const mz = Math.floor((pz - (cell.cz - half)) / MICRO_SIZE);
+        const mz = Math.floor((pz - (cell.cz - hz)) / stepZ);
         if (mx < 0 || mx >= MICRO_N || my < 0 || my >= MICRO_N || mz < 0 || mz >= MICRO_N) continue;
         if (cell.grid[this._idx(mx, my, mz)]) {
           bestT = t;
@@ -272,22 +288,26 @@ export class MicroVoxelSystem {
     let painted = 0;
     for (const cell of this.cells.values()) {
       if (Math.abs(cell.cx - hitPoint.x) > pad || Math.abs(cell.cy - hitPoint.y) > pad || Math.abs(cell.cz - hitPoint.z) > pad) continue;
-      const baseX = cell.cx - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+      const csx = cell.sx ?? 1;
+      const csz = cell.sz ?? 1;
+      const stepX = MICRO_SIZE * csx;
+      const stepZ = MICRO_SIZE * csz;
+      const baseX = cell.cx - (VOXEL_SIZE * csx) * 0.5 + stepX * 0.5;
       const baseY = cell.cy - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
-      const baseZ = cell.cz - VOXEL_SIZE * 0.5 + MICRO_SIZE * 0.5;
+      const baseZ = cell.cz - (VOXEL_SIZE * csz) * 0.5 + stepZ * 0.5;
       const g = cell.grid;
       for (let my = 0; my < MICRO_N; my++) {
         const dy = (baseY + my * MICRO_SIZE) - hitPoint.y;
         const dy2 = dy * dy;
         if (dy2 > r2) continue;
         for (let mz = 0; mz < MICRO_N; mz++) {
-          const dz = (baseZ + mz * MICRO_SIZE) - hitPoint.z;
+          const dz = (baseZ + mz * stepZ) - hitPoint.z;
           const dyz2 = dy2 + dz * dz;
           if (dyz2 > r2) continue;
           for (let mx = 0; mx < MICRO_N; mx++) {
             const id = this._idx(mx, my, mz);
             if (!g[id]) continue;
-            const dx = (baseX + mx * MICRO_SIZE) - hitPoint.x;
+            const dx = (baseX + mx * stepX) - hitPoint.x;
             if (dx * dx + dyz2 <= r2) {
               if (!cell.paintColors) {
                 cell.paintColors = new Uint32Array(TOTAL_PER_CELL);
@@ -322,12 +342,14 @@ export class MicroVoxelSystem {
       const expIdx = cell.exposedIdx;
       const pCols = cell.paintColors;
       if (!exp || !exp.length) continue;
+      const csx = cell.sx ?? 1;
+      const csz = cell.sz ?? 1;
       if (!pCols) col.setHex(cell.colorHex);
       for (let i = 0, k = 0; i < exp.length && count < MAX_INSTANCES; i += 3, k++) {
         const base = count * 16;
-        arr[base] = 1; arr[base + 1] = 0; arr[base + 2] = 0; arr[base + 3] = 0;
+        arr[base] = csx; arr[base + 1] = 0; arr[base + 2] = 0; arr[base + 3] = 0;
         arr[base + 4] = 0; arr[base + 5] = 1; arr[base + 6] = 0; arr[base + 7] = 0;
-        arr[base + 8] = 0; arr[base + 9] = 0; arr[base + 10] = 1; arr[base + 11] = 0;
+        arr[base + 8] = 0; arr[base + 9] = 0; arr[base + 10] = csz; arr[base + 11] = 0;
         arr[base + 12] = exp[i];
         arr[base + 13] = exp[i + 1];
         arr[base + 14] = exp[i + 2];

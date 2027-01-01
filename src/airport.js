@@ -49,6 +49,7 @@ export class AirportManager {
     this.passportCleared = false;
     this.airportHostile = false;
     this.flyingPlane = null;
+    this.fallingWings = [];
     this.seatedPassenger = null;
     this.t = 0;
     this._seatGeo = null;
@@ -74,6 +75,7 @@ export class AirportManager {
 
   clear() {
     this.flyingPlane = null;
+    this.fallingWings = [];
     this.seatedPassenger = null;
     this.passportCleared = false;
     this.airportHostile = false;
@@ -586,7 +588,9 @@ export class AirportManager {
       cockDoorHandle.position.set(0.84, 1.05, 0);
       cockDoorPivot.add(cockDoorLeaf, cockDoorBand, cockDoorKeypad, cockDoorHandle);
 
-      // Arka Kuyruk Bölmesi & Mavi/Turuncu Şık Kanat Panelleri + Bayrak
+      // Arka Kuyruk Bölmesi & Mavi/Turuncu Şık Kanat Panelleri + Bayrak (Kanatlar ayrı gruplarda: binaya çarpınca kopabilir!)
+      const leftWingGrp = new THREE.Group();
+      const rightWingGrp = new THREE.Group();
       const wingL = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.35, 6.4), whiteMat);
       wingL.position.set(-11.4, 2.25, 0);
       const wingR = wingL.clone();
@@ -610,6 +614,8 @@ export class AirportManager {
       engGeo.rotateX(Math.PI / 2);
       const engL = new THREE.Mesh(engGeo, darkMat); engL.position.set(-7.5, 1.45, 1.5);
       const engR = new THREE.Mesh(engGeo, darkMat); engR.position.set(7.5, 1.45, 1.5);
+      leftWingGrp.add(wingL, panelL1, panelL2, wingletL, engL);
+      rightWingGrp.add(wingR, panelR1, panelR2, wingletR, engR);
 
       // Kuyruk Dikey Stabilizer & Üstünde Bayrak!
       const tailV = new THREE.Mesh(new THREE.BoxGeometry(0.35, 6.5, 5.2), accentMat);
@@ -691,8 +697,7 @@ export class AirportManager {
         stripeL, stripeR, winL, winR,
         cockSideL, cockSideR, cockFlr, cockRoof, nose, tip, cockpitWind, dash, dashScreen, yoke, pilotSeat, copilotSeat,
         cockWallL, cockWallR, cockWallTop, cockDoorPivot,
-        wingL, wingR, panelL1, panelR1, panelL2, panelR2,
-        wingletL, wingletR, engL, engR, tailV, tailH, flagPlate, flagPlate2, seatGroup, tGroup, stairGrp
+        leftWingGrp, rightWingGrp, tailV, tailH, flagPlate, flagPlate2, seatGroup, tGroup, stairGrp
       );
 
       // Kokpitte Öldürülebilir Pilot NPC
@@ -724,7 +729,11 @@ export class AirportManager {
         toiletOpen: false,
         toiletOpenFrac: 0,
         homeX, homeY, homeZ, homeYaw,
-        x: homeX, y: homeY, z: homeZ, yaw: homeYaw, pitch: 0,
+        x: homeX, y: homeY, z: homeZ, yaw: homeYaw, pitch: 0, roll: 0,
+        leftWingGrp, rightWingGrp,
+        leftWingBroken: false, rightWingBroken: false,
+        crashing: false, crashSpinDir: 0, crashSmokeT: 0,
+        autoTakeoff: 'ground',
         speed: 0,
         state: 'parked', // 'parked' | 'pushback' | 'taxi_turn' | 'runway' | 'takeoff' | 'player'
         cycleT: sp.cycleOffset,
@@ -953,10 +962,18 @@ export class AirportManager {
         pl.mouseSteerX = 0;
         pl.mouseSteerY = 0;
         pl.roll = 0;
-        pl.pitch = pl.pitch || 0;
+        pl.pitch = 0;
         pl.yawVel = 0;
+        pl.autoTakeoff = pl.y < 1.5 ? 'ground' : 'done';
+        pl.leftWingBroken = false;
+        pl.rightWingBroken = false;
+        pl.crashing = false;
+        pl.crashSpinDir = 0;
+        pl.crashSmokeT = 0;
+        if (pl.leftWingGrp) pl.leftWingGrp.visible = true;
+        if (pl.rightWingGrp) pl.rightWingGrp.visible = true;
         pl.stairGrp.visible = false;
-        this.ctx.notify?.(`✈️ ${pl.flightNo} No'lu Uçak Kontrolünde! [W] Gaz, [Fare] Yön/Yatış, [A/D] Motor İtiş Yönü, [Space] Havalan!`);
+        this.ctx.notify?.(`✈️ ${pl.flightNo} No'lu Uçak Kontrolünde! [W] Hızlan (otomatik kalkış!), [Fare] Yön & Burun Yukarı/Aşağı, [A/D] Motor İtişi!`);
         return true;
       }
       let bestSeat = null, bestD = 1.65;
@@ -1022,76 +1039,269 @@ export class AirportManager {
 
   onFlightMouseMove(dx, dy) {
     const pl = this.flyingPlane;
-    if (!pl) return;
-    // Fare sağa (+dx) -> sağa yatış/dönüş (+mouseSteerX); fare yukarı (-dy) -> burun yukarı (+mouseSteerY)
+    if (!pl || pl.crashing) return;
+    // Fare sağa (+dx) -> sağa yatış/dönüş; fare öne (-dy) -> burun yukarı, arkaya (+dy) -> burun aşağı
     pl.mouseSteerX = THREE.MathUtils.clamp((pl.mouseSteerX || 0) + dx * 0.0045, -1.0, 1.0);
-    pl.mouseSteerY = THREE.MathUtils.clamp((pl.mouseSteerY || 0) - dy * 0.0032, -0.7, 0.7);
+    pl.mouseSteerY = THREE.MathUtils.clamp((pl.mouseSteerY || 0) - dy * 0.0042, -1.0, 1.0);
+    if (Math.abs(dy) > 6 && (pl.autoTakeoff === 'rotating' || pl.autoTakeoff === 'leveling')) {
+      pl.autoTakeoff = 'done';
+    }
+  }
+
+  _checkPlaneVoxelHit(pl, localPts) {
+    const vw = this.ctx.voxelWorld;
+    if (!vw || !vw.getVoxel) return null;
+    const p = new THREE.Vector3();
+    for (let i = 0; i < localPts.length; i++) {
+      const lp = localPts[i];
+      p.set(lp[0], lp[1], lp[2]).applyMatrix4(pl.group.matrixWorld);
+      const ix = Math.round(p.x / 0.5), iy = Math.floor(p.y / 0.5), iz = Math.round(p.z / 0.5);
+      const v = vw.getVoxel(ix, iy, iz);
+      if (v && v.active && v.groundCell === undefined) return p.clone();
+    }
+    return null;
+  }
+
+  _detachPlaneWing(pl, side, hitPt) {
+    const isLeft = side === 'left';
+    const grp = isLeft ? pl.leftWingGrp : pl.rightWingGrp;
+    if (isLeft) pl.leftWingBroken = true;
+    else pl.rightWingBroken = true;
+    if (grp) {
+      grp.visible = false;
+      if (this.ctx.scene) {
+        const clone = grp.clone(true);
+        clone.visible = true;
+        clone.position.copy(pl.group.position);
+        clone.quaternion.copy(pl.group.quaternion);
+        this.ctx.scene.add(clone);
+        const sideSign = isLeft ? -1 : 1;
+        this.fallingWings.push({
+          mesh: clone,
+          vel: new THREE.Vector3(
+            Math.sin(pl.yaw) * pl.speed * 0.25 + (-Math.cos(pl.yaw)) * sideSign * 6,
+            6 + Math.random() * 4,
+            Math.cos(pl.yaw) * pl.speed * 0.25 + Math.sin(pl.yaw) * sideSign * 6
+          ),
+          rotVel: new THREE.Vector3((Math.random() - 0.5) * 3.5, (Math.random() - 0.5) * 2.5, sideSign * 3.2),
+          life: 4.5,
+          smokeT: 0
+        });
+      }
+    }
+    const vw = this.ctx.voxelWorld;
+    if (vw?.explode) vw.explode(hitPt, 3.0, 140);
+    if (vw?.particleSystem?.createExplosion) vw.particleSystem.createExplosion(hitPt, 3.8, 0xf97316);
+    sound.playExplosion?.(1.1);
+    this.ctx.onShake?.(0.55);
+
+    pl.crashing = true;
+    pl.autoTakeoff = 'done';
+    // Parçalanan kanat tarafının zıt kanadı yukarı kaldırır; uçak kırık kanada doğru döne döne düşer!
+    pl.crashSpinDir = isLeft ? -1 : 1;
+    pl.crashSmokeT = 0;
+    this.ctx.notify?.(`⚠️ ${isLeft ? 'SOL' : 'SAĞ'} KANAT KOPTU! Uçak kontrolden çıkıp düşüyor!`);
+  }
+
+  _triggerPlaneCrashExplosion(pl, crashPos) {
+    const vw = this.ctx.voxelWorld;
+    if (vw?.explode) vw.explode(crashPos, 9.5, 550);
+    if (vw?.breakGround) vw.breakGround(crashPos, 7.5, 160);
+    if (vw?.cars?.hitSphere) vw.cars.hitSphere(crashPos, 14);
+    if (vw?.npcs?.hitSphere) vw.npcs.hitSphere(crashPos, 14);
+    if (vw?.props?.hitSphere) vw.props.hitSphere(crashPos, 14);
+    if (vw?.particleSystem?.createExplosion) {
+      vw.particleSystem.createExplosion(crashPos, 9.5, 0xef4444);
+      vw.particleSystem.createExplosion(new THREE.Vector3(crashPos.x, crashPos.y + 3.2, crashPos.z), 7.5, 0xf97316);
+      if (vw.particleSystem.createDemolitionDust) {
+        vw.particleSystem.createDemolitionDust(crashPos, 9.0, 2.6);
+      }
+    }
+    sound.playTNTExplosion?.();
+    this.ctx.onShake?.(1.0);
+    this.ctx.notify?.('💥 DEV UÇAK PATLAMASI!');
+
+    // Oyuncuyu güvenli alana taşı ve uçağı apronda yenile
+    const ch = this.ctx.character;
+    if (ch) {
+      const sx = pl.homeX - 10, sy = 2.5, sz = pl.homeZ + 12;
+      if (typeof ch.resetPosition === 'function') ch.resetPosition(sx, sy, sz);
+      else {
+        ch.body?.position?.set(sx, sy, sz);
+        ch.mesh?.position?.set(sx, sy - 1.25, sz);
+      }
+      if (ch.vel) ch.vel.set(0, 0, 0);
+      if (ch.body?.velocity) ch.body.velocity.set(0, 0, 0);
+    }
+
+    this.flyingPlane = null;
+    pl.crashing = false;
+    pl.crashSpinDir = 0;
+    pl.leftWingBroken = false;
+    pl.rightWingBroken = false;
+    pl.mouseSteerX = 0;
+    pl.mouseSteerY = 0;
+    pl.autoTakeoff = 'ground';
+    pl.pitch = 0;
+    pl.roll = 0;
+    pl.yawVel = 0;
+    pl.speed = 0;
+    pl.x = pl.homeX;
+    pl.y = pl.homeY;
+    pl.z = pl.homeZ;
+    pl.yaw = pl.homeYaw;
+    pl.state = 'parked';
+    pl.group.position.set(pl.x, pl.y, pl.z);
+    pl.group.rotation.order = 'YXZ';
+    pl.group.rotation.set(0, pl.yaw, 0);
+    pl.group.updateMatrixWorld(true);
+    if (pl.leftWingGrp) pl.leftWingGrp.visible = true;
+    if (pl.rightWingGrp) pl.rightWingGrp.visible = true;
+    if (pl.stairGrp) pl.stairGrp.visible = true;
   }
 
   updatePlayerFlight(dt, input, character) {
     const pl = this.flyingPlane;
     if (!pl || !character) return;
+
+    if (pl.crashing) {
+      // Kopan kanadın zıt itişi/taşımasıyla kontrolden çıkmış spiralli düşüş
+      pl.speed = Math.max(26, pl.speed * Math.exp(-0.08 * dt));
+      pl.yaw += pl.crashSpinDir * 1.45 * dt;
+      pl.roll += (-pl.crashSpinDir) * 2.35 * dt;
+      pl.pitch = THREE.MathUtils.lerp(pl.pitch || 0, -0.62, Math.min(1, dt * 1.8));
+      const fwdX = Math.sin(pl.yaw), fwdZ = Math.cos(pl.yaw);
+      pl.x += fwdX * pl.speed * Math.cos(pl.pitch) * dt;
+      pl.z += fwdZ * pl.speed * Math.cos(pl.pitch) * dt;
+      pl.y += Math.sin(pl.pitch) * pl.speed * dt - 8.5 * dt;
+
+      pl.group.position.set(pl.x, pl.y, pl.z);
+      pl.group.rotation.order = 'YXZ';
+      pl.group.rotation.set(-pl.pitch, pl.yaw, pl.roll);
+      pl.group.updateMatrixWorld(true);
+
+      pl.crashSmokeT = (pl.crashSmokeT || 0) - dt;
+      const vw = this.ctx.voxelWorld;
+      if (pl.crashSmokeT <= 0 && vw?.particleSystem?.createExplosion) {
+        pl.crashSmokeT = 0.08;
+        const rootLocal = pl.leftWingBroken ? [-4.0, 2.25, 0] : [4.0, 2.25, 0];
+        const firePt = new THREE.Vector3(rootLocal[0], rootLocal[1], rootLocal[2]).applyMatrix4(pl.group.matrixWorld);
+        vw.particleSystem.createExplosion(firePt, 2.0, Math.random() < 0.5 ? 0xf97316 : 0x334155);
+      }
+
+      const cockPos = new THREE.Vector3(0, 2.25, 18.8).applyMatrix4(pl.group.matrixWorld);
+      character.body.position.set(cockPos.x, cockPos.y + 1.15, cockPos.z);
+      character.body.velocity.set(0, 0, 0);
+      if (character.vel) character.vel.set(0, 0, 0);
+      character.mesh.position.copy(cockPos);
+      character.mesh.rotation.y = pl.yaw + Math.PI;
+
+      const groundY = vw?.terrain?.heightAt ? vw.terrain.heightAt(pl.x, pl.z) : 0.5;
+      const safeGround = Number.isFinite(groundY) && groundY > -5 ? groundY : 0.5;
+      const noseHit = pl.y > safeGround + 1.8 ? this._checkPlaneVoxelHit(pl, [[0, 3.0, 22.0], [0, 3.0, 14.0]]) : null;
+      if (pl.y <= safeGround + 2.2 || noseHit) {
+        this._triggerPlaneCrashExplosion(pl, noseHit || new THREE.Vector3(pl.x, safeGround + 1.2, pl.z));
+      }
+      return;
+    }
+
     const thrustTurn = (input.left ? 1 : 0) - (input.right ? 1 : 0); // A=+1 (sola), D=-1 (sağa)
 
     // İtki & fren + A/D asimetrik motor itiş gücü desteği
-    if (input.forward) pl.speed = Math.min(78, pl.speed + dt * 22);
+    if (input.forward) pl.speed = Math.min(82, pl.speed + dt * 24);
     else if (input.backward) pl.speed = Math.max(-12, pl.speed - dt * 18);
-    else if (thrustTurn !== 0 && pl.y > 0.6) pl.speed = Math.min(78, Math.max(pl.speed, pl.speed + dt * 4));
-    else pl.speed *= Math.max(0, 1 - dt * 0.35);
+    else if (pl.autoTakeoff === 'rotating') pl.speed = Math.max(pl.speed, Math.min(40, pl.speed + dt * 12));
+    else if (thrustTurn !== 0 && pl.y > 0.6) pl.speed = Math.min(82, Math.max(pl.speed, pl.speed + dt * 4));
+    else pl.speed *= Math.max(0, 1 - dt * 0.25);
 
-    const airborne = pl.y > 0.85 || Math.abs(pl.speed) > 12;
+    // Otomatik Kalkış Sekansı: hızlanınca burun yavaşça kalkar -> tırmanır -> düzleşip kontrolü devreder
+    if (pl.autoTakeoff === 'ground' && pl.speed >= 26) {
+      pl.autoTakeoff = 'rotating';
+      this.ctx.notify?.('🛫 Kalkış hızına ulaşıldı — burun otomatik kalkıyor...');
+    } else if (pl.autoTakeoff === 'rotating' && pl.y >= 22) {
+      pl.autoTakeoff = 'leveling';
+    } else if (pl.autoTakeoff === 'leveling' && Math.abs(pl.pitch || 0) < 0.03) {
+      pl.autoTakeoff = 'done';
+      this.ctx.notify?.('✈️ Kalkış tamamlandı — kontrol tamamen sende!');
+    }
+
+    if ((input.jump || input.crouch) && (pl.autoTakeoff === 'rotating' || pl.autoTakeoff === 'leveling')) {
+      pl.autoTakeoff = 'done';
+    }
+
+    const airborne = pl.y > 0.85 || Math.abs(pl.speed) > 12 || pl.autoTakeoff === 'rotating';
     const airFactor = Math.min(1, Math.max(0.18, Math.abs(pl.speed) / 28));
 
-    // Fare aerodinamik girdisinin yumuşak sönümü (çapraz yatış doğal olarak korunur)
+    // Fare aerodinamik girdisinin yumuşak sönümü (ileri/geri burun açısı korunur)
     const msx = pl.mouseSteerX || 0;
     const msy = pl.mouseSteerY || 0;
     const decayX = Math.abs(msx) < 0.08 ? Math.exp(-1.15 * dt) : Math.exp(-0.55 * dt);
+    const decayY = Math.abs(msy) < 0.06 ? Math.exp(-1.5 * dt) : Math.exp(-0.22 * dt);
     pl.mouseSteerX = msx * decayX;
-    pl.mouseSteerY = msy * Math.exp(-0.9 * dt);
+    pl.mouseSteerY = msy * decayY;
 
-    // Kanat yatışı (Roll): +Z ekseninde pozitif açı = sağ kanat aşağı (sağa dönüş)
+    // Kanat yatışı (Roll): +Z ekseninde pozitif açı = sağa yatış
     const targetRoll = airborne
       ? THREE.MathUtils.clamp((pl.mouseSteerX * 0.68) - (thrustTurn * 0.22), -0.82, 0.82)
       : 0;
     pl.roll = (pl.roll || 0) + (targetRoll - (pl.roll || 0)) * (1 - Math.exp(-7 * dt));
 
-    // Aerodinamik yatışla dönüş (WASD kullanılmasa bile fare sağa/çapraz döndürünce sağa uçar!)
-    // +Z burun yönünde: pl.yaw azaldıkça sağa döner
+    // Aerodinamik yatışla dönüş + A/D motor itiş dönüşü
     const aeroTurnRate = airborne ? (-Math.sin(pl.roll) * 0.88 * airFactor) : (-pl.mouseSteerX * 0.55);
     const engineTurnRate = thrustTurn * (airborne ? 1.15 : 0.45);
     const targetYawVel = aeroTurnRate + engineTurnRate;
     pl.yawVel = (pl.yawVel || 0) + (targetYawVel - (pl.yawVel || 0)) * (1 - Math.exp(-8 * dt));
     pl.yaw += pl.yawVel * dt;
 
-    // Yunuslama (Pitch): burun yukarı = negatif rotation.x (görsel), pozitif pl.pitch (yükseklik)
-    let targetPitch = airborne ? pl.mouseSteerY * 0.36 : 0;
-    if (input.jump && Math.abs(pl.speed) > 14) {
-      targetPitch = Math.max(targetPitch, 0.38);
-      pl.y += Math.max(4.5, Math.sin(Math.max(0.18, pl.pitch || 0.18)) * Math.max(12, pl.speed * 0.52)) * dt;
-    } else if (input.crouch && pl.y > 0.5) {
-      targetPitch = Math.min(targetPitch, -0.32);
+    // Yunuslama (Pitch): otomatik kalkış veya fare ileri/geri & Space/Shift ile tam 3D uçuş
+    let targetPitch = airborne ? pl.mouseSteerY * 0.65 : 0;
+    if (pl.autoTakeoff === 'rotating') {
+      targetPitch = 0.25;
+    } else if (pl.autoTakeoff === 'leveling') {
+      targetPitch = 0;
+    } else {
+      if (input.jump && Math.abs(pl.speed) > 14) targetPitch = Math.max(targetPitch, 0.42);
+      else if (input.crouch && pl.y > 0.5) targetPitch = Math.min(targetPitch, -0.38);
     }
-    pl.pitch = (pl.pitch || 0) + (targetPitch - (pl.pitch || 0)) * (1 - Math.exp(-5.5 * dt));
+    targetPitch = THREE.MathUtils.clamp(targetPitch, -0.68, 0.68);
+    const pitchLerp = pl.autoTakeoff === 'rotating' ? 1.8 : 4.5;
+    pl.pitch = (pl.pitch || 0) + (targetPitch - (pl.pitch || 0)) * (1 - Math.exp(-pitchLerp * dt));
 
-    if (pl.y > 0.5 && !input.jump) {
-      const climb = Math.sin(pl.pitch) * Math.max(0, pl.speed) * 0.52;
-      pl.y = Math.max(0.5, pl.y + climb * dt);
-    } else if (pl.y < 0.5) {
-      pl.y = 0.5;
-    }
-    if (pl.y <= 0.52 && pl.pitch < 0) pl.pitch = 0;
-
-    // İleri + hafif aerodinamik yanal kayma (yatış yönünde kıvrılma)
+    // Gerçek 3D burun yönünde hareket (fare öne = tırmanış, geri = dalış)
+    const cosP = Math.cos(pl.pitch), sinP = Math.sin(pl.pitch);
     const fwdX = Math.sin(pl.yaw), fwdZ = Math.cos(pl.yaw);
     const rightX = -Math.cos(pl.yaw), rightZ = Math.sin(pl.yaw);
     const lateralSlip = airborne ? Math.sin(pl.roll) * Math.abs(pl.speed) * 0.14 : 0;
-    pl.x += (fwdX * pl.speed + rightX * lateralSlip) * dt;
-    pl.z += (fwdZ * pl.speed + rightZ * lateralSlip) * dt;
+    pl.x += (fwdX * pl.speed * cosP + rightX * lateralSlip) * dt;
+    pl.z += (fwdZ * pl.speed * cosP + rightZ * lateralSlip) * dt;
+    if (airborne || pl.pitch > 0.01) {
+      pl.y = Math.max(0.5, pl.y + sinP * Math.max(0, pl.speed) * dt);
+    } else {
+      pl.y = Math.max(0.5, pl.y);
+    }
+    if (pl.y <= 0.52 && pl.pitch < 0) pl.pitch = 0;
 
     pl.group.position.set(pl.x, pl.y, pl.z);
     pl.group.rotation.order = 'YXZ';
     pl.group.rotation.set(-pl.pitch, pl.yaw, pl.roll);
     pl.group.updateMatrixWorld(true); // aynı karede kokpit matrisini senkronize et (sıfır titreme!)
+
+    // Kanat & burun bina çarpışma testi (uçuşta)
+    if (pl.speed > 12 && pl.y > 1.2) {
+      if (!pl.leftWingBroken) {
+        const lh = this._checkPlaneVoxelHit(pl, [[-6.5, 2.25, 0], [-12.5, 2.25, 0], [-17.5, 2.5, -0.5]]);
+        if (lh) { this._detachPlaneWing(pl, 'left', lh); return; }
+      }
+      if (!pl.rightWingBroken) {
+        const rh = this._checkPlaneVoxelHit(pl, [[6.5, 2.25, 0], [12.5, 2.25, 0], [17.5, 2.5, -0.5]]);
+        if (rh) { this._detachPlaneWing(pl, 'right', rh); return; }
+      }
+      const nh = this._checkPlaneVoxelHit(pl, [[0, 3.0, 22.0], [0, 3.0, 14.0]]);
+      if (nh && pl.speed > 20) {
+        this._triggerPlaneCrashExplosion(pl, nh);
+        return;
+      }
+    }
 
     const cockPos = new THREE.Vector3(0, 2.25, 18.8).applyMatrix4(pl.group.matrixWorld);
     character.body.position.set(cockPos.x, cockPos.y + 1.15, cockPos.z);
@@ -1104,6 +1314,26 @@ export class AirportManager {
   update(dt, playerPos) {
     if (!this.root) return;
     this.t += dt;
+
+    // Kopan uçak kanatlarının savrulma/düşüş fiziği
+    for (let i = this.fallingWings.length - 1; i >= 0; i--) {
+      const fw = this.fallingWings[i];
+      fw.life -= dt;
+      fw.vel.y -= 18 * dt;
+      fw.mesh.position.addScaledVector(fw.vel, dt);
+      fw.mesh.rotation.x += fw.rotVel.x * dt;
+      fw.mesh.rotation.y += fw.rotVel.y * dt;
+      fw.mesh.rotation.z += fw.rotVel.z * dt;
+      fw.smokeT -= dt;
+      if (fw.smokeT <= 0 && this.ctx.voxelWorld?.particleSystem?.createExplosion) {
+        fw.smokeT = 0.14;
+        this.ctx.voxelWorld.particleSystem.createExplosion(fw.mesh.position, 1.4, 0x475569);
+      }
+      if (fw.life <= 0 || fw.mesh.position.y < -2) {
+        this.ctx.scene?.remove(fw.mesh);
+        this.fallingWings.splice(i, 1);
+      }
+    }
 
     const nearAirport = playerPos && Math.hypot(playerPos.x - (-450), playerPos.z - (-310)) < 250;
     this.root.visible = true;
