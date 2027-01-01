@@ -156,7 +156,7 @@ function makeCinemaTex() {
 
 // ─────────────────────────────────────────────────────────────────────────────
 export function buildVilla(world) {
-  const { WHITE, CREAM, WOOD, RICH_WOOD, BLACK, GLASS, CONCRETE, GRASS, IRON, GOLD, RED, BLUE, LAMP, LAMP_BLUE, LAMP_ORANGE, LAMP_RED, ORANGE, BEIGE } = PALETTE;
+  const { WHITE, CREAM, WOOD, RICH_WOOD, BLACK, GLASS, CONCRETE, GRASS, IRON, GOLD, RED, BLUE, LAMP, LAMP_BLUE, LAMP_PINK, LAMP_PURPLE, LAMP_ORANGE, LAMP_GREEN, LAMP_RED, ORANGE, BEIGE } = PALETTE;
   const lo = Math.min, hi = Math.max;
   const YB = 25;       // plato yüzeyi: y = 12.5 m (25 × 0.5 m)
   const baseY = 12.5;
@@ -182,14 +182,49 @@ export function buildVilla(world) {
       world.voxels.delete(`${x},${y},${z}`);
     }
   };
-  // İçi boş saf beyaz modernist kutu (zemin + tavan + 4 ince beyaz duvar, sıfır tuğla!)
-  const whiteBox = (x0, y0, z0, x1, y1, z1, floorMat = CREAM, wallMat = WHITE, ceilMat = WHITE) => {
-    putM(x0, y0, z0, x1, y0, z1, floorMat);
+  // Lüks parke ahşap döşeme (açık ve koyu ahşap şeritler!)
+  const woodFloor = (x0, y, z0, x1, z1) => {
+    const ix0 = lo(vx(x0), vx(x1)), ix1 = hi(vx(x0), vx(x1));
+    const iy = vy(y);
+    const iz0 = lo(vx(z0), vx(z1)), iz1 = hi(vx(z0), vx(z1));
+    for (let z = iz0; z <= iz1; z++) {
+      const m = ((z >> 1) & 1) ? RICH_WOOD : WOOD;
+      for (let x = ix0; x <= ix1; x++) {
+        world.voxels.delete(`${x},${iy},${z}`);
+        world.setVoxel(x, iy, z, m);
+      }
+    }
+  };
+  // Tavan kenarı renkli LED şerit ışıklandırma
+  const ledStripX = (x0, x1, y, z, mat) => {
+    const ix0 = lo(vx(x0), vx(x1)), ix1 = hi(vx(x0), vx(x1)), iy = vy(y), iz = vx(z);
+    for (let x = ix0; x <= ix1; x += 2) {
+      world.voxels.delete(`${x},${iy},${iz}`);
+      world.setVoxel(x, iy, iz, mat);
+    }
+  };
+  const ledStripZ = (x, y, z0, z1, mat) => {
+    const iz0 = lo(vx(z0), vx(z1)), iz1 = hi(vx(z0), vx(z1)), iy = vy(y), ix = vx(x);
+    for (let z = iz0; z <= iz1; z += 2) {
+      world.voxels.delete(`${ix},${iy},${z}`);
+      world.setVoxel(ix, iy, z, mat);
+    }
+  };
+  // İçi boş modernist kutu (dışı beyaz, içi siyah vurgulu + ahşap zemin!)
+  const whiteBox = (x0, y0, z0, x1, y1, z1, floorMat = RICH_WOOD, wallMat = WHITE, ceilMat = BLACK) => {
+    if (floorMat === RICH_WOOD || floorMat === WOOD) woodFloor(x0, y0, z0, x1, z1);
+    else putM(x0, y0, z0, x1, y0, z1, floorMat);
     putM(x0, y1, z0, x1, y1, z1, ceilMat);
+    // Dış kabuk beyaz, iç çeper alt süpürgelik siyah
     putM(x0, y0, z0, x1, y1, z0, wallMat);
     putM(x0, y0, z1, x1, y1, z1, wallMat);
     putM(x0, y0, z0, x0, y1, z1, wallMat);
     putM(x1, y0, z0, x1, y1, z1, wallMat);
+    // İç siyah tavan bandı / dış siyah parapet şeridi (zengin modernist kontrast)
+    putM(x0, y1, z0, x1, y1, z0, BLACK);
+    putM(x0, y1, z1, x1, y1, z1, BLACK);
+    putM(x0, y1, z0, x0, y1, z1, BLACK);
+    putM(x1, y1, z0, x1, y1, z1, BLACK);
   };
   // Şeffaf panoramik cam açıklık (sıfır tuğla, siyah ince çerçeve)
   const glassWallX = (x0, x1, z, y0, y1) => {
@@ -292,8 +327,17 @@ export function buildVilla(world) {
 
   // ── 2. KANAT 1: 2 KATLI ANA GARAJ & ATÖLYE (Batı, x: 376..406, z: -136..-92) ──
   const gY0 = baseY, gY1 = baseY + 4.5, gY2 = baseY + 9.0;
-  whiteBox(376, gY0, -136, 406, gY1, -92, CONCRETE, WHITE, WHITE);
-  whiteBox(376, gY1, -136, 406, gY2, -92, CREAM, WHITE, WHITE);
+  whiteBox(376, gY0, -136, 406, gY1, -92, CONCRETE, WHITE, BLACK);
+  whiteBox(376, gY1, -136, 406, gY2, -92, RICH_WOOD, WHITE, BLACK);
+  // Dış ahşap çıta süsleme & altın köşe kolonları + renkli LED çatı şeritleri
+  putM(376, gY0 + 0.5, -136, 376, gY2, -136, GOLD);
+  putM(406, gY0 + 0.5, -92, 406, gY2, -92, GOLD);
+  putM(376, gY1, -92, 406, gY1, -92, RICH_WOOD);
+  ledStripX(377, 405, gY2, -92, LAMP_BLUE);
+  ledStripZ(376, gY2, -135, -93, LAMP_PURPLE);
+  // Garaj 2. kat siyah iç vurgu duvarı + neon aydınlatma
+  putM(377, gY1 + 0.5, -135, 405, gY2 - 0.5, -135, BLACK);
+  ledStripX(378, 404, gY1 + 3.8, -134.5, LAMP_PINK);
   // 3 geniş açık garaj bölmesi (güneye açılır)
   for (const bx of [378.5, 388, 397.5]) {
     clrM(bx, gY0 + 0.5, -92.6, bx + 6.5, gY0 + 3.4, -91.4);
@@ -344,7 +388,15 @@ export function buildVilla(world) {
   doors.addSliding({ sx: 406.5, sz: -116.2, ax: 0, az: 1, width: 4.4, height: 2.8, y: gY1 + 0.25 });
 
   // ── 3. KANAT 2: ÇİFT KATLI LOBİ & SANAT GALERİSİ (Orta, x: 412..442, z: -144..-96) ──
-  whiteBox(412, gY0, -144, 442, gY2, -96, CREAM, WHITE, WHITE);
+  whiteBox(412, gY0, -144, 442, gY2, -96, RICH_WOOD, WHITE, BLACK);
+  // Dış zengin süsleme: altın giriş kolonları, ahşap saçak & renkli gece şeritleri
+  putM(424, gY0 + 0.5, -95.5, 424, gY2, -95.5, GOLD);
+  putM(430, gY0 + 0.5, -95.5, 430, gY2, -95.5, GOLD);
+  putM(412, gY2, -95.5, 442, gY2, -95.5, RICH_WOOD);
+  ledStripX(413, 441, gY2, -96, LAMP_ORANGE);
+  ledStripX(413, 441, gY2 - 0.5, -143, LAMP_BLUE);
+  // İç siyah galeri arka duvarı & altın süpürgelikler
+  putM(413, gY0 + 0.5, -143, 441, gY2 - 0.5, -143, BLACK);
   glassWallX(416, 424, -96, gY0 + 0.5, gY2 - 0.5);
   glassWallX(430, 438, -96, gY0 + 0.5, gY2 - 0.5);
   glassWallX(416, 438, -144, gY1 + 1.0, gY2 - 0.5);
@@ -356,20 +408,29 @@ export function buildVilla(world) {
   clrM(441.4, gY1 + 0.5, -122, 444.6, gY1 + 3.5, -114);
   doors.addSliding({ sx: 442, sz: -121.8, ax: 0, az: 1, width: 7.4, height: 2.9, y: gY0 + 0.25 });
 
-  // 2. kat galeri asma kat döşemesi (ortada yüksek galeri boşluğu açık!)
-  putM(413, gY1, -143, 441, gY1, -130, CREAM);
-  putM(413, gY1, -129, 419, gY1, -97, CREAM);
-  putM(435, gY1, -129, 441, gY1, -97, CREAM);
+  // 2. kat galeri asma kat döşemesi (lüks koyu ahşap parke + neon alt şerit!)
+  woodFloor(413, gY1, -143, 441, -130);
+  woodFloor(413, gY1, -129, 419, -97);
+  woodFloor(435, gY1, -129, 441, -97);
+  ledStripX(419, 435, gY1, -130, LAMP_PINK);
   // Çift simetrik yürüyen merdiven / lobi merdivenleri
-  buildStairs(414, -104, gY0, gY1, 3.0, 14, 'N', WHITE);
-  buildStairs(437, -104, gY0, gY1, 3.0, 14, 'N', WHITE);
+  buildStairs(414, -104, gY0, gY1, 3.0, 14, 'N', RICH_WOOD);
+  buildStairs(437, -104, gY0, gY1, 3.0, 14, 'N', RICH_WOOD);
 
-  // Lobi vestiyer dolapları ve oturma alanı
+  // Lobi vestiyer dolapları, halı, ek koltuklar, iç mekan ağaçları & şampanya barı (içi dopdolu!)
+  addM(10.5, 0.08, 8.5, 427, gY0 + 0.29, -111, lamMat(0x581c87)); // lüks mor halı
   addM(3.8, 2.4, 0.9, 416, gY0 + 1.45, -99, woodMat, { hp: 26, color: 0x854d0e, name: 'Lobi Dolabı' });
   addM(3.8, 2.4, 0.9, 438, gY0 + 1.45, -99, woodMat, { hp: 26, color: 0x854d0e, name: 'Lobi Dolabı' });
-  addM(5.6, 0.85, 1.8, 427, gY0 + 0.68, -114, pureWhiteMat, { hp: 24, color: 0xffffff, name: 'Lobi Koltuğu' });
-  addM(1.8, 0.85, 4.4, 423, gY0 + 0.68, -110, pureWhiteMat, { hp: 24, color: 0xffffff, name: 'Lobi Koltuğu' });
+  addM(5.6, 0.85, 1.8, 427, gY0 + 0.68, -114, darkMat, { hp: 24, color: 0x0f172a, name: 'Lobi Koltuğu' });
+  addM(1.8, 0.85, 4.4, 423, gY0 + 0.68, -110, darkMat, { hp: 24, color: 0x0f172a, name: 'Lobi Koltuğu' });
+  addM(1.8, 0.85, 4.4, 431, gY0 + 0.68, -110, darkMat, { hp: 24, color: 0x0f172a, name: 'Lobi Koltuğu' });
   addM(3.2, 0.5, 1.8, 427, gY0 + 0.5, -110, glassMat, { hp: 14, color: 0xbae6fd, name: 'Cam Sehpa' });
+  addM(3.6, 1.15, 0.9, 427, gY0 + 0.82, -138, goldMat, { hp: 24, color: 0xd4af37, name: 'Şampanya Konsolu' });
+  for (const [tx, tz] of [[415, -104], [439, -104], [415, -136], [439, -136]]) {
+    addM(1.1, 0.9, 1.1, tx, gY0 + 0.7, tz, darkMat);
+    addM(0.28, 2.2, 0.28, tx, gY0 + 2.0, tz, woodMat);
+    addM(1.4, 1.2, 1.4, tx, gY0 + 3.2, tz, lamMat(0x16a34a), { hp: 12, color: 0x16a34a, name: 'Salon Bitkisi' });
+  }
 
   // İkonik heykel 1: "A fish... I guess"
   addM(2.0, 1.0, 2.0, 421, gY0 + 0.75, -124, pureWhiteMat);
@@ -437,37 +498,61 @@ export function buildVilla(world) {
     paintingCount++;
   }
 
-  // ── 4. KANAT 3: 3 KATLI BEMBEYAZ ANA MALİKÂNE (Doğu, x: 444..510, z: -164..-96) ──
+  // ── 4. KANAT 3: 3 KATLI MODERNİST ANA MALİKÂNE (Dışı Beyaz+Ahşap+Altın, İçi Siyah+Ahşap+Renkli LED!) ──
   const mY0 = baseY, mY1 = baseY + 4.0, mY2 = baseY + 8.0, mY3 = baseY + 12.0;
-  whiteBox(444, mY0, -164, 510, mY1, -96, CREAM, WHITE, WHITE);
-  whiteBox(444, mY1, -164, 510, mY2, -96, CREAM, WHITE, WHITE);
-  whiteBox(444, mY2, -164, 510, mY3, -96, CREAM, WHITE, WHITE);
+  whiteBox(444, mY0, -164, 510, mY1, -96, RICH_WOOD, WHITE, BLACK);
+  whiteBox(444, mY1, -164, 510, mY2, -96, RICH_WOOD, WHITE, BLACK);
+  whiteBox(444, mY2, -164, 510, mY3, -96, RICH_WOOD, WHITE, BLACK);
+  // Dış cephe ahşap dikey çıtalar, altın sütunlar & gece rengârenk LED şeritler
+  for (const fx of [444, 462, 480, 498, 510]) {
+    putM(fx, mY0 + 0.5, -95.5, fx, mY3, -95.5, fx % 2 === 0 ? GOLD : RICH_WOOD);
+  }
+  ledStripX(445, 509, mY1, -96, LAMP_BLUE);
+  ledStripX(445, 509, mY2, -96, LAMP_PINK);
+  ledStripX(445, 509, mY3, -96, LAMP_PURPLE);
+  ledStripZ(510, mY1, -163, -97, LAMP_ORANGE);
+  ledStripZ(510, mY2, -163, -97, LAMP_GREEN);
+  ledStripZ(510, mY3, -163, -97, LAMP_BLUE);
+  // İç koyu siyah vurgulu arka duvarlar
+  putM(445, mY0 + 0.5, -163.5, 509, mY3 - 0.5, -163.5, BLACK);
+  putM(444.5, mY1 + 0.5, -163, 444.5, mY3 - 0.5, -97, BLACK);
   // Panoramik güney & doğu cam cepheleri (sıfır tuğla!)
   for (const fy of [mY0, mY1, mY2]) {
     glassWallX(448, 506, -96, fy + 0.5, fy + 3.5);
     glassWallZ(510, -158, -102, fy + 0.5, fy + 3.5);
+    // İç tavan rengârenk gizli LED şeritleri
+    ledStripX(448, 506, fy + 3.5, -108, fy === mY0 ? LAMP_ORANGE : (fy === mY1 ? LAMP_BLUE : LAMP_PINK));
+    ledStripX(448, 506, fy + 3.5, -130, fy === mY0 ? LAMP_PURPLE : (fy === mY1 ? LAMP_GREEN : LAMP_BLUE));
   }
   // Ön havuz çıkış kapısı (güney cephe)
   clrM(474, mY0 + 0.5, -96.6, 478, mY0 + 3.2, -95.4);
   doors.addSliding({ sx: 474.1, sz: -96, ax: 1, az: 0, width: 3.8, height: 2.7, y: mY0 + 0.25 });
 
-  // Ana malikâne iç merdiveni (zemin -> 1. kat -> 2. kat -> çatı terası)
-  buildStairs(502, -104, mY0, mY1, 3.0, 10, 'N', WHITE);
-  buildStairs(502, -118, mY1, mY2, 3.0, 10, 'N', WHITE);
-  buildStairs(502, -132, mY2, mY3, 3.0, 10, 'N', WHITE);
+  // Ana malikâne iç merdiveni (ahşap basamaklı!)
+  buildStairs(502, -104, mY0, mY1, 3.0, 10, 'N', RICH_WOOD);
+  buildStairs(502, -118, mY1, mY2, 3.0, 10, 'N', RICH_WOOD);
+  buildStairs(502, -132, mY2, mY3, 3.0, 10, 'N', RICH_WOOD);
 
   // ─ 4a. ZEMİN KAT: Mutfak, Bar, Yemek Salonu + Arka Servis Koridoru (Kiler, Banyo, Sauna, Propanlı Depo) ─
-  // Beyaz mermer mutfak adası & dolapları
-  addM(8.5, 1.0, 2.2, 460, mY0 + 0.75, -112, pureWhiteMat, { hp: 36, color: 0xffffff, name: 'Mutfak Adası' });
-  addM(12, 1.0, 1.4, 460, mY0 + 0.75, -124, marbleMat, { hp: 34, color: 0xf1f5f9, name: 'Mutfak Tezgâhı' });
-  // Kokteyl barı & tabureler
+  // Beyaz mermer & siyah mutfak adası, paslanmaz buzdolabı, fırın, bar tabureleri & yemek halısı
+  addM(8.5, 1.0, 2.2, 460, mY0 + 0.75, -112, darkMat, { hp: 36, color: 0x0f172a, name: 'Mutfak Adası' });
+  addM(8.7, 0.14, 2.4, 460, mY0 + 1.3, -112, marbleMat);
+  addM(12, 1.0, 1.4, 460, mY0 + 0.75, -124, darkMat, { hp: 34, color: 0x0f172a, name: 'Mutfak Tezgâhı' });
+  addM(1.6, 2.6, 1.2, 452, mY0 + 1.55, -124, chromeMat, { hp: 32, color: 0xcbd5e1, name: 'Lüks Buzdolabı' });
+  // Kokteyl barı, bar tabureleri & ışıklı içki rafı
   addM(5.8, 1.15, 1.2, 478, mY0 + 0.82, -112, darkMat, { hp: 28, color: 0x0f172a, name: 'Lüks Bar' });
-  // Uzun 10 kişilik yemek masası
+  addM(5.6, 0.1, 0.12, 478, mY0 + 0.35, -111.35, new THREE.MeshBasicMaterial({ color: 0xec4899 }));
+  for (let bs = 0; bs < 4; bs++) {
+    addM(0.55, 0.85, 0.55, 475.8 + bs * 1.45, mY0 + 0.65, -110.6, goldMat);
+  }
+  // Uzun 10 kişilik yemek masası + halı + sarkan avize
+  addM(12.0, 0.08, 6.2, 488, mY0 + 0.29, -106, lamMat(0x1e293b));
   addM(9.2, 0.9, 2.4, 488, mY0 + 0.7, -106, woodMat, { hp: 32, color: 0x854d0e, name: 'Yemek Masası' });
   for (let si = 0; si < 5; si++) {
-    addM(0.85, 0.9, 0.85, 484.4 + si * 1.8, mY0 + 0.68, -104.2, pureWhiteMat);
-    addM(0.85, 0.9, 0.85, 484.4 + si * 1.8, mY0 + 0.68, -107.8, pureWhiteMat);
+    addM(0.85, 0.9, 0.85, 484.4 + si * 1.8, mY0 + 0.68, -104.2, darkMat);
+    addM(0.85, 0.9, 0.85, 484.4 + si * 1.8, mY0 + 0.68, -107.8, darkMat);
   }
+  addM(3.8, 0.22, 0.9, 488, mY0 + 3.25, -106, new THREE.MeshBasicMaterial({ color: 0xfde047 }));
 
   // Arka servis koridoru duvarı (z = -142) ve 4 oda bölmesi (x = 460, 476, 492)
   putM(444, mY0 + 0.5, -142, 510, mY1 - 0.5, -142, WHITE);
@@ -508,9 +593,29 @@ export function buildVilla(world) {
   addM(1.0, 0.65, 0.08, 456.8, mY1 + 1.5, -111.5, cyanGlowMat, { hp: 12, color: 0x38bdf8, name: 'Ofis Monitörü' });
   addM(5.0, 2.6, 0.8, 456, mY1 + 1.55, -122, woodMat, { hp: 28, color: 0x854d0e, name: 'Kitaplık' });
 
-  // Ana Oturma Salonu + İkonik 3'LÜ TV KURULUMU (x 474..496, z -122..-100)
-  addM(8.4, 0.9, 2.2, 484, mY1 + 0.7, -106, pureWhiteMat, { hp: 26, color: 0xffffff, name: 'Salon Koltuğu' });
+  // Ana Oturma Salonu + İkonik 3'LÜ TV KURULUMU + LÜKS BİLARDO MASASI (x 468..496, z -134..-100)
+  addM(11.0, 0.08, 7.2, 484, mY1 + 0.29, -108, lamMat(0x0f172a));
+  addM(8.4, 0.9, 2.2, 484, mY1 + 0.7, -106, darkMat, { hp: 26, color: 0x0f172a, name: 'Salon Koltuğu' });
   addM(3.8, 0.5, 2.0, 484, mY1 + 0.5, -110, glassMat, { hp: 14, color: 0xbae6fd, name: 'Cam Sehpa' });
+  // Lüks Bilardo Masası (yeşil çuha + ahşap kenarlar!)
+  addM(4.2, 0.85, 2.4, 494, mY1 + 0.68, -126, woodMat, { hp: 32, color: 0x854d0e, name: 'Bilardo Masası' });
+  addM(3.7, 0.1, 1.9, 494, mY1 + 1.13, -126, lamMat(0x15803d));
+  // Renkli gece atmosfer ışıkları (PointLight havuzu — 8 adet optimize lüks ışık!)
+  const nightLights = [
+    { x: 427, y: gY0 + 6.5, z: -116, col: 0xfde047, int: 2.8, dist: 34 }, // Lobi altın avize
+    { x: 462, y: mY0 + 3.2, z: -112, col: 0xfb923c, int: 2.4, dist: 26 }, // Mutfak sıcak ışık
+    { x: 488, y: mY0 + 3.2, z: -108, col: 0xa855f7, int: 2.4, dist: 26 }, // Yemek & Bar mor ışık
+    { x: 484, y: mY1 + 3.2, z: -112, col: 0x38bdf8, int: 2.4, dist: 28 }, // 1. kat TV salon mavi
+    { x: 463, y: mY1 + 3.0, z: -150, col: 0xec4899, int: 2.0, dist: 24 }, // Sinema odası pembe
+    { x: 460, y: mY2 + 3.2, z: -124, col: 0xfacc15, int: 2.2, dist: 26 }, // Master süit sıcak
+    { x: 495, y: mY2 + 3.2, z: -146, col: 0x4ade80, int: 2.0, dist: 22 }, // Freya neon yeşil
+    { x: 470, y: baseY + 3.2, z: -76, col: 0x06b6d4, int: 3.0, dist: 42 } // Dev havuz turkuaz
+  ];
+  for (const nl of nightLights) {
+    const ptL = new THREE.PointLight(nl.col, nl.int, nl.dist);
+    ptL.position.set(nl.x, nl.y, nl.z);
+    decorRoot.add(ptL);
+  }
   // Yan 2 dev ekran + merkezde gerçek etkileşimli Smart TV!
   addM(3.2, 1.9, 0.14, 480.0, mY1 + 2.0, -117, darkMat, { hp: 18, color: 0x0f172a, name: 'Yan TV' });
   addM(3.2, 1.9, 0.14, 488.0, mY1 + 2.0, -117, darkMat, { hp: 18, color: 0x0f172a, name: 'Yan TV' });
@@ -780,5 +885,5 @@ export function buildVilla(world) {
     propaneTanks,
     plateauArea: (PLATEAU.x1 - PLATEAU.x0) * (PLATEAU.z1 - PLATEAU.z0)
   };
-  void ORANGE; void BEIGE; void BLUE; void LAMP_BLUE; void LAMP_ORANGE; void LAMP_RED;
+  void ORANGE; void BEIGE; void BLUE; void LAMP_BLUE; void LAMP_PINK; void LAMP_PURPLE; void LAMP_ORANGE; void LAMP_GREEN; void LAMP_RED;
 }

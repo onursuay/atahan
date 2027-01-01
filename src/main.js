@@ -2957,7 +2957,7 @@ function setupEventListeners() {
         e.preventDefault();
         return;
       }
-      if (!inCar && weaponSystem && weaponSystem.currentWeapon === 20 && handWeapons && handWeapons.elemental && handWeapons.elemental.currentElement === 'fire') {
+      if (!inCar && weaponSystem && weaponSystem.currentWeapon === 20 && handWeapons && handWeapons.elemental) {
         if (!e.repeat) {
           handWeapons.elemental.toggleFlight(character);
         }
@@ -3347,7 +3347,7 @@ function setupEventListeners() {
         if (!handled) {
           if (!grabDoor()) setAds(true);
         }
-      } else if (weaponSystem.currentWeapon === 20 && !handsFree && handWeapons && handWeapons.elemental && handWeapons.elemental.currentElement === 'fire') {
+      } else if (weaponSystem.currentWeapon === 20 && !handsFree && handWeapons && handWeapons.elemental) {
         handWeapons.elemental.setDragonBreath(true);
       } else if (weaponSystem.currentWeapon === 28 && !inCar && !handsFree && handWeapons && handWeapons.sorcerer) {
         handWeapons.sorcerer.onRightClick(showNotice, null, {

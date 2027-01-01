@@ -1667,12 +1667,15 @@ export class HandWeapons {
       }
     }
 
-    // Havalimanı yolcu uçağı koltuğuna mı çarptı? (parçalanır!)
+    // Havalimanı yolcu uçağı (gerçek minik küp gövde / kanat / kuyruk / koltuk) vuruldu mu?
     if (this.voxelWorld.airportManager?.rayHitAirliner) {
       const ah = this.voxelWorld.airportManager.rayHitAirliner(origin, dir, hit ? origin.distanceTo(hit) : o.range);
       if (ah) {
         this._spawnTracer(muzzle, ah.point);
         this.voxelWorld.airportManager.damageAirlinerAt(ah.point, 0.75);
+        if (this.voxelWorld.airportManager.damageAt) {
+          this.voxelWorld.airportManager.damageAt(ah.point, 1.15, (o.power || 1.2) * 32);
+        }
         if (this.particleSystem.createSpark) this.particleSystem.createSpark(ah.point);
         this.flashTimer = 0.04; this.kick = Math.min(1, this.kick + 0.35);
         this.flashLight.position.copy(muzzle);

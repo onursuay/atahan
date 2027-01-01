@@ -138,6 +138,28 @@ export class ElementalSystem {
     this.haloMesh.position.copy(this.coreMesh.position);
     this.gauntletRoot.add(this.haloMesh);
 
+    // 2b. Çift Dönen Plazma Halkaları & Enerji Kanalları & Zırhlı Parmaklar (yüksek detay!)
+    this.ringA = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.009, 6, 20), glow(0xffaa00, 0.85));
+    this.ringA.position.copy(this.coreMesh.position);
+    this.ringB = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.008, 6, 20), glow(0x38bdf8, 0.65));
+    this.ringB.position.copy(this.coreMesh.position);
+    this.ringB.rotation.x = Math.PI / 2;
+    this.gauntletRoot.add(this.ringA, this.ringB);
+
+    // Ön kol enerji kanalları
+    const conduitGeo = new THREE.BoxGeometry(0.025, 0.022, 0.42);
+    const conduitL = new THREE.Mesh(conduitGeo, this.coreMat); conduitL.position.set(-0.125, 0.04, -0.02);
+    const conduitR = new THREE.Mesh(conduitGeo, this.coreMat); conduitR.position.set(0.125, 0.04, -0.02);
+    this.gauntletRoot.add(conduitL, conduitR);
+
+    // 4 zırhlı parmak eklemi
+    for (let fi = 0; fi < 4; fi++) {
+      const fMesh = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.042, 0.14), lam(0x334155, 0.35));
+      fMesh.position.set(-0.075 + fi * 0.05, 0.02, -0.30);
+      fMesh.rotation.x = -0.25;
+      this.gauntletRoot.add(fMesh);
+    }
+
     // 3. Parmaklar & Avuç İçi Ejderha Nefesi / Ateş Topu Memesi (Nozzle)
     const palmNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.08, 8), lam(0x334155));
     palmNozzle.rotation.x = Math.PI / 2;
@@ -243,13 +265,13 @@ export class ElementalSystem {
     let sub = '';
     if (el === 'fire') {
       title = '🔥 ATEŞ ELEMENTİ AKTİF';
-      sub = 'Sol Tık: Ateş Topu | Sağ Tık: Ejderha Nefesi | Space: Uçuş | Y: Alev Kılıcı';
+      sub = 'Sol Tık: Ateş Topu | Sağ Tık: Ejderha Nefesi | Space: 2× Hızlı Uçuş & Delip Geçme | Y: Alev Kılıcı';
     } else if (el === 'electric') {
-      title = '⚡ ELEKTRİK ELEMENTİ (ÇOK YAKINDA)';
-      sub = 'Tekerlekle Ateş elementine dönebilirsiniz.';
+      title = '⚡ ELEKTRİK ELEMENTİ AKTİF';
+      sub = 'Sol Tık: Yıldırım Mermisi | Sağ Tık: Yüksek Voltaj Akımı | Space: 2× Hızlı Uçuş';
     } else if (el === 'air') {
-      title = '💨 HAVA ELEMENTİ (ÇOK YAKINDA)';
-      sub = 'Tekerlekle Ateş elementine dönebilirsiniz.';
+      title = '💨 HAVA ELEMENTİ AKTİF';
+      sub = 'Sol Tık: Sonik Hava Patlaması | Sağ Tık: Kasırga İtme | Space: 2× Hızlı Uçuş';
     }
 
     const hintEl = document.getElementById('weapon-hint');
@@ -333,7 +355,53 @@ export class ElementalSystem {
   // ─────────────────────────────────────────────────────────────────────────
   // ATEŞ TOPU (Sol Tık - Fireball)
   // ─────────────────────────────────────────────────────────────────────────
+  // ELEKTRİK & HAVA ELEMENTİ SALDIRILARI (3 element de %100 çalışır!)
+  shootElectricBolt(onShake) {
+    if (this.fireballCooldown > 0) return;
+    this.fireballCooldown = 0.24;
+    sound.playLaser ? sound.playLaser() : sound.playFireball();
+    if (onShake) onShake(0.28);
+    const cam = this.camera;
+    const fwd = new THREE.Vector3();
+    cam.getWorldDirection(fwd);
+    const start = cam.position.clone().addScaledVector(fwd, 1.0);
+    const boltGrp = new THREE.Group();
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 1), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+    const halo = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 1), new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.72 }));
+    boltGrp.add(core, halo);
+    boltGrp.position.copy(start);
+    this.group.add(boltGrp);
+    this.fireballs.push({
+      mesh: boltGrp, pos: start.clone(), vel: fwd.clone().multiplyScalar(115), life: 2.6, kind: 'electric'
+    });
+    if (this.hw) this.hw.kick = 0.65;
+  }
+
+  shootAirBlast(onShake) {
+    if (this.fireballCooldown > 0) return;
+    this.fireballCooldown = 0.30;
+    sound.playFlightWhoosh ? sound.playFlightWhoosh() : sound.playFireball();
+    if (onShake) onShake(0.24);
+    const cam = this.camera;
+    const fwd = new THREE.Vector3();
+    cam.getWorldDirection(fwd);
+    const start = cam.position.clone().addScaledVector(fwd, 1.2);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.65, 0.16, 6, 18),
+      new THREE.MeshBasicMaterial({ color: 0xd1fae5, transparent: true, opacity: 0.85 })
+    );
+    ring.quaternion.copy(cam.quaternion);
+    ring.position.copy(start);
+    this.group.add(ring);
+    this.fireballs.push({
+      mesh: ring, pos: start.clone(), vel: fwd.clone().multiplyScalar(86), life: 2.2, kind: 'air'
+    });
+    if (this.hw) this.hw.kick = 0.55;
+  }
+
   shootFireball(onShake) {
+    if (this.currentElement === 'electric') { this.shootElectricBolt(onShake); return; }
+    if (this.currentElement === 'air') { this.shootAirBlast(onShake); return; }
     if (this.fireballCooldown > 0) return;
     this.fireballCooldown = 0.38;
 
@@ -589,7 +657,6 @@ export class ElementalSystem {
   // ─────────────────────────────────────────────────────────────────────────
   toggleFlight(character) {
     if (!this.active && !this.flightActive) return;
-    if (this.currentElement !== 'fire' && !this.flightActive) return;
 
     this.flightActive = !this.flightActive;
     if (character) {
@@ -611,33 +678,34 @@ export class ElementalSystem {
   // SİSMİK DEPREM ŞOK DALGASI (Yukarıdan Yere Çarpınca)
   // ─────────────────────────────────────────────────────────────────────────
   spawnSeismicShockwave(slamPos) {
-    const ringGeo = new THREE.RingGeometry(0.8, 2.2, 32);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xff6600,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.95,
-      depthWrite: false
-    });
-    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-    ringMesh.position.set(slamPos.x, slamPos.y + 0.15, slamPos.z);
-    ringMesh.rotation.x = -Math.PI / 2;
-    this.mainScene.add(ringMesh);
+    const colHex = this.currentElement === 'electric' ? 0x00f0ff : (this.currentElement === 'air' ? 0xa7f3d0 : 0xff6600);
+    for (let ri = 0; ri < 2; ri++) {
+      const ringGeo = new THREE.RingGeometry(0.9 + ri * 0.9, 2.4 + ri * 1.4, 32);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: ri === 0 ? colHex : 0xfacc15,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false
+      });
+      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      ringMesh.position.set(slamPos.x, slamPos.y + 0.18 + ri * 0.16, slamPos.z);
+      ringMesh.rotation.x = -Math.PI / 2;
+      this.mainScene.add(ringMesh);
+      const light = new THREE.PointLight(colHex, ri === 0 ? 8 : 0, 38);
+      light.position.set(slamPos.x, slamPos.y + 2.5, slamPos.z);
+      this.mainScene.add(light);
+      this.seismicShockwaves.push({
+        mesh: ringMesh,
+        light,
+        radius: 1.0,
+        t: ri * -0.09,
+        duration: 0.95 + ri * 0.25
+      });
+    }
 
-    const light = new THREE.PointLight(0xff4400, 6, 28);
-    light.position.set(slamPos.x, slamPos.y + 2, slamPos.z);
-    this.mainScene.add(light);
-
-    this.seismicShockwaves.push({
-      mesh: ringMesh,
-      light,
-      radius: 1.0,
-      t: 0,
-      duration: 0.85
-    });
-
-    // Çarpma etrafında 4 yangın kümesi başlat
-    this._igniteArea(slamPos, 4);
+    // Çarpma etrafında 6 yangın kümesi başlat
+    this._igniteArea(slamPos, 6);
   }
 
   _showBanner(title, desc) {
@@ -657,11 +725,19 @@ export class ElementalSystem {
     this.animTime += dt;
     if (this.fireballCooldown > 0) this.fireballCooldown -= dt;
 
-    // Reaktör çekirdeği nabız gibi atar
+    // Reaktör çekirdeği & çift plazma halkaları animasyonu
     if (this.coreMesh) {
       const pulse = 1.0 + Math.sin(this.animTime * 12.0) * 0.15;
       this.coreMesh.scale.setScalar(pulse);
       if (this.haloMesh) this.haloMesh.scale.setScalar(pulse * 1.15);
+    }
+    if (this.ringA) {
+      this.ringA.rotation.x += dt * 3.8;
+      this.ringA.rotation.y += dt * 2.4;
+    }
+    if (this.ringB) {
+      this.ringB.rotation.z -= dt * 4.5;
+      this.ringB.rotation.x += dt * 1.9;
     }
 
     // Alev kılıcı titreme ve alev dalgalanması
@@ -706,7 +782,7 @@ export class ElementalSystem {
       const sw = this.seismicShockwaves[i];
       sw.t += dt;
       const progress = sw.t / sw.duration;
-      sw.radius = THREE.MathUtils.lerp(1.0, 24.0, Math.pow(progress, 0.6));
+      sw.radius = THREE.MathUtils.lerp(1.0, 36.0, Math.pow(Math.max(0, progress), 0.58));
       sw.mesh.scale.set(sw.radius, sw.radius, 1.0);
       sw.mesh.material.opacity = Math.max(0, 1.0 - progress);
       sw.light.intensity = Math.max(0, 6.0 * (1.0 - progress));

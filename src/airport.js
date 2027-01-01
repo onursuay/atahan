@@ -495,30 +495,12 @@ export class AirportManager {
       const binMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
       const lampStripMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
 
-      // 1. TAMAMEN KAPALI & DETAYLI DEV GÖVDE (38 m uzunluk, 5.6 m genişlik, 3.4 m kabin yüksekliği)
+      // 1. TAMAMEN GERÇEK MİNİK KÜPLERDEN OLUŞAN UÇAK (hayalet blok yok — silahla tek tek kırılır!)
       const cabLen = 38;
       const flr = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.25, cabLen), floorMat);
       flr.position.set(0, 2.0, -2.5);
       const aisle = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.04, cabLen - 2), carpetMat);
       aisle.position.set(0, 2.14, -2.5);
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.30, cabLen + 5.5), whiteMat);
-      roof.position.set(0, 5.50, 0.25);
-      const belly = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.72, cabLen), darkMat);
-      belly.position.set(0, 1.55, -2.5);
-      const rearBulkhead = new THREE.Mesh(new THREE.BoxGeometry(5.4, 3.3, 0.28), cabinWallMat);
-      rearBulkhead.position.set(0, 3.78, -21.2);
-
-      // Tam kapalı yan duvarlar (ön giriş kapısı için sol duvarda z=+8..+11 kapı boşluğu, üstü yine kapalı)
-      const wallL1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.3, 29.0), whiteMat);
-      wallL1.position.set(-2.72, 3.78, -6.5);
-      const wallL2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.3, 6.0), whiteMat);
-      wallL2.position.set(-2.72, 3.78, 14.0);
-      const wallLHeader = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.95, 3.2), whiteMat);
-      wallLHeader.position.set(-2.72, 4.96, 9.6);
-      const wallR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.3, cabLen), whiteMat);
-      wallR.position.set(2.72, 3.78, -2.5);
-
-      // Baş üstü valiz dolapları & kabin içi tavan LED lambaları (tamamen kapalı aydınlık kabin)
       const binL = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.55, 29), binMat);
       binL.position.set(-2.12, 4.95, -0.5);
       const binR = binL.clone();
@@ -532,33 +514,9 @@ export class AirportManager {
       const cabinLight2 = new THREE.PointLight(0xfef9c3, 1.1, 18);
       cabinLight2.position.set(0, 4.8, -7);
 
-      // Dış şerit & sıralı uçak pencereleri
-      const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.35, 28), accentMat);
-      stripeL.position.set(-2.85, 3.1, -6.5);
-      const stripeR = stripeL.clone();
-      stripeR.position.set(2.85, 3.1, -2.5);
-      const winL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.58, 26), glassMat);
-      winL.position.set(-2.84, 3.85, -6.5);
-      const winR = winL.clone();
-      winR.position.set(2.84, 3.85, -2.5);
-
-      // Tam Kapalı Kokpit & Pilot Bölmesi (z = +15.8 .. +22.5)
-      const cockSideL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.2, 6.2), whiteMat);
-      cockSideL.position.set(-2.45, 3.72, 18.8);
-      const cockSideR = cockSideL.clone();
-      cockSideR.position.x = 2.45;
+      // Kokpit içi kontrol paneli, cam & koltuklar
       const cockFlr = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.25, 6.2), floorMat);
       cockFlr.position.set(0, 2.0, 18.8);
-      const cockRoof = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.28, 6.2), whiteMat);
-      cockRoof.position.set(0, 5.35, 18.8);
-      const nose = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.2, 2.2), whiteMat);
-      nose.position.set(0, 3.1, 22.0);
-      const noseCone = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 2.1, 3.4, 12), whiteMat);
-      noseCone.rotation.x = Math.PI / 2;
-      noseCone.position.set(0, 2.85, 24.4);
-      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.48, 0.9, 10), darkMat);
-      tip.rotation.x = Math.PI / 2;
-      tip.position.set(0, 2.82, 26.2);
       const cockpitWind = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.35, 1.8), glassMat);
       cockpitWind.position.set(0, 4.4, 21.8);
       const dash = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.92, 0.8), darkMat);
@@ -567,7 +525,6 @@ export class AirportManager {
       dashScreen.position.set(0, 3.05, 20.95);
       const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.14), darkMat);
       yoke.position.set(-0.55, 2.95, 19.8);
-      // Pilot koltuğu (kokpit içi)
       const pilotSeat = this._createAirlineSeatGroup(darkMat, accentMat, darkMat);
       pilotSeat.position.set(-0.55, 2.13, 18.8);
       const copilotSeat = this._createAirlineSeatGroup(darkMat, accentMat, darkMat);
@@ -592,56 +549,107 @@ export class AirportManager {
       cockDoorHandle.position.set(0.84, 1.05, 0);
       cockDoorPivot.add(cockDoorLeaf, cockDoorBand, cockDoorKeypad, cockDoorHandle);
 
-      // Arka Kuyruk Bölmesi & Mavi/Turuncu Şık Kanat Panelleri + Bayrak (Kanatlar ayrı gruplarda: binaya çarpınca kopabilir!)
+      // Kanat ve Kuyruk Grupları (minik küp InstancedMesh olarak doldurulur!)
       const leftWingGrp = new THREE.Group();
       const rightWingGrp = new THREE.Group();
-      const wingL = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.35, 6.4), whiteMat);
-      wingL.position.set(-11.4, 2.25, 0);
-      const wingR = wingL.clone();
-      wingR.position.x = 11.4;
-      // Kanat uçlarındaki hareketli paneller (bir köşesi Mavi, bazısı Turuncu)
-      const panelL1 = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.38, 1.35), idx % 2 === 0 ? blueMat : orangeMat);
-      panelL1.position.set(-15.5, 2.22, -2.5);
-      const panelR1 = panelL1.clone();
-      panelR1.position.x = 15.5;
-      const panelL2 = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.38, 1.15), orangeMat);
-      panelL2.position.set(-8.2, 2.22, -2.6);
-      const panelR2 = panelL2.clone();
-      panelR2.position.x = 8.2;
-      const wingletL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.4, 1.6), idx % 2 === 0 ? blueMat : orangeMat);
-      wingletL.position.set(-18.7, 3.3, -1.2);
-      const wingletR = wingletL.clone();
-      wingletR.position.x = 18.7;
-
-      // Motorlar (türbin halkası ve pervanesiyle gelişmiş görünüm)
-      const engGeo = new THREE.CylinderGeometry(1.05, 1.15, 3.8, 12);
-      engGeo.rotateX(Math.PI / 2);
-      const engL = new THREE.Mesh(engGeo, darkMat); engL.position.set(-7.5, 1.45, 1.5);
-      const engR = new THREE.Mesh(engGeo, darkMat); engR.position.set(7.5, 1.45, 1.5);
-      const intakeGeo = new THREE.TorusGeometry(1.02, 0.14, 8, 16);
-      const fanGeo = new THREE.CylinderGeometry(0.28, 0.12, 0.55, 8);
-      fanGeo.rotateX(Math.PI / 2);
-      const spinnerMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-      const intL = new THREE.Mesh(intakeGeo, binMat); intL.position.set(-7.5, 1.45, 3.4);
-      const intR = intL.clone(); intR.position.x = 7.5;
-      const fanL = new THREE.Mesh(fanGeo, spinnerMat); fanL.position.set(-7.5, 1.45, 3.35);
-      const fanR = fanL.clone(); fanR.position.x = 7.5;
-      leftWingGrp.add(wingL, panelL1, panelL2, wingletL, engL, intL, fanL);
-      rightWingGrp.add(wingR, panelR1, panelR2, wingletR, engR, intR, fanR);
-
-      // Kuyruk Dikey Stabilizer & Üstünde Bayrak! (ayrı tailGrp: silahla kopabilir!)
       const tailGrp = new THREE.Group();
-      const tailV = new THREE.Mesh(new THREE.BoxGeometry(0.35, 6.5, 5.2), accentMat);
-      tailV.position.set(0, 7.6, -16.2);
-      const tailH = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.25, 2.6), whiteMat);
-      tailH.position.set(0, 5.1, -16.8);
       const flagMat = new THREE.MeshBasicMaterial({ map: this._flagTexs[sp.flagVar], side: THREE.DoubleSide });
       const flagPlate = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.4), flagMat);
       flagPlate.rotation.y = Math.PI / 2;
-      flagPlate.position.set(0.22, 8.2, -16.2);
+      flagPlate.position.set(0.32, 8.2, -16.2);
       const flagPlate2 = flagPlate.clone();
-      flagPlate2.position.x = -0.22;
-      tailGrp.add(tailV, tailH, flagPlate, flagPlate2);
+      flagPlate2.position.x = -0.32;
+      tailGrp.add(flagPlate, flagPlate2);
+
+      // Minik Küp Uçak Gövdesi, Kanatlar & Kuyruk Üretici (parça başına 1 batched InstancedMesh = sıfır kasma!)
+      const cubeBuckets = { fuselage: [], left: [], right: [], tail: [] };
+      const pushCube = (part, x, y, z, color) => {
+        cubeBuckets[part].push({ x, y, z, color });
+      };
+      const cs = 0.65; // gerçek küçük küp boyutu
+      const whiteHex = 0xf8fafc, bellyHex = 0x1e293b, glassHex = 0x7dd3fc, accentHex = sp.accentHex;
+      const panelHex = idx % 2 === 0 ? 0x0284c7 : 0xf97316;
+
+      // Gövde kabuğu (yan duvarlar, tavan, karın, kapı boşluğu korunur!)
+      for (let z = -21; z <= 18; z += 1.0) {
+        // Alt karın & üst tavan
+        for (let x = -2.2; x <= 2.2; x += 1.1) {
+          pushCube('fuselage', x, 1.65, z, bellyHex);
+          pushCube('fuselage', x, 5.45, z, whiteHex);
+        }
+        // Sol duvar (z=+8..+11 kapı açıklığı!)
+        for (let y = 2.4; y <= 4.8; y += 0.8) {
+          if (!(z >= 8 && z <= 11 && y <= 4.2)) {
+            const c = (y > 3.5 && y < 4.3 && z >= -16 && z <= 14) ? glassHex : (y < 3.0 ? accentHex : whiteHex);
+            pushCube('fuselage', -2.72, y, z, c);
+          }
+          const cR = (y > 3.5 && y < 4.3 && z >= -16 && z <= 14) ? glassHex : (y < 3.0 ? accentHex : whiteHex);
+          pushCube('fuselage', 2.72, y, z, cR);
+        }
+      }
+      // Arka duvar & konik küp burun
+      for (let x = -2.2; x <= 2.2; x += 1.1) for (let y = 2.2; y <= 5.0; y += 0.9) pushCube('fuselage', x, y, -21.2, whiteHex);
+      for (let step = 0; step < 5; step++) {
+        const nz = 19.2 + step * 1.15;
+        const r = Math.max(0.5, 2.2 - step * 0.42);
+        for (let x = -r; x <= r; x += 0.95) for (let y = 2.1 + step * 0.15; y <= 4.8 - step * 0.3; y += 0.9) {
+          pushCube('fuselage', x, y, nz, step >= 4 ? bellyHex : whiteHex);
+        }
+      }
+
+      // Sol ve Sağ Kanat + Motorlar (minik küpler!)
+      for (const side of ['left', 'right']) {
+        const sgn = side === 'left' ? -1 : 1;
+        for (let x = 3.2; x <= 18.2; x += 1.05) {
+          const zSpan = Math.max(1.2, 3.2 - (x - 3.2) * 0.12);
+          for (let z = -zSpan; z <= zSpan; z += 1.05) {
+            const isFlap = z < -zSpan + 1.0 && x > 6;
+            pushCube(side, sgn * x, 2.25, z, isFlap ? panelHex : whiteHex);
+          }
+        }
+        // Winglet küpleri
+        for (let y = 2.8; y <= 4.8; y += 0.7) pushCube(side, sgn * 18.6, y, -1.2, panelHex);
+        // Jet motoru küp gövdesi + kırmızı türbin merkezi
+        for (let z = 0.0; z <= 3.0; z += 0.85) {
+          for (const [ox, oy] of [[-0.6, 0], [0.6, 0], [0, -0.6], [0, 0.6]]) {
+            pushCube(side, sgn * 7.5 + ox, 1.45 + oy, z, z > 2.6 ? 0xef4444 : bellyHex);
+          }
+        }
+      }
+
+      // Kuyruk Dikey + Yatay Stabilizer küpleri
+      for (let y = 4.6; y <= 10.6; y += 0.85) {
+        const zEnd = -14.0 - (y - 4.6) * 0.35;
+        for (let z = -18.5; z <= zEnd; z += 0.95) pushCube('tail', 0, y, z, accentHex);
+      }
+      for (let x = -5.2; x <= 5.2; x += 1.05) {
+        for (let z = -18.0; z <= -15.6; z += 1.05) pushCube('tail', x, 5.1, z, whiteHex);
+      }
+
+      const cubeGeo = new THREE.BoxGeometry(cs * 1.18, cs * 1.18, cs * 1.18);
+      const cubeMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+      const voxelCells = [];
+      const voxelMeshes = {};
+      const tmpM = new THREE.Matrix4();
+      const tmpC = new THREE.Color();
+      const partParents = { fuselage: pg, left: leftWingGrp, right: rightWingGrp, tail: tailGrp };
+      for (const part of ['fuselage', 'left', 'right', 'tail']) {
+        const arr = cubeBuckets[part];
+        const inst = new THREE.InstancedMesh(cubeGeo, cubeMat, arr.length);
+        inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        for (let ci = 0; ci < arr.length; ci++) {
+          const c = arr[ci];
+          tmpM.makeTranslation(c.x, c.y, c.z);
+          inst.setMatrixAt(ci, tmpM);
+          tmpC.setHex(c.color);
+          inst.setColorAt(ci, tmpC);
+          voxelCells.push({ lx: c.x, ly: c.y, lz: c.z, part, mesh: inst, idx: ci, color: c.color, alive: true });
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        partParents[part].add(inst);
+        voxelMeshes[part] = inst;
+      }
 
       // İniş Takımları
       const wheelMat = new THREE.MeshLambertMaterial({ color: 0x09090b });
@@ -706,10 +714,9 @@ export class AirportManager {
         stairGrp.add(tread);
       }
       pg.add(
-        flr, aisle, roof, belly, rearBulkhead, wallL1, wallL2, wallLHeader, wallR,
+        flr, aisle,
         binL, binR, ceilLampL, ceilLampR, cabinLight1, cabinLight2,
-        stripeL, stripeR, winL, winR,
-        cockSideL, cockSideR, cockFlr, cockRoof, nose, noseCone, tip, cockpitWind, dash, dashScreen, yoke, pilotSeat, copilotSeat,
+        cockFlr, cockpitWind, dash, dashScreen, yoke, pilotSeat, copilotSeat,
         cockWallL, cockWallR, cockWallTop, cockDoorPivot,
         leftWingGrp, rightWingGrp, tailGrp, seatGroup, tGroup, stairGrp
       );
@@ -745,6 +752,7 @@ export class AirportManager {
         homeX, homeY, homeZ, homeYaw,
         x: homeX, y: homeY, z: homeZ, yaw: homeYaw, pitch: 0, roll: 0,
         leftWingGrp, rightWingGrp, tailGrp,
+        voxelCells, voxelMeshes,
         leftWingBroken: false, rightWingBroken: false, tailBroken: false,
         wingLHp: 85, wingRHp: 85, tailHp: 75, fuselageHp: 220,
         wrecked: false, wreckRespawnT: 0, wreckSmokeT: 0,
@@ -813,11 +821,30 @@ export class AirportManager {
       if (Math.abs(loc.x) > 22 + radius || Math.abs(loc.z) > 28 + radius || loc.y < -2 || loc.y > 13 + radius) continue;
 
       hits++;
+      // GERÇEK MİNİK KÜP PARÇALAMA: Vurulan yarıçap içindeki tüm canlı uçak küplerini tek tek kır!
+      if (pl.voxelCells && pl.voxelCells.length) {
+        const rCut2 = (radius + 0.65) ** 2;
+        const hideM = new THREE.Matrix4().makeScale(0, 0, 0);
+        const dirtyMeshes = new Set();
+        let brokenCubes = 0;
+        for (let ci = 0; ci < pl.voxelCells.length; ci++) {
+          const cell = pl.voxelCells[ci];
+          if (!cell.alive) continue;
+          const dx = cell.lx - loc.x, dy = cell.ly - loc.y, dz = cell.lz - loc.z;
+          if (dx * dx + dy * dy + dz * dz <= rCut2) {
+            cell.alive = false;
+            cell.mesh.setMatrixAt(cell.idx, hideM);
+            dirtyMeshes.add(cell.mesh);
+            brokenCubes++;
+          }
+        }
+        dirtyMeshes.forEach(m => { m.instanceMatrix.needsUpdate = true; });
+        if (brokenCubes > 0 && vw?.particleSystem?.createVoxelImpact) {
+          vw.particleSystem.createVoxelImpact(point, null, { id: 1, color: 0xf8fafc }, Math.min(12, 3 + brokenCubes));
+        }
+      }
       if (vw?.particleSystem?.createMetalSparks) {
         vw.particleSystem.createMetalSparks(point, null, 8);
-      }
-      if (vw?.particleSystem?.createVoxelImpact) {
-        vw.particleSystem.createVoxelImpact(point, null, { id: 1, color: 0xe2e8f0 }, 6);
       }
 
       // 1. Sol Kanat
@@ -930,6 +957,18 @@ export class AirportManager {
     if (pl.rightWingGrp) pl.rightWingGrp.visible = true;
     if (pl.tailGrp) pl.tailGrp.visible = true;
     if (pl.stairGrp) pl.stairGrp.visible = true;
+    if (pl.voxelCells && pl.voxelCells.length) {
+      const restM = new THREE.Matrix4();
+      const dirty = new Set();
+      for (let ci = 0; ci < pl.voxelCells.length; ci++) {
+        const cell = pl.voxelCells[ci];
+        cell.alive = true;
+        restM.makeTranslation(cell.lx, cell.ly, cell.lz);
+        cell.mesh.setMatrixAt(cell.idx, restM);
+        dirty.add(cell.mesh);
+      }
+      dirty.forEach(m => { m.instanceMatrix.needsUpdate = true; });
+    }
   }
 
   damageAirlinerAt(point, radius = 1.6) {
@@ -982,6 +1021,31 @@ export class AirportManager {
           if (d > 0.1 && d < bestD) {
             bestD = d;
             best = { plane: pl, seat: s, point: wPt, dist: d };
+          }
+        }
+      }
+      // Gerçek minik küp gövde / kanat / kuyruk kesişimi (hayalet değil!)
+      if (pl.voxelCells && pl.voxelCells.length && !pl.wrecked) {
+        box.min.set(-20, 0.2, -23);
+        box.max.set(20, 12, 26);
+        if (ray.intersectBox(box, pt)) {
+          const ch = 0.48;
+          for (let ci = 0; ci < pl.voxelCells.length; ci++) {
+            const cell = pl.voxelCells[ci];
+            if (!cell.alive) continue;
+            if (cell.part === 'left' && pl.leftWingBroken) continue;
+            if (cell.part === 'right' && pl.rightWingBroken) continue;
+            if (cell.part === 'tail' && pl.tailBroken) continue;
+            box.min.set(cell.lx - ch, cell.ly - ch, cell.lz - ch);
+            box.max.set(cell.lx + ch, cell.ly + ch, cell.lz + ch);
+            if (ray.intersectBox(box, pt)) {
+              const wPt = pt.clone().applyMatrix4(pl.group.matrixWorld);
+              const d = origin.distanceTo(wPt);
+              if (d > 0.1 && d < bestD) {
+                bestD = d;
+                best = { plane: pl, cell, point: wPt, dist: d };
+              }
+            }
           }
         }
       }
@@ -1264,21 +1328,30 @@ export class AirportManager {
 
   _triggerPlaneCrashExplosion(pl, crashPos) {
     const vw = this.ctx.voxelWorld;
-    if (vw?.explode) vw.explode(crashPos, 9.5, 550);
-    if (vw?.breakGround) vw.breakGround(crashPos, 7.5, 160);
-    if (vw?.cars?.hitSphere) vw.cars.hitSphere(crashPos, 14);
-    if (vw?.npcs?.hitSphere) vw.npcs.hitSphere(crashPos, 14);
-    if (vw?.props?.hitSphere) vw.props.hitSphere(crashPos, 14);
+    // ÇOK DAHA BÜYÜK DEV UÇAK PATLAMASI (ana krater + 4 ikincil halka patlaması + yükselen dev ateş sütunu!)
+    if (vw?.explode) vw.explode(crashPos, 16.5, 980);
+    if (vw?.breakGround) vw.breakGround(crashPos, 12.5, 280);
+    const ringOff = [[7.5, 0], [-7.5, 0], [0, 7.5], [0, -7.5]];
+    for (const [ox, oz] of ringOff) {
+      const rp = new THREE.Vector3(crashPos.x + ox, crashPos.y + 1.0, crashPos.z + oz);
+      if (vw?.explode) vw.explode(rp, 9.0, 520);
+      if (vw?.particleSystem?.createExplosion) vw.particleSystem.createExplosion(rp, 10.5, 0xf97316);
+    }
+    if (vw?.cars?.hitSphere) vw.cars.hitSphere(crashPos, 28);
+    if (vw?.npcs?.hitSphere) vw.npcs.hitSphere(crashPos, 28);
+    if (vw?.props?.hitSphere) vw.props.hitSphere(crashPos, 28);
     if (vw?.particleSystem?.createExplosion) {
-      vw.particleSystem.createExplosion(crashPos, 9.5, 0xef4444);
-      vw.particleSystem.createExplosion(new THREE.Vector3(crashPos.x, crashPos.y + 3.2, crashPos.z), 7.5, 0xf97316);
+      vw.particleSystem.createExplosion(crashPos, 16.0, 0xef4444);
+      vw.particleSystem.createExplosion(new THREE.Vector3(crashPos.x, crashPos.y + 5.5, crashPos.z), 13.0, 0xf97316);
+      vw.particleSystem.createExplosion(new THREE.Vector3(crashPos.x, crashPos.y + 11.0, crashPos.z), 10.0, 0xfacc15);
       if (vw.particleSystem.createDemolitionDust) {
-        vw.particleSystem.createDemolitionDust(crashPos, 9.0, 2.6);
+        vw.particleSystem.createDemolitionDust(crashPos, 16.0, 4.5);
       }
     }
     sound.playTNTExplosion?.();
-    this.ctx.onShake?.(1.0);
-    this.ctx.notify?.('💥 DEV UÇAK PATLAMASI!');
+    sound.playExplosion?.(1.9);
+    this.ctx.onShake?.(1.5);
+    this.ctx.notify?.('💥 DEHŞET UÇAK PATLAMASI!');
 
     // Oyuncuyu güvenli alana taşı ve uçağı apronda yenile
     const ch = this.ctx.character;

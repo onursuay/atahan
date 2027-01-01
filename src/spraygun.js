@@ -13,31 +13,30 @@ import { MICRO_SIZE } from './microvoxel.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const SPRAY_PALETTE = [
-  { name: 'Saf Beyaz',      hex: 0xffffff },
-  { name: 'Mat Siyah',      hex: 0x09090b },
-  { name: 'Kırmızı',        hex: 0xef4444 },
-  { name: 'Koyu Kırmızı',   hex: 0xb91c1c },
-  { name: 'Turuncu',        hex: 0xf97316 },
-  { name: 'Altın Sarısı',   hex: 0xf59e0b },
-  { name: 'Limon Sarısı',   hex: 0xfacc15 },
-  { name: 'Neon Yeşil',     hex: 0x84cc16 },
-  { name: 'Zümrüt Yeşil',   hex: 0x22c55e },
-  { name: 'Orman Yeşili',   hex: 0x15803d },
-  { name: 'Nane Turkuaz',   hex: 0x14b8a6 },
-  { name: 'Camgöbeği',      hex: 0x06b6d4 },
-  { name: 'Gök Mavisi',     hex: 0x38bdf8 },
-  { name: 'Kobalt Mavi',    hex: 0x2563eb },
-  { name: 'Lacivert',       hex: 0x1e3a8a },
-  { name: 'Çivit Mor',      hex: 0x6366f1 },
-  { name: 'Mor',            hex: 0x9333ea },
-  { name: 'Lavanta',        hex: 0xc084fc },
-  { name: 'Fuşya',          hex: 0xd946ef },
-  { name: 'Sıcak Pembe',    hex: 0xec4899 },
-  { name: 'Pastel Pembe',   hex: 0xf9a8d4 },
-  { name: 'Kahverengi',     hex: 0x854d0e },
-  { name: 'Kum Beji',       hex: 0xe7d3b0 },
-  { name: 'Gümüş Gri',      hex: 0x94a3b8 },
-  { name: 'Gökkuşağı',      hex: 0xff0080, rainbow: true }
+  { name: 'Saf Beyaz',          hex: 0xffffff },
+  { name: 'Mat Siyah',          hex: 0x09090b },
+  { name: 'Kırmızı',            hex: 0xef4444 },
+  { name: 'Açık Kırmızı',       hex: 0xf87171 },
+  { name: 'Bordo',              hex: 0x991b1b },
+  { name: 'Turuncu',            hex: 0xf97316 },
+  { name: 'Sarı',               hex: 0xfacc15 },
+  { name: 'Açık Sarı',          hex: 0xfef08a },
+  { name: 'Altın Sarısı',       hex: 0xf59e0b },
+  { name: 'Limon Yeşili',       hex: 0x84cc16 },
+  { name: 'Yeşil',              hex: 0x22c55e },
+  { name: 'Koyu Yeşil',         hex: 0x15803d },
+  { name: 'Turkuaz',            hex: 0x06b6d4 },
+  { name: 'Açık Mavi',          hex: 0x38bdf8 },
+  { name: 'Mavi',               hex: 0x2563eb },
+  { name: 'Lacivert',           hex: 0x1e3a8a },
+  { name: 'Açık Mor (Lavanta)', hex: 0xc084fc },
+  { name: 'Mor',                hex: 0x9333ea },
+  { name: 'Koyu Mor',           hex: 0x581c87 },
+  { name: 'Pembe',              hex: 0xf472b6 },
+  { name: 'Sıcak Pembe',        hex: 0xec4899 },
+  { name: 'Kahverengi',         hex: 0x854d0e },
+  { name: 'Gümüş Gri',          hex: 0x94a3b8 },
+  { name: 'Gökkuşağı',          hex: 0xff0080, rainbow: true }
 ];
 
 // En küçük mikro-pikselin tam 4 tanesine (2×2 kare) eşit varsayılan kare fırça!
@@ -122,6 +121,16 @@ export class SprayGunSystem {
     this._dotAnchors = new Array(MAX_SPRAY_DOTS);
     this._pruneTimer = 0;
     this._pruneCursor = 0;
+    this._lastStrokeCar = null;
+    this._raycaster = new THREE.Raycaster();
+    this._carDotGeo = new THREE.PlaneGeometry(1, 1);
+    this._carDotMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+      side: THREE.DoubleSide
+    });
 
     this._buildModel();
     this._buildHud();
@@ -346,11 +355,13 @@ export class SprayGunSystem {
     this._syncHud();
   }
 
-  _probeSprayTarget(origin, dir, maxDist = 10.5) {
+  _probeSprayTarget(origin, dir, maxDist = 12.0) {
     let bestT = maxDist;
     let bestPt = null;
     let bestNorm = null;
     let bestChunk = null;
+    let bestCar = null;
+    let bestVKey = null;
 
     if (this.vw?.microVoxels?.raycast) {
       const mh = this.vw.microVoxels.raycast(origin, dir, bestT);
@@ -370,7 +381,8 @@ export class SprayGunSystem {
       }
     }
 
-    const step = VOXEL_SIZE * 0.14;
+    // 1. Vokseller VE YOL / ZEMİN (terrain.heightAt) ray-march
+    const step = VOXEL_SIZE * 0.16;
     const p = this._tmpPos;
     let prevX = origin.x, prevY = origin.y, prevZ = origin.z;
     for (let d = 0.45; d <= bestT; d += step) {
@@ -380,7 +392,6 @@ export class SprayGunSystem {
       const iz = Math.round(p.z / VOXEL_SIZE);
       const v = this.vw?.getVoxel?.(ix, iy, iz);
       if (v && v.active) {
-        // Vokselle ilk temas edilen yüz normali + tam yüzey noktası
         const cx = ix * VOXEL_SIZE, cy = iy * VOXEL_SIZE + VOXEL_SIZE * 0.5, cz = iz * VOXEL_SIZE;
         const dx = prevX - cx, dy = prevY - cy, dz = prevZ - cz;
         const ax = Math.abs(dx), ay = Math.abs(dy), az = Math.abs(dz);
@@ -392,11 +403,119 @@ export class SprayGunSystem {
         if (norm.x !== 0) hitPt.x = cx + norm.x * (VOXEL_SIZE * 0.5);
         else if (norm.y !== 0) hitPt.y = cy + norm.y * (VOXEL_SIZE * 0.5);
         else hitPt.z = cz + norm.z * (VOXEL_SIZE * 0.5);
-        return { point: hitPt, dist: d, normal: norm, vKey: `${ix},${iy},${iz}` };
+        bestT = d; bestPt = hitPt; bestNorm = norm; bestVKey = `${ix},${iy},${iz}`; bestChunk = null;
+        break;
+      }
+      if (this.vw?.terrain?.heightAt) {
+        const gy = this.vw.terrain.heightAt(p.x, p.z);
+        if (Number.isFinite(gy) && gy > -5 && p.y <= gy + 0.04 && prevY >= gy - 0.35) {
+          bestT = d;
+          bestPt = new THREE.Vector3(p.x, gy + 0.015, p.z);
+          bestNorm = new THREE.Vector3(0, 1, 0);
+          bestVKey = null; bestChunk = null;
+          break;
+        }
       }
       prevX = p.x; prevY = p.y; prevZ = p.z;
     }
-    return bestPt ? { point: bestPt, dist: bestT, normal: bestNorm || dir.clone().negate(), chunk: bestChunk } : null;
+
+    // 2. ARABALAR (boya doğrudan arabanın kendi yerel grubuna yapışır — araba gidince boya da onunla gider!)
+    this._raycaster.set(origin, dir);
+    this._raycaster.far = bestT;
+    const carList = this.hw?.cars?.cars || this.vw?.cars?.cars || [];
+    for (let i = 0; i < carList.length; i++) {
+      const c = carList[i];
+      if (!c || !c.g || c.g.visible === false) continue;
+      if (c.pos && Math.abs(c.pos.x - origin.x) > bestT + 6) continue;
+      if (c.pos && Math.abs(c.pos.z - origin.z) > bestT + 6) continue;
+      c.g.updateMatrixWorld(true);
+      const hits = this._raycaster.intersectObject(c.g, true);
+      for (let hi = 0; hi < hits.length; hi++) {
+        const hh = hits[hi];
+        if (hh.object === c._paintMesh) continue;
+        if (hh.distance > 0.25 && hh.distance < bestT) {
+          const wNorm = hh.face ? hh.face.normal.clone().transformDirection(hh.object.matrixWorld).normalize() : dir.clone().negate();
+          bestT = hh.distance;
+          bestPt = hh.point.clone();
+          bestNorm = wNorm;
+          bestCar = c;
+          bestVKey = null;
+          bestChunk = null;
+          this._raycaster.far = bestT;
+          break;
+        }
+      }
+    }
+
+    // 3. Yıkılabilir yapılar, uçaklar, baraj ve diğer tüm yüzeyler ("her yere sıkabilelim!")
+    const extraObjs = [];
+    if (this.vw?.destructibles) {
+      for (let i = 0; i < this.vw.destructibles.length; i++) {
+        const d = this.vw.destructibles[i];
+        if (!d || d.broken || !d.obj || !d.obj.parent) continue;
+        if (d.center && d.center.distanceTo(origin) <= bestT + (d.radius || 8) + 2) extraObjs.push(d.obj);
+      }
+    }
+    if (this.vw?.airportManager?.planes) {
+      for (const pl of this.vw.airportManager.planes) {
+        if (pl.group && Math.hypot(pl.x - origin.x, pl.z - origin.z) <= bestT + 26) extraObjs.push(pl.group);
+      }
+    }
+    if (extraObjs.length) {
+      this._raycaster.far = bestT;
+      const exHits = this._raycaster.intersectObjects(extraObjs, true);
+      for (let hi = 0; hi < exHits.length; hi++) {
+        const hh = exHits[hi];
+        if (hh.distance > 0.25 && hh.distance < bestT) {
+          const wNorm = hh.face ? hh.face.normal.clone().transformDirection(hh.object.matrixWorld).normalize() : dir.clone().negate();
+          bestT = hh.distance;
+          bestPt = hh.point.clone();
+          bestNorm = wNorm;
+          bestCar = null;
+          bestVKey = null;
+          bestChunk = null;
+          break;
+        }
+      }
+    }
+
+    return bestPt ? { point: bestPt, dist: bestT, normal: bestNorm || dir.clone().negate(), vKey: bestVKey, chunk: bestChunk, car: bestCar } : null;
+  }
+
+  _stampCarDot(car, worldPt, worldNorm, side, hex) {
+    if (!car || !car.g) return false;
+    const CAP = 1200;
+    if (!car._paintMesh) {
+      const pm = new THREE.InstancedMesh(this._carDotGeo, this._carDotMat, CAP);
+      pm.count = 0;
+      pm.frustumCulled = false;
+      pm.renderOrder = 3;
+      pm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      pm.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3).fill(1), 3);
+      car.g.add(pm);
+      car._paintMesh = pm;
+      car._paintCount = 0;
+      car._paintIdx = 0;
+    }
+    car.g.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(car.g.matrixWorld).invert();
+    const locPt = worldPt.clone().applyMatrix4(inv);
+    const locNorm = worldNorm.clone().transformDirection(inv).normalize();
+    const idx = car._paintIdx;
+    car._paintIdx = (car._paintIdx + 1) % CAP;
+    car._paintCount = Math.min(CAP, Math.max(car._paintCount, idx + 1));
+
+    const pos = locPt.addScaledVector(locNorm, 0.014 + (idx % 5) * 0.0005);
+    this._tmpQuat.setFromUnitVectors(this._zAxis, locNorm);
+    this._tmpScale.set(side, side, 1);
+    this._tmpMat.compose(pos, this._tmpQuat, this._tmpScale);
+    car._paintMesh.setMatrixAt(idx, this._tmpMat);
+    this._tmpCol.setHex(hex);
+    car._paintMesh.setColorAt(idx, this._tmpCol);
+    car._paintMesh.count = car._paintCount;
+    car._paintMesh.instanceMatrix.needsUpdate = true;
+    if (car._paintMesh.instanceColor) car._paintMesh.instanceColor.needsUpdate = true;
+    return true;
   }
 
   _stampDot(pt, normal, radius, hex, vKey = null, chunk = null) {
@@ -447,7 +566,11 @@ export class SprayGunSystem {
 
     const pt = hit.point;
     let painted = 0;
+    const stampFn = (pos) => hit.car
+      ? this._stampCarDot(hit.car, pos, hit.normal, side, hex)
+      : this._stampDot(pos, hit.normal, side, hex, hit.vKey || null, hit.chunk || null);
     const sameSurf = continuous && this._lastStrokePt && this._lastStrokeNorm &&
+      this._lastStrokeCar === (hit.car || null) &&
       this._lastStrokeNorm.dot(hit.normal) > 0.82;
 
     if (sameSurf) {
@@ -459,24 +582,23 @@ export class SprayGunSystem {
         for (let i = 1; i <= steps; i++) {
           const t = i / steps;
           const ip = new THREE.Vector3().lerpVectors(this._lastStrokePt, pt, t);
-          if (this._stampDot(ip, hit.normal, side, hex, hit.vKey || null, hit.chunk || null)) {
-            painted++;
-          }
+          if (stampFn(ip)) painted++;
         }
       } else {
-        if (this._stampDot(pt, hit.normal, side, hex, hit.vKey || null, hit.chunk || null)) painted++;
+        if (stampFn(pt)) painted++;
       }
     } else {
-      if (this._stampDot(pt, hit.normal, side, hex, hit.vKey || null, hit.chunk || null)) painted++;
+      if (stampFn(pt)) painted++;
     }
 
     this._lastStrokePt = pt.clone();
     this._lastStrokeNorm = hit.normal.clone();
+    this._lastStrokeCar = hit.car || null;
 
-    if (this.vw.microVoxels?.paintInSphere) {
+    if (!hit.car && this.vw.microVoxels?.paintInSphere) {
       painted += this.vw.microVoxels.paintInSphere(pt, side * 0.65, hex);
     }
-    if (this.vw.collapse?.paintChunkAt) {
+    if (!hit.car && this.vw.collapse?.paintChunkAt) {
       painted += this.vw.collapse.paintChunkAt(pt, side * 0.65, hex);
     }
 

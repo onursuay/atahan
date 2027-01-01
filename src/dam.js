@@ -10,8 +10,8 @@ import { sound } from './audio.js';
 // VE EN KÜÇÜK KÜPTEN 25× İNCE SU BİRİKİNTİLERİ (LAZERLE BUHARLAŞIR!)
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const DAM_CX = -140;            // şehirdeki en kuzey binalardan çok uzak boş vadi
-export const DAM_Z = -1020;            // şehir merkezinden ~550m+ uzakta (etrafında sıfır bina!)
+export const DAM_CX = -140;            // şehrin hemen kuzeyinde boş vadi
+export const DAM_Z = -710;             // şehre çok daha yakın! (~240 m kuzey)
 export const DAM_WIDTH = 260;          // 25× gökdelen genişliğinde dev baraj (x: -270 .. -10)
 export const DAM_HEIGHT = 38;          // en uzun gökdelen boyunda (y: 0.5 .. 38.5m)
 export const DAM_CREST_Y = 38.5;
@@ -119,57 +119,104 @@ export class DamSystem {
     this.root.add(this.proxyDam);
   }
 
+  _makeWaterTexture() {
+    if (this._waterTex) return this._waterTex;
+    try {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0369a1';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 42; i++) {
+        const y = (i * 19) % 256;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(186,230,253,0.42)' : 'rgba(56,189,248,0.34)';
+        ctx.fillRect((i * 53) % 256, y, 44 + (i % 5) * 14, 5 + (i % 3) * 3);
+      }
+      for (let i = 0; i < 28; i++) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.48)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        const px = (i * 71) % 256, py = (i * 37) % 256;
+        ctx.arc(px, py, 10 + (i % 8) * 3, 0, Math.PI * 1.1);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(8, 8);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this._waterTex = tex;
+      return tex;
+    } catch (_) { return null; }
+  }
+
   _buildMountainCanyon() {
+    // TÜM DAĞLAR GERÇEK KÜÇÜK KÜP (VOXEL) BLOKLARINDAN OLUŞUR (batched InstancedMesh = sıfır kasma!)
     const grp = new THREE.Group();
     const rockMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
     const darkRockMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
     const snowMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
     const pineMat = new THREE.MeshLambertMaterial({ color: 0x3f6212 });
+    const buckets = { rock: [], dark: [], snow: [], pine: [] };
 
     const peaks = [
-      // Batı dağ sırtı (barajın sol kanadını sarar)
-      { x: -345, z: -1080, r: 95, h: 98, snow: true },
-      { x: -370, z: -1240, r: 120, h: 118, snow: true },
-      { x: -310, z: -960, r: 72, h: 68, snow: false },
-      // Doğu dağ sırtı (barajın sağ kanadını sarar)
-      { x: 65, z: -1085, r: 100, h: 104, snow: true },
-      { x: 85, z: -1260, r: 125, h: 124, snow: true },
-      { x: 38, z: -975, r: 70, h: 62, snow: false },
-      // Kuzey arka yüksek dağ silsilesi (gölün arkasında dev dağ!)
-      { x: -245, z: -1465, r: 135, h: 132, snow: true },
-      { x: -135, z: -1495, r: 155, h: 148, snow: true },
-      { x: -25, z: -1460, r: 130, h: 126, snow: true }
+      // Batı dağ sırtı (barajın sol kanadı)
+      { x: -345, z: -765, r: 92, h: 94, snow: true },
+      { x: -370, z: -925, r: 118, h: 116, snow: true },
+      { x: -305, z: -655, r: 68, h: 64, snow: false },
+      // Doğu dağ sırtı (barajın sağ kanadı)
+      { x: 65, z: -770, r: 96, h: 100, snow: true },
+      { x: 85, z: -945, r: 120, h: 120, snow: true },
+      { x: 38, z: -665, r: 66, h: 60, snow: false },
+      // Kuzey arka yüksek dağ silsilesi (gölün arkasında dev küp dağlar!)
+      { x: -245, z: -1150, r: 132, h: 128, snow: true },
+      { x: -135, z: -1180, r: 150, h: 144, snow: true },
+      { x: -25, z: -1145, r: 126, h: 122, snow: true }
     ];
 
-    for (let i = 0; i < peaks.length; i++) {
-      const pk = peaks[i];
-      const cone = new THREE.Mesh(
-        new THREE.ConeGeometry(pk.r, pk.h, 7),
-        i % 2 === 0 ? rockMat : darkRockMat
-      );
-      cone.position.set(pk.x, pk.h * 0.5 - 2, pk.z);
-      cone.rotation.y = i * 0.9;
-      grp.add(cone);
-      // Alt yeşil etek
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(pk.r * 0.72, pk.r * 1.15, 18, 7), pineMat);
-      base.position.set(pk.x, 7, pk.z);
-      base.rotation.y = i * 0.9;
-      grp.add(base);
-      if (pk.snow) {
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(pk.r * 0.34, pk.h * 0.34, 7), snowMat);
-        cap.position.set(pk.x, pk.h * 0.82 - 2, pk.z);
-        cap.rotation.y = i * 0.9;
-        grp.add(cap);
+    const stepH = 8.0;
+    for (let pi = 0; pi < peaks.length; pi++) {
+      const pk = peaks[pi];
+      const tiers = Math.max(5, Math.floor(pk.h / stepH));
+      for (let t = 0; t < tiers; t++) {
+        const frac = t / tiers;
+        const w = Math.max(12, pk.r * 2 * (1 - frac * 0.86));
+        const d = Math.max(12, pk.r * 1.85 * (1 - frac * 0.86));
+        const y = t * stepH + stepH * 0.5;
+        const key = (pk.snow && frac > 0.72) ? 'snow' : (t <= 1 ? 'pine' : ((pi + t) % 2 === 0 ? 'rock' : 'dark'));
+        buckets[key].push({ x: pk.x, y, z: pk.z, w, h: stepH + 0.1, d });
       }
     }
 
+    const unitGeo = new THREE.BoxGeometry(1, 1, 1);
+    const dummy = new THREE.Object3D();
+    const emit = (arr, mat) => {
+      if (!arr.length) return;
+      const im = new THREE.InstancedMesh(unitGeo, mat, arr.length);
+      im.matrixAutoUpdate = false;
+      for (let i = 0; i < arr.length; i++) {
+        const it = arr[i];
+        dummy.position.set(it.x, it.y, it.z);
+        dummy.scale.set(it.w, it.h, it.d);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+      im.updateMatrix();
+      grp.add(im);
+    };
+    emit(buckets.rock, rockMat);
+    emit(buckets.dark, darkRockMat);
+    emit(buckets.snow, snowMat);
+    emit(buckets.pine, pineMat);
+
     // Baraj önü taşlı vadi zemini
     const valleyFloor = new THREE.Mesh(
-      new THREE.PlaneGeometry(420, 560),
+      new THREE.BoxGeometry(420, 0.8, 360),
       new THREE.MeshLambertMaterial({ color: 0x4b5563 })
     );
-    valleyFloor.rotation.x = -Math.PI / 2;
-    valleyFloor.position.set(DAM_CX, 0.42, -780);
+    valleyFloor.position.set(DAM_CX, 0.02, -590);
     grp.add(valleyFloor);
 
     this.mountainGroup = grp;
@@ -177,16 +224,20 @@ export class DamSystem {
   }
 
   _buildLakeAndFloodMeshes() {
-    // Baraj arkasındaki dev göl (derin turkuaz mavi)
-    const lakeMat = new THREE.MeshLambertMaterial({
-      color: 0x0284c7,
+    const wTex = this._makeWaterTexture();
+    // Baraj arkasındaki dev göl (hareketli köpük & dalga dokulu gerçekçi su!)
+    const lakeMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      map: wTex || null,
+      roughness: 0.16,
+      metalness: 0.25,
       transparent: true,
       opacity: 0.86,
       side: THREE.DoubleSide
     });
     this.lakeMesh = new THREE.Mesh(new THREE.PlaneGeometry(390, 420), lakeMat);
     this.lakeMesh.rotation.x = -Math.PI / 2;
-    this.lakeMesh.position.set(DAM_CX, this.lakeY, -1234);
+    this.lakeMesh.position.set(DAM_CX, this.lakeY, DAM_Z - 214);
     this.root.add(this.lakeMesh);
 
     // Gölün dibi (koyu vadi yatağı)
@@ -195,14 +246,17 @@ export class DamSystem {
       new THREE.MeshLambertMaterial({ color: 0x1e293b })
     );
     basin.rotation.x = -Math.PI / 2;
-    basin.position.set(DAM_CX, 1.5, -1245);
+    basin.position.set(DAM_CX, 1.5, DAM_Z - 225);
     this.root.add(basin);
 
-    // Şehir seli su yüzeyi (başlangıçta gizli, baraj yıkılınca şehre yükselir)
-    const floodMat = new THREE.MeshLambertMaterial({
-      color: 0x0369a1,
+    // Şehir seli su yüzeyi (hareketli dalga dokulu!)
+    const floodMat = new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9,
+      map: wTex || null,
+      roughness: 0.14,
+      metalness: 0.28,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.78,
       side: THREE.DoubleSide,
       depthWrite: false
     });
@@ -212,115 +266,136 @@ export class DamSystem {
     this.floodMesh.visible = false;
     this.root.add(this.floodMesh);
 
-    // Baraj yıkılınca güneye doğru koşan dev köpüklü sel dalgası
-    const waveMat = new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
-      transparent: true,
-      opacity: 0.78,
-      side: THREE.DoubleSide
-    });
-    this.surgeWave = new THREE.Mesh(new THREE.BoxGeometry(160, 14, 16), waveMat);
+    // Baraj yıkılınca güneye doğru koşan ÇOK KATMANLI köpüklü sel dalgası
+    this.surgeWave = new THREE.Group();
+    const waveBody = new THREE.Mesh(
+      new THREE.BoxGeometry(175, 14, 18),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, map: wTex || null, transparent: true, opacity: 0.80, roughness: 0.15 })
+    );
+    const waveCrest = new THREE.Mesh(
+      new THREE.BoxGeometry(178, 4.2, 12),
+      new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.88 })
+    );
+    waveCrest.position.set(0, 7.2, 3.0);
+    this.surgeWave.add(waveBody, waveCrest);
     this.surgeWave.visible = false;
     this.root.add(this.surgeWave);
   }
 
   _buildConnectingRoadBridge() {
-    // Şehrin kuzey ucundan (x=-140, z=-450) -> düz köprü (-820) -> dağ yamacı rampası -> baraj üst yolu (y=38.5, x=-270)
+    // TÜM BARAJ YOLU VE RAMPASI KÜÇÜK KÜP BLOKLARINDAN (batched InstancedMesh) OLUŞUR!
     const roadGrp = new THREE.Group();
     const asphalt = new THREE.MeshLambertMaterial({ color: 0x334155 });
     const railMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
     const lineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
     const pierMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    const bAsph = [], bRail = [], bLine = [], bPier = [];
 
-    // Bölüm A: Şehir çıkışı düz köprü (z: -450 .. -820, x: -140, y: 0.8)
-    const segALen = 370;
-    const deckA = new THREE.Mesh(new THREE.BoxGeometry(12, 0.8, segALen), asphalt);
-    deckA.position.set(DAM_CX, 0.4, -635);
-    const stripeA = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, segALen), lineMat);
-    stripeA.position.set(DAM_CX, 0.82, -635);
-    const railAL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.0, segALen), railMat);
-    railAL.position.set(DAM_CX - 5.8, 1.25, -635);
-    const railAR = railAL.clone(); railAR.position.x = DAM_CX + 5.8;
-    roadGrp.add(deckA, stripeA, railAL, railAR);
-
-    // Bölüm B: Baraj batı ucuna kıvrımlı bağlantı kolu (x: -140 -> -278, z: -820 -> -832)
-    const deckB = new THREE.Mesh(new THREE.BoxGeometry(150, 0.8, 12), asphalt);
-    deckB.position.set(-209, 0.4, -826);
-    const railBL = new THREE.Mesh(new THREE.BoxGeometry(150, 1.0, 0.35), railMat);
-    railBL.position.set(-209, 1.25, -831.8);
-    const railBR = railBL.clone(); railBR.position.z = -820.2;
-    roadGrp.add(deckB, railBL, railBR);
-
-    // Bölüm C: Baraj zirvesine çıkan eğimli viyadük rampası (x: -278, z: -826 -> -1020, y: 0.8 -> 38.6)
-    const runZ = 194;
+    // Bölüm A: Şehir çıkışı düz küp köprü (z: -450 .. -560, x: -140, y: 0.8)
+    for (let z = -450; z >= -560; z -= 4) {
+      bAsph.push({ x: DAM_CX, y: 0.4, z, w: 12, h: 0.8, d: 3.9 });
+      if (Math.abs(z) % 8 === 0) bLine.push({ x: DAM_CX, y: 0.82, z, w: 0.35, h: 0.08, d: 2.2 });
+      bRail.push({ x: DAM_CX - 5.8, y: 1.25, z, w: 0.42, h: 0.95, d: 3.9 });
+      bRail.push({ x: DAM_CX + 5.8, y: 1.25, z, w: 0.42, h: 0.95, d: 3.9 });
+    }
+    // Bölüm B: Baraj batı ucuna küp bağlantı kolu (x: -140 -> -278, z: -560)
+    for (let x = -140; x >= -278; x -= 4) {
+      bAsph.push({ x, y: 0.4, z: -560, w: 3.9, h: 0.8, d: 12 });
+      if (Math.abs(x) % 8 === 0) bLine.push({ x, y: 0.82, z: -560, w: 2.2, h: 0.08, d: 0.35 });
+      bRail.push({ x, y: 1.25, z: -565.8, w: 3.9, h: 0.95, d: 0.42 });
+      bRail.push({ x, y: 1.25, z: -554.2, w: 3.9, h: 0.95, d: 0.42 });
+    }
+    // Bölüm C: Baraj zirvesine çıkan basamaklı/küp viyadük rampası (x: -278, z: -560 -> -710, y: 0.8 -> 38.6)
+    const runZ = 150;
     const riseY = DAM_CREST_Y - 0.5;
-    const slopeLen = Math.hypot(runZ, riseY);
-    const slopeAng = Math.atan2(riseY, runZ);
-    const rampDeck = new THREE.Mesh(new THREE.BoxGeometry(12, 1.0, slopeLen), asphalt);
-    rampDeck.position.set(-278, 0.5 + riseY * 0.5, -923);
-    rampDeck.rotation.x = slopeAng;
-    const rampRailL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, slopeLen), railMat);
-    rampRailL.position.set(-278 - 5.8, 1.2 + riseY * 0.5, -923);
-    rampRailL.rotation.x = slopeAng;
-    const rampRailR = rampRailL.clone(); rampRailR.position.x = -278 + 5.8;
-    roadGrp.add(rampDeck, rampRailL, rampRailR);
-
-    // Viyadük taşıyıcı ayakları
-    for (let i = 1; i <= 6; i++) {
-      const u = i / 7;
-      const py = riseY * u;
-      const pz = -826 - runZ * u;
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(3.2, Math.max(2, py + 2), 3.2), pierMat);
-      pier.position.set(-278, py * 0.5 - 1, pz);
-      roadGrp.add(pier);
+    const steps = 40;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const py = 0.5 + riseY * u;
+      const pz = -560 - runZ * u;
+      bAsph.push({ x: -278, y: py, z: pz, w: 12, h: 1.1, d: 4.1 });
+      bRail.push({ x: -278 - 5.8, y: py + 0.95, z: pz, w: 0.42, h: 1.0, d: 4.0 });
+      bRail.push({ x: -278 + 5.8, y: py + 0.95, z: pz, w: 0.42, h: 1.0, d: 4.0 });
+      if (i % 6 === 3) {
+        bPier.push({ x: -278, y: py * 0.5 - 0.5, z: pz, w: 3.2, h: Math.max(2, py + 1.5), d: 3.2 });
+      }
     }
 
+    const unitGeo = new THREE.BoxGeometry(1, 1, 1);
+    const dummy = new THREE.Object3D();
+    const emit = (arr, mat) => {
+      if (!arr.length) return;
+      const im = new THREE.InstancedMesh(unitGeo, mat, arr.length);
+      im.matrixAutoUpdate = false;
+      for (let i = 0; i < arr.length; i++) {
+        const it = arr[i];
+        dummy.position.set(it.x, it.y, it.z);
+        dummy.scale.set(it.w, it.h, it.d);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+      im.updateMatrix();
+      roadGrp.add(im);
+    };
+    emit(bAsph, asphalt);
+    emit(bRail, railMat);
+    emit(bLine, lineMat);
+    emit(bPier, pierMat);
     this.root.add(roadGrp);
   }
 
   _buildWhirlpoolAndJetPool() {
-    // Arka gölde deliğin olduğu yerde dönen girdap (whirlpool)
+    // Arka gölde 5 katmanlı gerçekçi dönen girdap (whirlpool) + koyu çekim merkezi
     this.whirlpool = new THREE.Group();
-    const ringCols = [0xe0f2fe, 0x38bdf8, 0x0c4a6e];
-    for (let i = 0; i < 3; i++) {
+    const ringCols = [0xe0f2fe, 0x7dd3fc, 0x38bdf8, 0x0284c7, 0x0c4a6e];
+    for (let i = 0; i < 5; i++) {
       const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(2.6 + i * 2.2, 0.28 + i * 0.08, 6, 20),
-        new THREE.MeshBasicMaterial({ color: ringCols[i], transparent: true, opacity: 0.78 - i * 0.16 })
+        new THREE.TorusGeometry(2.0 + i * 1.9, 0.30 + i * 0.08, 6, 20),
+        new THREE.MeshBasicMaterial({ color: ringCols[i], transparent: true, opacity: 0.85 - i * 0.12 })
       );
       ring.rotation.x = Math.PI / 2;
-      ring.position.y = -i * 0.22;
+      ring.position.y = -i * 0.18;
       this.whirlpool.add(ring);
     }
+    const eye = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 0.6, 0.8, 12), new THREE.MeshBasicMaterial({ color: 0x082f49 }));
+    eye.position.y = -0.35;
+    this.whirlpool.add(eye);
     this.whirlpool.visible = false;
     this.root.add(this.whirlpool);
 
-    // Havuzlanmış 6 basınçlı su fışkırma jeti
-    const jetGeo = new THREE.CylinderGeometry(0.9, 2.2, 18, 8, 1, true);
-    jetGeo.rotateX(Math.PI / 2);
-    const jetMat = new THREE.MeshBasicMaterial({
-      color: 0xbae6fd,
-      transparent: true,
-      opacity: 0.72,
-      side: THREE.DoubleSide
+    // Havuzlanmış 6 çift katmanlı köpüklü basınçlı su fışkırma jeti
+    const wTex = this._makeWaterTexture();
+    const outerGeo = new THREE.CylinderGeometry(1.0, 2.5, 20, 10, 1, true);
+    outerGeo.rotateX(Math.PI / 2);
+    const outerMat = new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc, map: wTex || null, transparent: true, opacity: 0.72, side: THREE.DoubleSide, roughness: 0.1
+    });
+    const innerGeo = new THREE.CylinderGeometry(0.55, 1.3, 19, 8, 1, true);
+    innerGeo.rotateX(Math.PI / 2);
+    const innerMat = new THREE.MeshBasicMaterial({
+      color: 0xf0f9ff, transparent: true, opacity: 0.78, side: THREE.DoubleSide
     });
     this.jetPool = [];
     for (let i = 0; i < 6; i++) {
-      const m = new THREE.Mesh(jetGeo, jetMat);
-      m.visible = false;
-      this.root.add(m);
-      this.jetPool.push(m);
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(outerGeo, outerMat), new THREE.Mesh(innerGeo, innerMat));
+      g.visible = false;
+      this.root.add(g);
+      this.jetPool.push(g);
     }
   }
 
-  // Oyuncu ve araçların köprü & rampa üstünde yürüyüp sürebilmesi için yükseklik sorgusu
+  // Oyuncu ve araçların küp köprü & rampa üstünde yürüyüp sürebilmesi için yükseklik sorgusu
   surfaceYAt(x, z) {
-    // Bölüm A: x = -140 ± 6, z = -450 .. -820
-    if (Math.abs(x - DAM_CX) <= 6.2 && z <= -450 && z >= -820) return 0.85;
-    // Bölüm B: x = -284 .. -134, z = -832 .. -820
-    if (x >= -284 && x <= -134 && z <= -820 && z >= -832) return 0.85;
-    // Bölüm C: Eğimli rampa x = -278 ± 6.2, z = -826 .. -1020
-    if (Math.abs(x - (-278)) <= 6.2 && z <= -826 && z >= -1020) {
-      const u = (-826 - z) / 194;
+    // Bölüm A: x = -140 ± 6, z = -450 .. -560
+    if (Math.abs(x - DAM_CX) <= 6.2 && z <= -450 && z >= -560) return 0.85;
+    // Bölüm B: x = -284 .. -134, z = -566 .. -554
+    if (x >= -284 && x <= -134 && z <= -554 && z >= -566) return 0.85;
+    // Bölüm C: Eğimli küp rampa x = -278 ± 6.2, z = -560 .. -710
+    if (Math.abs(x - (-278)) <= 6.2 && z <= -560 && z >= -710) {
+      const u = (-560 - z) / 150;
       return 0.85 + Math.max(0, Math.min(1, u)) * (DAM_CREST_Y - 0.5);
     }
     return null;
@@ -549,6 +624,12 @@ export class DamSystem {
         this._scanTimer = 0;
         this._checkThroughHoles();
       }
+    }
+
+    // Gerçekçi hareketli su dalga & köpük akışı
+    if (this._waterTex) {
+      this._waterTex.offset.y += dt * (this.state === 'collapsing' ? 0.55 : (this.state === 'breaching' ? 0.28 : 0.08));
+      this._waterTex.offset.x += dt * 0.04;
     }
 
     // Göl hafif dalga hareketi

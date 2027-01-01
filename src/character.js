@@ -527,9 +527,9 @@ export class Character {
       return;
     }
 
-    // ─── ATEŞ ELEMENTİ SÜPERSONİK UÇUŞ MODU (Space ile açılır/kapanır) ───
+    // ─── ELEMENT SÜPERSONİK UÇUŞ MODU (2× HIZLI! Space ile açılır/kapanır) ───
     if (this.elementalFlight) {
-      const targetSpeed = inputState.sprint ? 95 : 52;
+      const targetSpeed = inputState.sprint ? 190 : 104;
 
       const cosP = Math.cos(cameraPitch);
       const sinP = Math.sin(cameraPitch);
@@ -1187,21 +1187,27 @@ export class Character {
         const vw = this.voxelWorld;
         const spd3 = Math.hypot(this.vel.x, this.vel.y, this.vel.z);
         const nowT = performance.now();
-        if (this.blockedHoriz && spd3 >= 28 && nowT - (this._lastBreachT || 0) >= 240) {
-          this._lastBreachT = nowT;
+        // MERMİ GİBİ BİNA DELİP GEÇME: hızlı uçarken önündeki duvarı durmadan delip geç!
+        if (spd3 >= 60 && nowT - (this._lastBreachT || 0) >= 45) {
           const fDir = new THREE.Vector3(this.vel.x / spd3, this.vel.y / spd3, this.vel.z / spd3);
-          const cutPt = this.body.position.clone().addScaledVector(fDir, 1.35);
-          vw.sweepCut(cutPt, 2.2, fDir, { allowVault: false });
-          if (vw.props) vw.props.hitSphere(cutPt, 1.8);
-          if (vw.doors) vw.doors.hitSphere(cutPt, 2.0, 25, 'plasma');
-          if (vw.cars) vw.cars.bladeHit(cutPt, 2.0);
-          if (vw.npcs) vw.npcs.hitSphere(cutPt, 2.0);
-          if (vw.homeTV) vw.homeTV.hitSphere(cutPt, 2.0);
-          if (vw.smartTVs) for (let ti = 0; ti < vw.smartTVs.length; ti++) vw.smartTVs[ti].hitSphere(cutPt, 2.0);
-          const fxPt = cutPt.clone();
-          fxPt.y -= 0.75;
-          this.particleSystem?.createDust?.(fxPt);
-          this.blockedHoriz = false;
+          const aheadPt = this.body.position.clone().addScaledVector(fDir, 2.2);
+          let hasBlock = false;
+          for (const d of [1.2, 2.2, 3.1]) {
+            const tp = this.body.position.clone().addScaledVector(fDir, d);
+            const v = vw.getVoxel(Math.round(tp.x / 0.5), Math.floor(tp.y / 0.5), Math.round(tp.z / 0.5));
+            if (v && v.active) { hasBlock = true; break; }
+          }
+          if (hasBlock || this.blockedHoriz) {
+            this._lastBreachT = nowT;
+            vw.explode(aheadPt, 2.8, 280);
+            vw.sweepCut(aheadPt, 3.3, fDir, { allowVault: false });
+            if (vw.props) vw.props.hitSphere(aheadPt, 2.4);
+            if (vw.doors) vw.doors.hitSphere(aheadPt, 2.8, 35, 'plasma');
+            if (vw.cars) vw.cars.bladeHit(aheadPt, 2.8);
+            if (vw.npcs) vw.npcs.hitSphere(aheadPt, 2.8);
+            this.particleSystem?.createExplosion?.(aheadPt, 2.4, 0xf97316);
+            this.blockedHoriz = false;
+          }
         }
       }
       this.blockedWorldWall = false;
@@ -1225,8 +1231,8 @@ export class Character {
           feet = hi;
           this.isGrounded = true;
 
-          // ATEŞ ELEMENTİ UÇUŞUNDA YERE SERT DALIŞTA ZEMİN KIRILMASI
-          if (this.elementalFlight && this.vel.y < -28 && this._wasDiving) {
+          // ELEMENT UÇUŞUNDA YERE ANİ/SERT VURUŞTA DEV ZEMİN KRATERİ!
+          if (this.elementalFlight && this.vel.y < -22 && this._wasDiving) {
             const hitPos = new THREE.Vector3(pos.x, feet, pos.z);
             this.triggerGroundSlam(hitPos, Math.abs(this.vel.y));
           }
@@ -1276,23 +1282,26 @@ export class Character {
     slamPos.y = Math.max(0.3, slamPos.y);
 
     if (this.voxelWorld) {
-      const radius = 5.8;
-      this.voxelWorld.explode(slamPos, radius, 520);
-      this.voxelWorld.sweepCut(slamPos, radius + 0.8, null);
+      const radius = 9.5;
+      this.voxelWorld.explode(slamPos, radius, 920);
+      this.voxelWorld.sweepCut(slamPos, radius + 1.0, null);
       if (this.voxelWorld.breakGround) {
-        this.voxelWorld.breakGround(slamPos, 3.4, 320);
+        this.voxelWorld.breakGround(slamPos, 8.5, 620);
       }
-      if (this.voxelWorld.doors) this.voxelWorld.doors.hitSphere(slamPos, 8.0, 10);
-      if (this.voxelWorld.bridge) this.voxelWorld.bridge.hitSphere(slamPos, 8.0);
-      if (this.voxelWorld.cars) this.voxelWorld.cars.bladeHit(slamPos, 9.0);
-      if (this.voxelWorld.npcs) this.voxelWorld.npcs.hitSphere(slamPos, 10.0);
+      if (this.voxelWorld.doors) this.voxelWorld.doors.hitSphere(slamPos, 16.0, 20);
+      if (this.voxelWorld.bridge) this.voxelWorld.bridge.hitSphere(slamPos, 16.0);
+      if (this.voxelWorld.cars) this.voxelWorld.cars.bladeHit(slamPos, 18.0);
+      if (this.voxelWorld.npcs) this.voxelWorld.npcs.hitSphere(slamPos, 18.0);
     }
 
     if (this.particleSystem) {
-      this.particleSystem.createExplosion(slamPos, 6, 0xff3b00);
+      this.particleSystem.createExplosion(slamPos, 11, 0xff3b00);
+      if (this.particleSystem.createDemolitionDust) {
+        this.particleSystem.createDemolitionDust(slamPos, 12.0, 3.2);
+      }
     }
 
-    if (this.onShake) this.onShake(0.95);
+    if (this.onShake) this.onShake(1.35);
     sound.playExplosion(1.8);
     if (sound.playTNTExplosion) sound.playTNTExplosion();
     if (sound.playImplosion) sound.playImplosion();
