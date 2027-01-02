@@ -9,33 +9,49 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // mass: göreli kütle (çarpışmada momentum). zhp: bölge panel canı. wr: tekerlek yarıçapı.
 // seatX/seatY: sürücünün kabindeki yeri.
+// Boyutlar Payback 2 ölçeğindedir (~1.18× binek/spor/SUV, ~1.12× motosiklet).
 export const TYPES = {
-  sport:     { len: 5.13, wid: 2.17, h: 1.42, speed: [31, 40], mass: 1.25, zhp: 22, wr: 0.38, seatX: -0.12, seatY: 1.30, drift: 0.88 },
-  hyper:     { len: 5.25, wid: 2.24, h: 1.38, speed: [34, 46], mass: 1.28, zhp: 25, wr: 0.39, seatX: -0.14, seatY: 1.24, drift: 0.96 },
-  drift_jdm: { len: 5.10, wid: 2.18, h: 1.42, speed: [28, 38], mass: 1.22, zhp: 23, wr: 0.38, seatX: -0.14, seatY: 1.26, drift: 1.00 },
-  muscle:    { len: 5.30, wid: 2.22, h: 1.48, speed: [27, 37], mass: 1.52, zhp: 26, wr: 0.40, seatX: -0.22, seatY: 1.30, drift: 0.92 },
-  bvm:       { len: 5.30, wid: 2.14, h: 1.46, speed: [28, 36], mass: 1.45, zhp: 24, wr: 0.40, seatX: -0.17, seatY: 1.20, drift: 0.78 },
-  merzedes:  { len: 5.58, wid: 2.19, h: 1.50, speed: [26, 34], mass: 1.65, zhp: 27, wr: 0.41, seatX: -0.20, seatY: 1.25, drift: 0.72 },
-  mini:      { len: 3.15, wid: 1.68, h: 1.54, speed: [15, 19], mass: 0.88, zhp: 16, wr: 0.36, seatX: -0.12, seatY: 1.45, drift: 0.48 },
-  sedan:     { len: 4.90, wid: 2.05, h: 1.54, speed: [19, 25], mass: 1.28, zhp: 19, wr: 0.36, seatX: -0.12, seatY: 1.45, drift: 0.40 },
-  suv:       { len: 5.36, wid: 2.22, h: 2.10, speed: [18, 24], mass: 1.85, zhp: 26, wr: 0.48, seatX: 0.12,  seatY: 1.71, drift: 0.14 },
-  pickup:    { len: 5.92, wid: 2.22, h: 2.10, speed: [17, 23], mass: 1.95, zhp: 26, wr: 0.48, seatX: 1.02,  seatY: 1.60, drift: 0.18 },
-  van:       { len: 5.70, wid: 2.28, h: 2.38, speed: [16, 21], mass: 2.20, zhp: 29, wr: 0.43, seatX: 1.70,  seatY: 1.94, drift: 0.12 },
-  truck:     { len: 8.20, wid: 2.74, h: 3.85, speed: [13, 17], mass: 4.40, zhp: 42, wr: 0.62, seatX: 2.85,  seatY: 2.40, drift: 0.08 },
-  police:    { len: 5.02, wid: 2.11, h: 1.88, speed: [23, 31], mass: 1.38, zhp: 22, wr: 0.39, seatX: -0.22, seatY: 1.45, drift: 0.52 },
-  ambulance: { len: 6.15, wid: 2.34, h: 2.78, speed: [19, 26], mass: 2.50, zhp: 30, wr: 0.48, seatX: 2.05,  seatY: 1.99, drift: 0.14 },
-  taxi_sedan:{ len: 5.07, wid: 2.10, h: 1.60, speed: [20, 26], mass: 1.38, zhp: 20, wr: 0.38, seatX: -0.12, seatY: 1.45, drift: 0.42 },
-  taxi_suv:  { len: 5.42, wid: 2.23, h: 2.14, speed: [19, 25], mass: 1.85, zhp: 26, wr: 0.48, seatX: 0.12,  seatY: 1.71, drift: 0.14 },
-  taxi_van:  { len: 5.70, wid: 2.28, h: 2.36, speed: [17, 23], mass: 2.10, zhp: 29, wr: 0.43, seatX: 1.60,  seatY: 1.94, drift: 0.12 },
-  moto:      { len: 2.28, wid: 0.78, h: 1.18, speed: [26, 38], mass: 0.44, zhp: 10, wr: 0.34, seatX: -0.18, seatY: 1.02, drift: 0.65, isMoto: true },
-  scooter:   { len: 1.98, wid: 0.72, h: 1.14, speed: [17, 24], mass: 0.34, zhp: 9,  wr: 0.27, seatX: -0.20, seatY: 0.96, drift: 0.35, isMoto: true }
+  // ── PAYBACK 2 İKONİK ARAÇLAR ──
+  x550r:      { len: 6.18, wid: 2.66, h: 1.60, speed: [40, 52], mass: 1.32, zhp: 24, wr: 0.45, seatX: -0.18, seatY: 1.46, drift: 0.98, pb2: true },
+  rocket_car: { len: 6.80, wid: 2.55, h: 1.50, speed: [46, 62], mass: 1.40, zhp: 20, wr: 0.46, seatX: -0.35, seatY: 1.42, drift: 0.85, pb2: true },
+  vapour_gt:  { len: 6.05, wid: 2.60, h: 1.64, speed: [36, 47], mass: 1.38, zhp: 25, wr: 0.45, seatX: -0.35, seatY: 1.46, drift: 0.95, pb2: true },
+  hotrod:     { len: 6.10, wid: 2.56, h: 1.76, speed: [33, 44], mass: 1.65, zhp: 28, wr: 0.48, seatX: -0.25, seatY: 1.55, drift: 0.94, pb2: true },
+  swat_van:   { len: 7.40, wid: 2.86, h: 3.15, speed: [22, 30], mass: 4.20, zhp: 55, wr: 0.62, seatX: 1.65,  seatY: 2.25, drift: 0.10, pb2: true },
+  ice_cream:  { len: 6.55, wid: 2.60, h: 2.85, speed: [18, 24], mass: 2.35, zhp: 28, wr: 0.49, seatX: 1.75,  seatY: 2.20, drift: 0.14, pb2: true },
+  evo:        { len: 5.80, wid: 2.46, h: 1.78, speed: [32, 42], mass: 1.42, zhp: 25, wr: 0.45, seatX: -0.18, seatY: 1.58, drift: 0.96, pb2: true },
+  limo:       { len: 8.60, wid: 2.52, h: 1.82, speed: [24, 33], mass: 2.30, zhp: 30, wr: 0.46, seatX: 1.20,  seatY: 1.60, drift: 0.28, pb2: true },
+  rambler:    { len: 6.15, wid: 2.62, h: 2.48, speed: [22, 30], mass: 2.10, zhp: 30, wr: 0.56, seatX: 0.15,  seatY: 2.00, drift: 0.18, pb2: true },
+  pug_gti:    { len: 4.55, wid: 2.22, h: 1.76, speed: [26, 35], mass: 1.10, zhp: 20, wr: 0.42, seatX: -0.15, seatY: 1.60, drift: 0.80, pb2: true },
+
+  // ── MEVCUT ARAÇLAR (PAYBACK 2 ÖLÇEĞİNE BÜYÜTÜLMÜŞ: ~1.18× binek, ~1.12× moto) ──
+  sport:      { len: 6.05, wid: 2.56, h: 1.68, speed: [31, 40], mass: 1.25, zhp: 22, wr: 0.45, seatX: -0.14, seatY: 1.53, drift: 0.88, bodyScale: 1.18 },
+  hyper:      { len: 6.20, wid: 2.64, h: 1.63, speed: [34, 46], mass: 1.28, zhp: 25, wr: 0.46, seatX: -0.17, seatY: 1.46, drift: 0.96, bodyScale: 1.18 },
+  drift_jdm:  { len: 6.02, wid: 2.57, h: 1.68, speed: [28, 38], mass: 1.22, zhp: 23, wr: 0.45, seatX: -0.17, seatY: 1.49, drift: 1.00, bodyScale: 1.18 },
+  muscle:     { len: 6.25, wid: 2.62, h: 1.75, speed: [27, 37], mass: 1.52, zhp: 26, wr: 0.47, seatX: -0.26, seatY: 1.53, drift: 0.92, bodyScale: 1.18 },
+  bvm:        { len: 6.25, wid: 2.53, h: 1.72, speed: [28, 36], mass: 1.45, zhp: 24, wr: 0.47, seatX: -0.20, seatY: 1.42, drift: 0.78, bodyScale: 1.18 },
+  merzedes:   { len: 6.58, wid: 2.58, h: 1.77, speed: [26, 34], mass: 1.65, zhp: 27, wr: 0.48, seatX: -0.24, seatY: 1.48, drift: 0.72, bodyScale: 1.18 },
+  mini:       { len: 3.72, wid: 1.98, h: 1.82, speed: [15, 19], mass: 0.88, zhp: 16, wr: 0.42, seatX: -0.14, seatY: 1.71, drift: 0.48, bodyScale: 1.18 },
+  sedan:      { len: 5.78, wid: 2.42, h: 1.82, speed: [19, 25], mass: 1.28, zhp: 19, wr: 0.42, seatX: -0.14, seatY: 1.71, drift: 0.40, bodyScale: 1.18 },
+  suv:        { len: 6.32, wid: 2.62, h: 2.48, speed: [18, 24], mass: 1.85, zhp: 26, wr: 0.57, seatX: 0.14,  seatY: 2.02, drift: 0.14, bodyScale: 1.18 },
+  pickup:     { len: 6.99, wid: 2.62, h: 2.48, speed: [17, 23], mass: 1.95, zhp: 26, wr: 0.57, seatX: 1.20,  seatY: 1.89, drift: 0.18, bodyScale: 1.18 },
+  van:        { len: 6.73, wid: 2.69, h: 2.81, speed: [16, 21], mass: 2.20, zhp: 29, wr: 0.51, seatX: 2.01,  seatY: 2.29, drift: 0.12, bodyScale: 1.18 },
+  truck:      { len: 9.43, wid: 3.15, h: 4.43, speed: [13, 17], mass: 4.40, zhp: 42, wr: 0.71, seatX: 3.28,  seatY: 2.76, drift: 0.08, bodyScale: 1.15 },
+  police:     { len: 5.92, wid: 2.49, h: 2.22, speed: [23, 31], mass: 1.38, zhp: 22, wr: 0.46, seatX: -0.26, seatY: 1.71, drift: 0.52, bodyScale: 1.18 },
+  ambulance:  { len: 7.26, wid: 2.76, h: 3.28, speed: [19, 26], mass: 2.50, zhp: 30, wr: 0.57, seatX: 2.42,  seatY: 2.35, drift: 0.14, bodyScale: 1.18 },
+  taxi_sedan: { len: 5.98, wid: 2.48, h: 1.89, speed: [20, 26], mass: 1.38, zhp: 20, wr: 0.45, seatX: -0.14, seatY: 1.71, drift: 0.42, bodyScale: 1.18 },
+  taxi_suv:   { len: 6.40, wid: 2.63, h: 2.53, speed: [19, 25], mass: 1.85, zhp: 26, wr: 0.57, seatX: 0.14,  seatY: 2.02, drift: 0.14, bodyScale: 1.18 },
+  taxi_van:   { len: 6.73, wid: 2.69, h: 2.78, speed: [17, 23], mass: 2.10, zhp: 29, wr: 0.51, seatX: 1.89,  seatY: 2.29, drift: 0.12, bodyScale: 1.18 },
+  moto:       { len: 2.55, wid: 0.87, h: 1.32, speed: [26, 38], mass: 0.44, zhp: 10, wr: 0.38, seatX: -0.20, seatY: 1.14, drift: 0.65, isMoto: true, bodyScale: 1.12 },
+  scooter:    { len: 2.22, wid: 0.81, h: 1.28, speed: [17, 24], mass: 0.34, zhp: 9,  wr: 0.30, seatX: -0.22, seatY: 1.08, drift: 0.35, isMoto: true, bodyScale: 1.12 }
 };
 
-// Trafikte görülme olasılığı (toplam 1)
+// Trafikte görülme olasılığı (toplam 1) — Payback 2 araçları dahil
 export const SPAWN_WEIGHTS = [
-  ['bvm', 0.095], ['merzedes', 0.095], ['sport', 0.08], ['hyper', 0.035], ['drift_jdm', 0.045], ['muscle', 0.045],
-  ['mini', 0.07], ['sedan', 0.095], ['suv', 0.095], ['pickup', 0.06], ['van', 0.045], ['truck', 0.04],
-  ['police', 0.015], ['ambulance', 0.03], ['taxi_sedan', 0.03], ['moto', 0.07], ['scooter', 0.055]
+  ['x550r', 0.055], ['vapour_gt', 0.04], ['evo', 0.05], ['hotrod', 0.035], ['rocket_car', 0.015],
+  ['swat_van', 0.018], ['ice_cream', 0.025], ['limo', 0.022], ['rambler', 0.045], ['pug_gti', 0.045],
+  ['bvm', 0.06], ['merzedes', 0.06], ['sport', 0.05], ['hyper', 0.025], ['drift_jdm', 0.03], ['muscle', 0.03],
+  ['mini', 0.045], ['sedan', 0.07], ['suv', 0.055], ['pickup', 0.04], ['van', 0.03], ['truck', 0.025],
+  ['police', 0.015], ['ambulance', 0.02], ['taxi_sedan', 0.025], ['moto', 0.04], ['scooter', 0.03]
 ];
 
 export const ZONE_NAMES = ['front', 'rear', 'left', 'right'];
@@ -49,6 +65,177 @@ const _lamCache = new Map();
 const _paintCache = new Map();
 const _basicCache = new Map();
 const _wheelGeoCache = new Map();
+const _carVoxGeoCache = new Map();
+const _carVoxBodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.26, metalness: 0.34, envMapIntensity: 0.72 });
+const _carVoxGlassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.46, roughness: 0.08, metalness: 0.22, envMapIntensity: 0.90, depthWrite: false, side: THREE.DoubleSide });
+
+function _getCarVoxGeo(sz) {
+  const k = sz.toFixed(3);
+  let g = _carVoxGeoCache.get(k);
+  if (!g) {
+    g = new THREE.BoxGeometry(sz * 1.02, sz * 1.02, sz * 1.02);
+    g.userData.shared = true;
+    _carVoxGeoCache.set(k, g);
+  }
+  return g;
+}
+
+// Gövde panel mesh'lerini gerçek, kırılabilir ve boyanabilir mini küplere dönüştürür (sürücü başına en fazla 2 InstancedMesh!)
+function _voxelizeCarPanels(panels, T, g, keepMeshes = [], cabin = null, kind = '') {
+  if (!panels || !panels.length) return null;
+  const voxSize = T.isMoto ? 0.14 : (kind === 'truck' ? 0.30 : (kind === 'limo' || kind === 'swat_van' || kind === 'ambulance' || kind === 'van' || kind === 'ice_cream' || kind === 'taxi_van' ? 0.26 : 0.21));
+  const keepSet = new Set(keepMeshes || []);
+  const grid = new Map(); // "gx,gy,gz" -> { gx, gy, gz, lx, ly, lz, color, isGlass, zone }
+  const tmpColor = new THREE.Color();
+  const invMat = new THREE.Matrix4();
+  const tmpMat = new THREE.Matrix4();
+  const tmpPt = new THREE.Vector3();
+  const tmpEuler = new THREE.Euler();
+  const tmpQuat = new THREE.Quaternion();
+  const tmpScale = new THREE.Vector3();
+
+  // Kabin içi boşluk: 1. şahıs görüşü tamamen açık kalsın (camlar hariç)
+  const carvX0 = cabin ? (T.seatX - 0.52) : -999;
+  const carvX1 = cabin ? (cabin.dashX - 0.06) : -999;
+  const carvY0 = cabin ? (cabin.floorY + 0.16) : -999;
+  const carvY1 = cabin ? (cabin.roofY - 0.14) : -999;
+  const carvHZ = cabin ? (cabin.cabW * 0.43) : 0;
+
+  const isInsideCabin = (lx, ly, lz) => (
+    cabin && !T.isMoto &&
+    lx > carvX0 && lx < carvX1 &&
+    ly > carvY0 && ly < carvY1 &&
+    Math.abs(lz) < carvHZ
+  );
+
+  for (let pi = 0; pi < panels.length; pi++) {
+    const m = panels[pi];
+    if (!m || keepSet.has(m) || !m.geometry) continue;
+    const gp = m.geometry.parameters;
+    if (!gp || gp.width == null || gp.height == null || gp.depth == null) continue;
+    // Çok ince düz şerit/plaka detayları doğrudan mini küp ızgarasına işlenir
+    const mat = m.material;
+    const isGlass = mat === glassMat || (mat && mat.transparent && mat.opacity < 0.7);
+    let colHex = 0x94a3b8;
+    if (mat && mat.color && typeof mat.color.getHex === 'function') colHex = mat.color.getHex();
+    else if (mat && mat.emissive && typeof mat.emissive.getHex === 'function') colHex = mat.emissive.getHex();
+    if (isGlass) {
+      tmpColor.setHex(colHex).lerp(new THREE.Color(0x38bdf8), 0.25);
+      colHex = tmpColor.getHex();
+    }
+
+    const sx = Math.abs(m.scale.x || 1);
+    const sy = Math.abs(m.scale.y || 1);
+    const sz = Math.abs(m.scale.z || 1);
+    const hx = gp.width * sx * 0.5;
+    const hy = gp.height * sy * 0.5;
+    const hz = gp.depth * sz * 0.5;
+
+    const nx = Math.max(1, Math.min(44, Math.ceil((hx * 2) / voxSize)));
+    const ny = Math.max(1, Math.min(24, Math.ceil((hy * 2) / voxSize)));
+    const nz = Math.max(1, Math.min(22, Math.ceil((hz * 2) / voxSize)));
+
+    tmpEuler.copy(m.rotation);
+    tmpQuat.setFromEuler(tmpEuler);
+    tmpScale.set(1, 1, 1);
+    tmpMat.compose(m.position, tmpQuat, tmpScale);
+
+    const stepX = (hx * 2) / nx;
+    const stepY = (hy * 2) / ny;
+    const stepZ = (hz * 2) / nz;
+    const isSmall = nx <= 2 || ny <= 2 || nz <= 2;
+
+    for (let ix = 0; ix < nx; ix++) {
+      const lx0 = -hx + (ix + 0.5) * stepX;
+      const edgeX = ix === 0 || ix === nx - 1;
+      for (let iy = 0; iy < ny; iy++) {
+        const ly0 = -hy + (iy + 0.5) * stepY;
+        const edgeY = iy === 0 || iy === ny - 1;
+        for (let iz = 0; iz < nz; iz++) {
+          // Yalnız dış kabuk mini küplerini üret (iç çekirdek gereksiz FPS harcamaz!)
+          if (!isSmall && !edgeX && !edgeY && iz !== 0 && iz !== nz - 1) continue;
+          const lz0 = -hz + (iz + 0.5) * stepZ;
+          tmpPt.set(lx0, ly0, lz0).applyMatrix4(tmpMat);
+          const gx = Math.round(tmpPt.x / voxSize);
+          const gy = Math.round(tmpPt.y / voxSize);
+          const gz = Math.round(tmpPt.z / voxSize);
+          const wx = gx * voxSize;
+          const wy = gy * voxSize;
+          const wz = gz * voxSize;
+          if (!isGlass && isInsideCabin(wx, wy, wz)) continue;
+          const k = `${gx},${gy},${gz}`;
+          const prev = grid.get(k);
+          // Cam hücresinin üstüne gövde geldiğinde camı ezme (kabin pencereleri net kalsın!)
+          if (prev && prev.isGlass && !isGlass && isInsideCabin(wx, wy, wz * 0.9)) continue;
+          grid.set(k, {
+            gx, gy, gz,
+            lx: wx, ly: wy, lz: wz,
+            color: colHex,
+            isGlass,
+            zone: zoneOfLocal(T, wx, wz)
+          });
+        }
+      }
+    }
+    // Orijinal düz kutu paneli sahneden kaldır (artık gerçek mini küpler çizilecek!)
+    g.remove(m);
+  }
+  void invMat;
+
+  if (!grid.size) return null;
+  const bodyList = [];
+  const glassList = [];
+  for (const c of grid.values()) {
+    if (c.isGlass) glassList.push(c);
+    else bodyList.push(c);
+  }
+
+  const geo = _getCarVoxGeo(voxSize);
+  const carVoxels = [];
+  const m4 = new THREE.Matrix4();
+
+  let bodyVoxMesh = null;
+  if (bodyList.length) {
+    bodyVoxMesh = new THREE.InstancedMesh(geo, _carVoxBodyMat, bodyList.length);
+    bodyVoxMesh.castShadow = false;
+    bodyVoxMesh.receiveShadow = true;
+    bodyVoxMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    bodyVoxMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(bodyList.length * 3).fill(1), 3);
+    for (let i = 0; i < bodyList.length; i++) {
+      const c = bodyList[i];
+      m4.makeTranslation(c.lx, c.ly, c.lz);
+      bodyVoxMesh.setMatrixAt(i, m4);
+      tmpColor.setHex(c.color);
+      bodyVoxMesh.setColorAt(i, tmpColor);
+      carVoxels.push({ lx: c.lx, ly: c.ly, lz: c.lz, zone: c.zone, color: c.color, isGlass: false, mesh: bodyVoxMesh, idx: i, alive: true });
+    }
+    bodyVoxMesh.instanceMatrix.needsUpdate = true;
+    if (bodyVoxMesh.instanceColor) bodyVoxMesh.instanceColor.needsUpdate = true;
+    g.add(bodyVoxMesh);
+  }
+
+  let glassVoxMesh = null;
+  if (glassList.length) {
+    glassVoxMesh = new THREE.InstancedMesh(geo, _carVoxGlassMat, glassList.length);
+    glassVoxMesh.castShadow = false;
+    glassVoxMesh.receiveShadow = false;
+    glassVoxMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    glassVoxMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(glassList.length * 3).fill(1), 3);
+    for (let i = 0; i < glassList.length; i++) {
+      const c = glassList[i];
+      m4.makeTranslation(c.lx, c.ly, c.lz);
+      glassVoxMesh.setMatrixAt(i, m4);
+      tmpColor.setHex(c.color);
+      glassVoxMesh.setColorAt(i, tmpColor);
+      carVoxels.push({ lx: c.lx, ly: c.ly, lz: c.lz, zone: c.zone, color: c.color, isGlass: true, mesh: glassVoxMesh, idx: i, alive: true });
+    }
+    glassVoxMesh.instanceMatrix.needsUpdate = true;
+    if (glassVoxMesh.instanceColor) glassVoxMesh.instanceColor.needsUpdate = true;
+    g.add(glassVoxMesh);
+  }
+
+  return { carVoxels, voxSize, bodyVoxMesh, glassVoxMesh };
+}
 const box = (w, h, d) => {
   const k = `${w.toFixed(3)}_${h.toFixed(3)}_${d.toFixed(3)}`;
   let g = _boxCache.get(k);
@@ -154,6 +341,233 @@ function addHollowBody(add, len, h, wid, yCenter, mat, cabX0, cabX1, floorMat = 
 
 // Tipe özel gövde parçaları. add(geo, material, x, y, z) bölgeye atanacak panel ekler.
 const BODY = {
+  // ── PAYBACK 2: X550R (Lamborghini Veneno ilhamlı keskin kama hiper otomobil!) ──
+  x550r(add, T, body) {
+    const carbon = lam(0x0f172a), accent = lam(0xef4444), chrome = lam(0xe2e8f0), cyanGlow = bas(0x38bdf8);
+    // Ultra alçak, geniş kama şasi
+    addHollowBody(add, T.len - 0.14, 0.40, T.wid - 0.10, 0.50, body, -1.05, 0.85);
+    // Keskin sivri Lamborghini kama burun & kanatçıklı karbon splitter
+    add(box(1.10, 0.26, T.wid * 0.78), body, T.len * 0.5 - 0.72, 0.46, 0);
+    add(box(0.68, 0.18, T.wid * 0.62), body, T.len * 0.5 - 0.28, 0.38, 0);
+    add(box(0.54, 0.08, T.wid + 0.06), carbon, T.len * 0.5 - 0.06, 0.26, 0);
+    add(box(0.32, 0.08, T.wid * 0.84), accent, T.len * 0.5 - 0.10, 0.28, 0);
+    for (const sz of [-1, 1]) {
+      // Kama burun köşe aero bıçakları
+      add(box(0.38, 0.22, 0.10), carbon, T.len * 0.5 - 0.18, 0.36, sz * (T.wid * 0.44));
+      // Y-şekilli agresif Lamborghini LED farları
+      add(box(0.46, 0.08, 0.18), lightMat, T.len * 0.5 - 0.48, 0.64, sz * 0.82);
+      add(box(0.32, 0.07, 0.12), cyanGlow, T.len * 0.5 - 0.36, 0.68, sz * 0.96);
+      add(box(0.28, 0.07, 0.12), lightMat, T.len * 0.5 - 0.36, 0.60, sz * 0.72);
+      // Köşeli ön ve arka geniş çamurluk omuzları + büyük yan hava girişleri
+      add(box(1.60, 0.48, 0.20), body, 1.72, 0.56, sz * (T.wid * 0.5 - 0.06));
+      add(box(1.90, 0.56, 0.24), body, -1.58, 0.62, sz * (T.wid * 0.5 - 0.06));
+      add(box(2.75, 0.14, 0.16), carbon, 0.05, 0.28, sz * (T.wid * 0.5 - 0.02));
+      add(box(2.40, 0.06, 0.18), accent, 0.05, 0.32, sz * (T.wid * 0.5 - 0.01));
+      add(box(0.95, 0.34, 0.16), darkMat, -0.58, 0.62, sz * (T.wid * 0.5 - 0.05));
+      // Alçak aerodinamik yan aynalar
+      add(box(0.24, 0.08, 0.22), carbon, 0.72, 0.94, sz * (T.wid * 0.5 + 0.04));
+    }
+    // Ön kaput derin hava kanalı
+    add(box(1.30, 0.14, T.wid * 0.42), body, 1.55, 0.68, 0);
+    add(box(0.85, 0.08, 0.52), carbon, 1.72, 0.74, 0);
+    // Damla formlu alçak cam kokpit + tavan hava girişi + köpekbalığı yüzgeci (Veneno dorsal fin)
+    add(box(2.25, 0.52, T.wid - 0.44), glassMat, -0.05, 1.12, 0);
+    add(box(1.32, 0.12, T.wid - 0.66), carbon, -0.18, 1.44, 0);
+    add(box(0.55, 0.18, 0.34), carbon, -0.52, 1.52, 0);
+    add(box(1.85, 0.32, 0.10), accent, -1.55, 1.16, 0); // Veneno orta sırt yüzgeci
+    // Arkada V12 panjurlu motor kapağı + kırmızı motor detayı
+    add(box(1.75, 0.26, T.wid - 0.38), carbon, -1.72, 0.84, 0);
+    add(box(1.10, 0.12, 0.78), accent, -1.62, 0.96, 0);
+    for (let i = 0; i < 4; i++) {
+      add(box(0.14, 0.08, 1.25), darkMat, -1.15 - i * 0.32, 0.98 - i * 0.02, 0);
+    }
+    // Dev çift dikmeli karbon GT arka kanat (Veneno wing)
+    for (const sz of [-1, 1]) {
+      add(box(0.32, 0.54, 0.09), carbon, -T.len * 0.5 + 0.46, 1.12, sz * 0.74);
+      add(box(0.68, 0.44, 0.09), body, -T.len * 0.5 + 0.36, 1.38, sz * (T.wid * 0.5 - 0.04));
+      add(box(0.62, 0.12, 0.10), accent, -T.len * 0.5 + 0.36, 1.48, sz * (T.wid * 0.5 - 0.04));
+    }
+    add(box(0.54, 0.10, T.wid + 0.02), carbon, -T.len * 0.5 + 0.34, 1.40, 0);
+    add(box(0.18, 0.10, T.wid - 0.06), accent, -T.len * 0.5 + 0.20, 1.46, 0);
+    // Çok kanatlı dev difüzör, dörtlü egzoz ve kesintisiz kırmızı LED stop barı
+    add(box(0.34, 0.26, T.wid - 0.14), carbon, -T.len * 0.5 + 0.14, 0.34, 0);
+    for (const zf of [-0.72, -0.32, 0.32, 0.72]) {
+      add(box(0.34, 0.28, 0.08), darkMat, -T.len * 0.5 + 0.08, 0.34, zf);
+    }
+    for (const sz of [-1, 1]) {
+      add(box(0.24, 0.12, 0.14), chrome, -T.len * 0.5 + 0.02, 0.44, sz * 0.24);
+      add(box(0.24, 0.12, 0.14), chrome, -T.len * 0.5 + 0.02, 0.44, sz * 0.46);
+    }
+    add(box(0.10, 0.10, T.wid - 0.20), tailMat, -T.len * 0.5 + 0.02, 0.80, 0);
+  },
+
+  // ── PAYBACK 2: ROCKET CAR (Jet dragster!) ──
+  rocket_car(add, T, body) {
+    const steel = lam(0x94a3b8), carbon = lam(0x0f172a), flame = bas(0x38bdf8), hot = bas(0xff6a00);
+    addHollowBody(add, T.len - 0.4, 0.38, T.wid - 0.65, 0.50, body, -1.0, 0.7);
+    // Uzun sivri jet burun konisi + ön yarış kanadı
+    add(box(1.9, 0.32, 1.15), body, 1.65, 0.46, 0);
+    add(box(1.3, 0.22, 0.65), carbon, 2.75, 0.40, 0);
+    add(box(0.45, 0.10, T.wid + 0.04), carbon, 3.05, 0.28, 0);
+    // Jet savaş uçağı cam kokpit
+    add(box(1.95, 0.56, 1.25), glassMat, -0.15, 1.04, 0);
+    add(box(1.05, 0.12, 1.00), body, -0.30, 1.38, 0);
+    // Geniş yan pontonlar & arka roket türbin gövdesi
+    for (const sz of [-1, 1]) {
+      add(box(2.8, 0.40, 0.48), body, -0.45, 0.52, sz * 0.92);
+      add(box(0.62, 0.46, 0.12), carbon, -2.95, 1.10, sz * 0.96);
+    }
+    add(box(1.85, 0.72, 1.15), steel, -2.05, 0.78, 0);
+    add(box(0.68, 0.52, 0.92), carbon, -2.98, 0.78, 0);
+    add(box(0.32, 0.42, 0.72), hot, -3.22, 0.78, 0);
+    add(box(0.44, 0.26, 0.44), flame, -3.34, 0.78, 0);
+    add(box(0.55, 0.12, T.wid), carbon, -2.95, 1.32, 0);
+  },
+
+  // ── PAYBACK 2: VAPOUR GT (SRT Viper GTS) ──
+  vapour_gt(add, T, body) {
+    const carbon = lam(0x0f172a), chrome = lam(0xe2e8f0), stripe = lam(0xffffff);
+    addHollowBody(add, T.len - 0.12, 0.46, T.wid - 0.10, 0.54, body, -1.05, 0.85);
+    add(box(1.95, 0.22, T.wid - 0.24), body, 1.65, 0.70, 0);
+    add(box(0.95, 0.12, 0.52), carbon, 1.75, 0.84, 0); // kaput hava çıkışı
+    for (const sz of [-1, 1]) {
+      add(box(0.28, 0.10, 0.40), lightMat, T.len * 0.5 - 0.18, 0.68, sz * 0.80);
+      add(box(2.1, 0.08, 0.14), stripe, 1.65, 0.82, sz * 0.22); // Viper çift yarış şeridi
+      add(box(1.6, 0.08, 0.14), stripe, -0.35, 1.56, sz * 0.22);
+      add(box(2.4, 0.16, 0.18), chrome, 0.0, 0.30, sz * (T.wid * 0.5 - 0.04)); // yan egzozlar
+      add(box(0.22, 0.38, 0.09), carbon, -T.len * 0.5 + 0.36, 1.08, sz * 0.78);
+    }
+    add(box(2.1, 0.54, T.wid - 0.38), glassMat, -0.32, 1.16, 0);
+    add(box(1.45, 0.12, T.wid - 0.50), body, -0.35, 1.48, 0);
+    add(box(1.5, 0.30, T.wid - 0.22), body, -1.9, 0.86, 0);
+    add(box(0.46, 0.10, T.wid + 0.02), carbon, -T.len * 0.5 + 0.34, 1.28, 0);
+    add(box(0.10, 0.12, T.wid - 0.26), tailMat, -T.len * 0.5 + 0.02, 0.80, 0);
+  },
+
+  // ── PAYBACK 2: HOTROD (Plymouth 'Cuda muscle + süperşarj blower!) ──
+  hotrod(add, T, body) {
+    const chrome = lam(0xe2e8f0), carbon = lam(0x111827), red = lam(0xef4444);
+    addHollowBody(add, T.len - 0.10, 0.62, T.wid - 0.08, 0.68, body, -1.10, 0.85);
+    add(box(1.90, 0.18, T.wid - 0.18), body, 1.65, 0.90, 0);
+    // İkonik yükselen krom süperşarj motor bloğu (blower)
+    add(box(0.75, 0.34, 0.54), chrome, 1.52, 1.14, 0);
+    add(box(0.62, 0.18, 0.48), red, 1.52, 1.34, 0);
+    add(box(0.28, 0.24, T.wid), darkMat, T.len * 0.5 - 0.06, 0.58, 0);
+    add(box(0.30, 0.10, T.wid + 0.04), chrome, T.len * 0.5 - 0.04, 0.40, 0);
+    for (const sz of [-1, 1]) {
+      add(box(0.14, 0.18, 0.22), lightMat, T.len * 0.5 - 0.02, 0.72, sz * 0.76);
+      add(box(0.14, 0.18, 0.20), lightMat, T.len * 0.5 - 0.02, 0.72, sz * 0.48);
+      add(box(0.22, 0.12, 0.14), chrome, -T.len * 0.5 + 0.02, 0.42, sz * 0.68);
+      add(box(0.10, 0.18, 0.52), tailMat, -T.len * 0.5 + 0.02, 0.86, sz * 0.76);
+    }
+    add(box(2.25, 0.62, T.wid - 0.26), glassMat, -0.24, 1.30, 0);
+    add(box(1.85, 0.12, T.wid - 0.36), body, -0.28, 1.66, 0);
+    add(box(1.45, 0.28, T.wid - 0.18), body, -1.95, 0.92, 0);
+    add(box(0.28, 0.18, T.wid - 0.18), carbon, -T.len * 0.5 + 0.18, 1.12, 0); // ducktail spoyler
+  },
+
+  // ── PAYBACK 2: SWAT VAN (Zırhlı taktik araç!) ──
+  swat_van(add, T, _body, _color, extra) {
+    const armor = lam(0x111827), navy = lam(0x1e293b), steel = lam(0x475569);
+    addHollowBody(add, T.len - 0.12, 1.95, T.wid - 0.08, 1.62, armor, 0.85, 2.45);
+    add(box(T.len - 0.08, 0.22, T.wid - 0.08), armor, 0, 2.74, 0); // ağır zırhlı tavan
+    add(box(1.65, 0.72, T.wid - 0.14), navy, 2.55, 1.24, 0);        // zırhlı motor burnu
+    add(box(0.45, 0.62, T.wid + 0.08), steel, T.len * 0.5 - 0.06, 0.86, 0); // çelik koçbaşı tampon
+    add(box(0.18, 0.62, T.wid - 0.38), glassMat, 2.38, 2.08, 0);    // dar zırhlı ön cam
+    for (const sz of [-1, 1]) {
+      add(box(1.10, 0.44, 0.10), glassMat, 1.45, 2.12, sz * (T.wid * 0.5 - 0.02));
+      add(box(0.56, 0.28, 0.10), glassMat, -0.45, 2.16, sz * (T.wid * 0.5 - 0.02));
+      add(box(0.56, 0.28, 0.10), glassMat, -1.85, 2.16, sz * (T.wid * 0.5 - 0.02));
+      add(box(T.len - 0.3, 0.18, 0.10), steel, 0, 0.66, sz * (T.wid * 0.5 + 0.01));
+    }
+    add(box(1.10, 0.26, 1.10), steel, -0.4, 2.94, 0); // tavan taktik kapağı
+    extra.lights = [
+      add(box(0.46, 0.18, 0.68), bas(0xff2222), 1.65, 2.96, -0.52),
+      add(box(0.46, 0.18, 0.68), bas(0x2255ff), 1.65, 2.96, 0.52)
+    ];
+  },
+
+  // ── PAYBACK 2: ICE CREAM VAN (Çatısında dev külah dondurmalı!) ──
+  ice_cream(add, T) {
+    const cream = lam(0xfffbeb), pink = lam(0xf472b6), mint = lam(0x34d399), cone = lam(0xd97706);
+    addHollowBody(add, T.len - 0.10, 1.78, T.wid - 0.08, 1.50, cream, 0.85, 2.25);
+    add(box(T.len - 0.08, 0.16, T.wid - 0.08), pink, 0, 2.46, 0);
+    add(box(0.16, 0.82, T.wid - 0.24), glassMat, T.len * 0.5 - 0.04, 1.96, 0);
+    for (const sz of [-1, 1]) {
+      add(box(T.len - 0.2, 0.32, 0.06), mint, 0, 0.82, sz * (T.wid * 0.5 + 0.01));
+      add(box(1.85, 0.72, 0.08), glassMat, -0.65, 1.68, sz * (T.wid * 0.5 + 0.01)); // satış penceresi
+      add(box(2.05, 0.14, 0.32), pink, -0.65, 1.32, sz * (T.wid * 0.5 + 0.14));    // servis rafı
+    }
+    // Çatıda dev waffle külah & pembe-beyaz dondurma heykeli!
+    add(box(0.46, 0.82, 0.46), cone, -0.4, 2.90, 0);
+    add(box(0.68, 0.52, 0.68), pink, -0.4, 3.42, 0);
+    add(box(0.48, 0.36, 0.48), cream, -0.4, 3.74, 0);
+  },
+
+  // ── PAYBACK 2: EVO (Mitsubishi Lancer Evolution X ralli sedanı) ──
+  evo(add, T, body) {
+    const carbon = lam(0x0f172a), chrome = lam(0xcbd5e1);
+    addHollowBody(add, T.len - 0.10, 0.58, T.wid - 0.08, 0.64, body, -1.10, 0.78);
+    add(box(1.65, 0.18, T.wid - 0.18), body, 1.55, 0.78, 0);
+    add(box(0.20, 0.38, T.wid * 0.48), darkMat, T.len * 0.5 - 0.04, 0.56, 0); // Evo ikonik dev ön ızgara
+    add(box(0.46, 0.08, 0.66), carbon, 1.65, 0.90, 0); // kaput hava girişi
+    for (const sz of [-1, 1]) {
+      add(box(0.14, 0.12, 0.44), lightMat, T.len * 0.5 - 0.04, 0.74, sz * 0.76);
+      add(box(0.18, 0.54, 0.08), body, -T.len * 0.5 + 0.32, 1.18, sz * 0.82);
+      add(box(0.20, 0.12, 0.12), chrome, -T.len * 0.5 + 0.02, 0.42, sz * 0.58);
+      add(box(0.10, 0.14, 0.46), tailMat, -T.len * 0.5 + 0.02, 0.84, sz * 0.72);
+    }
+    add(box(2.45, 0.62, T.wid - 0.24), glassMat, -0.18, 1.24, 0);
+    add(box(2.05, 0.10, T.wid - 0.34), body, -0.22, 1.62, 0);
+    add(box(1.30, 0.30, T.wid - 0.18), body, -1.85, 0.86, 0);
+    add(box(0.36, 0.08, T.wid - 0.14), carbon, -T.len * 0.5 + 0.30, 1.44, 0); // yüksek Evo ralli kanadı
+  },
+
+  // ── PAYBACK 2: LIMO (Uzatılmış lüks limuzin) ──
+  limo(add, T, body) {
+    const chrome = lam(0xe2e8f0), darkGlass = lam(0x0b0f19);
+    addHollowBody(add, T.len - 0.10, 0.64, T.wid - 0.08, 0.68, body, -2.50, 2.00);
+    add(box(1.90, 0.18, T.wid - 0.18), body, 2.95, 0.76, 0);
+    add(box(0.18, 0.34, 0.88), chrome, T.len * 0.5 - 0.04, 0.68, 0);
+    for (const sz of [-1, 1]) {
+      add(box(0.14, 0.16, 0.42), lightMat, T.len * 0.5 - 0.03, 0.76, sz * 0.82);
+      add(box(T.len * 0.82, 0.06, 0.06), chrome, 0, 0.50, sz * (T.wid * 0.5 + 0.01));
+      add(box(0.12, 0.18, 0.46), tailMat, -T.len * 0.5 + 0.03, 0.80, sz * 0.78);
+    }
+    add(box(5.05, 0.62, T.wid - 0.24), darkGlass, -0.25, 1.32, 0);
+    add(box(4.85, 0.12, T.wid - 0.30), body, -0.25, 1.68, 0);
+    add(box(1.55, 0.30, T.wid - 0.18), body, -3.20, 0.88, 0);
+  },
+
+  // ── PAYBACK 2: RAMBLER (Sağlam SUV / Land Rover LR2) ──
+  rambler(add, T, body) {
+    const steel = lam(0x334155), carbon = lam(0x0f172a);
+    addHollowBody(add, T.len - 0.10, 0.94, T.wid - 0.08, 0.98, body, -1.65, 0.98);
+    add(box(T.len * 0.64, 0.72, T.wid - 0.16), glassMat, -0.45, 1.76, 0);
+    add(box(T.len * 0.62, 0.14, T.wid - 0.22), body, -0.45, 2.22, 0);
+    add(box(T.len * 0.52, 0.12, T.wid - 0.52), steel, -0.45, 2.34, 0); // tavan portbagaj
+    for (const sz of [-0.55, -0.18, 0.18, 0.55]) add(box(0.12, 0.14, 0.18), lightMat, 0.78, 2.40, sz); // arazi LED projektörleri
+    add(box(0.32, 0.38, T.wid + 0.04), carbon, T.len * 0.5 - 0.06, 0.64, 0);
+    add(box(0.30, 0.38, T.wid + 0.04), carbon, -T.len * 0.5 + 0.06, 0.64, 0);
+    add(box(0.32, 0.86, 0.86), darkMat, -T.len * 0.5 - 0.10, 1.24, 0); // arka stepne lastik
+  },
+
+  // ── PAYBACK 2: PUG GTI (Kompakt Peugeot 207 S2000 ralli hatchback) ──
+  pug_gti(add, T, body) {
+    const carbon = lam(0x0f172a), chrome = lam(0xcbd5e1);
+    addHollowBody(add, T.len - 0.08, 0.64, T.wid - 0.08, 0.66, body, -1.10, 0.68);
+    add(box(1.15, 0.18, T.wid - 0.16), body, 1.25, 0.82, 0);
+    add(box(0.20, 0.26, T.wid * 0.58), darkMat, T.len * 0.5 - 0.03, 0.50, 0);
+    add(box(2.45, 0.60, T.wid - 0.22), glassMat, -0.35, 1.24, 0);
+    add(box(2.25, 0.12, T.wid - 0.30), body, -0.35, 1.60, 0);
+    add(box(0.38, 0.12, T.wid - 0.26), carbon, -T.len * 0.5 + 0.28, 1.70, 0); // tavan ralli spoyleri
+    for (const sz of [-1, 1]) {
+      add(box(0.14, 0.14, 0.38), lightMat, T.len * 0.5 - 0.02, 0.74, sz * 0.70);
+      add(box(0.18, 0.12, 0.14), chrome, -T.len * 0.5 + 0.02, 0.42, sz * 0.52);
+      add(box(0.10, 0.18, 0.36), tailMat, -T.len * 0.5 + 0.02, 0.86, sz * 0.68);
+    }
+  },
+
   sport(add, T, body) {
     const chrome = lam(0x94a3b8), engineRed = lam(0xdc2626), carbon = lam(0x1e293b);
     // İçi boş ana gövde + kaslı çamurluk omuzları
@@ -575,8 +989,8 @@ const BODY = {
 const STRIPES = [0xffffff, 0x111827, 0x2563eb, 0x16a34a, 0xfacc15, 0xdc2626, 0x06b6d4, 0xf97316];
 export function randomLivery(kind, color) {
   if (TYPES[kind]?.isMoto) return null;
-  const sport = kind === 'sport' || kind === 'bvm' || kind === 'hyper' || kind === 'drift_jdm' || kind === 'muscle';
-  if (!(sport ? Math.random() < 0.72 : ['mini', 'sedan', 'suv', 'pickup', 'merzedes'].includes(kind) && Math.random() < 0.3)) return null;
+  const sport = kind === 'sport' || kind === 'bvm' || kind === 'hyper' || kind === 'drift_jdm' || kind === 'muscle' || kind === 'x550r' || kind === 'vapour_gt' || kind === 'evo' || kind === 'hotrod' || kind === 'pug_gti';
+  if (!(sport ? Math.random() < 0.72 : ['mini', 'sedan', 'suv', 'pickup', 'merzedes', 'rambler'].includes(kind) && Math.random() < 0.3)) return null;
   const c = new THREE.Color(color);
   const far = STRIPES.filter(h => { const d = new THREE.Color(h); return Math.abs(d.r - c.r) + Math.abs(d.g - c.g) + Math.abs(d.b - c.b) > 0.9; });
   const main = pick(far.length ? far : STRIPES), second = pick(far.length ? far : STRIPES);
@@ -632,9 +1046,40 @@ export function buildCar(kind, color, livery = null) {
     if (!keep) panels.push(mesh);
     return mesh;
   };
+  const bodyScale = T.bodyScale || 1.0;
+  const TB = bodyScale === 1.0 ? T : {
+    ...T,
+    len: T.len / bodyScale,
+    wid: T.wid / bodyScale,
+    h: T.h / bodyScale,
+    wr: T.wr / bodyScale,
+    seatX: T.seatX / bodyScale,
+    seatY: T.seatY / bodyScale
+  };
   const extra = {};
-  BODY[kind](add, T, body, color, extra);
+  BODY[kind](add, TB, body, color, extra);
+  // Eğer gövde legacy boyutta yazıldıysa (bodyScale > 1), tüm gövde panellerini Payback 2 ölçeğine getir
+  if (bodyScale !== 1.0) {
+    for (const m of panels) {
+      m.position.multiplyScalar(bodyScale);
+      m.scale.multiplyScalar(bodyScale);
+    }
+    if (extra.lights) {
+      for (const lm of extra.lights) {
+        if (!panels.includes(lm)) {
+          lm.position.multiplyScalar(bodyScale);
+          lm.scale.multiplyScalar(bodyScale);
+        }
+      }
+    }
+  }
 
+  // Eğer motosiklette de gövde panelleri varsa mini küplere dönüştür
+  const motoZones = {};
+  if (T.isMoto) {
+    // aşağıda moto dönüşü içinde uygulanacak
+  }
+  void motoZones;
   if (T.isMoto) {
     const tireW = 0.16;
     const tireGeo = new THREE.CylinderGeometry(T.wr, T.wr, tireW, 12); tireGeo.rotateX(Math.PI / 2);
@@ -691,6 +1136,18 @@ export function buildCar(kind, color, livery = null) {
     ironM(1.3, 0.16, 0.22, 0, 0.48, 0);
 
     const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(T.len / 2 - 0.1, 0.72, 0); beam.userData.beam = true; beam.frustumCulled = false; beam.visible = false; g.add(beam);
+    const motoVox = _voxelizeCarPanels(panels, T, g, [], null, kind);
+    if (motoVox) {
+      g.userData.carVoxels = motoVox.carVoxels;
+      g.userData.carVoxSize = motoVox.voxSize;
+      g.userData.bodyVoxMesh = motoVox.bodyVoxMesh;
+      g.userData.glassVoxMesh = motoVox.glassVoxMesh;
+      for (const n of ZONE_NAMES) { zones[n].voxTotal = 0; zones[n].voxAlive = 0; }
+      for (const c of motoVox.carVoxels) {
+        zones[c.zone].voxTotal++;
+        zones[c.zone].voxAlive++;
+      }
+    }
     g.userData.zones = zones;
     g.userData.beamMesh = beam;
     g.userData.personGroups = [riderG];
@@ -706,7 +1163,7 @@ export function buildCar(kind, color, livery = null) {
   }
 
   // Menteşeli/hasarlanabilir Ön Kaput & Detaylı Motor Bölmesi (hızlı çarpışmada kaput açılır ve içindeki detaylı motor görünür)
-  const noHood = kind === 'van' || kind === 'truck' || kind === 'ambulance' || kind === 'taxi_van';
+  const noHood = kind === 'van' || kind === 'truck' || kind === 'ambulance' || kind === 'taxi_van' || kind === 'swat_van' || kind === 'ice_cream' || kind === 'rocket_car';
   let hoodPivot = null, hoodOuter = null, hoodCrumple = null, engineBay = null;
   if (!noHood) {
     const hoodLen = kind === 'mini' ? 0.82 : (kind === 'pickup' ? 1.38 : 1.48);
@@ -906,26 +1363,36 @@ export function buildCar(kind, color, livery = null) {
     add(box(0.16, 0.07, 0.07), chromePbr, -T.len / 2 + 0.02, 0.32, T.wid * 0.28);
   }
 
-  // Kabin içi ölçütleri (tavan baş mesafesi geniş: 1. şahıs kafa asla tavana değmez)
+  // Kabin içi ölçütleri (tavan baş mesafesi geniş: 1. şahıs kafa asla tavana değmez; Payback 2 ölçeğinde)
   const CABIN = {
-    sport:     { roofY: 1.54, floorY: 0.38, cabW: 1.70, dashX: 0.68 },
-    hyper:     { roofY: 1.52, floorY: 0.36, cabW: 1.76, dashX: 0.72 },
-    drift_jdm: { roofY: 1.56, floorY: 0.38, cabW: 1.72, dashX: 0.68 },
-    muscle:    { roofY: 1.62, floorY: 0.40, cabW: 1.74, dashX: 0.66 },
-    bvm:       { roofY: 1.50, floorY: 0.42, cabW: 1.78, dashW: 1.68, dashX: 0.74 },
-    merzedes:  { roofY: 1.56, floorY: 0.44, cabW: 1.82, dashX: 0.80 },
-    mini:      { roofY: 1.82, floorY: 0.42, cabW: 1.38, dashX: 0.56 },
-    sedan:     { roofY: 1.74, floorY: 0.42, cabW: 1.72, dashX: 0.70 },
-    suv:       { roofY: 2.04, floorY: 0.54, cabW: 1.88, dashX: 0.92 },
-    pickup:    { roofY: 2.10, floorY: 0.56, cabW: 1.88, dashX: 1.60 },
-    van:       { roofY: 2.26, floorY: 0.62, cabW: 1.94, dashX: 2.22 },
-    truck:     { roofY: 2.98, floorY: 0.92, cabW: 2.26, dashX: 3.35 },
-    police:    { roofY: 1.72, floorY: 0.42, cabW: 1.76, dashX: 0.68 },
-    ambulance: { roofY: 2.42, floorY: 0.64, cabW: 1.98, dashX: 2.55 },
-    taxi_sedan:{ roofY: 1.74, floorY: 0.42, cabW: 1.74, dashX: 0.72 },
-    taxi_suv:  { roofY: 2.04, floorY: 0.54, cabW: 1.88, dashX: 0.92 },
-    taxi_van:  { roofY: 2.20, floorY: 0.62, cabW: 1.94, dashX: 2.18 }
-  }[kind] || { roofY: 1.74, floorY: 0.42, cabW: 1.72, dashX: 0.70 };
+    x550r:     { roofY: 1.72, floorY: 0.42, cabW: 2.02, dashX: 0.88 },
+    rocket_car:{ roofY: 1.66, floorY: 0.40, cabW: 1.38, dashX: 0.65 },
+    vapour_gt: { roofY: 1.76, floorY: 0.42, cabW: 1.98, dashX: 0.82 },
+    hotrod:    { roofY: 1.90, floorY: 0.46, cabW: 2.02, dashX: 0.80 },
+    swat_van:  { roofY: 2.86, floorY: 0.78, cabW: 2.38, dashX: 2.35 },
+    ice_cream: { roofY: 2.60, floorY: 0.72, cabW: 2.24, dashX: 2.40 },
+    evo:       { roofY: 1.88, floorY: 0.48, cabW: 2.02, dashX: 0.82 },
+    limo:      { roofY: 1.92, floorY: 0.48, cabW: 2.06, dashX: 1.92 },
+    rambler:   { roofY: 2.40, floorY: 0.62, cabW: 2.20, dashX: 1.05 },
+    pug_gti:   { roofY: 1.86, floorY: 0.48, cabW: 1.82, dashX: 0.70 },
+    sport:     { roofY: 1.82, floorY: 0.45, cabW: 2.01, dashX: 0.80 },
+    hyper:     { roofY: 1.79, floorY: 0.42, cabW: 2.08, dashX: 0.85 },
+    drift_jdm: { roofY: 1.84, floorY: 0.45, cabW: 2.03, dashX: 0.80 },
+    muscle:    { roofY: 1.91, floorY: 0.47, cabW: 2.05, dashX: 0.78 },
+    bvm:       { roofY: 1.77, floorY: 0.50, cabW: 2.10, dashW: 1.98, dashX: 0.87 },
+    merzedes:  { roofY: 1.84, floorY: 0.52, cabW: 2.15, dashX: 0.94 },
+    mini:      { roofY: 2.15, floorY: 0.50, cabW: 1.63, dashX: 0.66 },
+    sedan:     { roofY: 2.05, floorY: 0.50, cabW: 2.03, dashX: 0.83 },
+    suv:       { roofY: 2.41, floorY: 0.64, cabW: 2.22, dashX: 1.09 },
+    pickup:    { roofY: 2.48, floorY: 0.66, cabW: 2.22, dashX: 1.89 },
+    van:       { roofY: 2.67, floorY: 0.73, cabW: 2.29, dashX: 2.62 },
+    truck:     { roofY: 3.43, floorY: 1.06, cabW: 2.60, dashX: 3.85 },
+    police:    { roofY: 2.03, floorY: 0.50, cabW: 2.08, dashX: 0.80 },
+    ambulance: { roofY: 2.86, floorY: 0.76, cabW: 2.34, dashX: 3.01 },
+    taxi_sedan:{ roofY: 2.05, floorY: 0.50, cabW: 2.05, dashX: 0.85 },
+    taxi_suv:  { roofY: 2.41, floorY: 0.64, cabW: 2.22, dashX: 1.09 },
+    taxi_van:  { roofY: 2.60, floorY: 0.73, cabW: 2.29, dashX: 2.57 }
+  }[kind] || { roofY: 2.05, floorY: 0.50, cabW: 2.03, dashX: 0.83 };
 
   const dashX = Math.max(T.seatX + 0.50, CABIN.dashX);
   const cabH = Math.max(0.65, CABIN.roofY - CABIN.floorY);
@@ -1214,13 +1681,26 @@ export function buildCar(kind, color, livery = null) {
 
   // Bölgeler
   const zones = {};
-  for (const n of ZONE_NAMES) zones[n] = { name: n, parts: [], iron: [], hp: T.zhp, max: T.zhp, ironHp: T.zhp * 1.5, ironMax: T.zhp * 1.5, state: 'ok', ironBroken: false };
+  for (const n of ZONE_NAMES) zones[n] = { name: n, parts: [], iron: [], hp: T.zhp, max: T.zhp, ironHp: T.zhp * 1.5, ironMax: T.zhp * 1.5, state: 'ok', ironBroken: false, voxTotal: 0, voxAlive: 0 };
   let alt = 0;
   for (const m of panels) {
     const centered = Math.abs(m.position.z) < 0.08 && Math.abs(m.position.x) < T.len * 0.25;
     const name = centered ? (alt++ % 2 ? 'left' : 'right') : zoneOfLocal(T, m.position.x, m.position.z);
     zones[name].parts.push(m);
     m.userData.zone = name;
+  }
+
+  // ── TÜM ARAÇ GÖVDE PANELLERİNİ GERÇEK MİNİ KÜPLERE DÖNÜŞTÜR (parçalanabilir & sprey boyanabilir!) ──
+  const voxInfo = _voxelizeCarPanels(panels, T, g, extra.lights || [], CABIN, kind);
+  if (voxInfo) {
+    g.userData.carVoxels = voxInfo.carVoxels;
+    g.userData.carVoxSize = voxInfo.voxSize;
+    g.userData.bodyVoxMesh = voxInfo.bodyVoxMesh;
+    g.userData.glassVoxMesh = voxInfo.glassVoxMesh;
+    for (const c of voxInfo.carVoxels) {
+      zones[c.zone].voxTotal++;
+      zones[c.zone].voxAlive++;
+    }
   }
 
   // Demir iskelet (şasi + güvenlik kafesi): bölge başına parçalar; paneller uçunca görünür, yalnız özel silahlar kırar

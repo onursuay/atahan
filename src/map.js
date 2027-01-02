@@ -810,15 +810,15 @@ export class MapSystem {
     const ptL = (x, z) => pt(ox + x, oz + z);
     const rectL = (x0, z0, x1, z1, fill) => rect(ox + x0, oz + z0, ox + x1, oz + z1, fill);
 
-    // 1. Organik kıvrımlı Batı & Doğu Adaları (keskin kare sınır yerine kıvrımlı kıyı!)
+    // 1. Organik kıvrımlı Batı & Doğu Adaları (genişletilmiş kuzey/güney kıvrımlı çevre yolları sığar!)
     if (isCore) {
-      this._drawCurvyPoly(ctx, ptL, -642, -525, 22, 475, 1.2, 18, '#fef08a', '#b45309', 1.2);
-      this._drawCurvyPoly(ctx, ptL, -595, -508, 16, 464, 1.2, 13, '#334155');
+      this._drawCurvyPoly(ctx, ptL, -642, -525, 22, 512, 1.2, 18, '#fef08a', '#b45309', 1.2);
+      this._drawCurvyPoly(ctx, ptL, -595, -508, 16, 498, 1.2, 13, '#334155');
       this._drawCurvyPoly(ctx, ptL, 178, -412, 545, 412, 3.7, 16, '#fef08a', '#92400e', 1.1);
       this._drawCurvyPoly(ctx, ptL, 182, -402, 535, 400, 3.7, 11, '#334155');
     } else {
       // Birleşik Ada 3 iç şehir bölgeleri (zaten büyük kıvrımlı Ada 3 silüetinin üzerinde)
-      rectL(-590, -508, 16, 464, '#334155');
+      rectL(-590, -508, 16, 498, '#334155');
       rectL(180, -405, 536, 402, '#334155');
     }
     rectL(-486, 291, -276, 444, '#15803d'); // KRİSTAL VADİ SİTESİ

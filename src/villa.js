@@ -797,9 +797,9 @@ export function buildVilla(world) {
 
   world.parkedCars = world.parkedCars || [];
   world.parkedCars.push(
-    { kind: 'sport', color: 0xdc2626, livery: { color: 0xffffff, color2: 0xffffff, style: 'center' }, x: 381.8, z: -102, y: baseY, heading: 0 },
-    { kind: 'hyper', color: 0xffffff, livery: { color: 0x06b6d4, color2: 0x06b6d4, style: 'side' },   x: 391.2, z: -102, y: baseY, heading: 0 },
-    { kind: 'sport', color: 0xfacc15, livery: { color: 0x0f172a, color2: 0x0f172a, style: 'center' }, x: 400.8, z: -102, y: baseY, heading: 0 }
+    { kind: 'x550r',      color: 0xf8fafc, livery: null, x: 381.8, z: -102, y: baseY, heading: 0 },
+    { kind: 'rocket_car', color: 0xef4444, livery: null, x: 391.2, z: -102, y: baseY, heading: 0 },
+    { kind: 'vapour_gt',  color: 0x2563eb, livery: null, x: 400.8, z: -102, y: baseY, heading: 0 }
   );
 
   // ── 8. SAHİP (GORDON WOO), HİZMETÇİLER & 14 SİLAHLI GÜVENLİK ──

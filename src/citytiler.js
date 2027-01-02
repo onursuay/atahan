@@ -694,9 +694,9 @@ export class CityTiler {
       const o = i * 16;
       const lk = `${v.ix},${v.iy},${v.iz}`;
       if (!dset || !dset.has(lk)) {
-        arr[o] = 1; arr[o + 1] = 0; arr[o + 2] = 0; arr[o + 3] = 0;
+        arr[o] = v.sx || 1; arr[o + 1] = 0; arr[o + 2] = 0; arr[o + 3] = 0;
         arr[o + 4] = 0; arr[o + 5] = 1; arr[o + 6] = 0; arr[o + 7] = 0;
-        arr[o + 8] = 0; arr[o + 9] = 0; arr[o + 10] = 1; arr[o + 11] = 0;
+        arr[o + 8] = 0; arr[o + 9] = 0; arr[o + 10] = v.sz || 1; arr[o + 11] = 0;
         arr[o + 12] = v.x; arr[o + 13] = v.y; arr[o + 14] = v.z; arr[o + 15] = 1;
       } else {
         _zeroMat.toArray(arr, o);

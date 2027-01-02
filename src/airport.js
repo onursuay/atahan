@@ -561,72 +561,72 @@ export class AirportManager {
       flagPlate2.position.x = -0.32;
       tailGrp.add(flagPlate, flagPlate2);
 
-      // Minik Küp Uçak Gövdesi, Kanatlar & Kuyruk Üretici (parça başına 1 batched InstancedMesh = sıfır kasma!)
+      // Minik Küp Uçak Gövdesi, Kanatlar & Kuyruk Üretici (SIFIR boşluklu sıkı dizilim, parça başına 1 batched InstancedMesh!)
       const cubeBuckets = { fuselage: [], left: [], right: [], tail: [] };
       const pushCube = (part, x, y, z, color) => {
         cubeBuckets[part].push({ x, y, z, color });
       };
-      const cs = 0.65; // gerçek küçük küp boyutu
+      const cs = 0.65; // sıkı mini küp boyutu
       const whiteHex = 0xf8fafc, bellyHex = 0x1e293b, glassHex = 0x7dd3fc, accentHex = sp.accentHex;
       const panelHex = idx % 2 === 0 ? 0x0284c7 : 0xf97316;
 
-      // Gövde kabuğu (yan duvarlar, tavan, karın, kapı boşluğu korunur!)
-      for (let z = -21; z <= 18; z += 1.0) {
+      // Gövde kabuğu (yan duvarlar, tavan, karın, kapı boşluğu korunur — boşluksuz 0.65m adım!)
+      for (let z = -21; z <= 18; z += cs) {
         // Alt karın & üst tavan
-        for (let x = -2.2; x <= 2.2; x += 1.1) {
+        for (let x = -2.6; x <= 2.6; x += cs) {
           pushCube('fuselage', x, 1.65, z, bellyHex);
           pushCube('fuselage', x, 5.45, z, whiteHex);
         }
         // Sol duvar (z=+8..+11 kapı açıklığı!)
-        for (let y = 2.4; y <= 4.8; y += 0.8) {
-          if (!(z >= 8 && z <= 11 && y <= 4.2)) {
-            const c = (y > 3.5 && y < 4.3 && z >= -16 && z <= 14) ? glassHex : (y < 3.0 ? accentHex : whiteHex);
+        for (let y = 2.3; y <= 4.9; y += cs) {
+          if (!(z >= 8 && z <= 11 && y <= 4.3)) {
+            const c = (y > 3.4 && y < 4.3 && z >= -16 && z <= 14) ? glassHex : (y < 2.95 ? accentHex : whiteHex);
             pushCube('fuselage', -2.72, y, z, c);
           }
-          const cR = (y > 3.5 && y < 4.3 && z >= -16 && z <= 14) ? glassHex : (y < 3.0 ? accentHex : whiteHex);
+          const cR = (y > 3.4 && y < 4.3 && z >= -16 && z <= 14) ? glassHex : (y < 2.95 ? accentHex : whiteHex);
           pushCube('fuselage', 2.72, y, z, cR);
         }
       }
-      // Arka duvar & konik küp burun
-      for (let x = -2.2; x <= 2.2; x += 1.1) for (let y = 2.2; y <= 5.0; y += 0.9) pushCube('fuselage', x, y, -21.2, whiteHex);
-      for (let step = 0; step < 5; step++) {
-        const nz = 19.2 + step * 1.15;
-        const r = Math.max(0.5, 2.2 - step * 0.42);
-        for (let x = -r; x <= r; x += 0.95) for (let y = 2.1 + step * 0.15; y <= 4.8 - step * 0.3; y += 0.9) {
-          pushCube('fuselage', x, y, nz, step >= 4 ? bellyHex : whiteHex);
+      // Arka duvar & konik mini küp burun
+      for (let x = -2.6; x <= 2.6; x += cs) for (let y = 2.1; y <= 5.2; y += cs) pushCube('fuselage', x, y, -21.2, whiteHex);
+      for (let step = 0; step < 8; step++) {
+        const nz = 18.8 + step * cs;
+        const r = Math.max(0.45, 2.4 - step * 0.28);
+        for (let x = -r; x <= r; x += cs) for (let y = 2.0 + step * 0.12; y <= 5.0 - step * 0.22; y += cs) {
+          pushCube('fuselage', x, y, nz, step >= 6 ? bellyHex : whiteHex);
         }
       }
 
-      // Sol ve Sağ Kanat + Motorlar (minik küpler!)
+      // Sol ve Sağ Kanat + Motorlar (boşluksuz mini küpler!)
       for (const side of ['left', 'right']) {
         const sgn = side === 'left' ? -1 : 1;
-        for (let x = 3.2; x <= 18.2; x += 1.05) {
-          const zSpan = Math.max(1.2, 3.2 - (x - 3.2) * 0.12);
-          for (let z = -zSpan; z <= zSpan; z += 1.05) {
-            const isFlap = z < -zSpan + 1.0 && x > 6;
+        for (let x = 3.0; x <= 18.2; x += cs) {
+          const zSpan = Math.max(1.2, 3.2 - (x - 3.0) * 0.12);
+          for (let z = -zSpan; z <= zSpan; z += cs) {
+            const isFlap = z < -zSpan + cs * 1.4 && x > 6;
             pushCube(side, sgn * x, 2.25, z, isFlap ? panelHex : whiteHex);
           }
         }
         // Winglet küpleri
-        for (let y = 2.8; y <= 4.8; y += 0.7) pushCube(side, sgn * 18.6, y, -1.2, panelHex);
+        for (let y = 2.7; y <= 4.9; y += cs) pushCube(side, sgn * 18.4, y, -1.2, panelHex);
         // Jet motoru küp gövdesi + kırmızı türbin merkezi
-        for (let z = 0.0; z <= 3.0; z += 0.85) {
-          for (const [ox, oy] of [[-0.6, 0], [0.6, 0], [0, -0.6], [0, 0.6]]) {
-            pushCube(side, sgn * 7.5 + ox, 1.45 + oy, z, z > 2.6 ? 0xef4444 : bellyHex);
+        for (let z = 0.0; z <= 3.25; z += cs) {
+          for (const [ox, oy] of [[-0.65, 0], [0.65, 0], [0, -0.65], [0, 0.65]]) {
+            pushCube(side, sgn * 7.5 + ox, 1.45 + oy, z, z > 2.5 ? 0xef4444 : bellyHex);
           }
         }
       }
 
-      // Kuyruk Dikey + Yatay Stabilizer küpleri
-      for (let y = 4.6; y <= 10.6; y += 0.85) {
+      // Kuyruk Dikey + Yatay Stabilizer küpleri (boşluksuz!)
+      for (let y = 4.6; y <= 10.6; y += cs) {
         const zEnd = -14.0 - (y - 4.6) * 0.35;
-        for (let z = -18.5; z <= zEnd; z += 0.95) pushCube('tail', 0, y, z, accentHex);
+        for (let z = -18.6; z <= zEnd; z += cs) pushCube('tail', 0, y, z, accentHex);
       }
-      for (let x = -5.2; x <= 5.2; x += 1.05) {
-        for (let z = -18.0; z <= -15.6; z += 1.05) pushCube('tail', x, 5.1, z, whiteHex);
+      for (let x = -5.4; x <= 5.4; x += cs) {
+        for (let z = -18.2; z <= -15.6; z += cs) pushCube('tail', x, 5.1, z, whiteHex);
       }
 
-      const cubeGeo = new THREE.BoxGeometry(cs * 1.18, cs * 1.18, cs * 1.18);
+      const cubeGeo = new THREE.BoxGeometry(cs * 1.03, cs * 1.03, cs * 1.03);
       const cubeMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
       const voxelCells = [];
       const voxelMeshes = {};
@@ -827,6 +827,7 @@ export class AirportManager {
         const hideM = new THREE.Matrix4().makeScale(0, 0, 0);
         const dirtyMeshes = new Set();
         let brokenCubes = 0;
+        let spawnedDebris = 0;
         for (let ci = 0; ci < pl.voxelCells.length; ci++) {
           const cell = pl.voxelCells[ci];
           if (!cell.alive) continue;
@@ -836,6 +837,11 @@ export class AirportManager {
             cell.mesh.setMatrixAt(cell.idx, hideM);
             dirtyMeshes.add(cell.mesh);
             brokenCubes++;
+            if (spawnedDebris < 8 && vw?.spawnLooseVoxel && vw.dynamicDebris.length < vw.maxDynamicDebris) {
+              const wp = new THREE.Vector3(cell.lx, cell.ly, cell.lz).applyMatrix4(pl.group.matrixWorld);
+              vw.spawnLooseVoxel(wp.x, wp.y, wp.z, { color: cell.color }, point, 0.9, 3.8, 70, null, 0.65 / 0.25);
+              spawnedDebris++;
+            }
           }
         }
         dirtyMeshes.forEach(m => { m.instanceMatrix.needsUpdate = true; });

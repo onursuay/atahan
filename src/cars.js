@@ -74,25 +74,67 @@ export class CarManager {
       for (const p of this.vw.parkedCars || []) this._addParked(p);
       return;
     }
-    // Yollar cityplan.js'ten gelir (asfalt boyama ile aynı tanım): her yolun iki ucu başka bir yola ya da göbeğe bağlanır
-    this.roads = graphRoads().map((r, i) => ({ id: i, name: r.name, a: r.a, b: r.b, lanes: r.lanes, off: r.off, noMerge: r.noMerge }));
+    // Yollar cityplan.js'ten gelir (düz + 13 göbek + kıvrımlı bulvarlar)
+    this.roads = graphRoads().map((r, i) => ({
+      id: i, name: r.name, a: r.a, b: r.b, lanes: r.lanes, off: r.off,
+      noMerge: r.noMerge, curved: !!r.curved, curveId: r.curveId || null, segIdx: r.segIdx ?? -1
+    }));
 
     const key = (x, z) => `${Math.round(x * 4)},${Math.round(z * 4)}`;
     const node = (x, z) => { const k = key(x, z); if (!this.nodes.has(k)) this.nodes.set(k, { x, z, out: [] }); return this.nodes.get(k); };
 
+    // Önce göbek halkalarını oluştur (kıvrımlı yol uçları en yakın halka düğümüne yapışsın!)
+    const ringNodesAll = [];
+    ROUNDABOUTS.forEach((g, gi) => {
+      const rn = ringNodes(g), ringRoad = { id: this.roads.length + gi, name: 'gobek' + gi, lanes: 1, off: 0, noMerge: false, ring: true, a: [0, 0], b: [0, 0] };
+      for (let k = 0; k < rn.length; k++) {
+        const A = node(rn[k].x, rn[k].z), B = node(rn[(k + 1) % rn.length].x, rn[(k + 1) % rn.length].z);
+        ringNodesAll.push(A);
+        const len = Math.hypot(B.x - A.x, B.z - A.z);
+        const e = { from: A, to: B, len, d: [(B.x - A.x) / len, (B.z - A.z) / len], road: ringRoad };
+        A.out.push(e); this.edges.push(e);   // yalnız ileri yön: halka tek yönlüdür
+      }
+    });
+
+    // Kıvrımlı yol uçlarını en yakın göbek düğümüne bağla (3.5 m eşiği)
+    const snapToRing = (pt) => {
+      let best = null, bd = 4.2;
+      for (let i = 0; i < ringNodesAll.length; i++) {
+        const rn = ringNodesAll[i];
+        const d = Math.hypot(rn.x - pt[0], rn.z - pt[1]);
+        if (d < bd) { bd = d; best = rn; }
+      }
+      return best ? [best.x, best.z] : pt;
+    };
     this.roads.forEach(r => {
-      const hz = r.a[1] === r.b[1];                        // yatay (x boyunca) mı
-      const pts = [r.a, r.b];
+      if (r.curved) {
+        r.a = snapToRing(r.a);
+        r.b = snapToRing(r.b);
+      }
+    });
+
+    // Genel 2B segment-segment kesişim hesabı (düz + çapraz + kıvrımlı yolların kavşaklarında düğüm oluşturur!)
+    const segIntersect = (p1, p2, p3, p4) => {
+      const dx1 = p2[0] - p1[0], dz1 = p2[1] - p1[1];
+      const dx2 = p4[0] - p3[0], dz2 = p4[1] - p3[1];
+      const den = dx1 * dz2 - dz1 * dx2;
+      if (Math.abs(den) < 1e-4) return null;
+      const t = ((p3[0] - p1[0]) * dz2 - (p3[1] - p1[1]) * dx2) / den;
+      const u = ((p3[0] - p1[0]) * dz1 - (p3[1] - p1[1]) * dx1) / den;
+      if (t < -0.002 || t > 1.002 || u < -0.002 || u > 1.002) return null;
+      return [p1[0] + t * dx1, p1[1] + t * dz1, t];
+    };
+
+    this.roads.forEach(r => {
+      const pts = [[r.a[0], r.a[1], 0], [r.b[0], r.b[1], 1]];
       this.roads.forEach(o => {
         if (o === r) return;
-        const oh = o.a[1] === o.b[1];
-        if (oh === hz) return;
-        const x = hz ? o.a[0] : r.a[0], z = hz ? r.a[1] : o.a[1];
-        const inR = hz ? (x >= Math.min(r.a[0], r.b[0]) - 0.01 && x <= Math.max(r.a[0], r.b[0]) + 0.01) : (z >= Math.min(r.a[1], r.b[1]) - 0.01 && z <= Math.max(r.a[1], r.b[1]) + 0.01);
-        const inO = oh ? (x >= Math.min(o.a[0], o.b[0]) - 0.01 && x <= Math.max(o.a[0], o.b[0]) + 0.01) : (z >= Math.min(o.a[1], o.b[1]) - 0.01 && z <= Math.max(o.a[1], o.b[1]) + 0.01);
-        if (inR && inO && !((r.noMerge && o.lanes > 1) || (o.noMerge && r.lanes > 1))) pts.push([x, z]);   // üst geçit: ana cadde ile otoyol kesişmez, birbirine bağlanmaz
+        if (r.curveId && o.curveId === r.curveId && Math.abs(r.segIdx - o.segIdx) <= 1) return;
+        if ((r.noMerge && o.lanes > 1) || (o.noMerge && r.lanes > 1)) return;
+        const hit = segIntersect(r.a, r.b, o.a, o.b);
+        if (hit && hit[2] > 0.01 && hit[2] < 0.99) pts.push(hit);
       });
-      pts.sort((p, q) => hz ? p[0] - q[0] : p[1] - q[1]);
+      pts.sort((p, q) => p[2] - q[2]);
       for (let i = 0; i < pts.length - 1; i++) {
         const A = node(pts[i][0], pts[i][1]), B = node(pts[i + 1][0], pts[i + 1][1]);
         const len = Math.hypot(B.x - A.x, B.z - A.z);
@@ -100,16 +142,6 @@ export class CarManager {
         const d = [(B.x - A.x) / len, (B.z - A.z) / len];
         const e1 = { from: A, to: B, len, d, road: r }, e2 = { from: B, to: A, len, d: [-d[0], -d[1]], road: r };
         A.out.push(e1); B.out.push(e2); this.edges.push(e1, e2);
-      }
-    });
-    // Göbek: 8 köşeli tek yönlü halka (saat yönünün tersi); dört yol halkanın köşelerine açılır
-    ROUNDABOUTS.forEach((g, gi) => {
-      const rn = ringNodes(g), ringRoad = { id: this.roads.length + gi, name: 'gobek' + gi, lanes: 1, off: 0, noMerge: false, ring: true, a: [0, 0], b: [0, 0] };
-      for (let k = 0; k < rn.length; k++) {
-        const A = node(rn[k].x, rn[k].z), B = node(rn[(k + 1) % rn.length].x, rn[(k + 1) % rn.length].z);
-        const len = Math.hypot(B.x - A.x, B.z - A.z);
-        const e = { from: A, to: B, len, d: [(B.x - A.x) / len, (B.z - A.z) / len], road: ringRoad };
-        A.out.push(e); this.edges.push(e);   // yalnız ileri yön: halka tek yönlüdür
       }
     });
     // Trafik ışıklı kavşaklar: düğüme sinyal bağlanır (traffic.js). Işıklı yere yaklaşan araç kırmızıda/sarıda durma çizgisinde bekler.
@@ -242,8 +274,16 @@ export class CarManager {
       const pos = this._lanePoint(e, s, lane, tileOx, tileOz);
       if (this.player.distanceTo(new THREE.Vector3(pos.x, this.player.y, pos.z)) < 8) continue;
       const r = Math.random(); let acc = 0, kind = 'sedan';
-      for (const [k, w] of SPAWN_WEIGHTS) { acc += w; if (r < acc) { kind = k; break; } }
-      const color = kind === 'mini' || kind === 'van' ? pick(PASTELS) : kind === 'bvm' ? pick([0x1d4ed8, 0x2563eb, 0x0f172a, 0xf8fafc, 0x475569, 0xb91c1c]) : kind === 'merzedes' ? pick([0x0b0d12, 0x111827, 0xcbd5e1, 0x94a3b8, 0xf8fafc, 0x1e3a8a]) : pick(COLORS);
+    for (const [k, w] of SPAWN_WEIGHTS) { acc += w; if (r < acc) { kind = k; break; } }
+      const color = kind === 'mini' || kind === 'van' ? pick(PASTELS)
+        : kind === 'bvm' ? pick([0x1d4ed8, 0x2563eb, 0x0f172a, 0xf8fafc, 0x475569, 0xb91c1c])
+        : kind === 'merzedes' ? pick([0x0b0d12, 0x111827, 0xcbd5e1, 0x94a3b8, 0xf8fafc, 0x1e3a8a])
+        : kind === 'x550r' ? pick([0xe2e8f0, 0x111827, 0xdc2626, 0xf97316, 0xfacc15, 0x06b6d4])
+        : kind === 'rocket_car' ? pick([0xef4444, 0xf8fafc, 0x2563eb, 0xfacc15])
+        : kind === 'swat_van' ? 0x111827
+        : kind === 'ice_cream' ? 0xfffbeb
+        : kind === 'limo' ? pick([0x09090b, 0x1e293b, 0xf8fafc])
+        : pick(COLORS);
       const g = buildCar(kind, color, randomLivery(kind, color));
       this.scene.add(g);
       const T = TYPES[kind];
@@ -271,10 +311,12 @@ export class CarManager {
     opts.forEach(o => {
       const dot = o.d[0] * e.d[0] + o.d[1] * e.d[1];
       const cross = e.d[0] * o.d[1] - e.d[1] * o.d[0];
-      if (dot > 0.9) straight = o;
-      else if (Math.abs(dot) < 0.2) {
-        if (o.road.lanes === 1 && (e.road.lanes === 1 || cross > 0)) (cross > 0 ? right : left).push(o);   // otoyoldan yalnız sağa (çıkış)
-        else if (o.road.lanes > 1 && e.road.lanes === 1 && cross > 0 && !e.road.noMerge) right.push(o);    // yan yoldan sağa dönüp otoyola katılma
+      const sameCurve = e.road.curveId && o.road.curveId === e.road.curveId;
+      if (dot > (sameCurve ? 0.55 : 0.72)) {
+        if (!straight || dot > (straight.d[0] * e.d[0] + straight.d[1] * e.d[1])) straight = o;
+      } else if (Math.abs(dot) < 0.45) {
+        if (o.road.lanes === 1 && (e.road.lanes === 1 || cross > 0)) (cross > 0 ? right : left).push(o);
+        else if (o.road.lanes > 1 && e.road.lanes === 1 && cross > 0 && !e.road.noMerge) right.push(o);
       }
     });
     let pick2 = null;
@@ -324,16 +366,86 @@ export class CarManager {
     const dx = p.x - car.pos.x, dz = p.z - car.pos.z;
     const lx = dx * car.fwd.x + dz * car.fwd.z, lz = -dx * car.fwd.z + dz * car.fwd.x;
     const y = p.y - car.pos.y;
-    return Math.abs(lx) < car.T.len / 2 + 0.2 && Math.abs(lz) < car.T.wid / 2 + 0.2 && y > -0.1 && y < car.T.h + 0.3;
+    return Math.abs(lx) < car.T.len / 2 + 0.25 && Math.abs(lz) < car.T.wid / 2 + 0.25 && y > -0.1 && y < car.T.h + 0.45;
+  }
+
+  // Mini-küp araba gövdesini vurulan noktada oy / parçala!
+  _carveCarVoxels(car, worldPt, radius, maxDebris = 6) {
+    const cvox = car.g?.userData?.carVoxels;
+    if (!cvox || !cvox.length || !worldPt) return 0;
+    car.g.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(car.g.matrixWorld).invert();
+    const loc = worldPt.clone().applyMatrix4(inv);
+    const r2 = radius * radius;
+    const zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
+    const dirty = new Set();
+    const vw = this.vw;
+    const vScale = (car.g.userData.carVoxSize || 0.20) / 0.25;
+    let carved = 0;
+    let spawned = 0;
+
+    for (let i = 0; i < cvox.length; i++) {
+      const c = cvox[i];
+      if (!c.alive) continue;
+      const dx = c.lx - loc.x, dy = c.ly - loc.y, dz = c.lz - loc.z;
+      if (dx * dx + dy * dy + dz * dz <= r2) {
+        c.alive = false;
+        c.mesh.setMatrixAt(c.idx, zeroM);
+        dirty.add(c.mesh);
+        if (car.zones[c.zone] && car.zones[c.zone].voxAlive > 0) car.zones[c.zone].voxAlive--;
+        carved++;
+        if (spawned < maxDebris && vw?.spawnLooseVoxel && vw.dynamicDebris.length < vw.maxDynamicDebris) {
+          const wp = new THREE.Vector3(c.lx, c.ly, c.lz).applyMatrix4(car.g.matrixWorld);
+          vw.spawnLooseVoxel(wp.x, wp.y, wp.z, { color: c.color }, worldPt, 0.55, 2.5, 55, null, vScale);
+          spawned++;
+        }
+      }
+    }
+    dirty.forEach(m => { m.instanceMatrix.needsUpdate = true; });
+    return carved;
   }
 
   segmentHit(a, b) {
     const seg = b.clone().sub(a), len = seg.length();
     if (len === 0) return null;
-    const step = 0.4;
+    const step = 0.35;
     for (const car of this.cars) {
       if (car.state === 'wreck') continue;
-      if (car.pos.distanceTo(a) > len + 4) continue;
+      if (car.pos.distanceTo(a) > len + car.T.len) continue;
+      let coarse = false;
+      for (let d = 0; d <= len; d += step) {
+        const p = a.clone().addScaledVector(seg, d / len);
+        if (this._inside(car, p)) { coarse = true; break; }
+      }
+      if (!coarse) continue;
+      const cvox = car.g?.userData?.carVoxels;
+      if (cvox && cvox.length) {
+        car.g.updateMatrixWorld(true);
+        const inv = new THREE.Matrix4().copy(car.g.matrixWorld).invert();
+        const la = a.clone().applyMatrix4(inv);
+        const lb = b.clone().applyMatrix4(inv);
+        const ldir = lb.sub(la);
+        const llen = ldir.length() || 1;
+        ldir.divideScalar(llen);
+        const box = new THREE.Box3(), pt = new THREE.Vector3();
+        const ch = (car.g.userData.carVoxSize || 0.20) * 0.65;
+        const ray = new THREE.Ray(la, ldir);
+        let bestT = llen, hitPt = null;
+        for (let i = 0; i < cvox.length; i++) {
+          const c = cvox[i];
+          if (!c.alive) continue;
+          box.min.set(c.lx - ch, c.ly - ch, c.lz - ch);
+          box.max.set(c.lx + ch, c.ly + ch, c.lz + ch);
+          if (ray.intersectBox(box, pt)) {
+            const t = pt.distanceTo(la);
+            if (t < bestT) { bestT = t; hitPt = pt.clone(); }
+          }
+        }
+        if (hitPt) {
+          return { car, point: hitPt.applyMatrix4(car.g.matrixWorld) };
+        }
+        continue;
+      }
       for (let d = 0; d <= len; d += step) {
         const p = a.clone().addScaledVector(seg, d / len);
         if (this._inside(car, p)) return { car, point: p };
@@ -360,6 +472,7 @@ export class CarManager {
       if (!this._near(car, pt, radius)) continue;
       if (now - (car.bladeT || 0) < 80) continue;
       car.bladeT = now;
+      this._carveCarVoxels(car, pt, Math.max(0.45, radius * 1.15), 5);
       this._hurt(car, pt, 2.5, true);
     }
   }
@@ -377,6 +490,10 @@ export class CarManager {
 
   _hurt(car, point, amt, iron) {
     if (car.state === 'wreck') return;
+    if (point) {
+      const carveR = THREE.MathUtils.clamp(0.28 + amt * 0.032, 0.28, 0.68);
+      this._carveCarVoxels(car, point, carveR, Math.min(8, Math.max(2, Math.round(amt * 0.7))));
+    }
     this._zoneDamage(car, point ? this._zoneAt(car, point) : 'front', amt, iron);
   }
 
@@ -444,11 +561,37 @@ export class CarManager {
     return wp;
   }
 
-  // Bölgenin panelleri kopar ve orta boy parçalar halinde savrulur; altındaki demir iskelet ortaya çıkar
+  // Bölgenin panelleri ve mini küpleri kopar, parçalar halinde savrulur; altındaki demir iskelet ortaya çıkar
   _shatter(car, name) {
     const z = car.zones[name];
     z.state = 'shattered'; z.hp = 0;
     for (const m of z.iron) if (!m.userData.broken) m.visible = true;
+    const cvox = car.g?.userData?.carVoxels;
+    if (cvox && cvox.length) {
+      const zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
+      const dirty = new Set();
+      const vw = this.vw;
+      const vScale = (car.g.userData.carVoxSize || 0.20) / 0.25;
+      let spawned = 0;
+      let cx = 0, cy = 0, cz = 0, n = 0;
+      for (let i = 0; i < cvox.length; i++) {
+        const c = cvox[i];
+        if (!c.alive || c.zone !== name) continue;
+        c.alive = false;
+        c.mesh.setMatrixAt(c.idx, zeroM);
+        dirty.add(c.mesh);
+        const wp = new THREE.Vector3(c.lx, c.ly, c.lz).applyMatrix4(car.g.matrixWorld);
+        cx += wp.x; cy += wp.y; cz += wp.z; n++;
+        if (spawned < 10 && vw?.spawnLooseVoxel && vw.dynamicDebris.length < vw.maxDynamicDebris && Math.random() < 0.28) {
+          vw.spawnLooseVoxel(wp.x, wp.y, wp.z, { color: c.color }, car.pos, 0.7, 3.2, 65, null, vScale);
+          spawned++;
+        }
+      }
+      z.voxAlive = 0;
+      dirty.forEach(m => { m.instanceMatrix.needsUpdate = true; });
+      if (n && this.ps.createSpark) this.ps.createSpark(new THREE.Vector3(cx / n, cy / n, cz / n));
+      return;
+    }
     let cx = 0, cy = 0, cz = 0, n = 0;
     for (const m of z.parts) {
       if (!m.visible) continue;
@@ -496,7 +639,43 @@ export class CarManager {
     if (car.state === 'wreck') return;
     const was = car.state;
     car.state = 'wreck'; car.life = 0; car.speed = 0;
-    car.g.traverse(o => { if (o.userData.beam) { o.visible = false; return; } if (o.isMesh && o.material && o.material.color && o.material !== glassMat) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.25); } });
+    const cvox = car.g?.userData?.carVoxels;
+    if (cvox && cvox.length) {
+      const zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
+      const darkC = new THREE.Color();
+      const dirtyM = new Set(), dirtyC = new Set();
+      const vw = this.vw;
+      const vScale = (car.g.userData.carVoxSize || 0.20) / 0.25;
+      let spawned = 0;
+      for (let i = 0; i < cvox.length; i++) {
+        const c = cvox[i];
+        if (!c.alive) continue;
+        if (Math.random() < 0.5) {
+          c.alive = false;
+          c.mesh.setMatrixAt(c.idx, zeroM);
+          dirtyM.add(c.mesh);
+          if (spawned < 16 && vw?.spawnLooseVoxel && vw.dynamicDebris.length < vw.maxDynamicDebris) {
+            const wp = new THREE.Vector3(c.lx, c.ly, c.lz).applyMatrix4(car.g.matrixWorld);
+            vw.spawnLooseVoxel(wp.x, wp.y, wp.z, { color: c.color }, car.pos, 0.9, 4.5, 85, null, vScale);
+            spawned++;
+          }
+        } else {
+          darkC.setHex(c.color).multiplyScalar(0.24);
+          c.mesh.setColorAt(c.idx, darkC);
+          dirtyC.add(c.mesh);
+        }
+      }
+      dirtyM.forEach(m => { m.instanceMatrix.needsUpdate = true; });
+      dirtyC.forEach(m => { if (m.instanceColor) m.instanceColor.needsUpdate = true; });
+    }
+    car.g.traverse(o => {
+      if (o.userData.beam) { o.visible = false; return; }
+      if (o.isInstancedMesh) return;
+      if (o.isMesh && o.material && o.material.color && o.material !== glassMat) {
+        o.material = o.material.clone();
+        o.material.color.multiplyScalar(0.25);
+      }
+    });
     car.tilt = (Math.random() - 0.5) * 0.4;
     car.g.rotation.z = (car.pitch || 0) + car.tilt;
     this.ps.createExplosion(car.pos.clone().setY(car.pos.y + 0.8), 6, 0xff6a00);
@@ -504,10 +683,11 @@ export class CarManager {
     if (this.onScore) this.onScore(was === 'drive' ? 250 : 100, '+ARABA PATLADI!');
   }
 
-  // Patlama (roket, bomba, TNT): her bölge kendi mesafesine göre hasar alır (paneller ve demir)
+  // Patlama (roket, bomba, TNT): her bölge kendi mesafesine göre hasar alır (paneller, mini küpler ve demir)
   hitSphere(center, radius) {
     this.cars.forEach(c => {
       if (c.state === 'wreck' || c.pos.distanceTo(center) > radius + 3.5 + c.T.len / 2) return;
+      this._carveCarVoxels(c, center, Math.min(2.8, Math.max(0.9, radius * 0.55)), 12);
       const f = c.fwd, T = c.T;
       const local = { front: [T.len * 0.3, 0], rear: [-T.len * 0.3, 0], left: [0, T.wid * 0.3], right: [0, -T.wid * 0.3] };
       for (const n of ZONE_NAMES) {

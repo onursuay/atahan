@@ -13,30 +13,22 @@ import { MICRO_SIZE } from './microvoxel.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const SPRAY_PALETTE = [
-  { name: 'Saf Beyaz',          hex: 0xffffff },
-  { name: 'Mat Siyah',          hex: 0x09090b },
-  { name: 'Kırmızı',            hex: 0xef4444 },
-  { name: 'Açık Kırmızı',       hex: 0xf87171 },
-  { name: 'Bordo',              hex: 0x991b1b },
-  { name: 'Turuncu',            hex: 0xf97316 },
-  { name: 'Sarı',               hex: 0xfacc15 },
-  { name: 'Açık Sarı',          hex: 0xfef08a },
-  { name: 'Altın Sarısı',       hex: 0xf59e0b },
-  { name: 'Limon Yeşili',       hex: 0x84cc16 },
-  { name: 'Yeşil',              hex: 0x22c55e },
-  { name: 'Koyu Yeşil',         hex: 0x15803d },
-  { name: 'Turkuaz',            hex: 0x06b6d4 },
-  { name: 'Açık Mavi',          hex: 0x38bdf8 },
-  { name: 'Mavi',               hex: 0x2563eb },
-  { name: 'Lacivert',           hex: 0x1e3a8a },
-  { name: 'Açık Mor (Lavanta)', hex: 0xc084fc },
-  { name: 'Mor',                hex: 0x9333ea },
-  { name: 'Koyu Mor',           hex: 0x581c87 },
-  { name: 'Pembe',              hex: 0xf472b6 },
-  { name: 'Sıcak Pembe',        hex: 0xec4899 },
-  { name: 'Kahverengi',         hex: 0x854d0e },
-  { name: 'Gümüş Gri',          hex: 0x94a3b8 },
-  { name: 'Gökkuşağı',          hex: 0xff0080, rainbow: true }
+  { name: 'Saf Beyaz',     hex: 0xffffff },
+  { name: 'Siyah',         hex: 0x050507 },
+  { name: 'Canlı Kırmızı', hex: 0xff1111 },
+  { name: 'Canlı Turuncu', hex: 0xff6a00 },
+  { name: 'Canlı Sarı',    hex: 0xffee00 },
+  { name: 'Limon Yeşili',  hex: 0x80ff00 },
+  { name: 'Canlı Yeşil',   hex: 0x00e639 },
+  { name: 'Koyu Yeşil',    hex: 0x008a2e },
+  { name: 'Canlı Turkuaz', hex: 0x00e5ff },
+  { name: 'Gök Mavisi',    hex: 0x0099ff },
+  { name: 'Canlı Mavi',    hex: 0x1a3cff },
+  { name: 'Çivit Mavisi',  hex: 0x5500ff },
+  { name: 'Canlı Mor',     hex: 0xa200ff },
+  { name: 'Eflatun',       hex: 0xff00dd },
+  { name: 'Canlı Pembe',   hex: 0xff1493 },
+  { name: 'Gökkuşağı',     hex: 0xff0080, rainbow: true }
 ];
 
 // En küçük mikro-pikselin tam 4 tanesine (2×2 kare) eşit varsayılan kare fırça!
@@ -68,7 +60,7 @@ function _injectSprayStyles() {
       box-shadow: 0 0 10px rgba(255,255,255,0.35); flex-shrink: 0;
     }
     #spray-swatches {
-      display: flex; gap: 4px; max-width: 280px; overflow-x: auto; padding: 2px;
+      display: flex; gap: 4px; max-width: 380px; overflow-x: auto; padding: 2px;
       scrollbar-width: none;
     }
     #spray-swatches::-webkit-scrollbar { display: none; }
@@ -316,7 +308,7 @@ export class SprayGunSystem {
   getActiveHex() {
     const entry = SPRAY_PALETTE[this.colorIdx];
     if (entry.rainbow) {
-      this._tmpCol.setHSL(this.rainbowHue % 1, 0.92, 0.54);
+      this._tmpCol.setHSL(this.rainbowHue % 1, 1.0, 0.52);
       return this._tmpCol.getHex();
     }
     return entry.hex;
@@ -484,6 +476,33 @@ export class SprayGunSystem {
 
   _stampCarDot(car, worldPt, worldNorm, side, hex) {
     if (!car || !car.g) return false;
+    // Araç mini-küplerden oluşuyorsa doğrudan küplerin rengini boya (kırılınca boyalı parça kopar!)
+    const cvox = car.g.userData?.carVoxels;
+    if (cvox && cvox.length) {
+      car.g.updateMatrixWorld(true);
+      const inv = new THREE.Matrix4().copy(car.g.matrixWorld).invert();
+      const locPt = worldPt.clone().applyMatrix4(inv);
+      const r = Math.max(side * 0.85, (car.g.userData.carVoxSize || 0.2) * 1.15);
+      const r2 = r * r;
+      const dirty = new Set();
+      let painted = 0;
+      this._tmpCol.setHex(hex);
+      for (let i = 0; i < cvox.length; i++) {
+        const cell = cvox[i];
+        if (!cell.alive || cell.isGlass) continue;
+        const dx = cell.lx - locPt.x, dy = cell.ly - locPt.y, dz = cell.lz - locPt.z;
+        if (dx * dx + dy * dy + dz * dz <= r2) {
+          cell.color = hex;
+          cell.mesh.setColorAt(cell.idx, this._tmpCol);
+          dirty.add(cell.mesh);
+          painted++;
+        }
+      }
+      if (painted > 0) {
+        dirty.forEach(m => { if (m.instanceColor) m.instanceColor.needsUpdate = true; });
+        return true;
+      }
+    }
     const CAP = 1200;
     if (!car._paintMesh) {
       const pm = new THREE.InstancedMesh(this._carDotGeo, this._carDotMat, CAP);

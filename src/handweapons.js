@@ -1668,7 +1668,7 @@ export class HandWeapons {
       const ph = this.planes.rayHit(origin, dir, o.range);
       if (ph) {
         this._spawnTracer(muzzle, ph.point);
-        for (let i = 0; i < o.planeDmg; i++) this.planes.bulletHit(ph.plane);
+        this.planes.bulletHit(ph.plane, Math.max(12, o.planeDmg * 12), ph.point);
         if (this.particleSystem.createSpark) this.particleSystem.createSpark(ph.point);
         this.flashTimer = 0.04; this.kick = Math.min(1, this.kick + 0.35);
         this.flashLight.position.copy(muzzle);

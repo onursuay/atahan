@@ -222,6 +222,18 @@ export class WeaponSystem {
           if (ph) { p.mesh.position.copy(ph.point); this.explode(p); continue; }
         }
 
+        // Roket havalimanı yolcu uçağına çarptı mı?
+        if (this.voxelWorld.airportManager?.rayHitAirliner) {
+          const aFrom = new THREE.Vector3(from.x, from.y, from.z);
+          const aTo = new THREE.Vector3(to.x, to.y, to.z);
+          const aDir = aTo.clone().sub(aFrom);
+          const aLen = aDir.length();
+          if (aLen > 1e-4) {
+            const ah = this.voxelWorld.airportManager.rayHitAirliner(aFrom, aDir.divideScalar(aLen), aLen);
+            if (ah) { p.mesh.position.copy(ah.point); this.explode(p); continue; }
+          }
+        }
+
         // Suya düştü: sıçratır ve yok olur
         if (to.y < -0.1 && this.voxelWorld.terrain.heightAt(to.x, to.z) === -Infinity) {
           this.particleSystem.createSplash(new THREE.Vector3(to.x, -0.15, to.z), 2.2);

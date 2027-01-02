@@ -6,12 +6,12 @@ import { CURRENCY_SHORT } from './currency.js';
 export const DEALERSHIP_LOT = { x1: -252, x2: -218, z1: 8, z2: 58 };
 
 const CATALOG = [
-  { kind: 'hyper',     name: 'Valkyrie GT (Süper Spor)',  color: 0xffffff, buy: 14500, rent: 1200 },
-  { kind: 'drift_jdm', name: 'Sakura RX-7 (Drift Spec)', color: 0xef4444, buy: 9800,  rent: 850 },
-  { kind: 'muscle',    name: 'Viper V8 (Muscle)',        color: 0x111827, buy: 9200,  rent: 800 },
-  { kind: 'sport',     name: 'Apex GT',                  color: 0x2563eb, buy: 11000, rent: 950 },
-  { kind: 'bvm',       name: 'BVM M4 Coupe',             color: 0x0f172a, buy: 8500,  rent: 700 },
-  { kind: 'merzedes',  name: 'Merzedes S-VIP',           color: 0xe2e8f0, buy: 10500, rent: 900 }
+  { kind: 'x550r',      name: 'X550R (Payback 2 Lamborghini)', color: 0xf8fafc, buy: 19500, rent: 1650 },
+  { kind: 'rocket_car', name: 'Rocket Car (Payback 2 Jet)',    color: 0xef4444, buy: 24000, rent: 2100 },
+  { kind: 'vapour_gt',  name: 'Vapour GT (Payback 2 Viper)',   color: 0x2563eb, buy: 15500, rent: 1300 },
+  { kind: 'hotrod',     name: 'Hotrod (Payback 2 Muscle)',     color: 0xf97316, buy: 11800, rent: 980 },
+  { kind: 'evo',        name: 'Evo X (Payback 2 Rally)',       color: 0x111827, buy: 12200, rent: 1050 },
+  { kind: 'swat_van',   name: 'SWAT Van (Payback 2 Zırhlı)',   color: 0x1e293b, buy: 16000, rent: 1400 }
 ];
 
 function makeSignTexture(title, subtitle) {
@@ -159,7 +159,7 @@ export function buildDealership(lm) {
   ];
   const padMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xe0f2fe, emissiveIntensity: 0.35, roughness: 0.2 });
   for (const s of showcaseSlots) {
-    addM(new THREE.BoxGeometry(3.2, 0.06, 5.8), padMat, s.x, 0.53, s.z);
+    addM(new THREE.BoxGeometry(3.8, 0.06, 7.2), padMat, s.x, 0.53, s.z);
   }
 
   // Kiralık İade Alanı (geniş garaj kapısının hemen içi)
